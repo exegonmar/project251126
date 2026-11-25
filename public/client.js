@@ -1,0 +1,146 @@
+const $ = (id) => document.getElementById(id);
+
+// Teclas estilo DCSS (vi-keys) + flechas + numpad.
+const KEYS = {
+  h: [-1, 0], j: [0, 1], k: [0, -1], l: [1, 0],
+  y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1],
+  ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowRight: [1, 0],
+  Numpad4: [-1, 0], Numpad2: [0, 1], Numpad8: [0, -1], Numpad6: [1, 0],
+  Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1],
+};
+const TILE_CLASS = { '#': 'wall', '.': 'floor', '"': 'grass', '~': 'water', '+': 'door' };
+const VIEW_W = 61, VIEW_H = 25;
+
+let ws, map = [], selfId = null;
+const players = new Map(); // id -> {id, name, x, y}
+
+// ---------- Login ----------
+$('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const action = e.submitter?.dataset.action ?? 'login';
+  const res = await fetch(`/api/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: $('username').value, password: $('password').value }),
+  });
+  const data = await res.json();
+  if (data.error) return ($('login-error').textContent = data.error);
+  sessionStorage.setItem('token', data.token);
+  connect(data.token);
+});
+
+// ---------- Red ----------
+function connect(token) {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
+
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.t === 'init') {
+      map = msg.map;
+      selfId = msg.selfId;
+      players.clear();
+      msg.players.forEach((p) => players.set(p.id, p));
+      $('login').hidden = true;
+      $('game').hidden = false;
+    } else if (msg.t === 'join') {
+      players.set(msg.player.id, msg.player);
+    } else if (msg.t === 'leave') {
+      players.delete(msg.id);
+    } else if (msg.t === 'moves') {
+      msg.players.forEach((p) => players.set(p.id, p));
+    } else if (msg.t === 'chat') {
+      addChat(msg.from, msg.text);
+      return;
+    }
+    render();
+  };
+
+  ws.onclose = (e) => {
+    if (e.code === 4001) sessionStorage.removeItem('token');
+    addChat(null, `Desconectado${e.reason ? ': ' + e.reason : ''}.`);
+  };
+}
+
+const send = (msg) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
+
+// ---------- Render ----------
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+function render() {
+  const me = players.get(selfId);
+  if (!me) return;
+
+  const at = new Map();
+  for (const p of players.values()) at.set(`${p.x},${p.y}`, p);
+
+  const ox = me.x - Math.floor(VIEW_W / 2);
+  const oy = me.y - Math.floor(VIEW_H / 2);
+  let html = '';
+  for (let y = oy; y < oy + VIEW_H; y++) {
+    for (let x = ox; x < ox + VIEW_W; x++) {
+      const p = at.get(`${x},${y}`);
+      if (p) {
+        html += `<span class="${p.id === selfId ? 'me' : 'other'}" title="${esc(p.name)}">@</span>`;
+      } else {
+        const ch = map[y]?.[x] ?? ' ';
+        html += TILE_CLASS[ch] ? `<span class="${TILE_CLASS[ch]}">${esc(ch)}</span>` : ' ';
+      }
+    }
+    html += '\n';
+  }
+  $('map').innerHTML = html;
+  $('status').textContent =
+    `${me.name}  (${me.x},${me.y})   hjkl yubn: mover   t: chat`;
+  $('players').innerHTML = [...players.values()]
+    .map((p) => `<li class="${p.id === selfId ? 'me' : ''}">@ ${esc(p.name)}</li>`).join('');
+}
+
+function addChat(from, text) {
+  const log = $('chat-log');
+  const div = document.createElement('div');
+  if (from) {
+    div.innerHTML = `<span class="from">${esc(from)}:</span> ${esc(text)}`;
+  } else {
+    div.className = 'sys';
+    div.textContent = text;
+  }
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+// ---------- Input ----------
+const chatInput = $('chat-input');
+
+document.addEventListener('keydown', (e) => {
+  if ($('game').hidden || document.activeElement === chatInput) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+  if (e.key === 't') {
+    e.preventDefault();
+    chatInput.disabled = false;
+    chatInput.focus();
+    return;
+  }
+  const dir = KEYS[e.key] ?? KEYS[e.code];
+  if (dir) {
+    e.preventDefault();
+    send({ t: 'move', dx: dir[0], dy: dir[1] });
+  }
+});
+
+chatInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const text = chatInput.value.trim();
+    if (text) send({ t: 'chat', text });
+  } else if (e.key !== 'Escape') {
+    return;
+  }
+  chatInput.value = '';
+  chatInput.blur();
+  chatInput.disabled = true;
+});
+
+// Reconexión automática si ya hay token en la pestaña.
+const saved = sessionStorage.getItem('token');
+if (saved) connect(saved);

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ASCII MMO</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <section id="login">
+    <form id="login-form">
+      <h1>ASCII MMO</h1>
+      <input id="username" placeholder="usuario" autocomplete="username" required>
+      <input id="password" type="password" placeholder="contraseña" autocomplete="current-password" required>
+      <div class="buttons">
+        <button type="submit" data-action="login">Entrar</button>
+        <button type="submit" data-action="register">Registrarse</button>
+      </div>
+      <p id="login-error"></p>
+    </form>
+  </section>
+
+  <section id="game" hidden>
+    <main>
+      <pre id="map"></pre>
+      <div id="status"></div>
+    </main>
+    <aside>
+      <h2>Chat del mundo</h2>
+      <div id="chat-log"></div>
+      <input id="chat-input" maxlength="200" placeholder="t para escribir · Enter enviar · Esc cancelar" disabled>
+      <h2>Conectados</h2>
+      <ul id="players"></ul>
+    </aside>
+  </section>
+
+  <script src="client.js"></script>
+</body>
+</html>
