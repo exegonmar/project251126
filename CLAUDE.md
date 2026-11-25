@@ -7,6 +7,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - **KISS**: solución mínima, sin abstracciones de más, sin dependencias nuevas salvo necesidad real.
 - **No ejecutar comprobaciones, tests, builds ni arrancar el servidor**: las hace el usuario. Escribir el código y terminar indicando cómo probarlo.
 - Cambios grandes: usar modo plan y preguntar lo ambiguo antes de implementar.
+- **Documentar siempre**: cada cambio relevante actualiza `README.md` (módulos, protocolo, DB, tiles) y este archivo (convenciones/trampas nuevas), y la memoria del proyecto.
 
 ## Comandos
 - `npm start`: servidor en :3000 (genera el mundo si no existe).
