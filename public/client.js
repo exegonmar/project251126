@@ -8,10 +8,23 @@ const KEYS = {
   Numpad4: [-1, 0], Numpad2: [0, 1], Numpad8: [0, -1], Numpad6: [1, 0],
   Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1],
 };
-const TILE_CLASS = { '#': 'wall', '.': 'floor', '"': 'grass', '~': 'water', '+': 'door' };
-const VIEW_W = 61, VIEW_H = 25;
+// Tamaño de la vista en casillas: se calcula según el tamaño de la ventana (ver measure()).
+let viewW = 61, viewH = 25;
+const probe = document.createElement('span');
+probe.id = 'probe';
+probe.textContent = 'M'.repeat(100);
+document.body.appendChild(probe);
 
-let ws, map = [], selfId = null;
+const odd = (n) => Math.max(11, n % 2 ? n : n - 1); // impar, para centrar al jugador
+function measure() {
+  const r = probe.getBoundingClientRect();
+  const box = $('map');
+  viewW = odd(Math.floor(box.clientWidth / (r.width / 100)));
+  viewH = odd(Math.floor(box.clientHeight / r.height));
+}
+window.addEventListener('resize', () => { measure(); render(); });
+
+let ws, map = [], tileset = {}, selfId = null;
 const players = new Map(); // id -> {id, name, x, y}
 
 // ---------- Login ----------
@@ -38,11 +51,13 @@ function connect(token) {
     const msg = JSON.parse(e.data);
     if (msg.t === 'init') {
       map = msg.map;
+      tileset = msg.tileset;
       selfId = msg.selfId;
       players.clear();
       msg.players.forEach((p) => players.set(p.id, p));
       $('login').hidden = true;
       $('game').hidden = false;
+      measure();
     } else if (msg.t === 'join') {
       players.set(msg.player.id, msg.player);
     } else if (msg.t === 'leave') {
@@ -74,19 +89,30 @@ function render() {
   const at = new Map();
   for (const p of players.values()) at.set(`${p.x},${p.y}`, p);
 
-  const ox = me.x - Math.floor(VIEW_W / 2);
-  const oy = me.y - Math.floor(VIEW_H / 2);
+  const ox = me.x - Math.floor(viewW / 2);
+  const oy = me.y - Math.floor(viewH / 2);
   let html = '';
-  for (let y = oy; y < oy + VIEW_H; y++) {
-    for (let x = ox; x < ox + VIEW_W; x++) {
+  for (let y = oy; y < oy + viewH; y++) {
+    // Casillas consecutivas del mismo color comparten un <span>.
+    let color = null, run = '';
+    const flush = () => {
+      if (run) html += color ? `<span style="color:${color}">${run}</span>` : run;
+      run = '';
+    };
+    for (let x = ox; x < ox + viewW; x++) {
       const p = at.get(`${x},${y}`);
       if (p) {
+        flush();
+        color = null;
         html += `<span class="${p.id === selfId ? 'me' : 'other'}" title="${esc(p.name)}">@</span>`;
-      } else {
-        const ch = map[y]?.[x] ?? ' ';
-        html += TILE_CLASS[ch] ? `<span class="${TILE_CLASS[ch]}">${esc(ch)}</span>` : ' ';
+        continue;
       }
+      const tile = tileset[map[y]?.[x]];
+      const c = tile ? tile.color : null;
+      if (c !== color) { flush(); color = c; }
+      run += tile ? esc(tile.glyph) : ' ';
     }
+    flush();
     html += '\n';
   }
   $('map').innerHTML = html;

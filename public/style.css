@@ -23,9 +23,11 @@ button:hover { border-color: #ff0; }
 /* Juego */
 #game { display: flex; height: 100%; }
 #game[hidden], #login[hidden] { display: none; }
-main { flex: 1; padding: 12px; overflow: hidden; }
-#map { margin: 0; line-height: 1.1; }
-#status { margin-top: 8px; color: #888; }
+main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+#map, #probe { font: inherit; line-height: 1.2; white-space: pre; }
+#map { flex: 1; min-height: 0; margin: 0; overflow: hidden; }
+#probe { position: absolute; visibility: hidden; }
+#status { padding: 4px 8px; color: #888; border-top: 1px solid #333; }
 
 aside {
   width: 320px; border-left: 1px solid #333; padding: 8px;
@@ -38,10 +40,5 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 #players { list-style: none; margin: 0; padding: 0; max-height: 25%; overflow-y: auto; font-size: 14px; }
 
 /* Colores de casillas */
-.wall  { color: #888; }
-.floor { color: #444; }
-.grass { color: #2a2; }
-.water { color: #36f; }
-.door  { color: #a52; }
-.me    { color: #ff0; font-weight: bold; }
+.me   { color: #ff0; font-weight: bold; }
 .other { color: #fff; }

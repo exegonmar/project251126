@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { register, login } from './auth.js';
 import { getUserByToken } from './db.js';
-import { joinPlayer, leavePlayer, handleMessage, startLoop, saveAll } from './game.js';
+import { ensureWorld } from './world/map.js';
+import { joinPlayer,leavePlayer, handleMessage, startLoop, saveAll } from './game.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -58,6 +59,7 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => leavePlayer(eid, ws));
 });
 
+ensureWorld();
 startLoop();
 server.listen(PORT, () => console.log(`Servidor en http://localhost:${PORT}`));
 

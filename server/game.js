@@ -1,7 +1,8 @@
 import { createWorld, addEntity, removeEntity, addComponent, hasComponent, query } from 'bitecs';
 import { Position, Player, MoveIntent, Collider } from './ecs/components.js';
 import { movementSystem, occupy, vacate, isOccupied } from './ecs/systems.js';
-import { tiles, isWalkable, findSpawn } from './world/map.js';
+import { world as gameMap, isWalkable, findSpawn } from './world/map.js';
+import { TILES } from './world/tiles.js';
 import { savePosition } from './db.js';
 
 const TICK_MS = 100;
@@ -56,7 +57,7 @@ export function joinPlayer(ws, user) {
   sockets.set(eid, ws);
   byUser.set(user.id, eid);
 
-  send(ws, { t: 'init', selfId: user.id, map: tiles, players: allPlayers() });
+  send(ws, { t: 'init', selfId: user.id, map: gameMap.rows, tileset: TILES, players: allPlayers() });
   broadcast({ t: 'join', player: playerView(eid) });
   systemChat(`${user.username} ha entrado al mundo.`);
   return eid;
