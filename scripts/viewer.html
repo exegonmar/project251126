@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visor del mundo</title>
+<style>
+  :root { --bg: #111; --fg: #ccc; --dim: #777; --acc: #fc3; --line: #333; --box: rgba(255, 255, 255, 0.13); }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--fg);
+         font: 13px/1.15 ui-monospace, Menlo, Consolas, monospace; }
+  #cols { flex: 1; display: flex; gap: 8px; padding: 8px; min-height: 0; }
+  .col { flex: 1; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); }
+  .col.active { border-color: var(--acc); }
+  .col h2 { margin: 0; padding: 4px 6px; font-size: 12px; font-weight: normal; background: #1a1a1a; white-space: nowrap; overflow: hidden; }
+  .col.active h2 { color: var(--acc); }
+  pre { flex: 1; margin: 0; padding: 4px; overflow: hidden; }
+  .in { background: var(--box); }
+  .cur { background: #fff; color: #000 !important; }
+  #info { padding: 6px 8px; border-top: 1px solid var(--line); white-space: pre-wrap; }
+  #legend span { margin-right: 14px; white-space: nowrap; }
+  .dim { color: var(--dim); }
+  #probe { position: absolute; visibility: hidden; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="cols"></div>
+<div id="info">Cargando mundo…</div>
+<span id="probe">MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM</span>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// Mismas teclas que el juego: vi-keys + flechas + numpad.
+const DIRS = {
+  h: [-1, 0], j: [0, 1], k: [0, -1], l: [1, 0], y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1],
+  ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowRight: [1, 0],
+  Numpad4: [-1, 0], Numpad2: [0, 1], Numpad8: [0, -1], Numpad6: [1, 0],
+  Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1],
+};
+const NAMES = ['Región', 'Chunk', 'Zona', 'Tile'];
+const VOLCANO = { glyph: '▲', color: '#f40' }, RIVER = { glyph: '~', color: '#5dd' }, EMPTY = { glyph: ' ', color: null };
+
+let W, units, zw, zh, active = 0, cur = { x: 0, y: 0 }, pres = [], heads = [];
+const chunks = new Map(), pending = new Set();
+const blockCache = [new Map(), new Map()]; // bioma dominante por bloque (región, chunk)
+const volcanoZones = new Set();
+
+fetch('/api/world').then((r) => r.json()).then((world) => {
+  W = world;
+  units = [W.sizes.region, W.sizes.chunk, W.sizes.zone, 1];
+  zw = W.width / W.sizes.zone;
+  zh = W.height / W.sizes.zone;
+  for (let k = 0; k < W.volcanoes.length; k += 3) {
+    volcanoZones.add(Math.floor(W.volcanoes[k + 1] / W.sizes.zone) * zw + Math.floor(W.volcanoes[k] / W.sizes.zone));
+  }
+  cur = { ...W.spawn };
+  NAMES.forEach((name, i) => {
+    const col = document.createElement('div');
+    col.className = 'col';
+    col.innerHTML = '<h2></h2><pre></pre>';
+    $('cols').appendChild(col);
+    heads.push(col.querySelector('h2'));
+    pres.push(col.querySelector('pre'));
+  });
+  render();
+});
+
+// ---------- Datos ----------
+function tileId(x, y) {
+  const s = W.sizes.chunk;
+  const c = chunks.get(`${Math.floor(x / s)},${Math.floor(y / s)}`);
+  return c?.[(y % s) * s + (x % s)];
+}
+
+function requestChunk(cx, cy) {
+  const k = `${cx},${cy}`;
+  if (pending.has(k)) return;
+  pending.add(k);
+  fetch(`/api/chunk?cx=${cx}&cy=${cy}`).then((r) => r.json()).then((d) => {
+    pending.delete(k);
+    if (!d.data) return;
+    chunks.set(k, d.data);
+    if (chunks.size > 2000) chunks.delete(chunks.keys().next().value);
+    schedule();
+  });
+}
+
+// Bioma dominante de un bloque (región o chunk) contando sus zonas; también si tiene río o volcán.
+function block(level, bx, by) {
+  const k = `${bx},${by}`;
+  let b = blockCache[level].get(k);
+  if (b) return b;
+  const n = units[level] / W.sizes.zone, count = {};
+  let river = false, volcano = false;
+  for (let zy = by * n; zy < Math.min(zh, (by + 1) * n); zy++) {
+    for (let zx = bx * n; zx < Math.min(zw, (bx + 1) * n); zx++) {
+      const i = zy * zw + zx, code = W.macro[i];
+      count[code] = (count[code] ?? 0) + 1;
+      if (W.rivers[i] === '1') river = true;
+      if (volcanoZones.has(i)) volcano = true;
+    }
+  }
+  let biome = null;
+  for (const c in count) if (!biome || count[c] > count[biome]) biome = c;
+  b = { biome, river, volcano };
+  blockCache[level].set(k, b);
+  return b;
+}
+
+const biomeLook = (code) => W.tileset[W.biomes[code].tile];
+
+// Glifo y color de la casilla (bx, by) del nivel dado.
+function cell(level, bx, by) {
+  const u = units[level];
+  if (bx < 0 || by < 0 || bx * u >= W.width || by * u >= W.height) return EMPTY;
+  if (level === 3) {
+    const id = tileId(bx, by);
+    if (id === undefined) {
+      requestChunk(Math.floor(bx / W.sizes.chunk), Math.floor(by / W.sizes.chunk));
+      return { glyph: '·', color: '#333' };
+    }
+    return W.tileset[id];
+  }
+  if (level === 2) {
+    const i = by * zw + bx;
+    if (volcanoZones.has(i)) return VOLCANO;
+    if (W.rivers[i] === '1') return RIVER;
+    return biomeLook(W.macro[i]);
+  }
+  const b = block(level, bx, by);
+  if (b.volcano) return VOLCANO;
+  if (level === 1 && b.river) return RIVER;
+  return biomeLook(b.biome);
+}
+
+// ---------- Render ----------
+let queued = false;
+function schedule() {
+  if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; render(); }); }
+}
+const odd = (n) => Math.max(5, n % 2 ? n : n - 1);
+
+function render() {
+  const r = $('probe').getBoundingClientRect(), cw = r.width / 100, ch = r.height;
+  // Ventana de cada nivel: casilla de origen y tamaño (en casillas de ese nivel).
+  const views = pres.map((pre, i) => {
+    const cols = odd(Math.floor((pre.clientWidth - 8) / cw)), rows = odd(Math.floor((pre.clientHeight - 8) / ch));
+    const u = units[i], cx = Math.floor(cur.x / u), cy = Math.floor(cur.y / u);
+    return { cols, rows, ox: cx - (cols >> 1), oy: cy - (rows >> 1), cx, cy };
+  });
+
+  views.forEach((v, i) => {
+    const u = units[i], next = views[i + 1], nu = units[i + 1];
+    // Área (en metros) que muestra la columna siguiente: se resalta en esta.
+    const box = next && [next.ox * nu, next.oy * nu, (next.ox + next.cols) * nu, (next.oy + next.rows) * nu];
+    let html = '';
+    for (let by = v.oy; by < v.oy + v.rows; by++) {
+      let run = '', key = null;
+      const flush = () => { if (run) html += `<span ${key}>${run}</span>`; run = ''; };
+      for (let bx = v.ox; bx < v.ox + v.cols; bx++) {
+        const c = cell(i, bx, by);
+        const inBox = box && bx * u < box[2] && (bx + 1) * u > box[0] && by * u < box[3] && (by + 1) * u > box[1];
+        const cls = bx === v.cx && by === v.cy ? 'cur' : inBox ? 'in' : '';
+        const k = `class="${cls}" style="color:${c.color ?? 'inherit'}"`;
+        if (k !== key) { flush(); key = k; }
+        run += esc(c.glyph);
+      }
+      flush();
+      html += '\n';
+    }
+    pres[i].innerHTML = html;
+    pres[i].parentElement.classList.toggle('active', i === active);
+    heads[i].textContent = `${NAMES[i]} · 1 car = ${u} m · (${v.cx},${v.cy})`;
+  });
+
+  const zone = Math.floor(cur.y / W.sizes.zone) * zw + Math.floor(cur.x / W.sizes.zone);
+  const tid = tileId(cur.x, cur.y);
+  const legend = Object.values(W.biomes)
+    .map((b) => `<span><span style="color:${W.tileset[b.tile].color}">${esc(W.tileset[b.tile].glyph)}</span> ${esc(b.name)}</span>`)
+    .join('') + `<span><span style="color:${RIVER.color}">~</span> río</span><span><span style="color:${VOLCANO.color}">▲</span> volcán</span>`;
+  $('info').innerHTML =
+    `${W.preview ? '<b>VISTA PREVIA (no guardada)</b> · ' : ''}seed ${W.seed} · mundo ${W.width}×${W.height} m\n` +
+    `Posición (${cur.x}, ${cur.y}) m · región (${views[0].cx},${views[0].cy}) · chunk (${views[1].cx},${views[1].cy}) · ` +
+    `zona (${views[2].cx},${views[2].cy}) · bioma: ${esc(W.biomes[W.macro[zone]].name)}` +
+    `${W.rivers[zone] === '1' ? ' (río)' : ''} · tile: ${tid ? esc(W.tileset[tid].name) : '…'}\n` +
+    `<span id="legend">${legend}</span>\n` +
+    `<span class="dim">Tab/Shift+Tab: columna · hjkl yubn / flechas / numpad: mover 1 casilla de la columna activa · con Shift: 10 · s: spawn</span>`;
+}
+
+// ---------- Teclado ----------
+document.addEventListener('keydown', (e) => {
+  if (!W || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    active = (active + (e.shiftKey ? NAMES.length - 1 : 1)) % NAMES.length;
+  } else if (e.key === 's') {
+    cur = { ...W.spawn };
+  } else {
+    // e.code para el numpad (con Bloq Num apagado e.key sería una flecha o Home/End...).
+    const d = DIRS[e.code] ?? DIRS[e.key] ?? DIRS[e.key.toLowerCase()];
+    if (!d) return;
+    e.preventDefault();
+    const step = units[active] * (e.shiftKey ? 10 : 1);
+    cur.x = Math.max(0, Math.min(W.width - 1, cur.x + d[0] * step));
+    cur.y = Math.max(0, Math.min(W.height - 1, cur.y + d[1] * step));
+  }
+  schedule();
+});
+window.addEventListener('resize', schedule);
+</script>
+</body>
+</html>

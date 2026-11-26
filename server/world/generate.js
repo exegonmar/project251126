@@ -1,220 +1,360 @@
-import { hash2, fbm } from './noise.js';
-import { TILES } from './tiles.js';
+// Generación del mapa regional (macro): cada celda cubre ZONE×ZONE metros (1 tile = 1 m²).
+// Acá va toda la lógica global (cuotas de biomas, lagos, ríos, pasos, spawn). Los tiles se
+// generan después por chunk, bajo demanda (ver chunk.js). Es función pura de (seed, opciones).
+import { hash2, fbm, valueNoise } from './noise.js';
 import { shortestPath, neighbors } from './path.js';
 
-export const WORLD_W = 272; // 17 celdas de mundo x 16 tiles (mundo "pocket" de Dwarf Fortress)
-export const WORLD_H = 272;
+export const CHUNK = 64;  // lado de un chunk en tiles
+export const ZONE = 16;    // zona: lado de una celda macro en tiles
+export const REGION = 768; // región (como en DF): 12×12 chunks; solo la usa el visor
 
-const SCALE = 1 / 48;  // tamaño de los rasgos del terreno
-const SEA = 0.20;      // percentil de elevación bajo el cual hay agua
-const PEAK = 0.88;     // percentil de elevación sobre el cual hay montaña
+// Porcentajes por defecto ("Tierra ajustada a juego").
+export const DEFAULTS = {
+  size: 13056,                                                // lado en metros (Pocket de DF)
+  ocean: 35, mountains: 8, lakes: 0.5, rivers: 0.2,           // % de la superficie total
+  forest: 33, grassland: 27, desert: 20, cold: 13, swamp: 7,  // % de la tierra (se normalizan)
+  volcanoes: 2,
+};
+
+const FEATURES = 6;  // cantidad aproximada de rasgos de ruido a lo ancho del mundo
 const MAX_LAKES = 5;
 
-const xy = (i, width) => [i % width, Math.floor(i / width)];
+// Biomas macro: se guardan como el código del carácter.
+export const B = Object.fromEntries(Object.entries({
+  OCEAN: 'O', LAKE: 'L', MOUNTAIN: 'M', SNOWPEAK: 'N', PASS: 'X', GLACIER: 'G', TUNDRA: 'U',
+  TAIGA: 'T', FOREST: 'F', GRASS: 'P', SAVANNA: 'S', DESERT: 'D', SWAMP: 'W',
+}).map(([k, c]) => [k, c.charCodeAt(0)]));
 
-// Convierte un campo en percentiles (0..1) para que las proporciones sean predecibles.
-function toPercentiles(field) {
-  const order = Array.from(field.keys()).sort((a, b) => field[a] - field[b]);
-  const ranks = new Float32Array(field.length);
-  order.forEach((idx, rank) => { ranks[idx] = rank / field.length; });
-  return ranks;
+export const BIOME_NAMES = {
+  [B.OCEAN]: 'océano', [B.LAKE]: 'lago', [B.MOUNTAIN]: 'montaña', [B.SNOWPEAK]: 'montaña nevada',
+  [B.PASS]: 'paso', [B.GLACIER]: 'glaciar', [B.TUNDRA]: 'tundra', [B.TAIGA]: 'taiga',
+  [B.FOREST]: 'bosque templado', [B.GRASS]: 'pradera', [B.SAVANNA]: 'sabana', [B.DESERT]: 'desierto',
+  [B.SWAMP]: 'pantano',
+};
+
+const isWater = (b) => b === B.OCEAN || b === B.LAKE;
+export const isPeak = (b) => b === B.MOUNTAIN || b === B.SNOWPEAK;
+const isLand = (b) => !isWater(b) && !isPeak(b); // caminable a escala macro (0 = tierra sin bioma aún)
+
+// Ancho de un río (m) según su caudal (cantidad de fuentes aguas arriba). h en [0,1] elige dentro del rango.
+const FLOWS = [[1, 3, 4], [2, 4, 6], [4, 7, 10], [8, 10, 20], [Infinity, 20, 40]];
+export function riverWidth(flow, h) {
+  const [, lo, hi] = FLOWS.find((f) => flow <= f[0]);
+  return lo + (hi - lo) * h;
 }
 
-// Bioma de una casilla de tierra (t = temperatura, m = humedad, h = azar de decoración).
-function biomeTile(t, m, h) {
-  if (t < 0.25) return h < 0.03 ? 'o' : 'n';             // tundra
-  if (t > 0.70 && m < 0.5) return h < 0.03 ? 'c' : 's';  // desierto
-  if (m >= 0.55) return h < 0.22 ? 't' : 'g';            // bosque templado
-  return h < 0.03 ? 'f' : 'p';                            // pradera
-}
+const roundSize = (v) => Math.max(4 * CHUNK, Math.round(v / CHUNK) * CHUNK);
+const xy = (i, w) => [i % w, Math.floor(i / w)];
+const onBorder = (i, w, h) => { const [x, y] = xy(i, w); return x === 0 || y === 0 || x === w - 1 || y === h - 1; };
 
-export function generateWorld(seed, width = WORLD_W, height = WORLD_H) {
-  const n = width * height;
-  const elev = new Float32Array(n), temp = new Float32Array(n), moist = new Float32Array(n);
+export function generateWorld(seed, opts = {}) {
+  const p = { ...DEFAULTS, ...opts };
+  const width = roundSize(p.width ?? p.size), height = roundSize(p.height ?? p.size);
+  const mw = width / ZONE, mh = height / ZONE, n = mw * mh;
+  const sc = FEATURES / Math.max(mw, mh);
 
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x;
-      // Caída hacia los bordes: el océano rodea el continente.
-      const d = Math.max(Math.abs(x / (width - 1) * 2 - 1), Math.abs(y / (height - 1) * 2 - 1));
-      elev[i] = fbm(x * SCALE, y * SCALE, seed) * (1 - 0.7 * d ** 3);
-      moist[i] = fbm(x * SCALE, y * SCALE, seed + 1000);
-      temp[i] = 0.7 * (y / height) + 0.3 * fbm(x * SCALE, y * SCALE, seed + 2000); // norte frío, sur cálido
+  // 1. Campos de ruido.
+  const elev = new Float32Array(n), moist = new Float32Array(n), temp = new Float32Array(n);
+  for (let y = 0; y < mh; y++) {
+    for (let x = 0; x < mw; x++) {
+      const i = y * mw + x;
+      const d = Math.max(Math.abs(x / (mw - 1) * 2 - 1), Math.abs(y / (mh - 1) * 2 - 1));
+      elev[i] = fbm(x * sc, y * sc, seed) * (1 - 0.7 * d ** 3); // el océano rodea el continente
+      moist[i] = fbm(x * sc, y * sc, seed + 1000);
+      temp[i] = 0.7 * (y / mh) + 0.3 * fbm(x * sc, y * sc, seed + 2000); // norte frío, sur cálido
     }
   }
-  const E = toPercentiles(elev), T = toPercentiles(temp), M = toPercentiles(moist);
 
-  const grid = new Array(n);
-  for (let i = 0; i < n; i++) {
-    const [x, y] = xy(i, width);
-    const border = x === 0 || y === 0 || x === width - 1 || y === height - 1;
-    if (border || E[i] < SEA) grid[i] = 'w';
-    else if (E[i] > PEAK) grid[i] = 'm';
-    else grid[i] = biomeTile(T[i], M[i], hash2(x, y, seed + 3000));
+  // 2. Agua y montaña por cuota de elevación. E = percentil de elevación.
+  const bio = new Uint8Array(n);
+  const byElev = Array.from({ length: n }, (_, i) => i).sort((a, b) => elev[a] - elev[b]);
+  const E = new Float32Array(n);
+  byElev.forEach((i, r) => { E[i] = r / n; });
+  const nOcean = Math.round(n * p.ocean / 100), nPeak = Math.round(n * p.mountains / 100);
+  for (let r = 0; r < nOcean; r++) bio[byElev[r]] = B.OCEAN;
+  for (let r = n - nPeak; r < n; r++) bio[byElev[r]] = B.MOUNTAIN;
+  for (let i = 0; i < n; i++) if (onBorder(i, mw, mh)) bio[i] = B.OCEAN;
+
+  // 3. Agua interior: los cuerpos más grandes son lagos hasta la cuota; el resto, pantano.
+  const lakeTarget = Math.round(n * p.lakes / 100);
+  let lakeCells = 0, preSwamp = 0;
+  const interior = components(bio, mw, mh, (b) => b === B.OCEAN)
+    .filter((c) => !c.some((i) => onBorder(i, mw, mh)))
+    .sort((a, b) => b.length - a.length);
+  for (const body of interior) {
+    const asLake = lakeCells + body.length <= lakeTarget;
+    for (const i of body) bio[i] = asLake ? B.LAKE : B.SWAMP;
+    if (asLake) lakeCells += body.length; else preSwamp += body.length;
   }
+  const lakes = mountainLakes(bio, elev, E, seed, mw, mh, lakeTarget - lakeCells);
 
-  splitOceanAndLakes(grid, width, height);
-  const lakes = mountainLakes(grid, E, seed, width, height);
-  carveRivers(grid, E, lakes, seed, width, height);
-  carvePasses(grid, width, height);
-  const spawn = keepLargestRegion(grid, width, height);
+  // 4. Biomas de tierra por cuotas exactas (los puntajes son ruido suave: las zonas quedan compactas).
+  let rem = [];
+  for (let i = 0; i < n; i++) if (bio[i] === 0) rem.push(i);
+  const landTotal = rem.length + preSwamp;
+  const shareSum = p.cold + p.swamp + p.desert + p.forest + p.grassland || 1;
+  const quota = (k) => landTotal * p[k] / shareSum;
+  const take = (score, count) => {
+    rem.sort((a, b) => score(b) - score(a));
+    const k = Math.max(0, Math.min(rem.length, Math.round(count)));
+    const taken = rem.slice(0, k);
+    rem = rem.slice(k);
+    return taken;
+  };
+  const split = (cells, key, frac, first, rest) => {
+    cells.sort((a, b) => key(a) - key(b));
+    cells.forEach((i, r) => { bio[i] = r < cells.length * frac ? first : rest; });
+  };
 
-  const rows = [];
-  for (let y = 0; y < height; y++) rows.push(grid.slice(y * width, (y + 1) * width).join(''));
-  return { seed, width, height, rows, spawn };
+  const cold = take((i) => -temp[i], quota('cold'));
+  split(cold, (i) => temp[i], 0.25, B.GLACIER, B.TUNDRA);
+  const coldT = cold.length ? temp[cold[cold.length - 1]] : -Infinity;
+  for (const i of take((i) => moist[i] - elev[i], quota('swamp') - preSwamp)) bio[i] = B.SWAMP;
+  for (const i of take((i) => temp[i] - moist[i], quota('desert'))) bio[i] = B.DESERT;
+  split(take((i) => moist[i], quota('forest')), (i) => temp[i], 0.4, B.TAIGA, B.FOREST);
+  split(rem, (i) => -temp[i], 0.5, B.SAVANNA, B.GRASS);
+  for (let i = 0; i < n; i++) if (bio[i] === B.MOUNTAIN && temp[i] <= coldT) bio[i] = B.SNOWPEAK;
+
+  // 5. Ríos, pasos, volcanes y spawn.
+  const { rivers, fords, flow } = carveRivers(bio, E, lakes, seed, mw, mh, width * height * p.rivers / 100);
+  const walk = (i) => isLand(bio[i]) || flow[i] > 0; // los ríos tienen vados: no parten regiones
+  carvePasses(bio, walk, mw, mh);
+  const volcanoes = placeVolcanoes(bio, seed, mw, mh, p.volcanoes);
+  const spawn = findSpawnCell(bio, walk, flow, mw, mh);
+
+  return {
+    seed, width, height,
+    params: { ...p, width, height },
+    macro: bio,
+    features: { rivers, fords, volcanoes },
+    spawn,
+  };
 }
 
-// Agua conectada al borde = océano ('w'); el agua interior aislada = lago ('l').
-function splitOceanAndLakes(grid, width, height) {
-  const ocean = new Uint8Array(grid.length);
-  const stack = [];
-  for (let i = 0; i < grid.length; i++) {
-    const [x, y] = xy(i, width);
-    if ((x === 0 || y === 0 || x === width - 1 || y === height - 1) && grid[i] === 'w') {
-      ocean[i] = 1;
-      stack.push(i);
+// Componentes conexas (4 vecinos) de las celdas que cumplen test(bio).
+function components(bio, mw, mh, test) {
+  const seen = new Uint8Array(bio.length), out = [];
+  for (let s = 0; s < bio.length; s++) {
+    if (seen[s] || !test(bio[s])) continue;
+    const comp = [], stack = [s];
+    seen[s] = 1;
+    while (stack.length) {
+      const i = stack.pop();
+      comp.push(i);
+      for (const j of neighbors(i, mw, mh)) if (!seen[j] && test(bio[j])) { seen[j] = 1; stack.push(j); }
     }
+    out.push(comp);
   }
-  while (stack.length) {
-    for (const j of neighbors(stack.pop(), width, height)) {
-      if (!ocean[j] && grid[j] === 'w') { ocean[j] = 1; stack.push(j); }
-    }
-  }
-  for (let i = 0; i < grid.length; i++) if (grid[i] === 'w' && !ocean[i]) grid[i] = 'l';
+  return out;
 }
 
-const isLand = (t) => t !== 'w' && t !== 'l' && t !== 'r' && t !== 'm';
-
-// Lagos en las alturas junto a las montañas. Devuelve la lista de lagos (arreglos de índices).
-function mountainLakes(grid, E, seed, width, height) {
+// Lagos en las alturas junto a las montañas hasta completar `budget` celdas. Devuelve los lagos (índices).
+function mountainLakes(bio, elev, E, seed, mw, mh, budget) {
+  if (budget <= 0) return [];
   const cands = [];
-  for (let i = 0; i < grid.length; i++) {
-    if (!isLand(grid[i]) || E[i] <= 0.70) continue;
-    const [x, y] = xy(i, width);
-    let nearMountain = false;
-    for (let dy = -3; dy <= 3 && !nearMountain; dy++) {
+  for (let i = 0; i < bio.length; i++) {
+    if (bio[i] !== 0 || E[i] <= 0.70) continue;
+    const [x, y] = xy(i, mw);
+    let near = false;
+    for (let dy = -3; dy <= 3 && !near; dy++) {
       for (let dx = -3; dx <= 3; dx++) {
         const nx = x + dx, ny = y + dy;
-        if (nx >= 0 && ny >= 0 && nx < width && ny < height && grid[ny * width + nx] === 'm') { nearMountain = true; break; }
+        if (nx >= 0 && ny >= 0 && nx < mw && ny < mh && isPeak(bio[ny * mw + nx])) { near = true; break; }
       }
     }
-    if (nearMountain) cands.push({ i, x, y, h: hash2(x, y, seed + 4000) });
+    if (near) cands.push({ i, x, y, h: hash2(x, y, seed + 4000) });
   }
   cands.sort((a, b) => a.h - b.h);
 
-  const seeds = [];
+  const minD2 = Math.max(8, mw / 6) ** 2, seeds = [];
   for (const c of cands) {
     if (seeds.length >= MAX_LAKES) break;
-    if (seeds.every((s) => (s.x - c.x) ** 2 + (s.y - c.y) ** 2 >= 45 * 45)) seeds.push(c);
+    if (seeds.every((s) => (s.x - c.x) ** 2 + (s.y - c.y) ** 2 >= minD2)) seeds.push(c);
   }
+  if (!seeds.length) return [];
 
+  const size = Math.ceil(budget / seeds.length);
   return seeds.map((s) => {
-    const target = 30 + Math.floor(hash2(s.x, s.y, seed + 5000) * 40);
     const lake = new Set([s.i]);
-    const frontier = new Set(neighbors(s.i, width, height).filter((j) => isLand(grid[j])));
-    while (lake.size < target && frontier.size) {
+    const frontier = new Set(neighbors(s.i, mw, mh).filter((j) => bio[j] === 0));
+    while (lake.size < size && frontier.size) {
       let best = -1;
-      for (const j of frontier) if (best === -1 || E[j] < E[best]) best = j; // vecino más bajo
+      for (const j of frontier) if (best === -1 || elev[j] < elev[best]) best = j; // se llena por lo más bajo
       frontier.delete(best);
       lake.add(best);
-      for (const j of neighbors(best, width, height)) {
-        if (!lake.has(j) && isLand(grid[j])) frontier.add(j);
-      }
+      for (const j of neighbors(best, mw, mh)) if (!lake.has(j) && bio[j] === 0) frontier.add(j);
     }
-    for (const i of lake) grid[i] = 'l';
+    for (const i of lake) bio[i] = B.LAKE;
     return [...lake];
   });
 }
 
-// Cada lago de montaña desagua hasta el océano (o hasta un río ya trazado: afluente).
-function carveRivers(grid, E, lakes, seed, width, height) {
+// Ríos desde lagos de montaña y manantiales hasta el océano (o hasta otro río: afluente).
+// Se agregan fuentes hasta cubrir targetArea m². Devuelve polilíneas [x,y,ancho,...] en metros y vados.
+function carveRivers(bio, E, lakes, seed, mw, mh, targetArea) {
+  const n = bio.length;
+  const flow = new Uint16Array(n);         // fuentes aguas arriba (0 = sin río)
+  const next = new Int32Array(n).fill(-1); // celda aguas abajo
+  const lines = [];
+  let area = 0;
+  const addFlow = (i) => {
+    const before = flow[i] ? riverWidth(flow[i], 0.5) : 0;
+    flow[i]++;
+    area += ZONE * (riverWidth(flow[i], 0.5) - before);
+  };
   const cost = (i) => {
-    const t = grid[i];
-    if (t === 'l') return 1;
-    if (t === 'm') return 40;
-    const [x, y] = xy(i, width);
+    const b = bio[i];
+    if (b === B.LAKE) return Infinity; // los lagos ajenos se rodean
+    if (isPeak(b)) return 40;
+    const [x, y] = xy(i, mw);
     return 1 + 25 * E[i] + 2 * hash2(x, y, seed + 6000); // sigue los valles y serpentea
   };
 
-  for (const lake of lakes) {
-    // 4 vecinos: así el río no se puede cruzar en diagonal.
+  const trace = (starts) => {
+    // 4 vecinos a escala macro; a escala de tiles el ancho (≥3 m) evita cruces en diagonal.
     const path = shortestPath({
-      width, height, starts: lake, diagonal: false, cost,
-      isGoal: (i) => grid[i] === 'w' || grid[i] === 'r',
+      width: mw, height: mh, starts, diagonal: false, cost,
+      isGoal: (i) => bio[i] === B.OCEAN || flow[i] > 0,
     });
-    if (!path) continue;
+    if (!path) return;
+    for (let k = path.length - 1; k >= 1; k--) { // path va del destino al origen
+      const i = path[k];
+      if (bio[i] === B.LAKE) continue;
+      next[i] = path[k - 1];
+      addFlow(i);
+    }
+    for (let j = path[0]; j !== -1 && flow[j]; j = next[j]) addFlow(j); // el caudal se suma aguas abajo
+    if (path.length > 1) lines.push(path.reverse());
+  };
 
-    const gorge = [];
-    for (const i of path) {
-      if (grid[i] === 'w' || grid[i] === 'l' || grid[i] === 'r') continue;
-      if (grid[i] === 'm') gorge.push(i);
-      grid[i] = 'r';
-    }
-    // Río encajonado en la montaña: orillas caminables (cañada).
-    for (const i of gorge) {
-      for (const j of neighbors(i, width, height)) if (grid[j] === 'm') grid[j] = 'x';
-    }
+  for (const lake of lakes) trace(lake);
+
+  const cands = [];
+  for (let i = 0; i < n; i++) {
+    if (!isLand(bio[i]) || E[i] <= 0.70) continue;
+    const [x, y] = xy(i, mw);
+    cands.push({ i, x, y, h: hash2(x, y, seed + 4500) });
+  }
+  cands.sort((a, b) => a.h - b.h);
+  const minD2 = Math.max(6, mw / 25) ** 2, springs = [];
+  for (const c of cands) {
+    if (area >= targetArea || lines.length >= 1000) break;
+    if (flow[c.i] || springs.some((s) => (s.x - c.x) ** 2 + (s.y - c.y) ** 2 < minD2)) continue;
+    springs.push(c);
+    trace([c.i]);
   }
 
-  // Vados: puntos donde se puede cruzar el río.
-  for (let i = 0; i < grid.length; i++) {
-    if (grid[i] !== 'r') continue;
-    const [x, y] = xy(i, width);
-    if (hash2(x, y, seed + 7000) < 0.04) grid[i] = 'v';
+  // Polilíneas: centro de cada celda con un desvío, suavizadas con Chaikin.
+  const rivers = lines.map((cells) => {
+    const pts = [];
+    cells.forEach((i, k) => {
+      const [x, y] = xy(i, mw);
+      const end = k === 0 || k === cells.length - 1;
+      const jx = end ? 0 : (hash2(x, y, seed + 6100) - 0.5) * ZONE * 0.6;
+      const jy = end ? 0 : (hash2(x, y, seed + 6200) - 0.5) * ZONE * 0.6;
+      const f = flow[i] || flow[cells[k + 1]] || flow[cells[k - 1]] || 1;
+      pts.push(x * ZONE + ZONE / 2 + jx, y * ZONE + ZONE / 2 + jy,
+        riverWidth(f, valueNoise(x / 6, y / 6, seed + 8000)));
+    });
+    return chaikin(chaikin(pts)).map((v) => Math.round(v * 10) / 10);
+  });
+
+  // Vados cada ~400 m en los tramos no caminables (> 4 m), al menos uno por río ancho.
+  const fords = [];
+  rivers.forEach((pts, r) => {
+    let dist = 0, nextAt = 100 + 300 * hash2(r, 0, seed + 7000), placed = 0, widest = -1;
+    for (let k = 0; k + 3 < pts.length; k += 3) {
+      dist += Math.hypot(pts[k + 3] - pts[k], pts[k + 4] - pts[k + 1]);
+      if (pts[k + 5] > 4 && (widest === -1 || pts[k + 5] > pts[widest + 2])) widest = k + 3;
+      if (dist >= nextAt) {
+        nextAt += 400;
+        if (pts[k + 5] > 4) { fords.push(pts[k + 3], pts[k + 4], Math.ceil(pts[k + 5] / 2) + 1); placed++; }
+      }
+    }
+    if (!placed && widest !== -1) fords.push(pts[widest], pts[widest + 1], Math.ceil(pts[widest + 2] / 2) + 1);
+  });
+
+  return { rivers, fords, flow };
+}
+
+// Chaikin sobre ternas [x, y, ancho]: suaviza la línea conservando los extremos.
+function chaikin(p) {
+  const out = p.slice(0, 3);
+  for (let k = 0; k + 3 < p.length; k += 3) {
+    for (const t of [0.25, 0.75]) for (let c = 0; c < 3; c++) out.push(p[k + c] + (p[k + 3 + c] - p[k + c]) * t);
   }
+  out.push(...p.slice(-3));
+  return out;
 }
 
 // Etiqueta las regiones caminables (8 vecinos, igual que el movimiento).
-function labelRegions(grid, width, height) {
-  const region = new Int32Array(grid.length).fill(-1);
+function labelRegions(walk, mw, mh) {
+  const n = mw * mh;
+  const region = new Int32Array(n).fill(-1);
   const sizes = [];
-  for (let start = 0; start < grid.length; start++) {
-    if (region[start] !== -1 || !TILES[grid[start]].walkable) continue;
-    const id = sizes.length;
+  for (let s = 0; s < n; s++) {
+    if (region[s] !== -1 || !walk(s)) continue;
+    const id = sizes.length, stack = [s];
     let size = 0;
-    const stack = [start];
-    region[start] = id;
+    region[s] = id;
     while (stack.length) {
       const i = stack.pop();
       size++;
-      for (const j of neighbors(i, width, height, true)) {
-        if (region[j] === -1 && TILES[grid[j]].walkable) { region[j] = id; stack.push(j); }
-      }
+      for (const j of neighbors(i, mw, mh, true)) if (region[j] === -1 && walk(j)) { region[j] = id; stack.push(j); }
     }
     sizes.push(size);
   }
-  return { region, sizes, main: sizes.indexOf(Math.max(...sizes)) };
+  let main = 0;
+  for (let r = 1; r < sizes.length; r++) if (sizes[r] > sizes[main]) main = r;
+  return { region, sizes, main };
 }
 
-// Cañadas: pasos secos que conectan los valles encerrados entre montañas con la región principal.
-function carvePasses(grid, width, height) {
-  const { region, sizes, main } = labelRegions(grid, width, height);
+// Pasos: conectan los valles encerrados entre montañas (≥ 30 celdas) con la región principal.
+function carvePasses(bio, walk, mw, mh) {
+  const { region, sizes, main } = labelRegions(walk, mw, mh);
   const cells = sizes.map(() => []);
   region.forEach((r, i) => { if (r >= 0) cells[r].push(i); });
-
-  const cost = (i) => (grid[i] === 'm' ? 6 : TILES[grid[i]].walkable ? 1 : Infinity);
+  const cost = (i) => (isPeak(bio[i]) ? 6 : walk(i) ? 1 : Infinity);
   for (let r = 0; r < sizes.length; r++) {
     if (r === main || sizes[r] < 30) continue;
     const path = shortestPath({
-      width, height, starts: cells[r], diagonal: true, cost,
+      width: mw, height: mh, starts: cells[r], diagonal: true, cost,
       isGoal: (i) => region[i] === main,
     });
-    if (path) for (const i of path) if (grid[i] === 'm') grid[i] = 'x';
+    if (path) for (const i of path) if (isPeak(bio[i])) bio[i] = B.PASS;
   }
 }
 
-// Conserva la región caminable más grande, sella el resto como montaña y
-// devuelve la casilla de esa región más cercana al centro (spawn).
-function keepLargestRegion(grid, width, height) {
-  const { region, main } = labelRegions(grid, width, height);
-  const cx = width >> 1, cy = height >> 1;
-  let spawn = null, best = Infinity;
-  for (let i = 0; i < grid.length; i++) {
-    if (!TILES[grid[i]].walkable) continue;
-    if (region[i] !== main) { grid[i] = 'm'; continue; }
-    const [x, y] = xy(i, width);
-    const d = (x - cx) ** 2 + (y - cy) ** 2;
-    if (d < best) { best = d; spawn = { x, y }; }
+// Volcanes: celdas de montaña rodeadas de montaña, separadas entre sí. Devuelve [x, y, radio,...] en metros.
+function placeVolcanoes(bio, seed, mw, mh, count) {
+  const cands = [];
+  for (let i = 0; i < bio.length; i++) {
+    if (!isPeak(bio[i]) || onBorder(i, mw, mh)) continue;
+    if (!neighbors(i, mw, mh, true).every((j) => isPeak(bio[j]))) continue;
+    const [x, y] = xy(i, mw);
+    cands.push({ x, y, h: hash2(x, y, seed + 5000) });
   }
-  return spawn;
+  cands.sort((a, b) => a.h - b.h);
+  const minD2 = (mw / 4) ** 2, chosen = [];
+  for (const c of cands) {
+    if (chosen.length >= count) break;
+    if (chosen.every((s) => (s.x - c.x) ** 2 + (s.y - c.y) ** 2 >= minD2)) chosen.push(c);
+  }
+  return chosen.flatMap((c) => [
+    c.x * ZONE + ZONE / 2, c.y * ZONE + ZONE / 2, 5 + Math.round(hash2(c.x, c.y, seed + 5100) * 7),
+  ]);
+}
+
+// Celda de la región principal más cercana al centro (sin río), en metros.
+function findSpawnCell(bio, walk, flow, mw, mh) {
+  const { region, main } = labelRegions(walk, mw, mh);
+  const cx = mw >> 1, cy = mh >> 1;
+  let spawn = null, best = Infinity;
+  for (let i = 0; i < bio.length; i++) {
+    if (region[i] !== main || flow[i] || !isLand(bio[i])) continue;
+    const [x, y] = xy(i, mw);
+    const d = (x - cx) ** 2 + (y - cy) ** 2;
+    if (d < best) { best = d; spawn = { x: x * ZONE + ZONE / 2, y: y * ZONE + ZONE / 2 }; }
+  }
+  return spawn ?? { x: cx * ZONE, y: cy * ZONE };
 }

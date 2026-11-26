@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "node server/index.js",
-    "generate": "node scripts/generate.js"
+    "generate": "node scripts/generate.js",
+    "viewer": "node scripts/viewer.js"
   },
   "dependencies": {
     "bitecs": "^0.4.0",

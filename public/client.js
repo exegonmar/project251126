@@ -24,7 +24,11 @@ function measure() {
 }
 window.addEventListener('resize', () => { measure(); render(); });
 
-let ws, map = [], tileset = {}, selfId = null;
+let ws, tileset = {}, selfId = null;
+// Chunks recibidos: "cx,cy" -> string de chunkSize² ids de tile. Se descartan los que quedan
+// a más de keepR chunks del jugador (la misma regla que aplica el servidor).
+const chunks = new Map();
+let chunkSize = 64, keepR = 3;
 const players = new Map(); // id -> {id, name, x, y}
 
 // ---------- Login ----------
@@ -50,7 +54,9 @@ function connect(token) {
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.t === 'init') {
-      map = msg.map;
+      chunks.clear();
+      chunkSize = msg.chunk;
+      keepR = msg.keep;
       tileset = msg.tileset;
       selfId = msg.selfId;
       players.clear();
@@ -62,6 +68,8 @@ function connect(token) {
       players.set(msg.player.id, msg.player);
     } else if (msg.t === 'leave') {
       players.delete(msg.id);
+    } else if (msg.t === 'chunks') {
+      msg.list.forEach((c) => chunks.set(`${c.cx},${c.cy}`, c.data));
     } else if (msg.t === 'moves') {
       msg.players.forEach((p) => players.set(p.id, p));
     } else if (msg.t === 'chat') {
@@ -82,9 +90,24 @@ const send = (msg) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringif
 // ---------- Render ----------
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+function tileAt(x, y) {
+  if (x < 0 || y < 0) return undefined;
+  const c = chunks.get(`${Math.floor(x / chunkSize)},${Math.floor(y / chunkSize)}`);
+  return c?.[(y % chunkSize) * chunkSize + (x % chunkSize)];
+}
+
+function evictChunks(me) {
+  const cx = Math.floor(me.x / chunkSize), cy = Math.floor(me.y / chunkSize);
+  for (const k of chunks.keys()) {
+    const [x, y] = k.split(',').map(Number);
+    if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) > keepR) chunks.delete(k);
+  }
+}
+
 function render() {
   const me = players.get(selfId);
   if (!me) return;
+  evictChunks(me);
 
   const at = new Map();
   for (const p of players.values()) at.set(`${p.x},${p.y}`, p);
@@ -107,7 +130,7 @@ function render() {
         html += `<span class="${p.id === selfId ? 'me' : 'other'}" title="${esc(p.name)}">@</span>`;
         continue;
       }
-      const tile = tileset[map[y]?.[x]];
+      const tile = tileset[tileAt(x, y)];
       const c = tile ? tile.color : null;
       if (c !== color) { flush(); color = c; }
       run += tile ? esc(tile.glyph) : ' ';

@@ -1,0 +1,93 @@
+// Tiles de un chunk (CHUNK×CHUNK, 1 tile = 1 m²) a partir del mapa macro y sus rasgos.
+// Función pura: el mismo mundo y el mismo (cx, cy) dan siempre los mismos bytes (código ASCII del id del tile).
+import { hash2, fbm } from './noise.js';
+import { B, CHUNK, ZONE, isPeak } from './generate.js';
+
+const GORGE = 3; // metros de paso a cada lado de un río que cruza montañas
+const WARP = 32; // amplitud del domain warp de los bordes entre biomas (m)
+
+// Bioma macro -> [tile base, decoración, probabilidad de decoración].
+export const LOOK = new Map([
+  [B.OCEAN, ['w']], [B.LAKE, ['l']], [B.MOUNTAIN, ['m']], [B.SNOWPEAK, ['K']], [B.PASS, ['x']],
+  [B.GLACIER, ['i', 'n', 0.10]], [B.TUNDRA, ['n', 'o', 0.03]], [B.TAIGA, ['j', 'A', 0.25]],
+  [B.FOREST, ['g', 't', 0.22]], [B.GRASS, ['p', 'f', 0.03]], [B.SAVANNA, ['y', 'q', 0.02]],
+  [B.DESERT, ['s', 'c', 0.02]], [B.SWAMP, ['b', 'u', 0.20]],
+]);
+
+const key = (cx, cy) => cy * 65536 + cx;
+
+// Índice por chunk de los segmentos de río y los vados (se arma al cargar el mundo).
+export function indexFeatures({ rivers, fords }) {
+  const segs = new Map(), fordIdx = new Map();
+  const add = (map, x0, y0, x1, y1, item) => {
+    for (let cy = Math.floor(y0 / CHUNK); cy <= Math.floor(y1 / CHUNK); cy++) {
+      for (let cx = Math.floor(x0 / CHUNK); cx <= Math.floor(x1 / CHUNK); cx++) {
+        const k = key(cx, cy);
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(item);
+      }
+    }
+  };
+  for (const p of rivers) {
+    for (let k = 0; k + 3 < p.length; k += 3) {
+      const s = p.slice(k, k + 6); // [x1, y1, w1, x2, y2, w2]
+      const m = Math.max(s[2], s[5]) / 2 + GORGE;
+      add(segs, Math.min(s[0], s[3]) - m, Math.min(s[1], s[4]) - m, Math.max(s[0], s[3]) + m, Math.max(s[1], s[4]) + m, s);
+    }
+  }
+  for (let k = 0; k < fords.length; k += 3) {
+    const [x, y, r] = fords.slice(k, k + 3);
+    add(fordIdx, x - r, y - r, x + r, y + r, [x, y, r]);
+  }
+  return { segs, fords: fordIdx };
+}
+
+// ctx = { seed, macro, mw, mh, segs, fords, volcanoes } (ver map.js).
+export function generateChunk(ctx, cx, cy) {
+  const { seed, macro, mw, mh, volcanoes } = ctx;
+  const segs = ctx.segs.get(key(cx, cy)) ?? [];
+  const fords = ctx.fords.get(key(cx, cy)) ?? [];
+  const x0 = cx * CHUNK, y0 = cy * CHUNK;
+  const vols = [];
+  for (let k = 0; k < volcanoes.length; k += 3) {
+    const [vx, vy, r] = volcanoes.slice(k, k + 3);
+    if (vx + r >= x0 && vx - r < x0 + CHUNK && vy + r >= y0 && vy - r < y0 + CHUNK) vols.push([vx, vy, r]);
+  }
+
+  const out = new Uint8Array(CHUNK * CHUNK);
+  for (let ly = 0; ly < CHUNK; ly++) {
+    for (let lx = 0; lx < CHUNK; lx++) {
+      const x = x0 + lx, y = y0 + ly, px = x + 0.5, py = y + 0.5;
+
+      // Bioma con domain warp coherente: bordes orgánicos sin cerrar los pasos.
+      const wx = (fbm(x / 32, y / 32, seed + 9000, 2) - 0.5) * WARP;
+      const wy = (fbm(x / 32, y / 32, seed + 9100, 2) - 0.5) * WARP;
+      const mx = Math.min(mw - 1, Math.max(0, Math.floor((x + wx) / ZONE)));
+      const my = Math.min(mh - 1, Math.max(0, Math.floor((y + wy) / ZONE)));
+      const biome = macro[my * mw + mx];
+      const [base, deco, prob] = LOOK.get(biome);
+      let t = deco && hash2(x, y, seed + 3000) < prob ? deco : base;
+      if (biome === B.SWAMP && fbm(x / 6, y / 6, seed + 9300, 2) > 0.68) t = 'z'; // charcos turbios
+
+      // Ríos: distancia al segmento más cercano menos su medio ancho.
+      let gap = Infinity, width = 0;
+      for (const [x1, y1, w1, x2, y2, w2] of segs) {
+        const dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
+        const u = len2 ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2)) : 0;
+        const w = w1 + (w2 - w1) * u;
+        const g = Math.hypot(px - x1 - dx * u, py - y1 - dy * u) - w / 2;
+        if (g < gap) { gap = g; width = w; }
+      }
+      if (gap <= 0 && biome !== B.OCEAN && biome !== B.LAKE) {
+        t = width <= 4 ? 'a' : 'r';
+        if (t === 'r' && fords.some(([fx, fy, r]) => (px - fx) ** 2 + (py - fy) ** 2 <= r * r)) t = 'v';
+      } else if (gap <= GORGE && isPeak(biome)) {
+        t = 'x'; // garganta: orillas caminables
+      }
+
+      if (vols.some(([vx, vy, r]) => (px - vx) ** 2 + (py - vy) ** 2 <= r * r)) t = 'L';
+      out[ly * CHUNK + lx] = t.charCodeAt(0);
+    }
+  }
+  return out;
+}

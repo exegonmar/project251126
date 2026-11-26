@@ -1,16 +1,19 @@
 import { createWorld, addEntity, removeEntity, addComponent, hasComponent, query } from 'bitecs';
 import { Position, Player, MoveIntent, Collider } from './ecs/components.js';
 import { movementSystem, occupy, vacate, isOccupied } from './ecs/systems.js';
-import { world as gameMap, isWalkable, findSpawn } from './world/map.js';
+import { world as gameMap, isWalkable, findSpawn, getChunk, CHUNK } from './world/map.js';
 import { TILES } from './world/tiles.js';
 import { savePosition } from './db.js';
 
 const TICK_MS = 100;
 const CHAT_MAX = 200;
+const VIEW_R = 2; // chunks enviados alrededor del jugador (radio Chebyshev: 5×5)
+const KEEP_R = 3; // más lejos que esto, el cliente los descarta (misma regla en ambos lados)
 
 const world = createWorld({ occupancy: new Map() });
 const sockets = new Map(); // eid -> ws
 const byUser = new Map();  // userId -> eid
+const views = new Map();   // eid -> {cx, cy, sent: Set<"cx,cy">} chunks que tiene el cliente
 
 function send(ws, msg) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
@@ -26,6 +29,30 @@ function playerView(eid) {
 function allPlayers() {
   return query(world, [Player, Position]).map(playerView);
 }
+// Envía los chunks que faltan alrededor del jugador cuando cambia de chunk (o si force).
+function syncChunks(eid, force = false) {
+  const v = views.get(eid);
+  const cx = Math.floor(Position.x[eid] / CHUNK), cy = Math.floor(Position.y[eid] / CHUNK);
+  if (!force && cx === v.cx && cy === v.cy) return;
+  v.cx = cx;
+  v.cy = cy;
+  for (const k of v.sent) {
+    const [kx, ky] = k.split(',').map(Number);
+    if (Math.max(Math.abs(kx - cx), Math.abs(ky - cy)) > KEEP_R) v.sent.delete(k);
+  }
+  const list = [];
+  const maxX = gameMap.width / CHUNK, maxY = gameMap.height / CHUNK;
+  for (let y = Math.max(0, cy - VIEW_R); y <= Math.min(maxY - 1, cy + VIEW_R); y++) {
+    for (let x = Math.max(0, cx - VIEW_R); x <= Math.min(maxX - 1, cx + VIEW_R); x++) {
+      const k = `${x},${y}`;
+      if (v.sent.has(k)) continue;
+      v.sent.add(k);
+      list.push({ cx: x, cy: y, data: Buffer.from(getChunk(x, y)).toString('latin1') });
+    }
+  }
+  if (list.length) send(sockets.get(eid), { t: 'chunks', list });
+}
+
 function systemChat(text) {
   broadcast({ t: 'chat', from: null, text, ts: Date.now() });
 }
@@ -56,8 +83,13 @@ export function joinPlayer(ws, user) {
 
   sockets.set(eid, ws);
   byUser.set(user.id, eid);
+  views.set(eid, { cx: 0, cy: 0, sent: new Set() });
 
-  send(ws, { t: 'init', selfId: user.id, map: gameMap.rows, tileset: TILES, players: allPlayers() });
+  send(ws, {
+    t: 'init', selfId: user.id, width: gameMap.width, height: gameMap.height,
+    chunk: CHUNK, keep: KEEP_R, tileset: TILES, players: allPlayers(),
+  });
+  syncChunks(eid, true);
   broadcast({ t: 'join', player: playerView(eid) });
   systemChat(`${user.username} ha entrado al mundo.`);
   return eid;
@@ -72,6 +104,7 @@ export function leavePlayer(eid, ws, silent = false) {
   vacate(world, eid);
   removeEntity(world, eid);
   sockets.delete(eid);
+  views.delete(eid);
   byUser.delete(userId);
   broadcast({ t: 'leave', id: userId });
   if (!silent) systemChat(`${name} ha salido del mundo.`);
@@ -101,6 +134,7 @@ export function startLoop() {
   setInterval(() => {
     const moved = movementSystem(world);
     if (moved.length) broadcast({ t: 'moves', players: moved.map(playerView) });
+    for (const eid of moved) syncChunks(eid);
   }, TICK_MS);
 }
 

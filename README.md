@@ -8,13 +8,39 @@ MMORPG ASCII multijugador que corre en el navegador. Servidor en Node.js con Web
 ## Uso
 ```bash
 npm install
-npm start                  # http://localhost:3000 (genera el mundo si no existe)
-npm run generate           # regenera el mundo con una seed aleatoria
-npm run generate -- 42     # regenera con la seed 42 (misma seed = mismo mundo)
+npm start                  # http://localhost:3000 (genera el mundo si no existe, 13056×13056 m)
+npm run generate           # regenera el mundo con una seed aleatoria y los valores por defecto
+npm run generate -- 42     # regenera con la seed 42 (misma seed + mismas opciones = mismo mundo)
+npm run generate -- --seed 42 --size 4096          # lado en metros (o --size 4096x2048)
+npm run generate -- --area 16000000                # superficie en m² (mundo cuadrado)
+npm run generate -- --ocean 30 --mountains 10 --lakes 1 --rivers 0.3 \
+                    --forest 40 --grassland 25 --desert 15 --cold 12 --swamp 8 --volcanoes 1
 ```
+npm run viewer             # visor del mundo guardado en http://localhost:3001 (VIEWER_PORT)
+npm run viewer -- --seed 7 --size 2048 --ocean 50   # vista previa en memoria, sin guardar
+
+1 tile = 1 m². El tamaño se redondea a un múltiplo de 64 (mínimo 256). `--ocean`, `--mountains`, `--lakes` y `--rivers` son % de la superficie total; `--forest`, `--grassland`, `--desert`, `--cold` y `--swamp` son % de la tierra y se normalizan si no suman 100. El script imprime una tabla **objetivo vs. obtenido** medida sobre el mapa macro.
 Detén el servidor antes de `npm run generate`: el servidor guarda el mundo en memoria al arrancar. Regenerar **conserva las cuentas y resetea las posiciones** de todos los jugadores.
 
 Variable de entorno: `PORT` (por defecto 3000).
+
+### Escalas del mundo
+| Nivel | Tamaño | Qué es |
+|---|---|---|
+| Región | 768 m (12×12 chunks) | Como la región de DF (17×17 en el mundo por defecto). Solo la usa el visor. |
+| Chunk | 64 m | Unidad de generación, guardado (`chunks`) y envío al cliente. |
+| Zona | 16 m | Celda del mapa macro (`ZONE`): bioma, lagos, ríos y pasos se deciden acá. |
+| Tile | 1 m | Escala real, la que ve el jugador. |
+
+### Visor (`npm run viewer`)
+Abre el navegador con cuatro columnas (Región → Chunk → Zona → Tile) centradas en un cursor común. Región y chunk muestran el bioma dominante de sus zonas; zona, el bioma macro con ríos y volcanes; tile, los chunks reales. Cada columna resalta el área que muestra la siguiente. Es de solo lectura: con el mundo guardado lee los chunks de la DB y genera en memoria los que faltan, sin guardarlos.
+
+| Tecla | Acción |
+|---|---|
+| `Tab` / `Shift+Tab` | cambiar de columna |
+| `h j k l y u b n` / flechas / numpad | mover el cursor 1 casilla de la columna activa |
+| las mismas con `Shift` | mover 10 casillas |
+| `s` | volver al spawn |
 
 ## Controles
 | Tecla | Acción |
@@ -56,12 +82,16 @@ server/
     tiles.js          Catálogo de tiles (glifo, color, caminable)
     noise.js          Ruido determinista (hash2, valueNoise, fbm)
     path.js           Dijkstra con montículo binario (shortestPath, neighbors)
-    generate.js       Generación procedural del mundo
-    map.js            Mundo en memoria: ensureWorld, isWalkable, findSpawn
+    generate.js       Mapa macro: cuotas de biomas, lagos, ríos, pasos, volcanes, spawn
+    chunk.js          Tiles de un chunk 64×64 a partir del macro (bajo demanda)
+    map.js            Mundo en memoria: ensureWorld, getChunk (LRU), isWalkable, findSpawn
 public/
   index.html, style.css, client.js
 scripts/
+  args.js             Flags de mundo compartidos (--seed, --size, --area, porcentajes)
   generate.js         CLI de `npm run generate`
+  viewer.js           Servidor del visor (`npm run viewer`): /api/world y /api/chunk, solo lectura
+  viewer.html         Página del visor (columnas Región/Chunk/Zona/Tile)
 data/game.db          Base SQLite (se crea sola, ignorar en git)
 ```
 No hay clases: el código es funcional y los datos viven en componentes ECS (arrays por componente) y en módulos con estado simple.
@@ -69,22 +99,25 @@ No hay clases: el código es funcional y los datos viven en componentes ECS (arr
 ### Módulos del servidor
 - **`index.js`**: sirve `public/` (protegido contra path traversal), expone `POST /api/login` y `POST /api/register`, y acepta WebSockets en `/ws?token=...`. Al arrancar llama a `ensureWorld()` y `startLoop()`. Guarda posiciones al recibir SIGINT/SIGTERM.
 - **`auth.js`**: usuario `[a-zA-Z0-9_]{3,16}`, contraseña de 4 a 128 caracteres. Hash `scrypt` con sal por usuario y comparación con `timingSafeEqual`. Cada login/registro crea un token (UUID) en `sessions`.
-- **`db.js`**: usa `node:sqlite` (`DatabaseSync`). `saveWorld()` guarda el mundo y pone `x,y = NULL` a todos los usuarios en una sola transacción.
-- **`game.js`**: crea el mundo bitECS (con `world.occupancy`, un `Map "x,y" → eid`) y mantiene `sockets` (eid→ws) y `byUser` (userId→eid).
-  - `joinPlayer(ws, user)`: expulsa la sesión anterior del mismo usuario, crea la entidad, envía `init` y anuncia la entrada.
+- **`db.js`**: usa `node:sqlite` (`DatabaseSync`). `saveWorld()` guarda la meta del mundo, borra los chunks y pone `x,y = NULL` a todos los usuarios en una sola transacción. `loadChunk`/`saveChunk` leen y escriben chunks comprimidos con `node:zlib` (deflate).
+- **`game.js`**: crea el mundo bitECS (con `world.occupancy`, un `Map "x,y" → eid`) y mantiene `sockets` (eid→ws), `byUser` (userId→eid) y `views` (eid→`{cx, cy, sent}` chunks que tiene cada cliente).
+  - `joinPlayer(ws, user)`: expulsa la sesión anterior del mismo usuario, crea la entidad, envía `init`, los chunks cercanos y anuncia la entrada.
+  - `syncChunks(eid)`: cuando el jugador cambia de chunk envía los que falten a radio 2 (5×5) y olvida los que estén a más de 3 (el cliente aplica la misma regla).
   - `leavePlayer(eid, ws, silent)`: guarda posición, elimina la entidad. Compara el `ws` para ignorar conexiones ya expulsadas.
   - `handleMessage(eid, ws, raw)`: valida y traduce `move` a `MoveIntent` (1 por tick) y difunde `chat` (máx. 200 caracteres).
-  - `startLoop()`: tick cada 100 ms; ejecuta `movementSystem` y difunde `moves` solo si alguien se movió.
+  - `startLoop()`: tick cada 100 ms; ejecuta `movementSystem`, difunde `moves` solo si alguien se movió y sincroniza sus chunks.
 - **`ecs/components.js`**: `Position {x,y}`, `Player {userId,name}`, `MoveIntent {dx,dy}`, `Collider` (tag que bloquea el paso). bitECS 0.4: objetos con arrays (SoA).
 - **`ecs/systems.js`**: `movementSystem` aplica cada `MoveIntent` si el destino es caminable y no está ocupado por otro `Collider`; `occupy/vacate/isOccupied` mantienen el índice de ocupación.
-- **`world/map.js`**: objeto `world {width,height,rows,spawn}`; `isWalkable(x,y)` consulta `TILES[...].walkable`; `findSpawn` busca en espiral una casilla libre cerca del spawn.
+- **`world/map.js`**: objeto `world {seed,width,height,spawn}`. `getChunk(cx,cy)` busca en una caché LRU (4096 chunks ≈ 16 MB), si no en la DB y si no lo genera y lo guarda. `isWalkable(x,y)` lee el byte del chunk y lo consulta en una tabla `WALK[código]`. `findSpawn` busca en anillos una casilla libre cerca del spawn.
+- `index.js` usa `perMessageDeflate` en el WebSocket: los chunks viajan comprimidos.
 
 ### Protocolo WebSocket (JSON)
 | Dirección | Mensaje | Contenido |
 |---|---|---|
 | cliente → servidor | `move` | `{dx, dy}` (se normaliza a -1, 0, 1) |
 | cliente → servidor | `chat` | `{text}` |
-| servidor → cliente | `init` | `{selfId, map, tileset, players}` |
+| servidor → cliente | `init` | `{selfId, width, height, chunk, keep, tileset, players}` (`chunk` = lado en tiles, `keep` = radio de descarte) |
+| servidor → cliente | `chunks` | `{list: [{cx, cy, data}]}`: `data` es un string de `chunk²` ids de tile (fila por fila) |
 | servidor → cliente | `join` / `leave` | `{player}` / `{id}` |
 | servidor → cliente | `moves` | `{players: [{id,name,x,y}]}` solo los que se movieron |
 | servidor → cliente | `chat` | `{from, text, ts}` (`from: null` = mensaje del sistema) |
@@ -94,39 +127,51 @@ Códigos de cierre: `4000` sesión iniciada en otro lugar, `4001` no autenticado
 ### Base de datos (`data/game.db`)
 - `users(id, username UNIQUE NOCASE, pass_hash, salt, x, y, created)`
 - `sessions(token, user_id, created)`
-- `world(id = 1, seed, width, height, rows, spawn_x, spawn_y)`: `rows` son las filas del mapa separadas por `\n`, un carácter por tile.
+- `world_meta(id = 1, seed, width, height, params, macro, features, spawn_x, spawn_y)`: `params` (JSON) son las opciones usadas; `macro` es el mapa regional (1 byte por celda de 16×16 m, deflate); `features` (JSON deflate) tiene `rivers` (polilíneas `[x,y,ancho,…]` en m), `fords` (`[x,y,radio,…]`) y `volcanoes` (`[x,y,radio,…]`).
+- `chunks(cx, cy, data)`: tiles de cada chunk 64×64 ya generado (4096 bytes = código ASCII del id del tile, deflate). Se crean al visitarse; `saveWorld` los borra. La tabla vieja `world` se elimina al arrancar.
 
-## Generación procedural (`server/world/generate.js`)
-Mundo de 272×272 tiles (17×17 celdas × 16, tamaño "pocket" de Dwarf Fortress). Es función pura de la seed, sin dependencias.
+## Generación procedural (`server/world/generate.js` + `chunk.js`)
+1 tile = 1 m². Por defecto 13056×13056 m (tamaño "Pocket" de Dwarf Fortress, 170 M tiles). Se genera en **dos niveles**:
 
-1. **Campos**: elevación (con caída hacia los bordes), humedad y temperatura (norte frío, sur cálido) con fBm. Cada campo se pasa a percentiles para que las proporciones sean predecibles.
-2. **Clasificación**: agua bajo el percentil 0.20, montaña sobre 0.88; el resto es bioma (tundra, desierto, bosque templado o pradera) según temperatura y humedad, con decoración (árboles, cactus, rocas, flores) por azar determinista.
-3. **Océano y lagos**: el agua conectada al borde es océano; el agua interior aislada es lago.
-4. **Lagos de montaña**: hasta 5, en tierra alta junto a montañas.
-5. **Ríos**: de cada lago de montaña hasta el océano (Dijkstra de 4 vecinos, siguiendo valles). Afluentes se funden. Impasables salvo en vados. Si cruzan montañas, las orillas pasan a cañada.
-6. **Cañadas**: pasos que conectan valles encerrados con la región principal.
-7. **Conectividad**: se conserva la mayor región caminable (8 vecinos), el resto se sella como montaña, y el spawn es la casilla más cercana al centro.
+**Mapa macro** (`generate.js`, zonas de 16×16 m: 816×816 para el tamaño por defecto). Es función pura de la seed y las opciones; corre en `npm run generate`.
+1. **Campos**: elevación (con caída hacia los bordes), humedad y temperatura (norte frío, sur cálido) con fBm. La escala del ruido es relativa al tamaño (~6 rasgos a lo ancho).
+2. **Agua y montaña por cuota**: el `ocean` % más bajo es agua y el `mountains` % más alto, montaña. El borde siempre es océano.
+3. **Lagos**: el agua interior se conserva como lago (los cuerpos más grandes) hasta la cuota `lakes`; el resto pasa a pantano. Si falta, se completa con hasta 5 lagos de montaña que crecen por lo más bajo.
+4. **Biomas de tierra por cuotas exactas** (`take(puntaje, n)`), en orden: frío (más frío; el 25 % más frío es glaciar, el resto tundra) → pantano (húmedo y bajo) → desierto (cálido y seco) → bosque (más húmedo; el 40 % más frío es taiga) → el resto pradera (la mitad más cálida es sabana). Las montañas de la franja fría son cumbres nevadas.
+5. **Ríos con caudal**: fuentes = lagos de montaña + manantiales (tierra alta, por hash, separados) hasta cubrir el área `rivers`. Cada una hace Dijkstra de 4 vecinos hasta el océano o un río (afluente: suma caudal aguas abajo). Ancho según caudal: 1 → arroyo 3–4 m (caminable), 2 → 4–6 m, 3–4 → río menor 7–10 m, 5–8 → río 10–20 m, 9+ → río mayor 20–40 m. La línea se desvía, se suaviza (Chaikin ×2) y se guarda en metros. **Vados** cada ~400 m en tramos de más de 4 m (al menos uno por río).
+6. **Pasos**: conectan los valles encerrados (≥ 30 celdas) con la región principal. Los ríos cuentan como caminables (tienen vados). Las islas quedan como tierra (no se sellan).
+7. **Volcanes**: `volcanoes` celdas de montaña rodeadas de montaña, con cráter de lava de 5–12 m de radio.
+8. **Spawn**: celda de la región principal más cercana al centro.
+
+**Tiles por chunk** (`chunk.js`, 64×64, bajo demanda): cada tile toma el bioma del macro con *domain warp* (bordes orgánicos), su tile base y una decoración por hash; los pantanos tienen charcos turbios (fbm fino). Luego se rasterizan los ríos por distancia a sus segmentos (≤ medio ancho → `a`/`r`, disco de vado → `v`, montaña a ≤ 3 m del río → paso `x`) y la lava de los volcanes. El byte de cada tile es el código ASCII de su id. Se guardan en la tabla `chunks` la primera vez que alguien los necesita.
 
 ### Tiles
-| id | tile | glifo | caminable |
-|---|---|---|---|
-| `w` | océano | `~` | no |
-| `l` | lago | `~` | no |
-| `r` | río | `~` | no |
-| `v` | vado | `:` | sí |
-| `x` | cañada | `.` | sí |
-| `m` | montaña | `^` | no |
-| `s` / `c` | arena / cactus | `.` / `Y` | sí / no |
-| `n` / `o` | nieve / roca | `.` / `O` | sí / no |
-| `g` / `t` | hierba / árbol | `"` / `T` | sí / no |
-| `p` / `f` | pasto / flores | `,` / `*` | sí |
+| id | tile | glifo | caminable | bioma |
+|---|---|---|---|---|
+| `w` | océano | `~` | no | océano |
+| `l` | lago | `~` | no | lago |
+| `r` | río | `~` | no | ríos > 4 m |
+| `a` | arroyo | `~` | sí | ríos de 3–4 m |
+| `v` | vado | `:` | sí | ríos |
+| `x` | paso | `.` | sí | pasos y gargantas |
+| `m` / `K` | montaña / cumbre nevada | `^` | no | montaña |
+| `L` | lava | `~` | no | volcán |
+| `i` / `n` | hielo / nieve | `_` / `.` | sí | glaciar |
+| `n` / `o` | nieve / roca | `.` / `O` | sí / no | tundra |
+| `j` / `A` | musgo / conífera | `.` / `A` | sí / no | taiga |
+| `g` / `t` | hierba / árbol | `"` / `T` | sí / no | bosque templado |
+| `p` / `f` | pasto / flores | `,` / `*` | sí | pradera |
+| `y` / `q` | pasto seco / acacia | `,` / `T` | sí / no | sabana |
+| `s` / `c` | arena / cactus | `.` / `Y` | sí / no | desierto |
+| `b` / `u` / `z` | barro / juncos / charco turbio | `.` / `\|` / `~` | sí / sí / no | pantano |
 
-Para añadir un tile basta agregarlo a `server/world/tiles.js`; el cliente lo recibe en `init`.
+Para añadir un tile basta agregarlo a `server/world/tiles.js` (id ASCII de 1 carácter); el cliente lo recibe en `init`. Para usarlo en un bioma, agregarlo a `LOOK` en `chunk.js`.
 
 ## Cliente (`public/client.js`)
-Login → conexión WebSocket con el token → render del mapa en un `<pre>` centrado en el jugador. El tamaño de la vista se calcula con el tamaño de la ventana (`measure()`), y el render agrupa casillas consecutivas del mismo color en un solo `<span>`. El chat usa `textContent`/escape para evitar inyección de HTML.
+Login → conexión WebSocket con el token → recibe chunks alrededor del jugador (`Map "cx,cy" → string`, descarta los que quedan a más de `keep` chunks) → render del mapa en un `<pre>` centrado en el jugador. El tamaño de la vista se calcula con el tamaño de la ventana (`measure()`), y el render agrupa casillas consecutivas del mismo color en un solo `<span>`. El chat usa `textContent`/escape para evitar inyección de HTML.
 
 ## Limitaciones conocidas
 - Los tokens de sesión no caducan.
-- El mapa completo viaja en `init` al conectar (~74 KB).
+- Los chunks ya guardados no cambian si se edita el generador: mezclar código viejo y nuevo produce costuras; hay que regenerar.
+- Con el tamaño por defecto, generar el macro tarda varios segundos (también al primer `npm start` sin mundo).
 - No hay límite de frecuencia de mensajes de chat ni de intentos de login.

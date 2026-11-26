@@ -11,7 +11,8 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 
 ## Comandos
 - `npm start`: servidor en :3000 (genera el mundo si no existe).
-- `npm run generate [-- seed]`: regenera el mundo y resetea posiciones (cuentas se conservan). Con el servidor detenido.
+- `npm run generate [-- seed] [--size N --ocean N ...]`: regenera el mundo y resetea posiciones (cuentas se conservan). Con el servidor detenido.
+- `npm run viewer [-- flags]`: visor en :3001; sin flags muestra el mundo guardado, con flags una vista previa en memoria.
 
 ## Convenciones del código
 - ESM (`"type": "module"`), sin clases, sin bundler, sin TypeScript.
@@ -24,10 +25,17 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - `game.js` importa el objeto del mapa como `gameMap` porque `world` ya es el mundo bitECS.
 - Los `eid` de bitECS se reciclan: por eso `leavePlayer`/`handleMessage` comparan el `ws` guardado con el recibido.
 - El generador es determinista: no usar `Math.random()` dentro de `server/world/generate.js` (la seed aleatoria se elige en `map.js`/`scripts/generate.js`).
-- Los ríos se trazan con 4 vecinos a propósito (el movimiento permite diagonales sin "corner cutting"; con 8 vecinos se podrían cruzar).
-- Un mundo ya guardado en `data/game.db` no cambia si se edita el generador: hay que correr `npm run generate`.
-- Cambiar el tamaño del mundo o los ids de tiles invalida los mundos guardados.
+- Terminología de escalas: región 768 m (solo visor) > chunk 64 m > zona 16 m (`ZONE`, celda macro) > tile 1 m. No confundir `REGION` (768) con la zona.
+- El visor (`scripts/viewer.js`) es de solo lectura: nunca llamar a `saveChunk`/`saveWorld` desde ahí.
+- El mundo tiene dos niveles: macro (zonas de `ZONE`=16 m, `generate.js`) y tiles por chunk (`CHUNK`=64, `chunk.js`, bajo demanda). La lógica global va en el macro; `chunk.js` debe ser función pura de (macro, features, seed, cx, cy) sin mirar chunks vecinos.
+- 1 tile = 1 m². Los ids de tile deben ser **ASCII de 1 carácter**: su código es el byte guardado en el chunk y el carácter enviado al cliente (latin1).
+- El tamaño del mundo es múltiplo de 64 (lo redondea `generateWorld`).
+- Los ríos macro se trazan con 4 vecinos; a escala de tiles su ancho (≥ 3 m) evita cruces en diagonal. Los ríos > 4 m solo se cruzan por vados.
+- Ya no se sellan las regiones inalcanzables (las islas quedan como tierra): la conectividad la garantizan los pasos y los vados para la región del spawn.
+- Un mundo guardado (meta + chunks ya visitados) no cambia si se edita el generador; mezclar chunks viejos y nuevos crea costuras: correr `npm run generate`.
+- La regla de descarte de chunks (`KEEP_R` en `game.js`, `keep` en el cliente) debe ser la misma en ambos lados o el cliente se queda sin chunks.
+- Cambiar `CHUNK`, `REGION` o los ids de tiles invalida los mundos guardados.
 
 ## Ideas pendientes (no implementadas)
 - Caducidad de sesiones, límite de frecuencia de chat/login.
-- Enviar el mapa por trozos si el mundo crece (p. ej. 816×816).
+- Edición de tiles en juego (los chunks ya se guardan en la DB; bastaría `saveChunk` + avisar a los clientes).
