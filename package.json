@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server/index.js",
     "generate": "node scripts/generate.js",
-    "viewer": "node scripts/viewer.js"
+    "viewer": "node scripts/viewer.js",
+    "db": "node scripts/db.js"
   },
   "dependencies": {
     "bitecs": "^0.4.0",

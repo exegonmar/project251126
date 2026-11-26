@@ -12,6 +12,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 ## Comandos
 - `npm start`: servidor en :3000 (genera el mundo si no existe).
 - `npm run generate [-- seed] [--size N --ocean N ...]`: regenera el mundo y resetea posiciones (cuentas se conservan). Con el servidor detenido.
+- `npm run db -- backup|dump|restore <archivo>|revoke-sessions|list`: respaldo y restauración de la base (`scripts/db.js`).
 - `npm run viewer [-- flags]`: visor en :3001; sin flags muestra el mundo guardado, con flags una vista previa en memoria.
 
 ## Convenciones del código
@@ -22,6 +23,8 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - El servidor es autoritativo: validar todo lo que llega por WebSocket (`handleMessage`).
 
 ## Trampas conocidas
+- **Nunca commitear `data/` ni `backups/`**: contienen hashes de contraseñas y tokens de sesión. Ya se filtró una vez a GitHub (historial no reescrito; sesiones revocadas).
+- `scripts/db.js` no importa `server/db.js` porque ese módulo abre la base al cargarse (y `restore` la reemplaza).
 - `game.js` importa el objeto del mapa como `gameMap` porque `world` ya es el mundo bitECS.
 - Los `eid` de bitECS se reciclan: por eso `leavePlayer`/`handleMessage` comparan el `ws` guardado con el recibido.
 - El generador es determinista: no usar `Math.random()` dentro de `server/world/generate.js` (la seed aleatoria se elige en `map.js`/`scripts/generate.js`).

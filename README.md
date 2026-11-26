@@ -93,7 +93,9 @@ scripts/
   generate.js         CLI de `npm run generate`
   viewer.js           Servidor del visor (`npm run viewer`): /api/world y /api/chunk, solo lectura
   viewer.html         Página del visor (columnas Región/Chunk/Zona/Tile)
-data/game.db          Base SQLite (se crea sola, ignorar en git)
+  db.js               Respaldo, dump, restauración y revocación de sesiones (`npm run db`)
+data/game.db          Base SQLite (se crea sola). En .gitignore: contiene cuentas y tokens
+backups/              Respaldos de `npm run db` (en .gitignore)
 ```
 No hay clases: el código es funcional y los datos viven en componentes ECS (arrays por componente) y en módulos con estado simple.
 
@@ -181,6 +183,32 @@ Bloquean la vista los tiles con `opaque: true`: montaña, cumbre nevada, árbol,
 
 ## Cliente (`public/client.js`)
 Login → conexión WebSocket con el token → recibe chunks alrededor del jugador (`Map "cx,cy" → string`, descarta los que quedan a más de `keep` chunks) → render del mapa en un `<pre>` centrado en el jugador. El tamaño de la vista se calcula con el tamaño de la ventana (`measure()`), y el render agrupa casillas consecutivas del mismo color en un solo `<span>`. El chat usa `textContent`/escape para evitar inyección de HTML.
+
+## Respaldo y restauración (`npm run db`)
+`data/` y `backups/` están en `.gitignore`: la base contiene hashes de contraseñas y **tokens de sesión que no caducan**. Nunca commitearlas ni compartirlas.
+
+```bash
+npm run db -- backup                  # copia en backups/game-AAAAMMDD-HHMMSS.db (con el servidor en marcha, OK)
+npm run db -- dump                    # dump SQL de texto en backups/game-AAAAMMDD-HHMMSS.sql
+npm run db -- dump mi-dump.sql        # dump a un archivo concreto
+npm run db -- list                    # respaldos existentes (tamaño y fecha)
+npm run db -- restore backups/game-20261126-153000.db   # servidor DETENIDO
+npm run db -- restore mi-dump.sql                       # también desde un .sql
+npm run db -- revoke-sessions         # cierra la sesión de todos
+```
+- **`backup` (`.db`)**: `VACUUM INTO`, copia atómica y compacta; la forma recomendada de respaldar y restaurar.
+- **`dump` (`.sql`)**: texto legible y portable (`CREATE` + `INSERT`, BLOB como `X'hex'`); para inspeccionar, comparar o migrar. Es más grande que el `.db` por los chunks. También se puede abrir con `sqlite3 nueva.db < dump.sql`.
+- **`restore`**: detener el servidor antes. Respalda automáticamente la base actual en `backups/`, borra `game.db`/`-wal`/`-shm` y la reemplaza (copia del `.db` o ejecución del `.sql`).
+
+**Procedimiento habitual**
+1. Antes de algo riesgoso (`npm run generate`, migraciones, cambios en `db.js`): `npm run db -- backup`.
+2. Si algo sale mal: detener el servidor → `npm run db -- list` → `npm run db -- restore backups/<archivo>.db` → `npm start`.
+3. Copiar `backups/` fuera de la máquina si se quiere un respaldo real (no está en git).
+
+**Si la base se filtra** (p. ej. quedó en un commit):
+1. `npm run db -- revoke-sessions`: invalida todos los tokens (los jugadores vuelven a iniciar sesión).
+2. `git rm --cached data/game.db data/game.db-shm data/game.db-wal` y commit (si `data/` no estaba en `.gitignore`, agregarlo).
+3. Las copias quedan en el historial de git; para borrarlas habría que reescribirlo (`git filter-repo`) y hacer force push. Las contraseñas están con scrypt + sal, pero si son débiles conviene cambiarlas.
 
 ## Limitaciones conocidas
 - Los tokens de sesión no caducan.
