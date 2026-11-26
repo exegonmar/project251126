@@ -1,5 +1,5 @@
 // Catálogo de tiles. La clave es el id de 1 carácter ASCII: su código es el byte que se guarda en cada chunk.
-// Se envía tal cual al cliente para renderizar. 1 tile = 1 m².
+// Se envía tal cual al cliente para renderizar. 1 tile = 1 m². opaque = bloquea la visión (FOV).
 export const TILES = {
   w: { name: 'océano',         glyph: '~', color: '#36f', walkable: false },
   l: { name: 'lago',           glyph: '~', color: '#4af', walkable: false },
@@ -7,23 +7,23 @@ export const TILES = {
   a: { name: 'arroyo',         glyph: '~', color: '#9ee', walkable: true },
   v: { name: 'vado',           glyph: ':', color: '#9df', walkable: true },
   x: { name: 'paso',           glyph: '.', color: '#a74', walkable: true },
-  m: { name: 'montaña',        glyph: '^', color: '#888', walkable: false },
-  K: { name: 'cumbre nevada',  glyph: '^', color: '#fff', walkable: false },
+  m: { name: 'montaña',        glyph: '^', color: '#888', walkable: false, opaque: true },
+  K: { name: 'cumbre nevada',  glyph: '^', color: '#fff', walkable: false, opaque: true },
   L: { name: 'lava',           glyph: '~', color: '#f40', walkable: false },
   s: { name: 'arena',          glyph: '.', color: '#cb4', walkable: true },
-  c: { name: 'cactus',         glyph: 'Y', color: '#3a3', walkable: false },
+  c: { name: 'cactus',         glyph: 'Y', color: '#3a3', walkable: false, opaque: true },
   n: { name: 'nieve',          glyph: '.', color: '#eee', walkable: true },
-  o: { name: 'roca',           glyph: 'O', color: '#aaa', walkable: false },
+  o: { name: 'roca',           glyph: 'O', color: '#aaa', walkable: false, opaque: true },
   i: { name: 'hielo',          glyph: '_', color: '#aef', walkable: true },
   j: { name: 'musgo',          glyph: '.', color: '#596', walkable: true },
-  A: { name: 'conífera',       glyph: 'A', color: '#2a6', walkable: false },
+  A: { name: 'conífera',       glyph: 'A', color: '#2a6', walkable: false, opaque: true },
   g: { name: 'hierba',         glyph: '"', color: '#2a2', walkable: true },
-  t: { name: 'árbol',          glyph: 'T', color: '#161', walkable: false },
+  t: { name: 'árbol',          glyph: 'T', color: '#161', walkable: false, opaque: true },
   p: { name: 'pasto',          glyph: ',', color: '#7d4', walkable: true },
   f: { name: 'flores',         glyph: '*', color: '#d4d', walkable: true },
   y: { name: 'pasto seco',     glyph: ',', color: '#cc6', walkable: true },
   q: { name: 'acacia',         glyph: 'T', color: '#9a3', walkable: false },
   b: { name: 'barro',          glyph: '.', color: '#864', walkable: true },
-  u: { name: 'juncos',         glyph: '|', color: '#7a5', walkable: true },
+  u: { name: 'juncos',         glyph: '|', color: '#7a5', walkable: true, opaque: true },
   z: { name: 'charco turbio',  glyph: '~', color: '#574', walkable: false },
 };

@@ -77,7 +77,7 @@ server/
   game.js             Mundo bitECS, conexiones, bucle de tick, protocolo de mensajes
   ecs/
     components.js     Position, Player, MoveIntent, Collider
-    systems.js        movementSystem + índice de ocupación (colisiones)
+    systems.js        movementSystem + índice de ocupación (colisiones) + visión (updateVision, sees)
   world/
     tiles.js          Catálogo de tiles (glifo, color, caminable)
     noise.js          Ruido determinista (hash2, valueNoise, fbm)
@@ -86,7 +86,8 @@ server/
     chunk.js          Tiles de un chunk 64×64 a partir del macro (bajo demanda)
     map.js            Mundo en memoria: ensureWorld, getChunk (LRU), isWalkable, findSpawn
 public/
-  index.html, style.css, client.js
+  index.html, style.css, client.js (módulo ES)
+  fov.js              FOV symmetric shadowcasting, compartido con el servidor
 scripts/
   args.js             Flags de mundo compartidos (--seed, --size, --area, porcentajes)
   generate.js         CLI de `npm run generate`
@@ -101,13 +102,14 @@ No hay clases: el código es funcional y los datos viven en componentes ECS (arr
 - **`auth.js`**: usuario `[a-zA-Z0-9_]{3,16}`, contraseña de 4 a 128 caracteres. Hash `scrypt` con sal por usuario y comparación con `timingSafeEqual`. Cada login/registro crea un token (UUID) en `sessions`.
 - **`db.js`**: usa `node:sqlite` (`DatabaseSync`). `saveWorld()` guarda la meta del mundo, borra los chunks y pone `x,y = NULL` a todos los usuarios en una sola transacción. `loadChunk`/`saveChunk` leen y escriben chunks comprimidos con `node:zlib` (deflate).
 - **`game.js`**: crea el mundo bitECS (con `world.occupancy`, un `Map "x,y" → eid`) y mantiene `sockets` (eid→ws), `byUser` (userId→eid) y `views` (eid→`{cx, cy, sent}` chunks que tiene cada cliente).
-  - `joinPlayer(ws, user)`: expulsa la sesión anterior del mismo usuario, crea la entidad, envía `init`, los chunks cercanos y anuncia la entrada.
+  - `joinPlayer(ws, user)`: expulsa la sesión anterior del mismo usuario, crea la entidad, envía `init`, los chunks cercanos y los jugadores que ve (y lo muestra a quienes lo ven); difunde `online`.
   - `syncChunks(eid)`: cuando el jugador cambia de chunk envía los que falten a radio 2 (5×5) y olvida los que estén a más de 3 (el cliente aplica la misma regla).
-  - `leavePlayer(eid, ws, silent)`: guarda posición, elimina la entidad. Compara el `ws` para ignorar conexiones ya expulsadas.
+  - `leavePlayer(eid, ws, silent)`: guarda posición, manda `leave` a quienes lo veían, elimina la entidad y difunde `online`. Compara el `ws` para ignorar conexiones ya expulsadas.
   - `handleMessage(eid, ws, raw)`: valida y traduce `move` a `MoveIntent` (1 por tick) y difunde `chat` (máx. 200 caracteres).
-  - `startLoop()`: tick cada 100 ms; ejecuta `movementSystem`, difunde `moves` solo si alguien se movió y sincroniza sus chunks.
+  - `startLoop()`: tick cada 100 ms; ejecuta `movementSystem`, recalcula la visión de quien se movió, `syncVisibility` y sincroniza sus chunks.
+  - `syncVisibility(moved)`: por cada jugador compara a quién ve (`sees`) con lo que ya tiene dibujado (`views[eid].players`): manda `moves` con los nuevos o movidos y `leave` con los que salieron de la vista. Los jugadores **nunca** se difunden a todos.
 - **`ecs/components.js`**: `Position {x,y}`, `Player {userId,name}`, `MoveIntent {dx,dy}`, `Collider` (tag que bloquea el paso). bitECS 0.4: objetos con arrays (SoA).
-- **`ecs/systems.js`**: `movementSystem` aplica cada `MoveIntent` si el destino es caminable y no está ocupado por otro `Collider`; `occupy/vacate/isOccupied` mantienen el índice de ocupación.
+- **`ecs/systems.js`**: `movementSystem` aplica cada `MoveIntent` si el destino es caminable y no está ocupado por otro `Collider`; `occupy/vacate/isOccupied` mantienen el índice de ocupación. `updateVision` guarda en `world.vision` (eid → Set de `y*width+x`) el FOV de radio `FOV_RADIUS` = 20; `sees(a, b)` consulta si b está en el FOV de a.
 - **`world/map.js`**: objeto `world {seed,width,height,spawn}`. `getChunk(cx,cy)` busca en una caché LRU (4096 chunks ≈ 16 MB), si no en la DB y si no lo genera y lo guarda. `isWalkable(x,y)` lee el byte del chunk y lo consulta en una tabla `WALK[código]`. `findSpawn` busca en anillos una casilla libre cerca del spawn.
 - `index.js` usa `perMessageDeflate` en el WebSocket: los chunks viajan comprimidos.
 
@@ -116,10 +118,11 @@ No hay clases: el código es funcional y los datos viven en componentes ECS (arr
 |---|---|---|
 | cliente → servidor | `move` | `{dx, dy}` (se normaliza a -1, 0, 1) |
 | cliente → servidor | `chat` | `{text}` |
-| servidor → cliente | `init` | `{selfId, width, height, chunk, keep, tileset, players}` (`chunk` = lado en tiles, `keep` = radio de descarte) |
+| servidor → cliente | `init` | `{selfId, width, height, chunk, keep, fov, tileset, players}` (`chunk` = lado en tiles, `keep` = radio de descarte, `fov` = radio de visión; `players` solo uno mismo) |
 | servidor → cliente | `chunks` | `{list: [{cx, cy, data}]}`: `data` es un string de `chunk²` ids de tile (fila por fila) |
-| servidor → cliente | `join` / `leave` | `{player}` / `{id}` |
-| servidor → cliente | `moves` | `{players: [{id,name,x,y}]}` solo los que se movieron |
+| servidor → cliente | `moves` | `{players: [{id,name,x,y}]}`: jugadores que entraron a tu vista o se movieron dentro de ella (incluido uno mismo) |
+| servidor → cliente | `leave` | `{id}`: salió de tu vista o se desconectó |
+| servidor → cliente | `online` | `{names}`: todos los conectados (panel lateral), a todos |
 | servidor → cliente | `chat` | `{from, text, ts}` (`from: null` = mensaje del sistema) |
 
 Códigos de cierre: `4000` sesión iniciada en otro lugar, `4001` no autenticado.
@@ -146,26 +149,35 @@ Códigos de cierre: `4000` sesión iniciada en otro lugar, `4001` no autenticado
 **Tiles por chunk** (`chunk.js`, 64×64, bajo demanda): cada tile toma el bioma del macro con *domain warp* (bordes orgánicos), su tile base y una decoración por hash; los pantanos tienen charcos turbios (fbm fino). Luego se rasterizan los ríos por distancia a sus segmentos (≤ medio ancho → `a`/`r`, disco de vado → `v`, montaña a ≤ 3 m del río → paso `x`) y la lava de los volcanes. El byte de cada tile es el código ASCII de su id. Se guardan en la tabla `chunks` la primera vez que alguien los necesita.
 
 ### Tiles
-| id | tile | glifo | caminable | bioma |
-|---|---|---|---|---|
-| `w` | océano | `~` | no | océano |
-| `l` | lago | `~` | no | lago |
-| `r` | río | `~` | no | ríos > 4 m |
-| `a` | arroyo | `~` | sí | ríos de 3–4 m |
-| `v` | vado | `:` | sí | ríos |
-| `x` | paso | `.` | sí | pasos y gargantas |
-| `m` / `K` | montaña / cumbre nevada | `^` | no | montaña |
-| `L` | lava | `~` | no | volcán |
-| `i` / `n` | hielo / nieve | `_` / `.` | sí | glaciar |
-| `n` / `o` | nieve / roca | `.` / `O` | sí / no | tundra |
-| `j` / `A` | musgo / conífera | `.` / `A` | sí / no | taiga |
-| `g` / `t` | hierba / árbol | `"` / `T` | sí / no | bosque templado |
-| `p` / `f` | pasto / flores | `,` / `*` | sí | pradera |
-| `y` / `q` | pasto seco / acacia | `,` / `T` | sí / no | sabana |
-| `s` / `c` | arena / cactus | `.` / `Y` | sí / no | desierto |
-| `b` / `u` / `z` | barro / juncos / charco turbio | `.` / `\|` / `~` | sí / sí / no | pantano |
+| id | tile | glifo | caminable | opaco | bioma |
+|---|---|---|---|---|---|
+| `w` | océano | `~` | no | no | océano |
+| `l` | lago | `~` | no | no | lago |
+| `r` | río | `~` | no | no | ríos > 4 m |
+| `a` | arroyo | `~` | sí | no | ríos de 3–4 m |
+| `v` | vado | `:` | sí | no | ríos |
+| `x` | paso | `.` | sí | no | pasos y gargantas |
+| `m` / `K` | montaña / cumbre nevada | `^` | no | sí | montaña |
+| `L` | lava | `~` | no | no | volcán |
+| `i` / `n` | hielo / nieve | `_` / `.` | sí | no | glaciar |
+| `n` / `o` | nieve / roca | `.` / `O` | sí / no | no / sí | tundra |
+| `j` / `A` | musgo / conífera | `.` / `A` | sí / no | no / sí | taiga |
+| `g` / `t` | hierba / árbol | `"` / `T` | sí / no | no / sí | bosque templado |
+| `p` / `f` | pasto / flores | `,` / `*` | sí | no | pradera |
+| `y` / `q` | pasto seco / acacia | `,` / `T` | sí / no | no | sabana |
+| `s` / `c` | arena / cactus | `.` / `Y` | sí / no | no / sí | desierto |
+| `b` / `u` / `z` | barro / juncos / charco turbio | `.` / `\|` / `~` | sí / sí / no | no / sí / no | pantano |
+
+`opaco` = bloquea la visión (campo `opaque`).
 
 Para añadir un tile basta agregarlo a `server/world/tiles.js` (id ASCII de 1 carácter); el cliente lo recibe en `init`. Para usarlo en un bioma, agregarlo a `LOOK` en `chunk.js`.
+
+## Campo de visión (FOV)
+`public/fov.js` implementa *symmetric shadowcasting* (Albert Ford) con radio 20 m y círculo redondeado. Es **simétrico** (si A ve a B, B ve a A) y lo usan los dos lados:
+- **Servidor**: `updateVision` al moverse o entrar; `syncVisibility` envía a cada cliente solo los jugadores en su FOV (anti-trampa: lo que no ves no viaja por la red).
+- **Cliente**: calcula el mismo FOV en cada render para dibujar el terreno: lo visible con color, lo ya visto en la sesión en gris (`#444`, sin jugadores), lo nunca visto en blanco. Un chunk que aún no llegó cuenta como opaco.
+
+Bloquean la vista los tiles con `opaque: true`: montaña, cumbre nevada, árbol, conífera, roca, cactus y juncos. Fuera del mundo también es opaco.
 
 ## Cliente (`public/client.js`)
 Login → conexión WebSocket con el token → recibe chunks alrededor del jugador (`Map "cx,cy" → string`, descarta los que quedan a más de `keep` chunks) → render del mapa en un `<pre>` centrado en el jugador. El tamaño de la vista se calcula con el tamaño de la ventana (`measure()`), y el render agrupa casillas consecutivas del mismo color en un solo `<span>`. El chat usa `textContent`/escape para evitar inyección de HTML.

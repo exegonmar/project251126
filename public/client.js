@@ -1,3 +1,5 @@
+import { computeFov } from './fov.js';
+
 const $ = (id) => document.getElementById(id);
 
 // Teclas estilo DCSS (vi-keys) + flechas + numpad.
@@ -29,7 +31,15 @@ let ws, tileset = {}, selfId = null;
 // a más de keepR chunks del jugador (la misma regla que aplica el servidor).
 const chunks = new Map();
 let chunkSize = 64, keepR = 3;
-const players = new Map(); // id -> {id, name, x, y}
+const players = new Map(); // id -> {id, name, x, y}: solo los que el servidor dice que vemos
+let online = [];           // nombres de todos los conectados
+
+// Campo de visión (mismo algoritmo que el servidor). Claves y*worldW+x.
+// visible = lo que se ve ahora; memory = todo lo visto en la sesión (se dibuja en gris).
+const MEMORY_COLOR = '#444';
+let worldW = 0, worldH = 0, fovR = 20;
+let visible = new Set();
+const memory = new Set();
 
 // ---------- Login ----------
 $('login-form').addEventListener('submit', async (e) => {
@@ -57,6 +67,10 @@ function connect(token) {
       chunks.clear();
       chunkSize = msg.chunk;
       keepR = msg.keep;
+      worldW = msg.width;
+      worldH = msg.height;
+      fovR = msg.fov;
+      memory.clear();
       tileset = msg.tileset;
       selfId = msg.selfId;
       players.clear();
@@ -64,9 +78,9 @@ function connect(token) {
       $('login').hidden = true;
       $('game').hidden = false;
       measure();
-    } else if (msg.t === 'join') {
-      players.set(msg.player.id, msg.player);
-    } else if (msg.t === 'leave') {
+    } else if (msg.t === 'online') {
+      online = msg.names;
+    } else if (msg.t === 'leave') { // salió de la vista o se desconectó
       players.delete(msg.id);
     } else if (msg.t === 'chunks') {
       msg.list.forEach((c) => chunks.set(`${c.cx},${c.cy}`, c.data));
@@ -104,13 +118,31 @@ function evictChunks(me) {
   }
 }
 
+// Un chunk que todavía no llegó cuenta como opaco (se recalcula al llegar).
+function isOpaque(x, y) {
+  if (x < 0 || y < 0 || x >= worldW || y >= worldH) return true;
+  const id = tileAt(x, y);
+  return id === undefined || !!tileset[id].opaque;
+}
+
+function updateFov(me) {
+  visible = new Set();
+  computeFov(me.x, me.y, fovR, isOpaque, (x, y) => {
+    if (x < 0 || y < 0 || x >= worldW || y >= worldH) return;
+    const k = y * worldW + x;
+    visible.add(k);
+    memory.add(k);
+  });
+}
+
 function render() {
   const me = players.get(selfId);
   if (!me) return;
   evictChunks(me);
+  updateFov(me);
 
   const at = new Map();
-  for (const p of players.values()) at.set(`${p.x},${p.y}`, p);
+  for (const p of players.values()) if (visible.has(p.y * worldW + p.x)) at.set(`${p.x},${p.y}`, p);
 
   const ox = me.x - Math.floor(viewW / 2);
   const oy = me.y - Math.floor(viewH / 2);
@@ -130,8 +162,10 @@ function render() {
         html += `<span class="${p.id === selfId ? 'me' : 'other'}" title="${esc(p.name)}">@</span>`;
         continue;
       }
-      const tile = tileset[tileAt(x, y)];
-      const c = tile ? tile.color : null;
+      const k = y * worldW + x;
+      const seen = visible.has(k), known = seen || memory.has(k);
+      const tile = known && x >= 0 && y >= 0 && x < worldW ? tileset[tileAt(x, y)] : undefined;
+      const c = tile ? (seen ? tile.color : MEMORY_COLOR) : null;
       if (c !== color) { flush(); color = c; }
       run += tile ? esc(tile.glyph) : ' ';
     }
@@ -141,8 +175,8 @@ function render() {
   $('map').innerHTML = html;
   $('status').textContent =
     `${me.name}  (${me.x},${me.y})   hjkl yubn: mover   t: chat`;
-  $('players').innerHTML = [...players.values()]
-    .map((p) => `<li class="${p.id === selfId ? 'me' : ''}">@ ${esc(p.name)}</li>`).join('');
+  $('players').innerHTML = online
+    .map((name) => `<li class="${name === me.name ? 'me' : ''}">@ ${esc(name)}</li>`).join('');
 }
 
 function addChat(from, text) {

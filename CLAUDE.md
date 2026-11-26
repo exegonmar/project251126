@@ -33,6 +33,9 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - Los ríos macro se trazan con 4 vecinos; a escala de tiles su ancho (≥ 3 m) evita cruces en diagonal. Los ríos > 4 m solo se cruzan por vados.
 - Ya no se sellan las regiones inalcanzables (las islas quedan como tierra): la conectividad la garantizan los pasos y los vados para la región del spawn.
 - Un mundo guardado (meta + chunks ya visitados) no cambia si se edita el generador; mezclar chunks viejos y nuevos crea costuras: correr `npm run generate`.
+- `public/fov.js` lo importan el cliente y el servidor (`server/ecs/systems.js`): ESM puro, sin dependencias ni APIs de Node/navegador. Debe seguir siendo **simétrico** (la visibilidad entre jugadores depende de eso).
+- `client.js` es un módulo ES (`<script type="module">`): no hay globales.
+- Los jugadores se envían filtrados por FOV (`syncVisibility` en `game.js`), nunca con `broadcast`. `broadcast` solo para chat y `online`.
 - La regla de descarte de chunks (`KEEP_R` en `game.js`, `keep` en el cliente) debe ser la misma en ambos lados o el cliente se queda sin chunks.
 - Cambiar `CHUNK`, `REGION` o los ids de tiles invalida los mundos guardados.
 

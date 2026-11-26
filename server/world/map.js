@@ -12,9 +12,12 @@ const CACHE_MAX = 4096; // chunks en memoria (4 KB cada uno ≈ 16 MB)
 const cache = new Map(); // clave numérica -> Uint8Array; el orden del Map sirve de LRU
 let ctx = null;          // datos para generar chunks (ver chunk.js)
 
-// Caminable por código de carácter del tile.
-const WALK = new Uint8Array(128);
-for (const [id, t] of Object.entries(TILES)) WALK[id.charCodeAt(0)] = t.walkable ? 1 : 0;
+// Caminable / opaco por código de carácter del tile.
+const WALK = new Uint8Array(128), OPAQUE = new Uint8Array(128);
+for (const [id, t] of Object.entries(TILES)) {
+  WALK[id.charCodeAt(0)] = t.walkable ? 1 : 0;
+  OPAQUE[id.charCodeAt(0)] = t.opaque ? 1 : 0;
+}
 
 // Carga el mundo de la DB; si no existe, lo genera con los valores por defecto y lo guarda.
 export function ensureWorld() {
@@ -52,11 +55,15 @@ export function getChunk(cx, cy) {
   return c;
 }
 
-export function isWalkable(x, y) {
-  if (x < 0 || y < 0 || x >= world.width || y >= world.height) return false;
-  const c = getChunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
-  return WALK[c[(y % CHUNK) * CHUNK + (x % CHUNK)]] === 1;
+export const inBounds = (x, y) => x >= 0 && y >= 0 && x < world.width && y < world.height;
+
+// Código del tile en (x, y); asume coordenadas dentro del mundo.
+function tileCode(x, y) {
+  return getChunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK))[(y % CHUNK) * CHUNK + (x % CHUNK)];
 }
+
+export const isWalkable = (x, y) => inBounds(x, y) && WALK[tileCode(x, y)] === 1;
+export const isOpaque = (x, y) => !inBounds(x, y) || OPAQUE[tileCode(x, y)] === 1; // fuera del mundo tapa
 
 // Busca una casilla libre cerca del spawn del mundo.
 export function findSpawn(isOccupied) {
