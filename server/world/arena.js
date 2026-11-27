@@ -1,0 +1,31 @@
+// Arena de pruebas (`npm run arena`): círculo de piedra de un solo chunk con obstáculos para probar
+// combate, FOV y persecución. Función pura (mismo resultado siempre), como chunk.js.
+import { CHUNK } from './generate.js';
+
+export const ARENA_SIZE = CHUNK; // 64×64 m: un chunk (debe ser múltiplo de CHUNK)
+const C = ARENA_SIZE / 2;        // centro (spawn)
+const R = 28;                    // radio del círculo de piedra
+
+function tileAt(x, y) {
+  const dx = x - C, dy = y - C, d = Math.hypot(dx, dy);
+  if (d > R) return 'M';                                              // muro exterior
+  // Columnas 2×2 en anillo (radio 13): tapan vista y paso.
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4, px = Math.round(C + 13 * Math.cos(a)), py = Math.round(C + 13 * Math.sin(a));
+    if (x >= px && x <= px + 1 && y >= py && y <= py + 1) return 'C';
+  }
+  if (Math.hypot(x - 44, y - 20) <= 3.5) return 'l';                  // estanque: bloquea el paso, no la vista
+  if (x >= 14 && x <= 20 && y >= 38 && y <= 44) return 'u';           // juncos: caminables, tapan la vista
+  if ((x === 20 && y === 17) || (x === 23 && y === 15) || (x === 18 && y === 21)) return 't'; // árboles
+  // Pasillo estrecho: dos muros paralelos con una fila libre (y = 47) entre ellos.
+  if ((y === 46 || y === 48) && x >= 34 && x <= 48) return 'M';
+  return 'S';
+}
+
+export function arenaChunk(cx, cy) {
+  const bytes = new Uint8Array(CHUNK * CHUNK);
+  for (let y = 0; y < CHUNK; y++) {
+    for (let x = 0; x < CHUNK; x++) bytes[y * CHUNK + x] = tileAt(cx * CHUNK + x, cy * CHUNK + y).charCodeAt(0);
+  }
+  return bytes;
+}

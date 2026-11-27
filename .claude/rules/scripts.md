@@ -1,0 +1,13 @@
+---
+paths:
+  - "scripts/**"
+---
+
+# Scripts (CLI y herramientas)
+
+- `generate.js` y `viewer.js` comparten los flags de mundo de `args.js` (`parseWorldArgs`): un flag nuevo se agrega ahí y en el README.
+- `viewer.js` (+ `viewer.html`) es de **solo lectura**: nunca `saveChunk`/`saveWorld`. Con flags hace una vista previa en memoria. Controles iguales al juego (vi + flechas + numpad).
+- `db.js` **no importa `server/db.js`** (ese módulo abre la base al cargarse y `restore` la reemplaza). `restore` exige el servidor detenido y respalda antes en `backups/`.
+- `arena.js` borra `data/arena.db*` y pone `ARENA`, `DB_FILE` y `PORT` **antes** de un `import()` dinámico de `server/index.js` (db.js y map.js leen el entorno al cargarse). Puerto propio (3002) para no mezclar la sesión del navegador.
+- Los scripts que sirven una página la abren con `open`/`xdg-open`/`start` (mismo patrón en `viewer.js` y `arena.js`).
+- `data/` y `backups/` nunca van a git.

@@ -1,11 +1,12 @@
 import { DatabaseSync } from 'node:sqlite';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const dbPath = join(root, 'data', 'game.db');
+// DB_FILE permite otra base (la arena usa data/arena.db); relativa a la raíz del proyecto.
+const dbPath = process.env.DB_FILE ? resolve(root, process.env.DB_FILE) : join(root, 'data', 'game.db');
 mkdirSync(dirname(dbPath), { recursive: true });
 
 export const db = new DatabaseSync(dbPath);
@@ -44,7 +45,21 @@ db.exec(`
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created INTEGER NOT NULL DEFAULT (unixepoch())
   );
+  -- owner NULL = en el suelo en (x, y). base = id del catálogo (server/rules/items.js).
+  CREATE TABLE IF NOT EXISTS items (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner    INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    x        INTEGER,
+    y        INTEGER,
+    base     TEXT NOT NULL,
+    equipped INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS items_owner ON items(owner);
 `);
+// Migración: personaje D&D (JSON, ver server/rules/dnd.js). NULL = se crea al entrar.
+if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'stats')) {
+  db.exec('ALTER TABLE users ADD COLUMN stats TEXT');
+}
 
 const q = {
   insertUser: db.prepare('INSERT INTO users (username, pass_hash, salt) VALUES (?, ?, ?)'),
@@ -55,6 +70,13 @@ const q = {
   userByToken: db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?'),
   chunk: db.prepare('SELECT data FROM chunks WHERE cx = ? AND cy = ?'),
   saveChunk: db.prepare('INSERT OR REPLACE INTO chunks (cx, cy, data) VALUES (?, ?, ?)'),
+  saveStats: db.prepare('UPDATE users SET stats = ? WHERE id = ?'),
+  insertItem: db.prepare('INSERT INTO items (owner, x, y, base, equipped) VALUES (?, ?, ?, ?, ?)'),
+  inventory: db.prepare('SELECT id, base, equipped FROM items WHERE owner = ? ORDER BY id'),
+  ground: db.prepare('SELECT id, x, y, base FROM items WHERE owner IS NULL ORDER BY id'),
+  giveItem: db.prepare('UPDATE items SET owner = ?, x = NULL, y = NULL, equipped = 0 WHERE id = ?'),
+  groundItem: db.prepare('UPDATE items SET owner = NULL, x = ?, y = ?, equipped = 0 WHERE id = ?'),
+  setEquipped: db.prepare('UPDATE items SET equipped = ? WHERE id = ?'),
 };
 
 // Guarda el mundo (meta + mapa macro comprimido), borra los chunks y resetea las posiciones
@@ -68,6 +90,7 @@ export function saveWorld(w) {
         deflateSync(JSON.stringify(w.features)), w.spawn.x, w.spawn.y);
     db.exec('DELETE FROM chunks');
     db.exec('UPDATE users SET x = NULL, y = NULL');
+    db.exec('DELETE FROM items WHERE owner IS NULL'); // los objetos del suelo quedaban en el mundo viejo
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');
@@ -100,3 +123,21 @@ export const getUserById = (id) => q.userById.get(id);
 export const savePosition = (id, x, y) => q.savePos.run(x, y, id);
 export const createSession = (token, userId) => q.insertSession.run(token, userId);
 export const getUserByToken = (token) => q.userByToken.get(token);
+
+// ---------- Personaje e items ----------
+export const saveStats = (id, stats) => q.saveStats.run(JSON.stringify(stats), id);
+// Crea un objeto: de un jugador (owner) o en el suelo (owner = null, con x, y). Devuelve el id.
+export const createItem = (owner, base, { x = null, y = null, equipped = false } = {}) =>
+  Number(q.insertItem.run(owner, x, y, base, equipped ? 1 : 0).lastInsertRowid);
+export const loadInventory = (userId) =>
+  q.inventory.all(userId).map((r) => ({ id: r.id, base: r.base, equipped: r.equipped === 1 }));
+export const loadGroundItems = () => q.ground.all();
+// Varios cambios en una transacción (recoger/soltar/morir mueven varios objetos a la vez).
+function tx(fn) {
+  db.exec('BEGIN');
+  try { fn(); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
+}
+export const giveItems = (ids, owner) => tx(() => ids.forEach((id) => q.giveItem.run(owner, id)));
+export const groundItems = (ids, x, y) => tx(() => ids.forEach((id) => q.groundItem.run(x, y, id)));
+export const saveEquipped = (items) => tx(() => items.forEach((i) => q.setEquipped.run(i.equipped ? 1 : 0, i.id)));
+export const deleteGroundItems = () => db.exec('DELETE FROM items WHERE owner IS NULL');

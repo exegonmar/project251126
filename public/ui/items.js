@@ -1,0 +1,106 @@
+// Inventario, recoger y soltar (como DCSS). Arma los menús de ui/menu.js sobre el catálogo de objetos
+// que manda el servidor en `init`. El cliente solo envía intenciones (`pickup`, `drop`, `equip`).
+import { menu, letterFor } from './menu.js';
+import { esc } from './keys.js';
+
+const GROUPS = { arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos' };
+const ORDER = ['arma', 'armadura', 'escudo'];
+
+// [{id, base, equipped}] → filas de menú ordenadas por categoría, nombre e id (así se asignan las letras).
+export function rows(items, catalog) {
+  const rank = (c) => (ORDER.includes(c) ? ORDER.indexOf(c) : ORDER.length);
+  return items
+    .map((i) => ({ id: i.id, equipped: !!i.equipped, name: catalog[i.base].name, cat: catalog[i.base].cat, base: i.base }))
+    .map((r) => ({ ...r, group: GROUPS[r.cat] ?? 'Otros' }))
+    .sort((a, b) => rank(a.cat) - rank(b.cat) || a.name.localeCompare(b.name) || a.id - b.id);
+}
+
+// Estadísticas D&D del objeto para la ficha.
+function stats(it) {
+  const crit = (c) => `${c[0] < 20 ? `${c[0]}–20` : '20'}/×${c[1]}`;
+  const sg = (n) => (n >= 0 ? `+${n}` : `${n}`);
+  if (it.cat === 'arma') {
+    return [`Arma ${it.prof}, ${it.hands === 2 ? 'a dos manos' : it.light ? 'ligera' : 'a una mano'}`,
+      `Daño ${it.dmg} (${it.dmgType}), crítico ${crit(it.crit)}`, `Peso ${it.lb} lb, coste ${it.cost}`];
+  }
+  return [
+    it.cat === 'armadura' ? `Armadura ${it.weight}` : 'Escudo',
+    `Bono a la CA ${sg(it.ac)}, Des máx. ${it.maxDex ?? '—'}, penalizador ${it.penalty}, fallo arcano ${it.arcane} %`,
+    ...(it.speed ? [`Velocidad ${it.speed} pies`] : []),
+    `Peso ${it.lb} lb, coste ${it.cost}`,
+  ];
+}
+
+// ctx: { self(), catalog(), send(msg), open(view) }  (open(null) cierra el panel)
+export function inventoryMenu(ctx) {
+  const inv = menu({
+    title: 'Inventario',
+    items: () => rows(ctx.self()?.items ?? [], ctx.catalog()),
+    help: 'letra o Enter: ver objeto · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
+    onPick: (row) => ctx.open(itemView(ctx, row.id, inv)),
+  });
+  return inv;
+}
+
+// Tecla para equipar/quitar según la categoría (como DCSS): w empuña armas, W se pone armaduras y escudos.
+const equipKey = (cat) => (cat === 'arma' ? 'w' : 'W');
+
+// Menú de lo que se puede empuñar (w) o poner (W). Cada objeto conserva su letra del inventario
+// (como DCSS). Elegir algo equipado lo quita.
+export function equipMenu(ctx, cats, title) {
+  return menu({
+    title,
+    items: () => rows(ctx.self()?.items ?? [], ctx.catalog())
+      .map((r, i) => ({ ...r, letter: letterFor(i) }))
+      .filter((r) => cats.includes(r.cat)),
+    help: 'letra o Enter: equipar / quitar · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
+    onPick: (row) => {
+      ctx.send({ t: 'equip', id: row.id });
+      return 'close';
+    },
+  });
+}
+
+// Ficha de un objeto del inventario con sus acciones.
+function itemView(ctx, id, back) {
+  const cat = () => ctx.catalog()[(ctx.self()?.items ?? []).find((i) => i.id === id)?.base]?.cat;
+  return {
+    onKey: (e) => {
+      if (e.key === 'Escape') return void ctx.open(back);
+      if (e.key === equipKey(cat()) || e.key === 'Enter') ctx.send({ t: 'equip', id });
+      if (e.key === 'd') {
+        ctx.send({ t: 'drop', ids: [id] });
+        ctx.open(back);
+      }
+    },
+    render: () => {
+      const it = (ctx.self()?.items ?? []).find((i) => i.id === id);
+      if (!it) return '<div class="menu-empty">(ya no lo tienes)</div><div class="menu-help">Esc: volver</div>';
+      const c = ctx.catalog()[it.base];
+      return `<div class="menu-title ${it.equipped ? 'eq' : ''}">${esc(c.name)}${it.equipped ? ' (equipado)' : ''}</div>`
+        + stats(c).map((l) => `<div>${esc(l)}</div>`).join('')
+        + `<div class="menu-help">${equipKey(c.cat)} / Enter: ${it.equipped ? 'quitar' : c.cat === 'arma' ? 'empuñar' : 'ponerse'} · d: soltar · Esc: volver</div>`;
+    },
+  };
+}
+
+export function dropMenu(ctx) {
+  return menu({
+    title: 'Soltar',
+    multi: true,
+    items: () => rows(ctx.self()?.items ?? [], ctx.catalog()),
+    help: 'letra / Espacio: marcar · , : todos · Enter: soltar · Esc: cancelar',
+    onConfirm: (ids) => ctx.send({ t: 'drop', ids }),
+  });
+}
+
+// pile(): items [{id, base}] del montón donde está el jugador (o []).
+export function pickupMenu(ctx, pile) {
+  return menu({
+    title: 'Recoger',
+    multi: true,
+    items: () => rows(pile(), ctx.catalog()),
+    help: 'letra / Espacio: marcar · , : todos · Enter: recoger · Esc: cancelar',
+    onConfirm: (ids) => ctx.send({ t: 'pickup', ids }),
+  });
+}

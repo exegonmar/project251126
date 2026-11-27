@@ -1,15 +1,13 @@
+// Cliente: red, estado y render del mapa. Las ventanas (inventario, hoja, menús) están en ui/.
+// El cliente no decide nada del juego: envía intenciones y dibuja lo que el servidor confirma.
 import { computeFov } from './fov.js';
+import { dirOf, esc } from './ui/keys.js';
+import { addLog } from './ui/log.js';
+import { sheetView } from './ui/sheet.js';
+import { inventoryMenu, dropMenu, pickupMenu, equipMenu } from './ui/items.js';
 
 const $ = (id) => document.getElementById(id);
 
-// Teclas estilo DCSS (vi-keys) + flechas + numpad.
-const KEYS = {
-  h: [-1, 0], j: [0, 1], k: [0, -1], l: [1, 0],
-  y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1],
-  ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowRight: [1, 0],
-  Numpad4: [-1, 0], Numpad2: [0, 1], Numpad8: [0, -1], Numpad6: [1, 0],
-  Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1],
-};
 // Tamaño de la vista en casillas: se calcula según el tamaño de la ventana (ver measure()).
 let viewW = 61, viewH = 25;
 const probe = document.createElement('span');
@@ -26,13 +24,16 @@ function measure() {
 }
 window.addEventListener('resize', () => { measure(); render(); });
 
-let ws, tileset = {}, selfId = null;
+let ws, tileset = {}, catalog = {}, selfId = null;
 // Chunks recibidos: "cx,cy" -> string de chunkSize² ids de tile. Se descartan los que quedan
 // a más de keepR chunks del jugador (la misma regla que aplica el servidor).
 const chunks = new Map();
 let chunkSize = 64, keepR = 3;
-const players = new Map(); // id -> {id, name, x, y}: solo los que el servidor dice que vemos
-let online = [];           // nombres de todos los conectados
+// Entidades que el servidor dice que vemos: id de red -> {id, kind, name, glyph, color, x, y, ghost?, down?, items?}
+const ents = new Map();
+let self = null;     // {sheet, items, combat, down}: hoja e inventario propios (mensaje `self`)
+let online = [];     // nombres de todos los conectados
+let overlay = null;  // ventana abierta: {onKey(e) → 'close'?, render() → html} o null
 
 // Campo de visión (mismo algoritmo que el servidor). Claves y*worldW+x.
 // visible = lo que se ve ahora; memory = todo lo visto en la sesión (se dibuja en gris).
@@ -57,53 +58,50 @@ $('login-form').addEventListener('submit', async (e) => {
 });
 
 // ---------- Red ----------
+// Un handler por mensaje del servidor (agregar un mensaje = agregar una entrada).
+const ON = {
+  init(msg) {
+    chunks.clear();
+    ents.clear();
+    memory.clear();
+    chunkSize = msg.chunk;
+    keepR = msg.keep;
+    worldW = msg.width;
+    worldH = msg.height;
+    fovR = msg.fov;
+    tileset = msg.tileset;
+    catalog = msg.items;
+    selfId = msg.selfId;
+    msg.ents.forEach((p) => ents.set(p.id, p));
+    $('login').hidden = true;
+    $('game').hidden = false;
+    measure();
+  },
+  self(msg) { self = msg; },
+  online(msg) { online = msg.names; },
+  chunks(msg) { msg.list.forEach((c) => chunks.set(`${c.cx},${c.cy}`, c.data)); },
+  ents(msg) { msg.list.forEach((p) => ents.set(p.id, p)); },
+  gone(msg) { msg.ids.forEach((id) => ents.delete(id)); },
+  log(msg) { addLog(msg.kind, msg.text); return false; },
+  chat(msg) { addLog(msg.from ? 'chat' : 'sys', msg.text, msg.from); return false; },
+};
+
 function connect(token) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
-
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
-    if (msg.t === 'init') {
-      chunks.clear();
-      chunkSize = msg.chunk;
-      keepR = msg.keep;
-      worldW = msg.width;
-      worldH = msg.height;
-      fovR = msg.fov;
-      memory.clear();
-      tileset = msg.tileset;
-      selfId = msg.selfId;
-      players.clear();
-      msg.players.forEach((p) => players.set(p.id, p));
-      $('login').hidden = true;
-      $('game').hidden = false;
-      measure();
-    } else if (msg.t === 'online') {
-      online = msg.names;
-    } else if (msg.t === 'leave') { // salió de la vista o se desconectó
-      players.delete(msg.id);
-    } else if (msg.t === 'chunks') {
-      msg.list.forEach((c) => chunks.set(`${c.cx},${c.cy}`, c.data));
-    } else if (msg.t === 'moves') {
-      msg.players.forEach((p) => players.set(p.id, p));
-    } else if (msg.t === 'chat') {
-      addChat(msg.from, msg.text);
-      return;
-    }
-    render();
+    if (Object.hasOwn(ON, msg.t) && ON[msg.t](msg) !== false) render();
   };
-
   ws.onclose = (e) => {
     if (e.code === 4001) sessionStorage.removeItem('token');
-    addChat(null, `Desconectado${e.reason ? ': ' + e.reason : ''}.`);
+    addLog('sys', `Desconectado${e.reason ? ': ' + e.reason : ''}.`);
   };
 }
 
 const send = (msg) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
 
 // ---------- Render ----------
-const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-
 function tileAt(x, y) {
   if (x < 0 || y < 0) return undefined;
   const c = chunks.get(`${Math.floor(x / chunkSize)},${Math.floor(y / chunkSize)}`);
@@ -135,14 +133,33 @@ function updateFov(me) {
   });
 }
 
+// Qué se dibuja si varias entidades comparten casilla: vivos > fantasmas > montones.
+const rank = (p) => (p.kind === 'pile' ? 0 : p.ghost ? 1 : 2);
+
+function entHtml(p) {
+  const cls = p.id === selfId ? 'me' : p.kind === 'player' ? 'other' : '';
+  const extra = [cls, p.ghost ? 'ghost' : '', p.down ? 'down' : ''].join(' ').trim();
+  const style = p.kind === 'player' ? '' : ` style="color:${esc(p.color)}"`;
+  return `<span class="${extra}"${style} title="${esc(p.name)}">${esc(p.glyph)}</span>`;
+}
+
+function hpColor(hp, max) {
+  const r = hp / max;
+  return r > 0.66 ? 'hp-ok' : r > 0.33 ? 'hp-mid' : 'hp-low';
+}
+
 function render() {
-  const me = players.get(selfId);
+  const me = ents.get(selfId);
   if (!me) return;
   evictChunks(me);
   updateFov(me);
 
   const at = new Map();
-  for (const p of players.values()) if (visible.has(p.y * worldW + p.x)) at.set(`${p.x},${p.y}`, p);
+  for (const p of ents.values()) {
+    if (!visible.has(p.y * worldW + p.x)) continue;
+    const k = `${p.x},${p.y}`, cur = at.get(k);
+    if (!cur || rank(p) > rank(cur) || p.id === selfId) at.set(k, p);
+  }
 
   const ox = me.x - Math.floor(viewW / 2);
   const oy = me.y - Math.floor(viewH / 2);
@@ -159,7 +176,7 @@ function render() {
       if (p) {
         flush();
         color = null;
-        html += `<span class="${p.id === selfId ? 'me' : 'other'}" title="${esc(p.name)}">@</span>`;
+        html += entHtml(p);
         continue;
       }
       const k = y * worldW + x;
@@ -173,43 +190,77 @@ function render() {
     html += '\n';
   }
   $('map').innerHTML = html;
-  $('status').textContent =
-    `${me.name}  (${me.x},${me.y})   hjkl yubn: mover   t: chat`;
+
+  const s = self?.sheet;
+  const hp = s ? `<span class="${hpColor(s.hp, s.hpMax)}">PG ${s.hp}/${s.hpMax}</span>  Nv ${s.level}  ` : '';
+  const flags = (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
+    + (s?.ghost ? '<span class="log-death">[FANTASMA]</span> ' : self?.down ? '<span class="log-death">[EN EL SUELO]</span> ' : '');
+  $('status').innerHTML = `${esc(me.name)}  ${hp}${flags} (${me.x},${me.y})   `
+    + 'mover: hjkl yubn · !: combate · g: recoger · d: soltar · w/W: empuñar/ponerse · i: inventario · @: hoja · t: chat';
   $('players').innerHTML = online
     .map((name) => `<li class="${name === me.name ? 'me' : ''}">@ ${esc(name)}</li>`).join('');
+
+  $('overlay').hidden = !overlay;
+  if (overlay) $('overlay').innerHTML = overlay.render();
 }
 
-function addChat(from, text) {
-  const log = $('chat-log');
-  const div = document.createElement('div');
-  if (from) {
-    div.innerHTML = `<span class="from">${esc(from)}:</span> ${esc(text)}`;
-  } else {
-    div.className = 'sys';
-    div.textContent = text;
-  }
-  log.appendChild(div);
-  log.scrollTop = log.scrollHeight;
+// ---------- Ventanas ----------
+const ui = {
+  self: () => self,
+  catalog: () => catalog,
+  send,
+  open: (view) => { overlay = view; render(); },
+};
+
+// Objetos del montón donde está el jugador.
+function pileHere() {
+  const me = ents.get(selfId);
+  for (const p of ents.values()) if (p.kind === 'pile' && p.x === me.x && p.y === me.y) return p.items;
+  return [];
+}
+
+function pickup() {
+  const items = pileHere();
+  if (!items.length) return addLog('warn', 'No hay nada aquí.');
+  if (items.length === 1) return send({ t: 'pickup', ids: [items[0].id] });
+  ui.open(pickupMenu(ui, pileHere));
 }
 
 // ---------- Input ----------
 const chatInput = $('chat-input');
 
-document.addEventListener('keydown', (e) => {
-  if ($('game').hidden || document.activeElement === chatInput) return;
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+// Teclas del mapa (sin ventana abierta). Los símbolos (! @ ,) se aceptan con Alt/AltGr porque en
+// algunos teclados (p. ej. español) se escriben así.
+const MAP_KEYS = {
+  t: () => { chatInput.disabled = false; chatInput.focus(); },
+  '!': () => send({ t: 'combat' }),
+  '@': () => ui.open(sheetView(() => self, () => ents.get(selfId)?.name ?? '')),
+  i: () => ui.open(inventoryMenu(ui)),
+  d: () => ui.open(dropMenu(ui)),
+  w: () => ui.open(equipMenu(ui, ['arma'], 'Empuñar (elegir el arma empuñada la guarda)')),
+  W: () => ui.open(equipMenu(ui, ['armadura', 'escudo'], 'Ponerse / quitarse')),
+  g: pickup,
+  ',': pickup,
+};
 
-  if (e.key === 't') {
+document.addEventListener('keydown', (e) => {
+  if ($('game').hidden || document.activeElement === chatInput || e.metaKey) return;
+
+  if (overlay) {
     e.preventDefault();
-    chatInput.disabled = false;
-    chatInput.focus();
+    if (overlay.onKey(e) === 'close') overlay = null;
+    render();
     return;
   }
-  const dir = KEYS[e.key] ?? KEYS[e.code];
-  if (dir) {
-    e.preventDefault();
-    send({ t: 'move', dx: dir[0], dy: dir[1] });
-  }
+  const symbol = !/^[a-zA-Z]$/.test(e.key);
+  if ((e.ctrlKey || e.altKey) && !symbol) return; // no robar atajos del navegador
+
+  const action = Object.hasOwn(MAP_KEYS, e.key) ? MAP_KEYS[e.key] : null;
+  const dir = action ? null : dirOf(e);
+  if (!action && !dir) return;
+  e.preventDefault();
+  if (action) action();
+  else send({ t: 'move', dx: dir[0], dy: dir[1] });
 });
 
 chatInput.addEventListener('keydown', (e) => {

@@ -1,24 +1,29 @@
 # CLAUDE.md
 
-Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitectura y protocolo en `README.md`; no duplicarlos aquí.
+Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitectura y protocolo en `README.md`; visión del juego en `DESIGN_DOCUMENT.md`; no duplicarlos aquí. Reglas por área en `.claude/rules/` (cliente, servidor/ECS, generación, reglas D&D, scripts, flujo de trabajo).
 
 ## Reglas de trabajo (preferencias del usuario)
 - Responder en español.
 - **KISS**: solución mínima, sin abstracciones de más, sin dependencias nuevas salvo necesidad real.
 - **No ejecutar comprobaciones, tests, builds ni arrancar el servidor**: las hace el usuario. Escribir el código y terminar indicando cómo probarlo.
 - Cambios grandes: usar modo plan y preguntar lo ambiguo antes de implementar.
-- **Documentar siempre**: cada cambio relevante actualiza `README.md` (módulos, protocolo, DB, tiles) y este archivo (convenciones/trampas nuevas), y la memoria del proyecto.
+- **Documentar siempre**: cada cambio, también los pequeños, actualiza `README.md` (módulos, protocolo, DB, tiles, controles), este archivo (convenciones/trampas nuevas), los `.claude/rules/*.md` afectados y la memoria del proyecto.
+- **Paridad de controles**: toda UI con teclado usa vi-keys + flechas + numpad (`public/ui/keys.js`).
 
 ## Comandos
 - `npm start`: servidor en :3000 (genera el mundo si no existe).
 - `npm run generate [-- seed] [--size N --ocean N ...]`: regenera el mundo y resetea posiciones (cuentas se conservan). Con el servidor detenido.
 - `npm run db -- backup|dump|restore <archivo>|revoke-sessions|list`: respaldo y restauración de la base (`scripts/db.js`).
 - `npm run viewer [-- flags]`: visor en :3001; sin flags muestra el mundo guardado, con flags una vista previa en memoria.
+- `npm run arena`: arena de pruebas en :3002 (`data/arena.db`, se borra en cada arranque; comandos `/ayuda`).
 
 ## Convenciones del código
 - ESM (`"type": "module"`), sin clases, sin bundler, sin TypeScript.
 - bitECS **0.4**: componentes son objetos de arrays (`{x: [], y: []}`); `query(world, [A, B])`, `addComponent(world, eid, Comp)`. No usar la API de 0.3 (`defineComponent`, `defineQuery`).
-- La lógica de juego va en sistemas (`server/ecs/systems.js`); `game.js` solo orquesta conexiones y mensajes.
+- La lógica de juego va en sistemas (`server/ecs/systems.js`); `game.js` solo orquesta conexiones y mensajes. Los sistemas no envían ni escriben en la DB: devuelven eventos `{type, a, b, …}`; el texto del log solo en `server/messages.js` (`FORMAT`).
+- Reglas D&D 3.5 puras en `server/rules/` (sin ECS ni red). Extender por tablas: `CREATURES`, `ITEMS`, `CLASSES`, `TITLES`, `FORMAT`, `COMMANDS` (arena), `HANDLERS` (mensajes del cliente), `ON`/`MAP_KEYS` (cliente).
+- **No hay clases visibles**: el personaje se arma con lo que hace. `CLASSES` (Guerrero/Experto/Lanzador) son perfiles de crecimiento internos elegidos por actividad; en la UI y el log se nombran por actividad ("combate 3") y nunca como clase. La identidad que se muestra es el título (`titles.js`: característica más alta + tramo de 5 niveles).
+- Cliente en módulos: `client.js` + `public/ui/` (menús, hoja, log, teclas). Las ventanas son objetos `{onKey, render}`; colores del log solo en `style.css` (`.log-<kind>`).
 - Los tiles se definen solo en `server/world/tiles.js` (id de 1 carácter); el cliente recibe el catálogo en `init`, no tiene tiles hardcodeados.
 - El servidor es autoritativo: validar todo lo que llega por WebSocket (`handleMessage`).
 
@@ -38,10 +43,21 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - Un mundo guardado (meta + chunks ya visitados) no cambia si se edita el generador; mezclar chunks viejos y nuevos crea costuras: correr `npm run generate`.
 - `public/fov.js` lo importan el cliente y el servidor (`server/ecs/systems.js`): ESM puro, sin dependencias ni APIs de Node/navegador. Debe seguir siendo **simétrico** (la visibilidad entre jugadores depende de eso).
 - `client.js` es un módulo ES (`<script type="module">`): no hay globales.
-- Los jugadores se envían filtrados por FOV (`syncVisibility` en `game.js`), nunca con `broadcast`. `broadcast` solo para chat y `online`.
+- Las entidades (jugadores, criaturas, montones) se envían filtradas por FOV (`syncVisibility` en `game.js`), nunca con `broadcast`. `broadcast` solo para chat y `online`. El log de combate va a los testigos (`witnesses`).
 - La regla de descarte de chunks (`KEEP_R` en `game.js`, `keep` en el cliente) debe ser la misma en ambos lados o el cliente se queda sin chunks.
 - Cambiar `CHUNK`, `REGION` o los ids de tiles invalida los mundos guardados.
+- Las claves de `ITEMS` se guardan en la tabla `items`: renombrar o borrar una deja huérfanas las filas (se ignoran al cargar).
+- Cuentas anteriores al combate (`users.stats` NULL) reciben personaje y kit al entrar; si se agregan campos al personaje, contemplar los ya guardados.
+- El cliente identifica entidades por `Net.id` (creciente), nunca por eid (se reciclan). `selfId` es el `Net.id` propio.
+- `db.js` y `map.js` leen `DB_FILE`/`ARENA` al cargarse: `scripts/arena.js` los pone antes de un `import()` dinámico.
+- bitECS 0.4 difiere las bajas de las queries hasta la siguiente `query()`: no llamar a `query()` dentro de un bucle que itera otra query y quita componentes.
+- `ROUND_MS` (1,5 s) es la base de ataques y velocidades (`msPerTile`); cambiarlo cambia el ritmo de todo.
+- No usar Ctrl+letra para acciones: Chrome no deja capturar Ctrl+N/W/T. En menús las letras eligen objetos: el cursor va con flechas/numpad/Ctrl+j/k.
+- Las letras de los objetos son las del inventario (orden por categoría y nombre, `rows()` en `ui/items.js`): los menús filtrados (`w` armas, `W` armaduras/escudos) conservan esa letra (`letter` en la fila), no reasignan desde `a`.
+- Las competencias con armas/armaduras todavía dependen de los perfiles (`CLASSES`): cuando exista la magia, un personaje solo "Lanzador" no sabría usar armadura. Revisarlo entonces.
+- Fantasmas no tienen `Collider` ni ocupan casilla; criaturas a ≤ 0 PG siguen existiendo hasta que `handleEvents` las borra en el mismo tick (`targetable` las excluye).
 
 ## Ideas pendientes (no implementadas)
 - Caducidad de sesiones, límite de frecuencia de chat/login.
 - Edición de tiles en juego (los chunks ya se guardan en la DB; bastaría `saveChunk` + avisar a los clientes).
+- Revivir fantasmas fuera de la arena; criaturas en el mundo por bioma; usar dotes, habilidades y magia (clases Experto/Lanzador); carga, tiempo de colocarse armadura, enfermedades y ataques especiales de criaturas.

@@ -7,7 +7,8 @@
     "start": "node server/index.js",
     "generate": "node scripts/generate.js",
     "viewer": "node scripts/viewer.js",
-    "db": "node scripts/db.js"
+    "db": "node scripts/db.js",
+    "arena": "node scripts/arena.js"
   },
   "dependencies": {
     "bitecs": "^0.4.0",

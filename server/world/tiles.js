@@ -26,4 +26,8 @@ export const TILES = {
   b: { name: 'barro',          glyph: '.', color: '#864', walkable: true },
   u: { name: 'juncos',         glyph: '|', color: '#7a5', walkable: true, opaque: true },
   z: { name: 'charco turbio',  glyph: '~', color: '#574', walkable: false },
+  // Construidos (por ahora solo la arena, server/world/arena.js)
+  S: { name: 'suelo de piedra', glyph: '.', color: '#999', walkable: true },
+  M: { name: 'muro de piedra',  glyph: '#', color: '#ccc', walkable: false, opaque: true },
+  C: { name: 'columna',         glyph: '#', color: '#fd8', walkable: false, opaque: true },
 };

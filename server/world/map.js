@@ -2,8 +2,11 @@ import { loadWorld, saveWorld, loadChunk, saveChunk } from '../db.js';
 import { generateWorld, CHUNK, ZONE } from './generate.js';
 import { generateChunk, indexFeatures } from './chunk.js';
 import { TILES } from './tiles.js';
+import { arenaChunk, ARENA_SIZE } from './arena.js';
 
 export { CHUNK };
+// Modo arena (`npm run arena`): mundo fijo de ARENA_SIZE² sin generador ni world_meta.
+export const ARENA = process.env.ARENA === '1';
 
 // Mundo en memoria; se rellena con ensureWorld() al arrancar. Los tiles viven en chunks (getChunk).
 export const world = { seed: 0, width: 0, height: 0, spawn: { x: 0, y: 0 } };
@@ -21,6 +24,13 @@ for (const [id, t] of Object.entries(TILES)) {
 
 // Carga el mundo de la DB; si no existe, lo genera con los valores por defecto y lo guarda.
 export function ensureWorld() {
+  if (ARENA) {
+    const c = ARENA_SIZE / 2;
+    Object.assign(world, { seed: 0, width: ARENA_SIZE, height: ARENA_SIZE, spawn: { x: c, y: c } });
+    cache.clear();
+    console.log(`Arena ${ARENA_SIZE}x${ARENA_SIZE} m`);
+    return;
+  }
   let w = loadWorld();
   if (!w) {
     const seed = (Math.random() * 2 ** 31) | 0;
@@ -46,7 +56,7 @@ export function getChunk(cx, cy) {
   } else {
     c = loadChunk(cx, cy);
     if (!c) {
-      c = generateChunk(ctx, cx, cy);
+      c = ARENA ? arenaChunk(cx, cy) : generateChunk(ctx, cx, cy);
       saveChunk(cx, cy, c);
     }
     if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);

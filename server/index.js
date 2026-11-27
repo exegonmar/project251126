@@ -6,7 +6,7 @@ import { WebSocketServer } from 'ws';
 import { register, login } from './auth.js';
 import { getUserByToken } from './db.js';
 import { ensureWorld } from './world/map.js';
-import { joinPlayer,leavePlayer, handleMessage, startLoop, saveAll } from './game.js';
+import { joinPlayer, leavePlayer, handleMessage, startLoop, saveAll } from './game.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');

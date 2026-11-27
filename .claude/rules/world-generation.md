@@ -14,3 +14,7 @@ paths:
 - Los ríos macro se trazan con 4 vecinos; en tiles miden ≥ 3 m de ancho, así que no se cruzan en diagonal. Los > 4 m solo se cruzan por vados.
 - Conectividad: los pasos (`carvePasses`) y los vados conectan con la región del spawn; las islas inalcanzables se conservan como tierra.
 - Si se añade un paso o un tile, actualizar en el README la lista de pasos de generación y la tabla de tiles.
+- Escalas: región 768 m (`REGION`, solo visor) > chunk 64 m (`CHUNK`) > zona 16 m (`ZONE`, celda macro) > tile 1 m. No confundir región con zona.
+- Tamaño del mundo: múltiplo de 64 (lo redondea `generateWorld`). Cambiar `CHUNK` o `REGION` invalida los mundos guardados.
+- **Arena** (`arena.js`): mundo fijo de `ARENA_SIZE` (múltiplo de `CHUNK`) para `npm run arena`. `arenaChunk(cx, cy)` es función pura como `chunk.js`; no usa el macro ni `world_meta`. `map.js` lo elige con `ARENA=1` (variable leída al cargar el módulo).
+- Tiles construidos (`S` suelo de piedra, `M` muro, `C` columna): hoy solo en la arena; no meterlos en `LOOK` de `chunk.js` sin decidirlo.
