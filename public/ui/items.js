@@ -1,16 +1,19 @@
 // Inventario, recoger y soltar (como DCSS). Arma los menús de ui/menu.js sobre el catálogo de objetos
-// que manda el servidor en `init`. El cliente solo envía intenciones (`pickup`, `drop`, `equip`).
+// que manda el servidor en `init`. El cliente solo envía intenciones (`pickup`, `drop`, `equip`, `throw`).
 import { menu, letterFor } from './menu.js';
 import { esc } from './keys.js';
 
-const GROUPS = { arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos' };
-const ORDER = ['arma', 'armadura', 'escudo'];
+const GROUPS = { arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición' };
+const ORDER = ['arma', 'armadura', 'escudo', 'municion'];
 
-// [{id, base, equipped}] → filas de menú ordenadas por categoría, nombre e id (así se asignan las letras).
+// Nombre con cantidad ("20 flechas").
+const named = (c, qty) => (qty > 1 ? `${qty} ${c.plural ?? c.name}` : c.name);
+
+// [{id, base, equipped, qty}] → filas de menú ordenadas por categoría, nombre e id (así se asignan las letras).
 export function rows(items, catalog) {
   const rank = (c) => (ORDER.includes(c) ? ORDER.indexOf(c) : ORDER.length);
   return items
-    .map((i) => ({ id: i.id, equipped: !!i.equipped, name: catalog[i.base].name, cat: catalog[i.base].cat, base: i.base }))
+    .map((i) => ({ id: i.id, equipped: !!i.equipped, name: named(catalog[i.base], i.qty), cat: catalog[i.base].cat, base: i.base }))
     .map((r) => ({ ...r, group: GROUPS[r.cat] ?? 'Otros' }))
     .sort((a, b) => rank(a.cat) - rank(b.cat) || a.name.localeCompare(b.name) || a.id - b.id);
 }
@@ -20,9 +23,12 @@ function stats(it) {
   const crit = (c) => `${c[0] < 20 ? `${c[0]}–20` : '20'}/×${c[1]}`;
   const sg = (n) => (n >= 0 ? `+${n}` : `${n}`);
   if (it.cat === 'arma') {
+    const reach = it.ammo ? [`A distancia: incremento ${it.range} pies, alcance ${it.fireTiles} casillas; dispara ${it.ammo}s`]
+      : it.thrown ? [`Arrojadiza: incremento ${it.range} pies, alcance ${it.throwTiles} casillas`] : [];
     return [`Arma ${it.prof}, ${it.hands === 2 ? 'a dos manos' : it.light ? 'ligera' : 'a una mano'}`,
-      `Daño ${it.dmg} (${it.dmgType}), crítico ${crit(it.crit)}`, `Peso ${it.lb} lb, coste ${it.cost}`];
+      `Daño ${it.dmg} (${it.dmgType}), crítico ${crit(it.crit)}`, ...reach, `Peso ${it.lb} lb, coste ${it.cost}`];
   }
+  if (it.cat === 'municion') return [`Munición (${it.ammo}): se dispara con f`, `Peso ${it.lb} lb, coste ${it.cost}`];
   return [
     it.cat === 'armadura' ? `Armadura ${it.weight}` : 'Escudo',
     `Bono a la CA ${sg(it.ac)}, Des máx. ${it.maxDex ?? '—'}, penalizador ${it.penalty}, fallo arcano ${it.arcane} %`,
@@ -72,6 +78,7 @@ function itemView(ctx, id, back) {
         ctx.send({ t: 'drop', ids: [id] });
         ctx.open(back);
       }
+      if (e.key === 'F') ctx.aim('throw', id);
     },
     render: () => {
       const it = (ctx.self()?.items ?? []).find((i) => i.id === id);
@@ -79,9 +86,19 @@ function itemView(ctx, id, back) {
       const c = ctx.catalog()[it.base];
       return `<div class="menu-title ${it.equipped ? 'eq' : ''}">${esc(c.name)}${it.equipped ? ' (equipado)' : ''}</div>`
         + stats(c).map((l) => `<div>${esc(l)}</div>`).join('')
-        + `<div class="menu-help">${equipKey(c.cat)} / Enter: ${it.equipped ? 'quitar' : c.cat === 'arma' ? 'empuñar' : 'ponerse'} · d: soltar · Esc: volver</div>`;
+        + `<div class="menu-help">${c.cat === 'municion' ? '' : `${equipKey(c.cat)} / Enter: ${it.equipped ? 'quitar' : c.cat === 'arma' ? 'empuñar' : 'ponerse'} · `}F: arrojar · d: soltar · Esc: volver</div>`;
     },
   };
+}
+
+// Arrojar (F): cualquier objeto, con su letra del inventario. Elegirlo pasa al apuntado.
+export function throwMenu(ctx) {
+  return menu({
+    title: 'Arrojar (armas arrojadizas: daga, lanza, jabalina; lo demás es improvisado)',
+    items: () => rows(ctx.self()?.items ?? [], ctx.catalog()),
+    help: 'letra o Enter: elegir y apuntar · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cancelar',
+    onPick: (row) => ctx.aim('throw', row.id),
+  });
 }
 
 export function dropMenu(ctx) {
@@ -94,7 +111,7 @@ export function dropMenu(ctx) {
   });
 }
 
-// pile(): items [{id, base}] del montón donde está el jugador (o []).
+// pile(): items [{id, base, qty}] del montón donde está el jugador (o []).
 export function pickupMenu(ctx, pile) {
   return menu({
     title: 'Recoger',

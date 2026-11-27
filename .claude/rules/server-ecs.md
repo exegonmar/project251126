@@ -13,5 +13,8 @@ paths:
 - Las entidades (jugadores, criaturas, montones) se envían por destinatario filtradas por FOV (`syncVisibility`), nunca con `broadcast`. Identificarlas por `Net.id`, no por eid.
 - Si cambia el protocolo WebSocket, actualizar la tabla del README y `public/client.js` en el mismo cambio.
 - Cambios en tablas de `db.js`: documentarlos en el README (sección Base de datos).
-- Los sistemas devuelven eventos `{type, a, b, …, private?}`; para un tipo nuevo, agregar su texto en `FORMAT` (`messages.js`) y su color `.log-<kind>` en `style.css`. Cambios de título se detectan con `watchTitle` (en `train` y `grantXp`).
+- Los sistemas devuelven eventos `{type, a, b, …, private?}`; para un tipo nuevo, agregar su texto en `FORMAT` (`messages.js`) y su color `.log-<kind>` en `style.css`. Cambios de título se detectan con `watchTitle` (en `train`, `grantXp` y `deed`, que cuenta hazañas para el estilo).
+- `attack()` sirve para cuerpo a cuerpo y distancia (perfil `p` y campos extra del evento). `rangedAttack` no toca DB ni inventario: `game.js` mueve el objeto lanzado (`launchOne`). Los objetos son `{id, base, equipped, qty}` en inventario, montones y DB.
+- Sigilo: `stealthSystem` (Sneaking/Hidden, `world.spotted`); visibilidad con `perceives`, nunca `sees` a secas. `attack()` revela a ambos y aplica desprevenido. Habilidades: `skill()` (jugador o criatura) y `trainSkill`. Talentos: `trainTalent`; `watchUnlock` avisa cuando se desbloquea el golpe mortal; `world.study` cuenta asaltos de estudio.
+- Movimiento: pasos encolados con `enqueueMove` (nunca `addComponent(MoveIntent)` a mano); `movementSystem` hace varios pasos por tick. `runSystem` lleva el aliento (`Actor.breath`, `windedUntil`); la IA decide si la criatura corre.
 - La práctica se reparte en `attack()`: `train` (características) y `trainCompetence` (competencias que faltan, según `profile().missing`).

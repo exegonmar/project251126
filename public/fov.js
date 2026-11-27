@@ -33,3 +33,18 @@ export function computeFov(ox, oy, radius, isOpaque, visit) {
     scan(1, -1, 1);
   }
 }
+
+// Línea de Bresenham de (x0, y0) a (x1, y1), ambos incluidos: [[x, y], …]. La usan los proyectiles
+// (servidor) y la línea de apuntado (cliente), así ambos ven el mismo recorrido.
+export function line(x0, y0, x1, y1) {
+  const out = [], dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
+  const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy, x = x0, y = y0;
+  for (;;) {
+    out.push([x, y]);
+    if (x === x1 && y === y1) return out;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x += sx; }
+    if (e2 <= dx) { err += dx; y += sy; }
+  }
+}

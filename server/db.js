@@ -52,13 +52,18 @@ db.exec(`
     x        INTEGER,
     y        INTEGER,
     base     TEXT NOT NULL,
-    equipped INTEGER NOT NULL DEFAULT 0
+    equipped INTEGER NOT NULL DEFAULT 0,
+    qty      INTEGER NOT NULL DEFAULT 1
   );
   CREATE INDEX IF NOT EXISTS items_owner ON items(owner);
 `);
 // Migración: personaje D&D (JSON, ver server/rules/dnd.js). NULL = se crea al entrar.
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'stats')) {
   db.exec('ALTER TABLE users ADD COLUMN stats TEXT');
+}
+// Migración: cantidad (pilas de munición).
+if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'qty')) {
+  db.exec('ALTER TABLE items ADD COLUMN qty INTEGER NOT NULL DEFAULT 1');
 }
 
 const q = {
@@ -71,9 +76,11 @@ const q = {
   chunk: db.prepare('SELECT data FROM chunks WHERE cx = ? AND cy = ?'),
   saveChunk: db.prepare('INSERT OR REPLACE INTO chunks (cx, cy, data) VALUES (?, ?, ?)'),
   saveStats: db.prepare('UPDATE users SET stats = ? WHERE id = ?'),
-  insertItem: db.prepare('INSERT INTO items (owner, x, y, base, equipped) VALUES (?, ?, ?, ?, ?)'),
-  inventory: db.prepare('SELECT id, base, equipped FROM items WHERE owner = ? ORDER BY id'),
-  ground: db.prepare('SELECT id, x, y, base FROM items WHERE owner IS NULL ORDER BY id'),
+  insertItem: db.prepare('INSERT INTO items (owner, x, y, base, equipped, qty) VALUES (?, ?, ?, ?, ?, ?)'),
+  inventory: db.prepare('SELECT id, base, equipped, qty FROM items WHERE owner = ? ORDER BY id'),
+  ground: db.prepare('SELECT id, x, y, base, qty FROM items WHERE owner IS NULL ORDER BY id'),
+  setQty: db.prepare('UPDATE items SET qty = ? WHERE id = ?'),
+  deleteItem: db.prepare('DELETE FROM items WHERE id = ?'),
   giveItem: db.prepare('UPDATE items SET owner = ?, x = NULL, y = NULL, equipped = 0 WHERE id = ?'),
   groundItem: db.prepare('UPDATE items SET owner = NULL, x = ?, y = ?, equipped = 0 WHERE id = ?'),
   setEquipped: db.prepare('UPDATE items SET equipped = ? WHERE id = ?'),
@@ -127,10 +134,12 @@ export const getUserByToken = (token) => q.userByToken.get(token);
 // ---------- Personaje e items ----------
 export const saveStats = (id, stats) => q.saveStats.run(JSON.stringify(stats), id);
 // Crea un objeto: de un jugador (owner) o en el suelo (owner = null, con x, y). Devuelve el id.
-export const createItem = (owner, base, { x = null, y = null, equipped = false } = {}) =>
-  Number(q.insertItem.run(owner, x, y, base, equipped ? 1 : 0).lastInsertRowid);
+export const createItem = (owner, base, { x = null, y = null, equipped = false, qty = 1 } = {}) =>
+  Number(q.insertItem.run(owner, x, y, base, equipped ? 1 : 0, qty).lastInsertRowid);
 export const loadInventory = (userId) =>
-  q.inventory.all(userId).map((r) => ({ id: r.id, base: r.base, equipped: r.equipped === 1 }));
+  q.inventory.all(userId).map((r) => ({ id: r.id, base: r.base, equipped: r.equipped === 1, qty: r.qty }));
+export const setQty = (id, qty) => q.setQty.run(qty, id);
+export const deleteItem = (id) => q.deleteItem.run(id);
 export const loadGroundItems = () => q.ground.all();
 // Varios cambios en una transacción (recoger/soltar/morir mueven varios objetos a la vez).
 function tx(fn) {

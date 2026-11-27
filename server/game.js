@@ -2,15 +2,16 @@
 // La lógica de juego vive en ecs/systems.js; los textos del log en messages.js.
 import { createWorld, addComponent, removeComponent, hasComponent, query, entityExists } from 'bitecs';
 import {
-  Position, Player, MoveIntent, Net, Look, Actor, Inventory, CombatMode, Creature, Dying, Ghost, Pile,
+  Position, Player, MoveIntent, Net, Look, Actor, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running,
 } from './ecs/components.js';
 import {
-  movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, isOccupied, updateVision, sees, FOV_RADIUS,
-  spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt,
+  movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove,
+  isOccupied, updateVision,
+  perceives, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
 } from './ecs/systems.js';
-import { world as gameMap, isWalkable, findSpawn, getChunk, CHUNK, ARENA } from './world/map.js';
+import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, CHUNK, ARENA } from './world/map.js';
 import { TILES } from './world/tiles.js';
-import { ITEMS, STARTING_KIT, equipped, toggleEquip } from './rules/items.js';
+import { ITEMS, STARTING_KIT, equipped, toggleEquip, itemName } from './rules/items.js';
 import { newCharacter, migrateCharacter, sheet, ROUND_MS } from './rules/dnd.js';
 import * as db from './db.js';
 import { describe } from './messages.js';
@@ -24,7 +25,7 @@ const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 
 const world = createWorld({
-  occupancy: new Map(), vision: new Map(), piles: new Map(), nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
+  occupancy: new Map(), vision: new Map(), piles: new Map(), spotted: new Map(), study: new Map(), nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
 });
 const sockets = new Map(); // eid -> ws
 const byUser = new Map();  // userId -> eid
@@ -51,6 +52,8 @@ function entView(eid) {
   };
   if (hasComponent(world, eid, Ghost)) v.ghost = true;
   if (hasComponent(world, eid, Dying)) v.down = true;
+  if (hasComponent(world, eid, Hidden)) v.hidden = true; // solo lo reciben quienes lo perciben
+  if (hasComponent(world, eid, Running)) v.running = true;
   if (hasComponent(world, eid, Pile)) v.items = Pile.items[eid];
   return v;
 }
@@ -61,10 +64,16 @@ function sendSelf(eid) {
   send(sockets.get(eid), {
     t: 'self', sheet: sheet(s, equipped(items)), items,
     combat: hasComponent(world, eid, CombatMode), down: hasComponent(world, eid, Dying),
+    sneak: hasComponent(world, eid, Sneaking), hidden: hasComponent(world, eid, Hidden),
+    seenBy: world.spotted.get(eid)?.size ?? 0, // cuántos lo detectaron estando oculto
+    running: hasComponent(world, eid, Running),
+    breath: { used: Actor.breath[eid], max: breathMax(world, eid) },
+    winded: Math.max(0, Actor.windedUntil[eid] - Date.now()), // ms que faltan para poder volver a correr
   });
 }
 
-// Las entidades se envían filtradas por FOV, nunca con broadcast: a cada cliente solo le llegan las que ve.
+// Las entidades se envían filtradas por FOV, nunca con broadcast: a cada cliente solo le llegan las que
+// percibe (perceives: las ve y no están ocultas para él).
 // changed: Set de eids que se movieron, entraron o cambiaron. Envía `ents` (nuevas en la vista o cambiadas)
 // y `gone` (ya no se ven).
 function syncVisibility(changed) {
@@ -75,7 +84,7 @@ function syncVisibility(changed) {
     const show = changed.has(r) ? [r] : [], hide = [];
     for (const p of all) {
       if (p === r) continue;
-      if (sees(world, r, p)) {
+      if (perceives(world, r, p)) {
         if (!v.ents.has(p) || changed.has(p)) show.push(p);
         v.ents.add(p);
       } else if (v.ents.delete(p)) {
@@ -134,7 +143,7 @@ function witnesses(ev) {
   for (const e of [ev.a, ev.b]) if (live(e) && sockets.has(e)) out.add(e);
   if (ev.private) return out;
   for (const r of query(world, [Player])) {
-    if ([ev.a, ev.b].some((e) => live(e) && e !== r && sees(world, r, e))) out.add(r);
+    if ([ev.a, ev.b].some((e) => live(e) && e !== r && perceives(world, r, e))) out.add(r);
   }
   return out;
 }
@@ -149,10 +158,11 @@ function handleEvents(events) {
     for (const r of witnesses(ev)) {
       const m = describe(ev, r);
       if (m) log(r, m.kind, m.text);
+      if (ev.path?.length) send(sockets.get(r), { t: 'fx', path: ev.path, glyph: ev.glyph, color: ev.color });
     }
     if (ev.type === 'death' && ev.creature) despawn(ev.b);
     else if (ev.type === 'death') db.groundItems(ev.dropped, ev.x, ev.y);
-    if (['death', 'level', 'practice'].includes(ev.type)) {
+    if (['death', 'level', 'practice', 'skill', 'competence', 'talent', 'steal'].includes(ev.type)) {
       for (const e of [ev.a, ev.b]) {
         if (e >= 0 && entityExists(world, e) && hasComponent(world, e, Player)) db.saveStats(Player.userId[e], Actor.stats[e]);
       }
@@ -224,7 +234,61 @@ export function leavePlayer(eid, ws, silent = false) {
 // ---------- Mensajes del cliente ----------
 // Ids de objetos pedidos: enteros, sin repetir, como mucho INVENTORY_MAX.
 const itemIds = (v) => (Array.isArray(v) ? [...new Set(v.filter(Number.isInteger))].slice(0, INVENTORY_MAX) : []);
-const names = (items) => items.map((i) => ITEMS[i.base].name).join(', ');
+const names = (items) => items.map((i) => itemName(i.base, i.qty)).join(', ');
+
+// Suma objetos al inventario: los apilables (munición) se juntan con la pila del mismo tipo que ya tenga
+// (la fila recogida se borra); el resto se agrega tal cual. items = [{id, base, qty}] que ya son suyos o del suelo.
+function addToInventory(eid, items) {
+  const inv = Inventory.items[eid], fresh = [];
+  for (const it of items) {
+    const same = ITEMS[it.base].stack && inv.find((i) => i.base === it.base);
+    if (same) {
+      same.qty += it.qty;
+      db.setQty(same.id, same.qty);
+      db.deleteItem(it.id);
+    } else {
+      inv.push({ id: it.id, base: it.base, equipped: false, qty: it.qty });
+      fresh.push(it.id);
+    }
+  }
+  db.giveItems(fresh, Player.userId[eid]);
+  world.dirtySelf.add(eid);
+}
+
+// Saca 1 unidad de un objeto del inventario (disparar/arrojar) y la deja en (x, y), o la destruye si broke.
+// Una pila conserva el resto; el objeto suelto sale del inventario (y se desequipa).
+function launchOne(eid, it, { x, y }, broke) {
+  const inv = Inventory.items[eid];
+  if (it.qty > 1) {
+    it.qty--;
+    db.setQty(it.id, it.qty);
+    if (!broke) addToPile(world, x, y, [{ id: db.createItem(null, it.base, { x, y }), base: it.base, qty: 1 }]);
+  } else {
+    inv.splice(inv.indexOf(it), 1);
+    if (broke) db.deleteItem(it.id);
+    else {
+      db.groundItems([it.id], x, y);
+      addToPile(world, x, y, [{ id: it.id, base: it.base, qty: 1 }]);
+    }
+  }
+  world.dirtySelf.add(eid);
+}
+
+// Disparo o lanzamiento hacia (msg.x, msg.y): valida casilla visible, alcance y asalto; resuelve con
+// rangedAttack y mueve el objeto que vuela (it: entrada del inventario; weapon: catálogo del arma usada).
+function launch(eid, msg, mode, weapon, it) {
+  const { x, y } = msg, now = Date.now();
+  if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y)) return;
+  const tiles = Math.max(Math.abs(x - Position.x[eid]), Math.abs(y - Position.y[eid]));
+  if (!tiles) return;
+  if (!world.vision.get(eid)?.has(y * gameMap.width + x)) return log(eid, 'warn', 'No ves ese lugar.');
+  const max = mode === 'fire' ? weapon.fireTiles : ITEMS[it.base].throwTiles;
+  if (tiles > max) return log(eid, 'warn', `Está fuera de alcance (máximo ${max} casillas).`);
+  if (now < Actor.nextAttack[eid]) return log(eid, 'warn', 'Todavía te estás recuperando del último ataque.');
+  const r = rangedAttack(world, eid, x, y, { mode, weapon, base: it.base }, now);
+  launchOne(eid, it, r.land, r.broke);
+  handleEvents(r.events);
+}
 
 // Puede manipular objetos (ni fantasma ni moribundo).
 function canHandle(eid) {
@@ -233,16 +297,19 @@ function canHandle(eid) {
   return true;
 }
 
+// Corriendo no se ataca, ni se dispara, ni se roba.
+function notRunning(eid) {
+  if (!hasComponent(world, eid, Running)) return true;
+  log(eid, 'warn', 'Estás corriendo: pulsa R para parar.');
+  return false;
+}
+
 // Un handler por tipo de mensaje. Cada uno valida lo suyo (el servidor es autoritativo).
 const HANDLERS = {
   move(eid, msg) {
     const dx = Math.sign(Number(msg.dx) || 0);
     const dy = Math.sign(Number(msg.dy) || 0);
-    if ((dx || dy) && !hasComponent(world, eid, MoveIntent)) {
-      addComponent(world, eid, MoveIntent); // 1 movimiento en cola; la velocidad la aplica movementSystem
-      MoveIntent.dx[eid] = dx;
-      MoveIntent.dy[eid] = dy;
-    }
+    if (dx || dy) enqueueMove(world, eid, dx, dy); // cola corta; la velocidad la aplica movementSystem
   },
 
   chat(eid, msg) {
@@ -256,9 +323,10 @@ const HANDLERS = {
       emit: handleEvents,
       despawn,
       giveItem: (base) => {
-        if (Inventory.items[eid].length >= INVENTORY_MAX) return false;
-        Inventory.items[eid].push({ id: db.createItem(Player.userId[eid], base), base, equipped: false });
-        world.dirtySelf.add(eid);
+        const stacks = ITEMS[base].stack && Inventory.items[eid].some((i) => i.base === base);
+        if (!stacks && Inventory.items[eid].length >= INVENTORY_MAX) return false;
+        const qty = ITEMS[base].stack ?? 1;
+        addToInventory(eid, [{ id: db.createItem(Player.userId[eid], base, { qty }), base, qty }]);
         return true;
       },
     }, text);
@@ -281,10 +349,8 @@ const HANDLERS = {
     const taken = takeFromPile(world, pile, itemIds(msg.ids).slice(0, free));
     if (!taken.length) return;
     if (!Pile.items[pile].length) despawn(pile);
-    db.giveItems(taken.map((i) => i.id), Player.userId[eid]);
-    Inventory.items[eid].push(...taken.map(({ id, base }) => ({ id, base, equipped: false })));
+    addToInventory(eid, taken);
     log(eid, 'info', `Recoges: ${names(taken)}.`);
-    world.dirtySelf.add(eid);
   },
 
   drop(eid, msg) {
@@ -295,7 +361,7 @@ const HANDLERS = {
     Inventory.items[eid] = Inventory.items[eid].filter((i) => !want.has(i.id));
     const [x, y] = here(eid);
     db.groundItems(dropped.map((i) => i.id), x, y);
-    addToPile(world, x, y, dropped.map(({ id, base }) => ({ id, base })));
+    addToPile(world, x, y, dropped.map(({ id, base, qty }) => ({ id, base, qty })));
     log(eid, 'info', `Sueltas: ${names(dropped)}.`);
     world.dirtySelf.add(eid);
   },
@@ -309,6 +375,80 @@ const HANDLERS = {
     log(eid, 'info', `${it.equipped ? 'Te equipas' : 'Te quitas'}: ${ITEMS[it.base].name}.`);
     Actor.nextAttack[eid] = Math.max(Actor.nextAttack[eid], Date.now() + ROUND_MS); // cambiar equipo gasta el asalto
     world.dirtySelf.add(eid);
+  },
+
+  // Modo sigilo (tecla s): media velocidad; al asalto siguiente intenta ocultarse.
+  sneak(eid) {
+    if (!canHandle(eid)) return;
+    const on = !hasComponent(world, eid, Sneaking);
+    if (on) {
+      if (hasComponent(world, eid, Running)) removeComponent(world, eid, Running); // sigilo y correr se excluyen
+      world.dirty.add(eid);
+      addComponent(world, eid, Sneaking);
+      Sneaking.nextCheck[eid] = 0;
+    } else {
+      removeComponent(world, eid, Sneaking);
+      reveal(world, eid);
+    }
+    log(eid, 'combat', on
+      ? 'SIGILO ACTIVADO: vas a media velocidad e intentas ocultarte (quien ya te mira te sigue viendo).'
+      : 'Sigilo desactivado.');
+    world.dirtySelf.add(eid);
+  },
+
+  // Correr (tecla R): ×4 velocidad, sin atacar y desprevenido; gasta aliento (runSystem).
+  run(eid) {
+    if (!canHandle(eid)) return;
+    const on = !hasComponent(world, eid, Running);
+    const winded = Math.ceil((Actor.windedUntil[eid] - Date.now()) / 1000);
+    if (on && winded > 0) return log(eid, 'warn', `Estás sin aliento: no puedes correr todavía (${winded} s).`);
+    if (on) {
+      addComponent(world, eid, Running);
+      removeComponent(world, eid, Sneaking); // correr y sigilo se excluyen
+      reveal(world, eid);
+    } else {
+      removeComponent(world, eid, Running);
+    }
+    log(eid, 'combat', on
+      ? '» CORRIENDO: vas mucho más rápido, pero no puedes atacar y te pillan desprevenido. R para parar.'
+      : 'Dejas de correr.');
+    world.dirty.add(eid);
+    world.dirtySelf.add(eid);
+  },
+
+  // Robar a un jugador adyacente en la dirección {dx, dy}.
+  steal(eid, msg) {
+    if (!canHandle(eid) || !notRunning(eid)) return;
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
+    const b = world.occupancy.get(`${Position.x[eid] + dx},${Position.y[eid] + dy}`);
+    if ((!dx && !dy) || b === undefined || !hasComponent(world, b, Player)) return log(eid, 'warn', 'Solo puedes robar a otro jugador que tengas al lado.');
+    if (Inventory.items[eid].length >= INVENTORY_MAX) return log(eid, 'warn', 'Llevas demasiadas cosas.');
+    const now = Date.now();
+    if (now < Actor.nextAttack[eid]) return log(eid, 'warn', 'Todavía te estás recuperando de tu última acción.');
+    const r = steal(world, eid, b, now);
+    if (r.item) {
+      Inventory.items[b] = Inventory.items[b].filter((i) => i !== r.item);
+      world.dirtySelf.add(b);
+      addToInventory(eid, [r.item]);
+    }
+    handleEvents(r.events);
+  },
+
+  // Disparar el arma a distancia empuñada con la primera pila de su munición.
+  fire(eid, msg) {
+    if (!canHandle(eid) || !notRunning(eid)) return;
+    const items = Inventory.items[eid], w = equipped(items).weapon;
+    if (!w?.ammo) return log(eid, 'warn', 'No empuñas un arma a distancia (arco, ballesta u honda).');
+    const ammo = items.find((i) => ITEMS[i.base].cat === 'municion' && ITEMS[i.base].ammo === w.ammo);
+    if (!ammo) return log(eid, 'warn', `No tienes munición para ${w.name}.`);
+    launch(eid, msg, 'fire', w, ammo);
+  },
+
+  // Arrojar cualquier objeto del inventario (si estaba equipado, se lo quita).
+  throw(eid, msg) {
+    if (!canHandle(eid) || !notRunning(eid)) return;
+    const it = Inventory.items[eid].find((i) => i.id === msg.id);
+    if (it) launch(eid, msg, 'throw', ITEMS[it.base], it);
   },
 };
 
@@ -331,7 +471,7 @@ function tick() {
   const now = Date.now();
   aiSystem(world, now);
   const { moved, events } = movementSystem(world, now);
-  events.push(...combatSystem(world, now), ...dyingSystem(world, now));
+  events.push(...combatSystem(world, now), ...dyingSystem(world, now), ...stealthSystem(world, now), ...runSystem(world, now));
   regenSystem(world, now);
 
   const movedPlayers = moved.filter((e) => hasComponent(world, e, Player));
@@ -351,7 +491,7 @@ function tick() {
 
 export function startLoop() {
   // Objetos del suelo guardados → montones.
-  for (const r of db.loadGroundItems()) if (ITEMS[r.base]) addToPile(world, r.x, r.y, [{ id: r.id, base: r.base }]);
+  for (const r of db.loadGroundItems()) if (ITEMS[r.base]) addToPile(world, r.x, r.y, [{ id: r.id, base: r.base, qty: r.qty }]);
   world.dirty.clear();
   setInterval(tick, TICK_MS);
 }

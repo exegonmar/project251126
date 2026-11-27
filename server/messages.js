@@ -4,21 +4,31 @@
 //
 // Tipos de log: sys, info, warn, combat, hit, miss, hurt, dodge, kill, death, xp, level.
 import { signed, ABILITY_NAMES } from './rules/dnd.js';
-import { COMPETENCES } from './rules/progression.js';
+import { COMPETENCES, SKILLS, TALENTS, STUDY_ROUNDS } from './rules/progression.js';
+
+// Qué da cada talento que se aprende de una vez (para el aviso).
+const TALENT_TEXT = {
+  correr: 'corres más rápido (×5; ×4 con armadura pesada).',
+  aguante: '+4 a las tiradas de Constitución para seguir corriendo.',
+};
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const toA = (name) => (name.startsWith('el ') ? `al ${name.slice(3)}` : `a ${name}`); // "a el" → "al"
 
 const FORMAT = {
   attack(e, v) {
-    const tirada = `${e.roll}${signed(e.bonus)} = ${e.total} contra CA ${e.ac}${e.roll === 20 ? ' (20 natural)' : e.roll === 1 ? ' (1 natural)' : ''}`;
-    const dmg = `${e.crit ? '¡Crítico! ' : ''}${e.dmg} de daño`;
+    const tirada = `${e.roll}${signed(e.bonus)} = ${e.total} contra CA ${e.ac}${e.flat ? ' desprevenido' : ''}${e.roll === 20 ? ' (20 natural)' : e.roll === 1 ? ' (1 natural)' : ''}`;
+    const dmg = `${e.crit ? '¡Crítico! ' : ''}${e.dmg} de daño${e.sneak ? ` (ataque furtivo +${e.sneak}d6: ${e.sneakDmg})` : ''}`;
+    // A distancia: "Disparas con tu arco corto al lobo", "Arrojas tu daga al lobo" (posesivo: sin género).
+    const mine = e.ranged === 'fire' ? `Disparas con tu ${e.weapon} ${toA(e.bName)}`
+      : e.ranged === 'throw' ? `Arrojas tu ${e.weapon} ${toA(e.bName)}` : `Atacas ${toA(e.bName)} con ${e.weapon}`;
     if (v === e.a) {
       return e.hit
-        ? { kind: 'hit', text: `Atacas ${toA(e.bName)} con ${e.weapon}: ${tirada}. Impactas: ${dmg}.` }
-        : { kind: 'miss', text: `Atacas ${toA(e.bName)} con ${e.weapon}: ${tirada}. Fallas.` };
+        ? { kind: 'hit', text: `${mine}: ${tirada}. Impactas: ${dmg}.` }
+        : { kind: 'miss', text: `${mine}: ${tirada}. Fallas.` };
     }
-    const how = e.verb ?? `ataca con ${e.weapon}`;
+    const how = e.ranged === 'fire' ? `dispara con su ${e.weapon}`
+      : e.ranged === 'throw' ? `arroja su ${e.weapon}` : e.verb ?? `ataca con ${e.weapon}`;
     if (v === e.b) {
       return e.hit
         ? { kind: 'hurt', text: `${cap(e.aName)} te ${how}: ${tirada}. Te impacta: ${dmg} (${e.hp}/${e.hpMax} PG).` }
@@ -26,6 +36,9 @@ const FORMAT = {
     }
     return { kind: 'info', text: `${cap(e.aName)} ${how} ${toA(e.bName)}: ${e.hit ? `impacta (${e.dmg})` : 'falla'}.` };
   },
+  missile: (e, v) => (v === e.a
+    ? { kind: 'miss', text: e.ranged === 'fire' ? `Disparas con tu ${e.weapon}: no alcanza a nadie.` : `Arrojas tu ${e.weapon}: no alcanza a nadie.` }
+    : null),
   down(e, v) {
     const state = e.hp === 0 ? 'incapacitado' : 'moribundo';
     return v === e.b
@@ -49,8 +62,48 @@ const FORMAT = {
   }),
   practice: (e) => ({ kind: 'level', text: `Tu ${ABILITY_NAMES[e.ab]} sube a ${e.value} por la práctica.` }),
   competence: (e) => ({ kind: 'level', text: `Ganas la competencia: ${COMPETENCES[e.key].name.toLowerCase()}. Ya no tienes penalizador.` }),
+  skill: (e) => ({ kind: 'level', text: `Tu habilidad ${SKILLS[e.key].name} sube a ${e.value} ${e.value === 1 ? 'rango' : 'rangos'}.` }),
+  spotted: (e, v) => (v === e.b
+    ? { kind: 'warn', text: `${cap(e.aName)} te descubre.` }
+    : { kind: 'info', text: `Descubres ${toA(e.bName)}, que intentaba ocultarse.` }),
+  steal(e, v) {
+    if (v === e.a) {
+      const seen = e.noticed ? ' ¡Se da cuenta!' : '';
+      if (!e.ok) return { kind: 'miss', text: `No consigues robarle nada ${toA(e.bName)}.${seen}` };
+      if (!e.item) return { kind: 'info', text: `${cap(e.bName)} no lleva nada suelto que puedas quitarle.${seen}` };
+      return { kind: 'hit', text: `Le robas ${e.item} ${toA(e.bName)}.${seen}` };
+    }
+    if (!e.noticed) return null;
+    return e.item
+      ? { kind: 'hurt', text: `¡${cap(e.aName)} te roba ${e.item}!` }
+      : { kind: 'warn', text: `${cap(e.aName)} intenta robarte.` };
+  },
+  talent: (e) => ({
+    kind: 'level',
+    text: e.key === 'golpe_mortal'
+      ? `Aprendes el golpe mortal: estudia a tu objetivo ${STUDY_ROUNDS} asaltos oculto y sin que te descubra, y atácalo cuerpo a cuerpo.`
+      : TALENTS[e.key].dice ? `Tu ${TALENTS[e.key].name.toLowerCase()} sube a +${e.value}d6.`
+        : `Aprendes ${TALENTS[e.key].name}: ${TALENT_TEXT[e.key]}`,
+  }),
+  deathblow(e, v) {
+    const tirada = `Fortaleza ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
+    if (v === e.a) {
+      return e.saved
+        ? { kind: 'miss', text: `${cap(e.bName)} resiste tu golpe mortal (${tirada}).` }
+        : { kind: 'kill', text: `¡Golpe mortal! ${cap(e.bName)} no lo resiste (${tirada}).` };
+    }
+    if (v === e.b) {
+      return e.saved
+        ? { kind: 'dodge', text: `${cap(e.aName)} intenta asestarte un golpe mortal y lo resistes (${tirada}).` }
+        : { kind: 'death', text: `¡${cap(e.aName)} te asesta un golpe mortal! (${tirada})` };
+    }
+    return e.saved ? null : { kind: 'kill', text: `${cap(e.aName)} asesta un golpe mortal ${toA(e.bName)}.` };
+  },
   title: (e) => ({ kind: 'level', text: `Ahora te conocen como «${e.title}».` }),
-  peaceful: () => ({ kind: 'warn', text: 'Modo combate desactivado: pulsa ! para atacar.' }),
+  peaceful: (e) => ({ kind: 'warn', text: e.running ? 'Corriendo no puedes atacar: pulsa R para parar.' : 'Modo combate desactivado: pulsa ! para atacar.' }),
+  winded: (e, v) => (v === e.b
+    ? { kind: 'warn', text: `Te quedas sin aliento (Con ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}): descansa ${e.secs} s antes de volver a correr.` }
+    : { kind: 'info', text: `${cap(e.bName)} se detiene, jadeando.` }),
 };
 
 // Mensaje {kind, text} del evento para el jugador `viewer`, o null.

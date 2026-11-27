@@ -6,17 +6,20 @@
 //   piles      Map "x,y" → eid del montón          nextNetId  contador de Net.id
 //   dirty      Set de eids cuyo aspecto cambió (se reenvían a quien los ve)
 //   dirtySelf  Set de jugadores cuya hoja/inventario cambió (se les manda `self`)
+//   spotted    Map eid oculto → Set de observadores que lo detectaron (sigilo)
+//   study      Map eid oculto → Map objetivo → asaltos estudiándolo sin ser detectado (golpe mortal)
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
-  Creature, AttackIntent, Dying, Ghost, Pile,
+  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running,
 } from './components.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds } from '../world/map.js';
-import { computeFov } from '../../public/fov.js';
-import { ITEMS, equipped } from '../rules/items.js';
+import { computeFov, line } from '../../public/fov.js';
+import { ITEMS, equipped, itemName } from '../rules/items.js';
 import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
 import { titleOf } from '../rules/titles.js';
+import { SNEAK_RANGE, STUDY_ROUNDS, WINDED_ROUNDS } from '../rules/progression.js';
 
 export const FOV_RADIUS = 20; // metros (tiles)
 
@@ -68,6 +71,10 @@ export function destroyEntity(world, eid) {
   if (hasComponent(world, eid, Collider)) vacate(world, eid);
   if (hasComponent(world, eid, Pile)) world.piles.delete(key(Position.x[eid], Position.y[eid]));
   world.vision.delete(eid);
+  world.spotted.delete(eid);
+  world.study.delete(eid);
+  for (const s of world.spotted.values()) s.delete(eid); // el eid se recicla: que no quede "detectando"
+  for (const s of world.study.values()) s.delete(eid);
   world.dirty.delete(eid);
   world.dirtySelf.delete(eid);
   removeEntity(world, eid);
@@ -76,7 +83,8 @@ export function destroyEntity(world, eid) {
 function addActor(world, eid, stats) {
   addComponent(world, eid, Actor);
   Actor.stats[eid] = stats;
-  Actor.nextMove[eid] = Actor.nextAttack[eid] = Actor.lastFight[eid] = 0;
+  Actor.nextMove[eid] = Actor.nextAttack[eid] = Actor.lastFight[eid] = Actor.lastMove[eid] = 0;
+  Actor.breath[eid] = Actor.nextBreath[eid] = Actor.windedUntil[eid] = 0;
   Actor.lastRegen[eid] = Date.now();
 }
 
@@ -121,16 +129,16 @@ function label(world, eid) {
 
 // ---------- Montones de objetos en el suelo ----------
 function updatePileLook(world, eid) {
-  const items = Pile.items[eid], top = ITEMS[items[items.length - 1].base];
+  const items = Pile.items[eid], last = items[items.length - 1], top = ITEMS[last.base];
   Look.glyph[eid] = top.glyph;
   Look.color[eid] = items.length > 1 ? '#fff' : top.color; // blanco = varios objetos
-  Look.name[eid] = items.length > 1 ? `${items.length} objetos` : top.name;
+  Look.name[eid] = items.length > 1 ? `${items.length} objetos` : itemName(last.base, last.qty);
   world.dirty.add(eid);
 }
 
 export const pileAt = (world, x, y) => world.piles.get(key(x, y));
 
-// Agrega objetos [{id, base}] al montón de (x, y) (lo crea si no hay).
+// Agrega objetos [{id, base, qty}] al montón de (x, y) (lo crea si no hay).
 export function addToPile(world, x, y, items) {
   if (!items.length) return;
   let eid = pileAt(world, x, y);
@@ -174,6 +182,7 @@ function setDying(world, eid, now) {
   Dying.stable[eid] = false;
   removeComponent(world, eid, AttackIntent);
   removeComponent(world, eid, MoveIntent);
+  removeComponent(world, eid, Running);
   world.dirty.add(eid);
 }
 
@@ -183,6 +192,16 @@ function watchTitle(eid, events, fn) {
   fn();
   const after = titleOf(s, dnd.level(s));
   if (after !== before) events.push({ type: 'title', a: eid, title: after, private: true });
+}
+
+// Hazaña de un jugador (define su estilo y su título, ver titles.js).
+function deed(world, eid, key, events) {
+  if (!isPlayer(world, eid)) return;
+  watchTitle(eid, events, () => {
+    const d = Actor.stats[eid].deeds;
+    d[key] = (d[key] ?? 0) + 1;
+  });
+  world.dirtySelf.add(eid);
 }
 
 // Práctica de una característica (solo jugadores).
@@ -218,9 +237,10 @@ function makeGhost(world, eid, ev) {
   ev.dropped = items.map((i) => i.id);
   ev.x = Position.x[eid];
   ev.y = Position.y[eid];
-  addToPile(world, ev.x, ev.y, items.map(({ id, base }) => ({ id, base })));
+  addToPile(world, ev.x, ev.y, items.map(({ id, base, qty }) => ({ id, base, qty })));
   vacate(world, eid);
-  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode]) removeComponent(world, eid, C);
+  reveal(world, eid);
+  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running]) removeComponent(world, eid, C);
   addComponent(world, eid, Ghost);
   Actor.stats[eid].ghost = true;
   world.dirty.add(eid);
@@ -258,26 +278,48 @@ function damage(world, b, dmg, killer, now, events) {
   }
 }
 
-function attack(world, a, b, now, events) {
-  const p = profile(world, a), q = profile(world, b);
-  const roll = dnd.d20(), total = roll + p.atk;
-  const hit = roll === 20 || (roll !== 1 && total >= q.ac); // 20 natural siempre impacta, 1 siempre falla
+// Un ataque de a contra b. p = perfil del atacante (por defecto el de cuerpo a cuerpo; rangedAttack pasa
+// el de distancia); extra = campos que se suman al evento (ranged, path…). Devuelve el evento.
+function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
+  const q = profile(world, b);
+  // Atacante oculto que b no detectó: b queda desprevenido (+2 al ataque, CA sin Des). Atacar o ser
+  // atacado rompe el ocultamiento.
+  const unseen = unseenBy(world, a, b);
+  const studied = (world.study.get(a)?.get(b) ?? 0) >= STUDY_ROUNDS; // antes de reveal (que borra el estudio)
+  reveal(world, a);
+  reveal(world, b);
+  // Quien corre también está desprevenido (sin Des a la CA), pero sin el +2 de no ser visto.
+  const flat = unseen || hasComponent(world, b, Running);
+  const atk = p.atk + (unseen ? 2 : 0), ac = flat ? q.flat : q.ac;
+  const roll = dnd.d20(), total = roll + atk;
+  const hit = roll === 20 || (roll !== 1 && total >= ac); // 20 natural siempre impacta, 1 siempre falla
   let crit = false, dmg = 0;
   if (hit) {
-    crit = roll >= p.crit[0] && dnd.d20() + p.atk >= q.ac; // amenaza + tirada de confirmación
+    crit = roll >= p.crit[0] && dnd.d20() + atk >= ac; // amenaza + tirada de confirmación
     for (let i = 0; i < (crit ? p.crit[1] : 1); i++) dmg += Math.max(1, dnd.roll(p.dmg));
   }
+  // Ataque furtivo: jugador contra un objetivo desprevenido o flanqueado (a distancia, cerca y sin flanqueo).
+  // Los dados extra no se multiplican por crítico (D&D 3.5).
+  const ranged = !!extra.ranged, sa = Actor.stats[a];
+  const sneakOk = isPlayer(world, a) && (flat || (!ranged && flanked(world, a, b))) && (!ranged || dist(a, b) <= SNEAK_RANGE);
+  const sneak = hit && sneakOk ? dnd.sneakDice(sa) : 0;
+  const sneakDmg = sneak ? dnd.roll(`${sneak}d6`) : 0;
+  dmg += sneakDmg;
+  const deadly = hit && !ranged && unseen && studied && isPlayer(world, a) && dnd.meetsTalent(sa, 'golpe_mortal');
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
   Actor.lastFight[a] = Actor.lastFight[b] = now;
   if (hasComponent(world, b, Creature) && Creature.target[b] < 0) Creature.target[b] = a; // se defiende
   const ev = {
     type: 'attack', a, b, aName: label(world, a), bName: label(world, b), weapon: p.weapon, verb: p.verb,
-    roll, bonus: p.atk, total, ac: q.ac, hit, crit, dmg,
+    roll, bonus: atk, total, ac, hit, crit, dmg, unseen, flat, sneak, sneakDmg, ...extra,
   };
   events.push(ev);
   if (isPlayer(world, a)) {
-    if (hit) train(world, a, 'fue', events);
+    if (hit) train(world, a, extra.ranged ? 'des' : 'fue', events); // a distancia entrena la Destreza
     trainCompetence(world, a, p.missing.weapon, events);  // atacar entrena el arma
+    if (hit && sneakOk) trainTalent(world, a, 'ataque_furtivo', events);
+    if (hit) deed(world, a, ranged ? 'ranged' : 'melee', events);
+    if (sneak) deed(world, a, 'sneak', events);
   }
   if (isPlayer(world, b)) {
     train(world, b, hit ? 'con' : 'des', events);
@@ -285,8 +327,62 @@ function attack(world, a, b, now, events) {
     trainCompetence(world, b, q.missing.shield, events);
   }
   if (hit) damage(world, b, dmg, a, now, events);
+  if (deadly && targetable(world, b)) deathAttack(world, a, b, now, events);
   ev.hp = Actor.stats[b].hp;
   ev.hpMax = hasComponent(world, b, Creature) ? Actor.stats[b].hpMax : dnd.hpMax(Actor.stats[b]);
+  return ev;
+}
+
+// ¿b está flanqueado respecto de a? Otro enemigo de b (criatura que lo persigue o jugador en modo combate)
+// en la casilla opuesta a la de a.
+function flanked(world, a, b) {
+  if (dist(a, b) !== 1) return false;
+  const o = world.occupancy.get(key(2 * Position.x[b] - Position.x[a], 2 * Position.y[b] - Position.y[a]));
+  if (o === undefined || o === a || !canAct(world, o)) return false;
+  return hasComponent(world, o, Creature) ? Creature.target[o] === b : hasComponent(world, o, CombatMode);
+}
+
+// Golpe mortal: el objetivo tira Fortaleza contra la CD del asesino; si falla, una criatura muere y un
+// jugador cae moribundo a −1.
+function deathAttack(world, a, b, now, events) {
+  const s = Actor.stats[b], creature = hasComponent(world, b, Creature);
+  const fort = creature ? CREATURES[s.kind].saves.fort : dnd.saves(s).fort;
+  const roll = dnd.d20(), dc = dnd.deathAttackDC(Actor.stats[a]), saved = roll + fort >= dc;
+  events.push({ type: 'deathblow', a, b, aName: label(world, a), bName: label(world, b), roll, bonus: fort, dc, saved });
+  if (saved) return;
+  deed(world, a, 'deathblow', events);
+  const lethal = creature ? s.hp : s.hp + 1; // criatura a 0 (muere); jugador a −1 (moribundo)
+  if (lethal > 0) damage(world, b, lethal, a, now, events);
+}
+
+// Ataque a distancia de un jugador hacia (tx, ty). shot = { mode: 'fire'|'throw', weapon (catálogo del arma
+// disparada o del objeto arrojado), base (lo que vuela, para el dibujo) }.
+// El proyectil sigue la línea: se detiene antes de una casilla opaca o en el primer combatiente, al que ataca.
+// No toca la DB ni el inventario: devuelve { events, land: {x, y}, broke } y game.js mueve el objeto.
+export function rangedAttack(world, a, tx, ty, shot, now) {
+  const events = [], path = [];
+  let land = { x: Position.x[a], y: Position.y[a] }, b = -1;
+  for (const [x, y] of line(land.x, land.y, tx, ty).slice(1)) {
+    if (isOpaque(x, y)) break;
+    path.push([x, y]);
+    if (isWalkable(x, y)) land = { x, y };
+    const o = world.occupancy.get(key(x, y));
+    if (o !== undefined && targetable(world, o)) { b = o; break; }
+  }
+  const look = ITEMS[shot.base];
+  const fx = { ranged: shot.mode, path, glyph: look.glyph, color: look.color };
+  Actor.nextAttack[a] = now + dnd.ROUND_MS;
+  if (b < 0) {
+    events.push({ type: 'missile', a, weapon: shot.weapon.name, ...fx });
+    return { events, land, broke: false };
+  }
+  const p = dnd.rangedProfile(Actor.stats[a], equipped(Inventory.items[a]), shot.weapon, shot.mode, dist(a, b));
+  // Disparar a alguien trabado en cuerpo a cuerpo con otro: −4 (D&D 3.5).
+  const engaged = [...world.occupancy.values()].some((o) => o !== a && o !== b && targetable(world, o) && dist(o, b) <= 1);
+  if (engaged) p.atk -= 4;
+  const ev = attack(world, a, b, now, events, p, fx);
+  // Al impactar, la munición disparada se rompe la mitad de las veces; lo arrojado se conserva.
+  return { events, land, broke: ev.hit && shot.mode === 'fire' && Math.random() < 0.5 };
 }
 
 // Choque: si corresponde, convierte el movimiento en ataque.
@@ -294,8 +390,8 @@ function bump(world, a, b, events) {
   if (!hasComponent(world, b, Actor)) return;
   if (hasComponent(world, a, Creature)) {
     if (Creature.target[a] !== b) return;
-  } else if (!hasComponent(world, a, CombatMode)) {
-    events.push({ type: 'peaceful', a, private: true });
+  } else if (!hasComponent(world, a, CombatMode) || hasComponent(world, a, Running)) {
+    events.push({ type: 'peaceful', a, running: hasComponent(world, a, Running), private: true }); // corriendo no se ataca
     return;
   }
   if (!hasComponent(world, a, AttackIntent)) {
@@ -304,35 +400,78 @@ function bump(world, a, b, events) {
   }
 }
 
+// ---------- Movimiento ----------
+const TICK_MS = 100;    // el tick de game.js: un paso más rápido que esto necesita varios pasos por tick
+const MAX_STEPS = 3;    // pasos como mucho por tick y entidad
+
+// Encola un paso (1 pendiente como máximo, 2 corriendo: así al soltar la tecla se para enseguida).
+export function enqueueMove(world, eid, dx, dy) {
+  if (!hasComponent(world, eid, MoveIntent)) {
+    addComponent(world, eid, MoveIntent);
+    MoveIntent.queue[eid] = [];
+  }
+  const max = hasComponent(world, eid, Running) ? 2 : 1;
+  if (MoveIntent.queue[eid].length < max) MoveIntent.queue[eid].push([dx, dy]);
+}
+
+// Milisegundos por casilla: velocidad del perfil, ×2 en sigilo, ÷ multiplicador corriendo.
+function msPerStep(world, eid) {
+  let ms = dnd.msPerTile(profile(world, eid).speed);
+  if (hasComponent(world, eid, Sneaking)) ms *= 2;
+  if (hasComponent(world, eid, Running)) {
+    ms /= hasComponent(world, eid, Creature) ? 4 : dnd.runMultiplier(Actor.stats[eid], equipped(Inventory.items[eid]));
+  }
+  return ms;
+}
+
+// Un paso: false si no se pudo (bloqueado, ocupado → choque, moribundo).
+function tryStep(world, eid, dx, dy, now, events) {
+  const actor = hasComponent(world, eid, Actor);
+  const nx = Position.x[eid] + dx, ny = Position.y[eid] + dy;
+  if (hasComponent(world, eid, Dying) || !isWalkable(nx, ny)) return false;
+  const blocker = world.occupancy.get(key(nx, ny));
+  if (!hasComponent(world, eid, Ghost) && blocker !== undefined && blocker !== eid) {
+    if (actor) bump(world, eid, blocker, events);
+    return false;
+  }
+  const solid = hasComponent(world, eid, Collider);
+  if (solid) vacate(world, eid);
+  Position.x[eid] = nx;
+  Position.y[eid] = ny;
+  if (solid) occupy(world, eid);
+  if (actor) {
+    // nextMove avanza desde su valor anterior para que el ritmo medio sea exacto aunque el paso dure menos que
+    // un tick (corriendo); sin acumular crédito si estuvo quieto.
+    const ms = msPerStep(world, eid);
+    const base = ms < TICK_MS ? Math.max(Actor.nextMove[eid], now - TICK_MS) : now;
+    Actor.nextMove[eid] = base + ms;
+    Actor.lastMove[eid] = now;
+  }
+  return true;
+}
+
 // ---------- Sistemas ----------
-// Aplica intenciones de movimiento respetando la velocidad (Actor.nextMove) y las colisiones.
-// Una intención que todavía no puede ejecutarse queda en cola (1 como máximo).
+// Ejecuta los pasos encolados que ya tocan (varios por tick si la velocidad lo pide), respetando las
+// colisiones. Una criatura que corre pide el siguiente paso de persecución mientras le sobre tiempo.
 // Devuelve { moved: eids que se movieron, events }.
 export function movementSystem(world, now) {
-  const moved = [], events = [];
-  for (const eid of query(world, [Position, MoveIntent])) {
+  const moved = new Set(), events = [];
+  for (const eid of [...query(world, [Position, MoveIntent])]) {
     const actor = hasComponent(world, eid, Actor);
-    if (actor && now < Actor.nextMove[eid]) continue;
-    const nx = Position.x[eid] + MoveIntent.dx[eid];
-    const ny = Position.y[eid] + MoveIntent.dy[eid];
-    removeComponent(world, eid, MoveIntent);
-    if (hasComponent(world, eid, Dying) || !isWalkable(nx, ny)) continue;
-
-    const ghost = hasComponent(world, eid, Ghost);
-    const blocker = world.occupancy.get(key(nx, ny));
-    if (!ghost && blocker !== undefined && blocker !== eid) {
-      if (actor) bump(world, eid, blocker, events);
-      continue;
+    const q = MoveIntent.queue[eid];
+    for (let n = 0; n < MAX_STEPS && q.length; n++) {
+      if (actor && now < Actor.nextMove[eid]) break;
+      const [dx, dy] = q.shift();
+      if (!tryStep(world, eid, dx, dy, now, events)) {
+        q.length = 0;
+        break;
+      }
+      moved.add(eid);
+      if (!q.length && hasComponent(world, eid, Creature) && hasComponent(world, eid, Running)) chase(world, eid);
     }
-    const solid = hasComponent(world, eid, Collider);
-    if (solid) vacate(world, eid);
-    Position.x[eid] = nx;
-    Position.y[eid] = ny;
-    if (solid) occupy(world, eid);
-    if (actor) Actor.nextMove[eid] = now + dnd.msPerTile(profile(world, eid).speed);
-    moved.push(eid);
+    if (!q.length) removeComponent(world, eid, MoveIntent);
   }
-  return { moved, events };
+  return { moved: [...moved], events };
 }
 
 // Resuelve los ataques listos (1 por asalto y entidad), en orden de iniciativa (d20 + Des).
@@ -362,7 +501,7 @@ export function aiSystem(world, now) {
   for (const c of query(world, [Creature, Actor, Position])) {
     if (!canAct(world, c)) continue;
     const info = CREATURES[Creature.kind[c]];
-    const valid = (p) => isPlayer(world, p) && targetable(world, p) && dist(c, p) <= info.perception && sees(world, p, c);
+    const valid = (p) => isPlayer(world, p) && targetable(world, p) && dist(c, p) <= info.perception && perceives(world, c, p);
     let t = Creature.target[c];
     if (t >= 0 && !(entityExists(world, t) && valid(t))) t = -1;
     if (t < 0 && info.aggressive) {
@@ -370,19 +509,32 @@ export function aiSystem(world, now) {
       for (const p of players) if (dist(c, p) < best && valid(p)) [t, best] = [p, dist(c, p)];
     }
     Creature.target[c] = t;
+    // Corre si su presa corre y está a más de 2 casillas (y le queda aliento); si no, camina.
+    const run = t >= 0 && hasComponent(world, t, Running) && dist(c, t) > 2 && now >= Actor.windedUntil[c];
+    if (run !== hasComponent(world, c, Running)) {
+      (run ? addComponent : removeComponent)(world, c, Running);
+      world.dirty.add(c);
+    }
     if (hasComponent(world, c, MoveIntent) || hasComponent(world, c, AttackIntent)) continue;
     if (t >= 0) {
       if (dist(c, t) <= 1) {
         addComponent(world, c, AttackIntent);
         AttackIntent.target[c] = t;
       } else {
-        step(world, c, Math.sign(Position.x[t] - Position.x[c]), Math.sign(Position.y[t] - Position.y[c]));
+        chase(world, c);
       }
     } else if (now >= Creature.nextWander[c]) {
       Creature.nextWander[c] = now + 1000 + Math.random() * 3000;
       step(world, c, Math.floor(Math.random() * 3) - 1, Math.floor(Math.random() * 3) - 1);
     }
   }
+}
+
+// Paso de persecución hacia el objetivo de la criatura (si sigue lejos).
+function chase(world, c) {
+  const t = Creature.target[c];
+  if (t < 0 || !entityExists(world, t) || dist(c, t) <= 1) return;
+  step(world, c, Math.sign(Position.x[t] - Position.x[c]), Math.sign(Position.y[t] - Position.y[c]));
 }
 
 // Paso codicioso hacia (dx, dy); si está bloqueado prueba las direcciones vecinas.
@@ -394,9 +546,7 @@ function step(world, eid, dx, dy) {
     if (!sx && !sy) continue;
     const nx = Position.x[eid] + sx, ny = Position.y[eid] + sy;
     if (isWalkable(nx, ny) && !isOccupied(world, nx, ny)) {
-      addComponent(world, eid, MoveIntent);
-      MoveIntent.dx[eid] = sx;
-      MoveIntent.dy[eid] = sy;
+      enqueueMove(world, eid, sx, sy);
       return;
     }
   }
@@ -428,6 +578,45 @@ export function dyingSystem(world, now) {
   }
   return events;
 }
+
+// Aliento, una vez por asalto por combatiente. Si corrió en el asalto: +1 asalto corrido (los jugadores
+// practican CON y el talento Correr, y suman la hazaña `run`); pasados tantos asaltos como su Con, tirada de
+// Con contra CD 10 + asaltos de más (practica Aguante): si falla, deja de correr y queda sin aliento
+// WINDED_ROUNDS asaltos. Sin correr, recupera 1 asalto de aliento por asalto.
+export function runSystem(world, now) {
+  const events = [];
+  for (const eid of [...query(world, [Actor, Position])]) {
+    if (now < Actor.nextBreath[eid]) continue;
+    Actor.nextBreath[eid] = now + dnd.ROUND_MS;
+    const player = isPlayer(world, eid);
+    if (!hasComponent(world, eid, Running) || now - Actor.lastMove[eid] >= dnd.ROUND_MS) {
+      if (Actor.breath[eid] > 0) {
+        Actor.breath[eid]--;
+        if (player) world.dirtySelf.add(eid);
+      }
+      continue;
+    }
+    const s = Actor.stats[eid], extra = ++Actor.breath[eid] - breathMax(world, eid);
+    if (player) {
+      train(world, eid, 'con', events);
+      trainTalent(world, eid, 'correr', events);
+      deed(world, eid, 'run', events);
+    }
+    if (extra <= 0) continue;
+    const check = player ? dnd.runCheck(s, extra) : dnd.creatureRunCheck(CREATURES[s.kind], extra);
+    if (player) trainTalent(world, eid, 'aguante', events);
+    if (check.ok) continue;
+    removeComponent(world, eid, Running);
+    Actor.windedUntil[eid] = now + WINDED_ROUNDS * dnd.ROUND_MS;
+    world.dirty.add(eid);
+    world.dirtySelf.add(eid);
+    events.push({ type: 'winded', b: eid, bName: label(world, eid), ...check, secs: WINDED_ROUNDS * dnd.ROUND_MS / 1000 });
+  }
+  return events;
+}
+// Asaltos que se puede correr sin tirar: la Constitución.
+export const breathMax = (world, eid) =>
+  (hasComponent(world, eid, Creature) ? CREATURES[Actor.stats[eid].kind].abilities.con : Actor.stats[eid].ab.con);
 
 // Curación natural de jugadores fuera de combate: +nivel PG cada REGEN_MS (no a quien se desangra).
 export function regenSystem(world, now) {
@@ -463,6 +652,160 @@ export function revive(world, eid) {
   heal(world, eid);
   updateVision(world, eid);
   return true;
+}
+
+// ---------- Habilidades y sigilo ----------
+// Bono de habilidad: jugadores según rangos, característica y armadura; criaturas, el de su bloque.
+function skill(world, eid, key) {
+  const s = Actor.stats[eid];
+  return hasComponent(world, eid, Creature)
+    ? dnd.creatureSkill(CREATURES[s.kind], key)
+    : dnd.skillBonus(s, equipped(Inventory.items[eid]), key);
+}
+
+// Ejecuta fn y, si con eso se desbloqueó el golpe mortal (requisitos de talento y habilidades), lo avisa.
+function watchUnlock(eid, events, fn) {
+  const s = Actor.stats[eid], before = dnd.meetsTalent(s, 'golpe_mortal');
+  fn();
+  if (!before && dnd.meetsTalent(s, 'golpe_mortal')) events.push({ type: 'talent', a: eid, key: 'golpe_mortal', private: true });
+}
+
+// Práctica de una habilidad (solo jugadores).
+function trainSkill(world, eid, key, events) {
+  if (!isPlayer(world, eid)) return;
+  watchUnlock(eid, events, () => {
+    const v = dnd.practiceSkill(Actor.stats[eid], key);
+    if (v) events.push({ type: 'skill', a: eid, key, value: v, private: true });
+  });
+  world.dirtySelf.add(eid);
+}
+
+// Práctica de un talento con tramos (solo jugadores).
+function trainTalent(world, eid, key, events) {
+  watchUnlock(eid, events, () => {
+    const v = dnd.practiceTalent(Actor.stats[eid], key);
+    if (v) events.push({ type: 'talent', a: eid, key, value: v, private: true });
+  });
+  world.dirtySelf.add(eid);
+}
+
+// ¿p está en el campo de visión de o? Solo los jugadores tienen FOV calculado: si o es una criatura se usa
+// la simetría (p la ve ⇔ o ve a p).
+const inView = (world, o, p) => (world.vision.has(o) ? sees(world, o, p) : sees(world, p, o));
+
+// ¿r percibe a p? Lo tiene a la vista y p no está oculto, o r lo detectó.
+export function perceives(world, r, p) {
+  if (!inView(world, r, p)) return false;
+  return !hasComponent(world, p, Hidden) || (world.spotted.get(p)?.has(r) ?? false);
+}
+const unseenBy = (world, a, b) => hasComponent(world, a, Hidden) && !(world.spotted.get(a)?.has(b) ?? false);
+
+// Quienes podrían ver a eid ahora (combatientes que pueden actuar y lo tienen a la vista).
+const observers = (world, eid) =>
+  query(world, [Actor, Position]).filter((o) => o !== eid && canAct(world, o) && inView(world, o, eid));
+
+// Ocultarse: quien ya lo estaba mirando lo sigue viendo (hay que salir de su vista para perderlo).
+function hide(world, eid) {
+  addComponent(world, eid, Hidden);
+  world.spotted.set(eid, new Set(observers(world, eid)));
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+}
+export function reveal(world, eid) {
+  if (!hasComponent(world, eid, Hidden)) return;
+  removeComponent(world, eid, Hidden);
+  world.spotted.delete(eid);
+  world.study.delete(eid);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+}
+
+// Sin ninguna casilla opaca alrededor no hay donde cubrirse: −10 a Esconderse.
+function covered(eid) {
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if ((dx || dy) && isOpaque(Position.x[eid] + dx, Position.y[eid] + dy)) return true;
+  }
+  return false;
+}
+
+// Sigilo, una vez por asalto por cada entidad en modo sigilo:
+// - si no está oculta, se oculta (los que ya la miraban la siguen viendo);
+// - quien la detectó y la pierde de vista, la olvida;
+// - cada observador nuevo tira Avistar (−1 cada 2 casillas) contra Esconderse (−10 sin cobertura) y, si se
+//   movió en el último asalto, Escuchar contra Moverse sigilosamente. Si gana alguna, la detecta.
+// Practican el que se oculta y los jugadores que observan.
+export function stealthSystem(world, now) {
+  const events = [];
+  for (const eid of [...query(world, [Sneaking, Actor, Position])]) {
+    if (now < Sneaking.nextCheck[eid]) continue;
+    Sneaking.nextCheck[eid] = now + dnd.ROUND_MS;
+    if (!canAct(world, eid)) continue;
+    if (!hasComponent(world, eid, Hidden)) {
+      hide(world, eid);
+      continue;
+    }
+    const spotted = world.spotted.get(eid);
+    const moved = now - Actor.lastMove[eid] < dnd.ROUND_MS;
+    const cover = covered(eid) ? 0 : -10;
+    let rolled = false, changed = false;
+    for (const o of spotted) {
+      if (!entityExists(world, o) || !canAct(world, o) || !inView(world, o, eid)) {
+        spotted.delete(o);
+        changed = true;
+      }
+    }
+    for (const o of observers(world, eid)) {
+      if (spotted.has(o)) continue;
+      rolled = true;
+      const far = Math.floor(dist(o, eid) / 2);
+      const seen = dnd.d20() + skill(world, o, 'avistar') - far > dnd.d20() + skill(world, eid, 'esconderse') + cover;
+      const heard = moved && dnd.d20() + skill(world, o, 'escuchar') - far > dnd.d20() + skill(world, eid, 'moverse_sigilosamente');
+      trainSkill(world, o, 'avistar', events);
+      if (moved) trainSkill(world, o, 'escuchar', events);
+      if (seen || heard) {
+        spotted.add(o);
+        changed = true;
+        events.push({ type: 'spotted', a: o, b: eid, aName: label(world, o), bName: label(world, eid), private: true });
+      }
+    }
+    // Golpe mortal: cuenta los asaltos que lleva viendo a cada objetivo sin que la detecte.
+    if (isPlayer(world, eid) && dnd.meetsTalent(Actor.stats[eid], 'golpe_mortal')) {
+      const before = world.study.get(eid), next = new Map();
+      for (const o of observers(world, eid)) if (!spotted.has(o)) next.set(o, (before?.get(o) ?? 0) + 1);
+      world.study.set(eid, next);
+    }
+    if (rolled) {
+      trainSkill(world, eid, 'esconderse', events);
+      if (moved) trainSkill(world, eid, 'moverse_sigilosamente', events);
+    }
+    if (changed) {
+      world.dirty.add(eid);
+      world.dirtySelf.add(eid);
+    }
+  }
+  return events;
+}
+
+// Robo de a a b (jugadores adyacentes): Juego de manos contra CD 20 se lleva un objeto no equipado al azar.
+// La víctima tira Avistar contra la tirada del ladrón: si la iguala, se da cuenta y el ladrón queda a la
+// vista. Gasta el asalto. No mueve el objeto: devuelve { events, item } y game.js lo pasa de inventario.
+export function steal(world, a, b, now) {
+  const events = [];
+  Actor.nextAttack[a] = now + dnd.ROUND_MS;
+  const roll = dnd.d20() + skill(world, a, 'juego_de_manos');
+  const loot = Inventory.items[b].filter((i) => !i.equipped);
+  const ok = roll >= 20;
+  const item = ok && loot.length ? loot[Math.floor(Math.random() * loot.length)] : null;
+  const noticed = dnd.d20() + skill(world, b, 'avistar') >= roll;
+  trainSkill(world, a, 'juego_de_manos', events);
+  trainSkill(world, b, 'avistar', events);
+  events.push({
+    type: 'steal', a, b, aName: label(world, a), bName: label(world, b), ok, noticed,
+    item: item ? itemName(item.base, item.qty) : null, private: true,
+  });
+  if (noticed) reveal(world, a);
+  if (item) deed(world, a, 'steal', events);
+  return { events, item };
 }
 
 // ---------- Visión ----------

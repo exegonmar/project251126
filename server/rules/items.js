@@ -3,11 +3,16 @@
 // Se guardan todas las estadísticas aunque todavía no se usen todas (coste, peso, fallo arcano...).
 //
 // Armas:     prof (sencilla/marcial), hands (1/2), light, dmg, crit [desde, ×], dmgType
+//            A distancia: range (incremento en pies; 1 casilla = 5 pies), ammo (munición que dispara) o
+//            thrown (arrojadiza), strDmg ('penalty' = solo resta la Fue negativa, 'none' = no la suma; por defecto suma)
+// Munición:  ammo (tipo), stack (cantidad de una pila nueva), plural
 // Armaduras: weight (ligera/media/pesada), ac, maxDex, penalty (penalizador de armadura), arcane (%), speed (pies)
 // Escudos:   ac, maxDex (null = sin límite), penalty, arcane
 
-const W = (name, prof, hands, dmg, crit, dmgType, cost, lb, light = false) =>
-  ({ name, cat: 'arma', glyph: ')', color: '#ccc', prof, hands, light, dmg, crit, dmgType, cost, lb });
+const W = (name, prof, hands, dmg, crit, dmgType, cost, lb, light = false, extra = {}) =>
+  ({ name, cat: 'arma', glyph: ')', color: '#ccc', prof, hands, light, dmg, crit, dmgType, cost, lb, ...extra });
+const M = (name, plural, ammo, cost, lb) =>
+  ({ name, plural, cat: 'municion', glyph: '(', color: '#db8', ammo, stack: 20, cost, lb });
 const A = (name, weight, ac, maxDex, penalty, arcane, speed, cost, lb) =>
   ({ name, cat: 'armadura', glyph: '[', color: '#c96', weight, ac, maxDex, penalty, arcane, speed, cost, lb });
 const S = (name, ac, maxDex, penalty, arcane, cost, lb) =>
@@ -15,13 +20,22 @@ const S = (name, ac, maxDex, penalty, arcane, cost, lb) =>
 
 export const ITEMS = {
   garrote:            W('garrote', 'sencilla', 1, '1d6', [20, 2], 'contundente', '0 po', 3),
-  daga:               W('daga', 'sencilla', 1, '1d4', [19, 2], 'perforante o cortante', '2 po', 1, true),
+  daga:               W('daga', 'sencilla', 1, '1d4', [19, 2], 'perforante o cortante', '2 po', 1, true, { range: 10, thrown: true }),
   maza_ligera:        W('maza ligera', 'sencilla', 1, '1d6', [20, 2], 'contundente', '5 po', 4, true),
-  lanza:              W('lanza', 'sencilla', 2, '1d8', [20, 3], 'perforante', '2 po', 6),
+  lanza:              W('lanza', 'sencilla', 2, '1d8', [20, 3], 'perforante', '2 po', 6, false, { range: 20, thrown: true }),
+  jabalina:           W('jabalina', 'sencilla', 1, '1d6', [20, 2], 'perforante', '1 po', 2, false, { range: 30, thrown: true }),
+  honda:              W('honda', 'sencilla', 1, '1d4', [20, 2], 'contundente', '0 po', 0, false, { range: 50, ammo: 'bala' }),
+  ballesta_ligera:    W('ballesta ligera', 'sencilla', 2, '1d8', [19, 2], 'perforante', '35 po', 4, false, { range: 80, ammo: 'virote', strDmg: 'none' }),
   espada_corta:       W('espada corta', 'marcial', 1, '1d6', [19, 2], 'perforante', '10 po', 2, true),
   espada_larga:       W('espada larga', 'marcial', 1, '1d8', [19, 2], 'cortante', '15 po', 4),
   hacha_de_batalla:   W('hacha de batalla', 'marcial', 1, '1d8', [20, 3], 'cortante', '10 po', 6),
   espadon:            W('espadón', 'marcial', 2, '2d6', [19, 2], 'cortante', '50 po', 8),
+  arco_corto:         W('arco corto', 'marcial', 2, '1d6', [20, 3], 'perforante', '30 po', 2, false, { range: 60, ammo: 'flecha', strDmg: 'penalty' }),
+  arco_largo:         W('arco largo', 'marcial', 2, '1d8', [20, 3], 'perforante', '75 po', 3, false, { range: 100, ammo: 'flecha', strDmg: 'penalty' }),
+
+  flechas:            M('flecha', 'flechas', 'flecha', '1 po (20)', 0.15),
+  virotes:            M('virote', 'virotes', 'virote', '1 po (10)', 0.1),
+  balas_de_honda:     M('bala de honda', 'balas de honda', 'bala', '1 pp (10)', 0.5),
 
   acolchada:          A('armadura acolchada', 'ligera', 1, 8, 0, 5, 30, '5 po', 10),
   cuero:              A('armadura de cuero', 'ligera', 2, 6, 0, 10, 30, '10 po', 15),
@@ -41,11 +55,24 @@ export const UNARMED = { name: 'puños', prof: 'sencilla', hands: 1, light: true
 // iniciales); el escudo empieza sin competencia y se entrena usándolo.
 export const STARTING_KIT = ['maza_ligera', 'escudo_ligero_de_madera', 'cuero'];
 
-export const CATEGORY_ORDER = ['arma', 'armadura', 'escudo'];
+// Alcance máximo en casillas de cada objeto, para disparar (fire: 10 incrementos) y para arrojar
+// (throw: 5 incrementos; lo que no es arma arrojadiza es improvisado, incremento 10 pies). Viaja en el catálogo.
+const IMPROVISED_RANGE = 10;
+for (const it of Object.values(ITEMS)) {
+  it.fireTiles = it.ammo && it.cat === 'arma' ? (it.range / 5) * 10 : 0;
+  it.throwTiles = ((it.thrown ? it.range : IMPROVISED_RANGE) / 5) * 5;
+}
+export const rangeIncrement = (it, mode) => (mode === 'fire' || it.thrown ? it.range : IMPROVISED_RANGE) / 5; // casillas
+export const isImprovised = (it, mode) => mode === 'throw' && !it.thrown;
+
+// Nombre con cantidad: "flecha", "20 flechas".
+export const itemName = (base, qty = 1) => (qty > 1 ? `${qty} ${ITEMS[base].plural ?? ITEMS[base].name}` : ITEMS[base].name);
+
+export const CATEGORY_ORDER = ['arma', 'armadura', 'escudo', 'municion'];
 const SLOT = { arma: 'weapon', armadura: 'armor', escudo: 'shield' };
 export const slotOf = (base) => SLOT[ITEMS[base]?.cat];
 
-// Objetos equipados de un inventario [{id, base, equipped}] → {weapon, armor, shield} (datos del catálogo o null).
+// Objetos equipados de un inventario [{id, base, equipped, qty}] → {weapon, armor, shield} (datos del catálogo o null).
 export function equipped(items) {
   const eq = { weapon: null, armor: null, shield: null };
   for (const it of items) if (it.equipped) eq[slotOf(it.base)] = ITEMS[it.base];

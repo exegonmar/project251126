@@ -64,6 +64,14 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .hp-mid { color: #fd4; }
 .hp-low { color: #f44; font-weight: bold; }
 .combat-on { color: #f44; font-weight: bold; }
+.sneak-on { color: #8af; font-weight: bold; }
+.run-on { color: #fc6; font-weight: bold; }
+.running { font-weight: bold; text-decoration: underline; } /* entidad corriendo */
+.ent-hidden { opacity: 0.5; font-style: italic; } /* oculto (lo ves porque lo detectaste o eres tú) */
+/* Apuntado (f / F): recorrido, objetivo y fuera de alcance o tapado. */
+.aim-path { background: #2a3a2a; }
+.aim-target { background: #4a7a2a; }
+.aim-far { background: #5a2020; }
 
 /* Ventanas (inventario, hoja de personaje, menús) */
 #overlay {

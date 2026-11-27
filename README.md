@@ -53,12 +53,14 @@ Solo en la arena existen los comandos de chat (`server/arena.js`):
 |---|---|
 | `/ayuda` | lista los comandos |
 | `/lista` | criaturas y objetos disponibles |
-| `/spawn <criatura> [n]` | criaturas cerca de uno (máx. 20) |
+| `/spawn <criatura> [n] [distancia]` | criaturas cerca de uno (máx. 20); con distancia, a esas casillas en una dirección al azar (útil para probar el sigilo) |
 | `/give <objeto> [n]` | objetos al inventario (máx. 10) |
 | `/heal` | PG al máximo |
 | `/revivir` | de fantasma a vivo |
 | `/xp <n>` | suma experiencia |
 | `/set <car> <valor>` | cambia una característica (`fue des con int sab car`) |
+| `/hab <habilidad> <rangos>` | fija los rangos de una habilidad (`esconderse moverse_sigilosamente avistar escuchar juego_de_manos`) |
+| `/talento <talento> <tramo>` | fija un talento: `ataque_furtivo` 0 a 10, `correr` y `aguante` 0 o 1; el golpe mortal se desbloquea solo con sus requisitos |
 | `/comp <competencia>` | da o quita una competencia (`sencilla marcial ligera media pesada escudo`) |
 | `/reset` | borra criaturas y objetos del suelo |
 
@@ -67,13 +69,19 @@ Solo en la arena existen los comandos de chat (`server/arena.js`):
 |---|---|
 | `h` `j` `k` `l` | mover ← ↓ ↑ → |
 | `y` `u` `b` `n` | mover en diagonal ↖ ↗ ↙ ↘ |
-| flechas / numpad | mover (alternativa) |
+| flechas / numpad | mover (alternativa). Mantener la tecla = seguir moviéndose (el cliente repite el `move` cada 50 ms) |
+| `R` | correr / dejar de correr |
 | `!` | activar/desactivar el modo combate (con él, chocar contra alguien lo ataca) |
 | `g` / `,` | recoger (con varios objetos abre un menú) |
 | `d` | soltar (menú de marcar varios) |
 | `w` | menú de armas: su letra, o cursor + `Enter`, la empuña (elegir la empuñada la guarda) |
 | `W` | menú de armaduras y escudos: igual, para ponerse o quitarse |
 | `i` | inventario (letra: ficha del objeto; `w` arma / `W` armadura o escudo / `Enter` equipar o quitar, `d` soltar) |
+| `f` | disparar el arma a distancia empuñada: abre el apuntado |
+| `F` | arrojar un objeto (menú) y apuntar; en la ficha del inventario, `F` arroja ese objeto |
+| `s` | activar/desactivar el modo sigilo |
+| `r` | robar: pide una dirección |
+| apuntado | `Tab`/`Espacio`: siguiente objetivo · vi/flechas/numpad: mover el cursor · `f`/`.`/`Enter`: lanzar · `Esc`: cancelar |
 | `@` | hoja de personaje |
 | `t` | abrir el chat |
 | `Enter` / `Esc` | enviar / cancelar el mensaje |
@@ -97,7 +105,7 @@ Navegador (public/)                         Servidor (server/)
 └──────────────────────┘   JSON            │        └─ world/*  terreno    │
                                            └───────────────────────────────┘
 ```
-El servidor es **autoritativo**: el cliente solo envía intenciones (`move`, `chat`, `combat`, `pickup`, `drop`, `equip`) y dibuja lo que el servidor confirma.
+El servidor es **autoritativo**: el cliente solo envía intenciones (`move`, `chat`, `combat`, `pickup`, `drop`, `equip`, `fire`, `throw`, `sneak`, `steal`) y dibuja lo que el servidor confirma.
 
 ### Estructura de carpetas
 ```
@@ -109,13 +117,13 @@ server/
   messages.js         Textos y tipos del log (tabla FORMAT): evento → {kind, text} según quién mira
   arena.js            Comandos de chat de la arena (tabla COMMANDS)
   ecs/
-    components.js     Componentes (Position, Player, Actor, Creature, Pile, Ghost…)
-    systems.js        Movimiento, combate, IA, moribundos, curación, montones, ocupación y visión
+    components.js     Componentes (Position, Player, Actor, Creature, Pile, Ghost, Sneaking, Hidden…)
+    systems.js        Movimiento, combate (cuerpo a cuerpo y distancia), IA, sigilo, robo, moribundos, curación, montones, ocupación y visión
   rules/              Reglas D&D 3.5 puras (sin ECS ni red)
-    dnd.js            Dados, personaje, XP/niveles, práctica, perfiles de combate, hoja
-    progression.js    Clase genérica única (PG, ataque base, salvaciones, dotes) y competencias (COMPETENCES)
-    titles.js         Título por característica más alta y tramo de 5 niveles
-    items.js          Catálogo de objetos (armas, armaduras, escudos), kit inicial, equipar
+    dnd.js            Dados, personaje (y migración), XP/niveles, práctica de características, competencias y habilidades, perfiles de combate (cuerpo a cuerpo y distancia), hoja
+    progression.js    Clase genérica única (CLASS), competencias (COMPETENCES), habilidades (SKILLS) y talentos (TALENTS)
+    titles.js         Título: por estilo (STYLES, hazañas) y maestría; si no hay estilo, por característica más alta y nivel
+    items.js          Catálogo de objetos (armas cuerpo a cuerpo y a distancia, munición apilable, armaduras, escudos), alcances, kit inicial, equipar
     creatures.js      Catálogo de criaturas (bloque completo del Manual de Monstruos)
   world/
     tiles.js          Catálogo de tiles (glifo, color, caminable)
@@ -128,12 +136,13 @@ server/
 public/
   index.html, style.css
   client.js           Red (tabla ON por mensaje), estado, render del mapa y teclas del mapa (MAP_KEYS)
-  fov.js              FOV symmetric shadowcasting, compartido con el servidor
+  fov.js              FOV symmetric shadowcasting y línea de Bresenham, compartidos con el servidor
   ui/keys.js          Tabla única de direcciones (vi + flechas + numpad), esc()
   ui/log.js           Chat + log (clase CSS log-<kind>)
   ui/menu.js          Menú genérico de letras (selección simple o múltiple)
-  ui/items.js         Inventario, ficha de objeto, recoger y soltar
+  ui/items.js         Inventario, ficha de objeto, recoger, soltar y arrojar
   ui/sheet.js         Hoja de personaje
+  ui/target.js        Apuntado para disparar/arrojar (marca casillas del mapa, no es un panel)
 scripts/
   args.js             Flags de mundo compartidos (--seed, --size, --area, porcentajes)
   generate.js         CLI de `npm run generate`
@@ -150,21 +159,24 @@ No hay clases: el código es funcional y los datos viven en componentes ECS (arr
 - **`index.js`**: sirve `public/` (protegido contra path traversal), expone `POST /api/login` y `POST /api/register`, y acepta WebSockets en `/ws?token=...`. Al arrancar llama a `ensureWorld()` y `startLoop()`. Guarda posiciones al recibir SIGINT/SIGTERM.
 - **`auth.js`**: usuario `[a-zA-Z0-9_]{3,16}`, contraseña de 4 a 128 caracteres. Hash `scrypt` con sal por usuario y comparación con `timingSafeEqual`. Cada login/registro crea un token (UUID) en `sessions`.
 - **`db.js`**: usa `node:sqlite` (`DatabaseSync`). La ruta sale de `DB_FILE` (por defecto `data/game.db`). `saveWorld()` guarda la meta del mundo, borra los chunks y pone `x,y = NULL` a todos los usuarios en una sola transacción. `loadChunk`/`saveChunk` leen y escriben chunks comprimidos con `node:zlib` (deflate).
-- **`game.js`**: crea el mundo bitECS (con `occupancy`, `vision`, `piles`, `nextNetId`, `dirty`, `dirtySelf`; ver cabecera de `systems.js`) y mantiene `sockets` (eid→ws), `byUser` (userId→eid) y `views` (eid→`{cx, cy, sent, ents}` chunks y entidades que tiene cada cliente).
+- **`game.js`**: crea el mundo bitECS (con `occupancy`, `vision`, `piles`, `spotted`, `study`, `nextNetId`, `dirty`, `dirtySelf`; ver cabecera de `systems.js`) y mantiene `sockets` (eid→ws), `byUser` (userId→eid) y `views` (eid→`{cx, cy, sent, ents}` chunks y entidades que tiene cada cliente).
   - `joinPlayer(ws, user)`: expulsa la sesión anterior del mismo usuario; si la cuenta no tiene personaje (`users.stats` NULL) lo crea (`newCharacter`) con el kit inicial equipado; crea la entidad, envía `init`, `self`, los chunks cercanos y las entidades que ve (y lo muestra a quienes lo ven); difunde `online`.
   - `syncChunks(eid)`: cuando el jugador cambia de chunk envía los que falten a radio 2 (5×5) y olvida los que estén a más de 3 (el cliente aplica la misma regla).
   - `leavePlayer(eid, ws, silent)`: guarda posición y personaje, `despawn` (manda `gone` a quienes lo veían) y difunde `online`. Compara el `ws` para ignorar conexiones ya expulsadas.
-  - `handleMessage(eid, ws, raw)`: despacha por la tabla `HANDLERS` (`move`, `chat`, `combat`, `pickup`, `drop`, `equip`); cada handler valida lo suyo. Un chat que empieza con `/` es un comando (solo en la arena).
-  - `tick()` cada 100 ms: `aiSystem` → `movementSystem` → `combatSystem` → `dyingSystem` → `regenSystem`; recalcula la visión de los jugadores que se movieron; `handleEvents` (log a los testigos, borra criaturas muertas, persiste); `syncVisibility` con lo movido + `world.dirty`; chunks y aviso “Ves aquí…” al pisar un montón; `self` a los de `world.dirtySelf`.
-  - `syncVisibility(changed)`: por cada jugador compara qué entidades ve (`sees`) con lo que ya tiene dibujado (`views[eid].ents`): manda `ents` con las nuevas o cambiadas y `gone` con las que salieron de la vista. Las entidades **nunca** se difunden a todos.
-  - `witnesses(ev)`: el log de un evento llega a los implicados y a quien ve a alguno de ellos (salvo eventos `private`: XP, nivel, práctica, avisos).
+  - `handleMessage(eid, ws, raw)`: despacha por la tabla `HANDLERS` (`move`, `chat`, `combat`, `pickup`, `drop`, `equip`, `fire`, `throw`, `sneak`, `steal`); cada handler valida lo suyo. `launch` valida el disparo (casilla visible, alcance, asalto), llama a `rangedAttack` (systems.js) y mueve 1 unidad del objeto al suelo o la destruye (`launchOne`); recoger junta las pilas de munición (`addToInventory`). Un chat que empieza con `/` es un comando (solo en la arena).
+  - `tick()` cada 100 ms: `aiSystem` → `movementSystem` → `combatSystem` → `dyingSystem` → `stealthSystem` → `runSystem` → `regenSystem`; recalcula la visión de los jugadores que se movieron; `handleEvents` (log a los testigos, borra criaturas muertas, persiste); `syncVisibility` con lo movido + `world.dirty`; chunks y aviso “Ves aquí…” al pisar un montón; `self` a los de `world.dirtySelf`.
+  - `syncVisibility(changed)`: por cada jugador compara qué entidades percibe (`perceives`: FOV + sigilo) con lo que ya tiene dibujado (`views[eid].ents`): manda `ents` con las nuevas o cambiadas y `gone` con las que salieron de la vista. Las entidades **nunca** se difunden a todos.
+  - `witnesses(ev)`: el log de un evento llega a los implicados y a quien percibe a alguno de ellos (salvo eventos `private`: XP, nivel, práctica, habilidades, robo, descubrimientos, avisos). Si el evento trae `path` (proyectil), también les manda `fx`.
 - **`messages.js`**: `describe(ev, viewer)` redacta el evento en 2.ª persona para el implicado y en 3.ª para el resto. Es el único lugar con frases del log.
 - **`arena.js`**: tabla `COMMANDS` (`{args, help, run(ctx, args)}`); `/ayuda` se genera de la tabla.
-- **`ecs/components.js`**: `Position`, `Player {userId,name}`, `MoveIntent`, `Collider` (bloquea el paso), `Net {id}` (id de red único: los eid se reciclan), `Look {glyph,color,name}`, `Actor {stats,nextMove,nextAttack,lastFight,lastRegen}` (combatiente), `Inventory {items}`, `CombatMode`, `Creature {kind,target,nextWander}`, `AttackIntent {target}`, `Dying {nextBleed,stable}`, `Ghost`, `Pile {items}`. bitECS 0.4: objetos con arrays (SoA); los arrays pueden guardar objetos.
+- **`ecs/components.js`**: `Position`, `Player {userId,name}`, `MoveIntent {queue}` (pasos pendientes: 1, o 2 corriendo), `Collider` (bloquea el paso), `Net {id}` (id de red único: los eid se reciclan), `Look {glyph,color,name}`, `Actor {stats,nextMove,nextAttack,lastFight,lastRegen,lastMove,breath,nextBreath,windedUntil}` (combatiente), `Inventory {items}` (`{id, base, equipped, qty}`), `CombatMode`, `Creature {kind,target,nextWander}`, `AttackIntent {target}`, `Dying {nextBleed,stable}`, `Ghost`, `Pile {items}`, `Sneaking {nextCheck}` (modo sigilo), `Hidden` (oculto), `Running` (corriendo). bitECS 0.4: objetos con arrays (SoA); los arrays pueden guardar objetos.
 - **`ecs/systems.js`**: los sistemas no hablan con la red ni la DB: devuelven **eventos** (`{type, a, b, …}`).
-  - `movementSystem(world, now)`: respeta la velocidad (`Actor.nextMove`, deja 1 intención en cola); si el destino está ocupado por un combatiente y el que se mueve tiene `CombatMode` (o es una criatura con ese objetivo), crea un `AttackIntent`; sin modo combate emite `peaceful`. Moribundos no se mueven; fantasmas atraviesan todo y no ocupan casilla.
-  - `combatSystem(world, now)`: un ataque por asalto y entidad, ordenados por iniciativa (d20 + Des): d20 + ataque contra CA, 20 natural siempre impacta y 1 siempre falla, crítico con amenaza del arma + confirmación (daño × multiplicador), práctica, daño, moribundo/muerte y XP.
-  - `aiSystem`: la criatura persigue al jugador más cercano dentro de su `perception` que la ve (por la simetría del FOV no necesita FOV propio), ataca si está adyacente y si no deambula. Al ser atacada se defiende.
+  - `movementSystem(world, now)`: ejecuta los pasos encolados (`enqueueMove`) que ya tocan, varios por tick si la velocidad lo pide (tope 3): `nextMove` avanza desde su valor anterior cuando el paso dura menos que el tick, para que el ritmo medio sea exacto. Tiempo por paso (`msPerStep`): velocidad del perfil, ×2 en sigilo, ÷ multiplicador corriendo. Una criatura que corre pide el siguiente paso de persecución (`chase`) mientras le sobra tiempo. Si el destino está ocupado por un combatiente y el que se mueve tiene `CombatMode` (o es una criatura con ese objetivo), crea un `AttackIntent`; sin modo combate, o corriendo, emite `peaceful`. Moribundos no se mueven; fantasmas atraviesan todo y no ocupan casilla.
+  - `combatSystem(world, now)`: un ataque por asalto y entidad, ordenados por iniciativa (d20 + Des), resueltos con `attack()`: d20 + ataque contra CA (desprevenido si el atacante está oculto y no detectado), 20 natural siempre impacta y 1 siempre falla, crítico con amenaza del arma + confirmación (daño × multiplicador), práctica de características y competencias, daño, moribundo/muerte y XP.
+  - `rangedAttack(world, a, tx, ty, shot, now)`: recorre la línea (`line()` de `fov.js`), ataca al primer combatiente con el perfil de distancia (`attack()` con `ranged`/`path`) y devuelve dónde cae el objeto y si se rompió; no toca DB ni inventario.
+  - `stealthSystem(world, now)`, `perceives(world, r, p)`, `reveal`: sigilo (ver “Combate y personaje”); `stealthSystem` también cuenta los asaltos de estudio (`world.study`) para el golpe mortal. `attack()` suma el ataque furtivo (`flanked`, desprevenido) y llama a `deathAttack`. `steal(world, a, b, now)`: tiradas del robo; devuelve el objeto y `game.js` lo pasa de inventario.
+  - `aiSystem`: la criatura persigue al jugador más cercano dentro de su `perception` que percibe (FOV + sigilo; por la simetría del FOV no necesita FOV propio), ataca si está adyacente y si no deambula. Al ser atacada se defiende.
+  - `runSystem(world, now)`: aliento, una vez por asalto (ver “Correr”).
   - `dyingSystem`: PG 0 = incapacitado; PG < 0 pierde 1 por asalto (10 % de estabilizarse); −10 = muerte. `regenSystem`: +nivel PG cada 60 s sin combatir (10 s).
   - Muerte de un jugador → fantasma (`makeGhost`): suelta todo el inventario en un montón y pierde `Collider`. Las criaturas mueren a 0 PG y `game.js` las borra.
   - Montones: `addToPile`/`takeFromPile`/`pileAt` (una entidad `Pile` por casilla, `world.piles`). Ocupación: `occupy/vacate/isOccupied/freeTileNear`. `updateVision` (solo jugadores) y `sees(a, b)` como antes.
@@ -180,20 +192,26 @@ No hay clases: el código es funcional y los datos viven en componentes ECS (arr
 | cliente → servidor | `pickup` | `{ids}`: objetos del montón de tu casilla |
 | cliente → servidor | `drop` | `{ids}`: objetos de tu inventario |
 | cliente → servidor | `equip` | `{id}`: equipa o quita (gasta el asalto) |
+| cliente → servidor | `fire` | `{x, y}`: dispara el arma empuñada (arco, ballesta, honda) hacia esa casilla con su munición |
+| cliente → servidor | `throw` | `{id, x, y}`: arroja ese objeto hacia esa casilla |
+| cliente → servidor | `sneak` | `{}`: alterna el modo sigilo |
+| cliente → servidor | `steal` | `{dx, dy}`: intenta robar al jugador de esa casilla vecina |
+| cliente → servidor | `run` | `{}`: alterna correr |
 | servidor → cliente | `init` | `{selfId, width, height, chunk, keep, fov, tileset, items, arena, ents}` (`selfId` = tu `Net.id`; `items` = catálogo de objetos; `ents` solo uno mismo) |
-| servidor → cliente | `self` | `{sheet, items, combat, down}`: hoja de personaje (ver `sheet()` en `dnd.js`), inventario `[{id, base, equipped}]`, modo combate, en el suelo |
+| servidor → cliente | `self` | `{sheet, items, combat, down, sneak, hidden, seenBy, running, breath: {used, max}, winded}` (`seenBy` = cuántos te detectaron estando oculto; `winded` = ms que faltan para poder volver a correr): hoja de personaje (ver `sheet()` en `dnd.js`), inventario `[{id, base, equipped, qty}]`, modo combate, en el suelo |
 | servidor → cliente | `chunks` | `{list: [{cx, cy, data}]}`: `data` es un string de `chunk²` ids de tile (fila por fila) |
-| servidor → cliente | `ents` | `{list: [{id, kind, name, glyph, color, x, y, ghost?, down?, items?}]}`: entidades (`player`, `creature`, `pile`) que entraron a tu vista o cambiaron (incluido uno mismo). `items` solo en montones |
+| servidor → cliente | `ents` | `{list: [{id, kind, name, glyph, color, x, y, ghost?, down?, hidden?, running?, items?}]}`: entidades (`player`, `creature`, `pile`) que entraron a tu vista o cambiaron (incluido uno mismo). `items` solo en montones |
 | servidor → cliente | `gone` | `{ids}`: salieron de tu vista, murieron o se desconectaron |
 | servidor → cliente | `log` | `{kind, text}`: registro del juego (combate, avisos…); `kind` → clase CSS `log-<kind>` |
 | servidor → cliente | `online` | `{names}`: todos los conectados (panel lateral), a todos |
 | servidor → cliente | `chat` | `{from, text, ts}` (`from: null` = mensaje del sistema) |
+| servidor → cliente | `fx` | `{path, glyph, color}`: proyectil para animar (a los testigos del disparo) |
 
 Códigos de cierre: `4000` sesión iniciada en otro lugar, `4001` no autenticado.
 
 ### Base de datos (`data/game.db`)
 - `users(id, username UNIQUE NOCASE, pass_hash, salt, x, y, created, stats)`: `stats` = personaje D&D en JSON (ver cabecera de `server/rules/dnd.js`); NULL = se crea al entrar (migración con `ALTER TABLE` al arrancar). Los personajes con el formato viejo (`classes`/`activity`) se convierten al entrar (`migrateCharacter`).
-- `items(id, owner, x, y, base, equipped)`: un objeto por fila. `owner` = id del usuario, o NULL si está en el suelo en (`x`, `y`); `base` = id del catálogo (`server/rules/items.js`). Los del suelo se cargan como montones al arrancar; `saveWorld` (regenerar) los borra.
+- `items(id, owner, x, y, base, equipped, qty)`: un objeto (o una pila de munición, `qty`) por fila; `qty` se agregó con migración. `owner` = id del usuario, o NULL si está en el suelo en (`x`, `y`); `base` = id del catálogo (`server/rules/items.js`). Los del suelo se cargan como montones al arrancar; `saveWorld` (regenerar) los borra.
 - `sessions(token, user_id, created)`
 - `world_meta(id = 1, seed, width, height, params, macro, features, spawn_x, spawn_y)`: `params` (JSON) son las opciones usadas; `macro` es el mapa regional (1 byte por celda de 16×16 m, deflate); `features` (JSON deflate) tiene `rivers` (polilíneas `[x,y,ancho,…]` en m), `fords` (`[x,y,radio,…]`) y `volcanoes` (`[x,y,radio,…]`).
 - `chunks(cx, cy, data)`: tiles de cada chunk 64×64 ya generado (4096 bytes = código ASCII del id del tile, deflate). Se crean al visitarse; `saveWorld` los borra. La tabla vieja `world` se elimina al arrancar.
@@ -249,10 +267,12 @@ Bloquean la vista los tiles con `opaque: true`: montaña, cumbre nevada, árbol,
 Reglas en `server/rules/` (funciones puras). Resumen de la adaptación:
 - **Asalto = 1,5 s** (`ROUND_MS`). Cada combatiente ataca como mucho una vez por asalto; la iniciativa (d20 + Des) ordena los ataques que caen en el mismo tick.
 - **Velocidad**: pies por asalto escalados al asalto: `ms por casilla = ROUND_MS / (pies / 5)`. Humano 30 ft → 250 ms; perro 40 ft → 188 ms; armadura media/pesada 20 ft → 375 ms.
+- **Correr** (acción de 3.5, tecla `R`, componente `Running`): velocidad ×4 (×3 con armadura pesada; +1 con el talento Correr): un humano da un paso cada 62 ms, varios por tick. Mientras corres no atacas (chocar avisa; `fire`/`throw`/`steal` se rechazan) y estás **desprevenido** (CA sin Des, y vale para el ataque furtivo). Correr y sigilo se excluyen. `runSystem`, una vez por asalto: si corriste, +1 a `Actor.breath` (practica CON y el talento Correr, hazaña `run`); pasados tantos asaltos como la Con, tirada de Con contra CD 10 + asaltos de más (+4 con Aguante; practica Aguante); si falla, dejas de correr y quedas **sin aliento** 10 asaltos (15 s, `windedUntil`). Sin correr, recuperas 1 asalto de aliento por asalto. **Las criaturas** corren cuando su presa corre y está a más de 2 casillas, con su propio aliento (Con de su bloque; Aguante si está en sus dotes).
+- **Talentos de correr** (`TALENTS`, se aprenden una vez, `max: 1`): **Correr** (100 asaltos corriendo) y **Aguante** (30 tiradas de Con por correr).
 - **Personaje**: humano, atributos 4d6 descartando el menor (en orden), dote y 4 puntos de habilidad extra. Empieza con maza ligera, escudo ligero de madera y armadura de cuero equipados (CA = 10 + 2 + 1 + Des) y competencia con armas sencillas y armadura ligera.
 - **Una sola clase genérica** (`progression.js`, `CLASS`): igual para todos, de progresión media: d8 PG por nivel (máximo en el 1), ataque base ¾ del nivel, las tres salvaciones iguales (⌊1 + 5·nivel/12⌋), 4 + Int puntos de habilidad (+1 humano), dote en el nivel 1 y cada 3. Lo que diferencia a los personajes es lo que entrenan: características, competencias y, más adelante, habilidades. Dotes y puntos de habilidad se acumulan pero aún no se usan.
 - **Competencias** (`COMPETENCES`): armas sencillas, marciales; armadura ligera, media, pesada; escudos. Sin competencia: −4 al ataque con el arma; el penalizador de la armadura o el escudo se resta al ataque. Se ganan **usando el equipo sin tenerla**: cada ataque entrena la del arma, cada ataque recibido la de la armadura y la del escudo; con `need` usos se obtiene (sencillas 50, marciales 100, ligera 50, media 150, pesada 200, escudos 100). Marciales requiere sencillas; media requiere ligera; pesada requiere media. La hoja muestra el % de cada una.
-- **Título** (`titles.js`): sale de la característica más alta (empate: la más usada) y cambia cada 5 niveles (1–4, 5–9, 10–14, 15–19, 20). Ej.: FUE → Camorrista, Combatiente, Azote del campo, Coloso, Leyenda de acero. Se avisa en el log cuando cambia.
+- **Título** (`titles.js`): sale del **estilo**, lo que más haces. `systems.js` cuenta hazañas en `stats.deeds` (`melee` impacto cuerpo a cuerpo, `ranged` impacto a distancia, `sneak` impacto con ataque furtivo, `steal` robo logrado, `deathblow` golpe mortal logrado); cada estilo (`STYLES`) las pondera: combatiente = melee ×1, arquero = ranged ×1, pícaro = sneak ×2 + steal ×5, asesino = deathblow ×25, corredor = run (asalto corriendo) ×1. Gana el de más puntos si llega a 20. El título dentro del estilo depende de la **maestría** en él (sus puntos; umbrales `MASTERY` 20, 150, 500, 1500, 4000), no del nivel general. Ej.: pícaro → Ratero, Pícaro, Sombra, Maestro ladrón, Príncipe de los ladrones. Sin estilo todavía, el título sale de la característica más alta (empate: la más usada) y cambia cada 5 niveles (FUE → Camorrista, Combatiente, Azote del campo, Coloso, Leyenda de acero). La hoja muestra el estilo y cuánto falta para el siguiente título; el log avisa cuando cambia.
 - **XP**: tabla 3.5 (nivel n con 500·n·(n−1) XP, máx. 20). Por matar: VD × 300 en niveles ≤ 3 (perro VD 1/3 = 100 XP); más arriba 300 × nivel × 2^((VD−nivel)/2). Solo para quien da el golpe final. PvP: VD = nivel de la víctima. +1 a la característica más usada cada 4 niveles.
 - **Práctica**: impactar cuerpo a cuerpo entrena FUE, que te fallen entrena DES, recibir daño entrena CON. Con `10 × puntuación` puntos sube +1 (tope 20). La Con recalcula los PG máximos (`hdHp` + nivel × mod Con).
 - **Ataque**: d20 + ataque base + Fue (−4 sin competencia con el arma; penalizador de armadura/escudo sin competencia) contra CA. Daño del arma + Fue (×1,5 a dos manos); crítico según el arma con tirada de confirmación.
@@ -260,12 +280,20 @@ Reglas en `server/rules/` (funciones puras). Resumen de la adaptación:
 - **Curación**: +nivel PG cada 60 s fuera de combate (D&D da 1 por noche de descanso).
 - **PvP** siempre habilitado: mismas reglas.
 - **Criaturas** (`creatures.js`, solo en la arena por ahora): perro salvaje, lobo, rata terrible, kobold. Se guarda el bloque completo del Manual de Monstruos aunque se use solo una parte.
-- **Objetos** (`items.js`): armas sencillas y marciales, armaduras ligeras/media/pesada y escudos con todas sus estadísticas. Un objeto por ranura (arma, armadura, escudo); arma a dos manos y escudo se excluyen. Equipar es instantáneo pero gasta el asalto. Carga y fallo arcano se guardan sin aplicar.
+- **Objetos** (`items.js`): armas sencillas y marciales, armaduras ligeras/media/pesada y escudos con todas sus estadísticas. Un objeto por ranura (arma, armadura, escudo); arma a dos manos y escudo se excluyen. Equipar es instantáneo pero gasta el asalto. Carga y fallo arcano se guardan sin aplicar. Con un arma de proyectiles en la mano, el cuerpo a cuerpo es a puñetazos.
+- **A distancia** (1 casilla = 5 pies): arcos (marciales), ballesta ligera y honda (sencillas) disparan su munición (`f`); daga, lanza y jabalina son arrojadizas; **cualquier objeto se puede arrojar** (`F`) como arma improvisada (−4, 1d4, incremento 10 pies). Ataque = ataque base + Des, −2 por incremento completo de distancia, −4 sin competencia, −4 si el objetivo está trabado en cuerpo a cuerpo con otro. Alcance: 10 incrementos disparando, 5 arrojando (y siempre dentro del FOV). Daño: arrojadizas y honda suman Fue; los arcos solo la restan si es negativa; la ballesta no la usa. Comparte el asalto con el cuerpo a cuerpo. El proyectil sigue la línea de Bresenham: se para antes de una casilla opaca o en el primer combatiente. Impactar a distancia entrena DES. Lo lanzado queda en el suelo; la munición que impacta se rompe el 50 % de las veces.
+- **Habilidades** (`progression.js`, `SKILLS`): Esconderse, Moverse sigilosamente, Avistar, Escuchar, Juego de manos (claves iguales a los bloques de `CREATURES`). Bono = rangos + mod. de la característica + penalizador de armadura y escudo (las de Des). Suben por **práctica + puntos**: cada uso suma 1 a la barra (`10 × (rangos + 1)`); al llenarse gasta 1 punto de habilidad y sube 1 rango, con tope nivel + 3. Si no hay puntos o se llegó al tope, la barra espera llena. Las criaturas usan el total de su bloque.
+- **Sigilo** (`stealthSystem`, una vez por asalto): con `Sneaking` se va a media velocidad y se pasa a `Hidden`. Quien ya te miraba al ocultarte te sigue viendo (`world.spotted`) hasta que te pierde de vista; cada observador nuevo tira Avistar (−1 cada 2 casillas) contra Esconderse (−10 sin ninguna casilla opaca alrededor) y, si te moviste en el último asalto, Escuchar contra Moverse sigilosamente; si gana, te detecta. `perceives()` (ver y no estar oculto para él) decide qué se envía (`syncVisibility`), quién lee el log (`witnesses`) y a quién persiguen las criaturas. Atacar o ser atacado te revela; si sigues en sigilo, al asalto siguiente vuelves a ocultarte. Un atacante no detectado deja al objetivo **desprevenido**: +2 al ataque y CA sin Des (`flat`).
+- **Talentos** (`TALENTS`): el pícaro y el asesino sin clase.
+  - **Ataque furtivo**: +1d6 de daño por tramo al impactar a un objetivo **desprevenido** (no te detectó) o **flanqueado** (otro enemigo suyo —criatura que lo persigue o jugador en modo combate— en la casilla opuesta a la tuya). A distancia solo hasta 6 casillas (30 pies) y sin flanqueo. Los dados no se multiplican por crítico. Cada impacto así suma práctica (también con tramo 0): el tramo n+1 pide 20·(n+1) impactos; tope ⌈nivel / 2⌉.
+  - **Golpe mortal**: se desbloquea con ataque furtivo 3, Esconderse 8 y Moverse sigilosamente 8 (se avisa en el log). Oculto y sin ser detectado, `stealthSystem` cuenta los asaltos que ves a cada objetivo (`world.study`; se borra al revelarte). Con 3 o más, un impacto cuerpo a cuerpo le exige Fortaleza contra CD 10 + tramo de furtivo + mod. Int: si falla, una criatura muere y un jugador cae moribundo a −1 (`deathAttack`).
+- **Robo** (`steal`): contra un jugador adyacente, Juego de manos contra CD 20 se lleva un objeto no equipado al azar; la víctima tira Avistar contra la tirada del ladrón y, si la iguala, se da cuenta (y el ladrón queda a la vista). Gasta el asalto. Robar sin que te vean no te revela.
+- **Munición** apilable (`stack`, columna `qty`): flechas, virotes, balas de honda; se crean en pilas de 20 y al recogerlas se juntan con la pila que ya tengas.
 
 Para agregar: una criatura → entrada en `CREATURES`; un objeto → entrada en `ITEMS`; un texto de log → entrada en `FORMAT` (`messages.js`) y su color `.log-<kind>` en `style.css`; un comando de arena → entrada en `COMMANDS`; un mensaje del cliente → entrada en `HANDLERS` (y en el cliente, `ON` para los del servidor).
 
 ## Cliente (`public/client.js`)
-Login → conexión WebSocket con el token → recibe chunks alrededor del jugador (`Map "cx,cy" → string`, descarta los que quedan a más de `keep` chunks) → render del mapa en un `<pre>` centrado en el jugador. El tamaño de la vista se calcula con el tamaño de la ventana (`measure()`), y el render agrupa casillas consecutivas del mismo color en un solo `<span>`. El chat usa `textContent`/escape para evitar inyección de HTML. Las entidades se dibujan con el glifo y color que manda el servidor (vivos sobre fantasmas sobre montones; fantasmas translúcidos, caídos con fondo rojo). Las ventanas (`#overlay`) son objetos `{onKey, render}` de `public/ui/`: mientras hay una abierta, el teclado va a ella.
+Login → conexión WebSocket con el token → recibe chunks alrededor del jugador (`Map "cx,cy" → string`, descarta los que quedan a más de `keep` chunks) → render del mapa en un `<pre>` centrado en el jugador. El tamaño de la vista se calcula con el tamaño de la ventana (`measure()`), y el render agrupa casillas consecutivas del mismo color en un solo `<span>`. El chat usa `textContent`/escape para evitar inyección de HTML. Las entidades se dibujan con el glifo y color que manda el servidor (vivos sobre fantasmas sobre montones; fantasmas translúcidos, caídos con fondo rojo). Las ventanas (`#overlay`) son objetos `{onKey, render}` de `public/ui/`: mientras hay una abierta, el teclado va a ella. Las que tienen `marks()`/`hint()` (apuntado `ui/target.js`, pedir dirección `directionPrompt`) no abren el panel: resaltan casillas del mapa y ponen su ayuda en la barra de estado. `ON.fx` anima los proyectiles (25 ms por casilla); los ocultos que detectaste se dibujan translúcidos.
 
 ## Respaldo y restauración (`npm run db`)
 `data/` y `backups/` están en `.gitignore`: la base contiene hashes de contraseñas y **tokens de sesión que no caducan**. Nunca commitearlas ni compartirlas.
@@ -298,4 +326,6 @@ npm run db -- revoke-sessions         # cierra la sesión de todos
 - Los chunks ya guardados no cambian si se edita el generador: mezclar código viejo y nuevo produce costuras; hay que regenerar.
 - Con el tamaño por defecto, generar el macro tarda varios segundos (también al primer `npm start` sin mundo).
 - No hay límite de frecuencia de mensajes de chat ni de intentos de login.
-- Fantasmas sin forma de revivir fuera de la arena; criaturas solo en la arena; dotes, habilidades, magia, carga y armaduras con tiempo de colocación pendientes.
+- Fantasmas sin forma de revivir fuera de la arena; criaturas solo en la arena; dotes, magia, carga y armaduras con tiempo de colocación pendientes. Solo existen 5 habilidades (las del sigilo y el robo).
+- Las criaturas no se ocultan ni disparan; solo se roba a jugadores.
+- Disparar antes de que termine el asalto se rechaza (no queda en cola como el cuerpo a cuerpo).

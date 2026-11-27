@@ -2,13 +2,16 @@
 //
 // Personaje (se guarda como JSON en users.stats):
 // { race, ab: {fue,des,con,int,sab,car}, practice: {…}, used: {…}, level,
-//   hdHp, hp, xp, prof: [competencias], profPractice: {competencia: puntos}, feats, skillPoints, ghost }
+//   hdHp, hp, xp, prof: [competencias], profPractice: {competencia: puntos},
+//   skills: {habilidad: rangos}, skillPractice: {habilidad: puntos},
+//   talents: {talento: tramo}, talentPractice: {talento: puntos}, deeds: {hazaña: n} (estilo, titles.js),
+//   feats, skillPoints, ghost }
 // hdHp = suma de los dados de golpe tirados (sin Con): los PG máximos se recalculan si cambia la Con.
 //
 // Criatura (no se guarda): { kind, hp, hpMax } + su entrada de CREATURES.
-import { CLASS, COMPETENCES, STARTING_COMPETENCES } from './progression.js';
-import { UNARMED } from './items.js';
-import { titleOf } from './titles.js';
+import { CLASS, COMPETENCES, STARTING_COMPETENCES, SKILLS, skillNeed, maxRanks, TALENTS } from './progression.js';
+import { UNARMED, rangeIncrement, isImprovised } from './items.js';
+import { titleOf, styleOf, STYLES, MASTERY } from './titles.js';
 
 export const ROUND_MS = 1500;          // 1 asalto en tiempo real (D&D: 6 s). Base de ataques y velocidades.
 export const REGEN_MS = 60_000;        // curación natural: +nivel PG cada REGEN_MS sin combatir
@@ -68,7 +71,7 @@ export function newCharacter() {
   const zero = () => Object.fromEntries(ABILITIES.map((a) => [a, 0]));
   const s = {
     race: 'humano', ab, practice: zero(), used: zero(), level: 1,
-    hdHp: CLASS.hd, hp: 0, xp: 0, prof: [...STARTING_COMPETENCES], profPractice: {},
+    hdHp: CLASS.hd, hp: 0, xp: 0, prof: [...STARTING_COMPETENCES], profPractice: {}, skills: {}, skillPractice: {}, talents: {}, talentPractice: {}, deeds: {},
     feats: 1 + (CLASS.feat(1) ? 1 : 0),
     skillPoints: Math.max(1, CLASS.skills + mod(ab.int)) * 4 + 4,
     ghost: false,
@@ -88,6 +91,11 @@ export function migrateCharacter(s) {
   }
   s.prof ??= [...STARTING_COMPETENCES];
   s.profPractice ??= {};
+  s.skills ??= {};
+  s.skillPractice ??= {};
+  s.talents ??= {};
+  s.talentPractice ??= {};
+  s.deeds ??= {};
   return s;
 }
 
@@ -143,9 +151,60 @@ export function practiceCompetence(s, key) {
   return true;
 }
 
+// Práctica de una habilidad (al usarla). Devuelve el nuevo rango si subió, o null.
+export function practiceSkill(s, key) {
+  const ranks = s.skills[key] ?? 0, need = skillNeed(ranks);
+  s.skillPractice[key] = Math.min(need, (s.skillPractice[key] ?? 0) + 1);
+  if (s.skillPractice[key] < need || s.skillPoints < 1 || ranks >= maxRanks(s.level)) return null;
+  s.skillPractice[key] = 0;
+  s.skillPoints--;
+  return (s.skills[key] = ranks + 1);
+}
+
+// Práctica de un talento con tramos (ataque furtivo). Devuelve el nuevo tramo si subió, o null.
+// En el tope por nivel la barra espera llena.
+export function practiceTalent(s, key) {
+  const t = TALENTS[key], tier = s.talents[key] ?? 0, need = t.need(tier);
+  s.talentPractice[key] = Math.min(need, (s.talentPractice[key] ?? 0) + 1);
+  if (s.talentPractice[key] < need || tier >= t.max(s.level)) return null;
+  s.talentPractice[key] = 0;
+  return (s.talents[key] = tier + 1);
+}
+
+// ¿Cumple los requisitos de un talento sin tramos (golpe mortal)?
+export function meetsTalent(s, key) {
+  const r = TALENTS[key].requires ?? {};
+  return Object.entries(r.talents ?? {}).every(([k, n]) => (s.talents[k] ?? 0) >= n)
+    && Object.entries(r.skills ?? {}).every(([k, n]) => (s.skills[k] ?? 0) >= n);
+}
+export const sneakDice = (s) => s.talents.ataque_furtivo ?? 0;
+
+// Correr (acción de 3.5): ×4 la velocidad, ×3 con armadura pesada; el talento Correr suma 1.
+export const runMultiplier = (s, eq) => (eq.armor?.weight === 'pesada' ? 3 : 4) + (s.talents.correr ? 1 : 0);
+// Tirada de Con para seguir corriendo pasados tantos asaltos como la Con: CD 10 + asaltos de más.
+// Aguante (talento, o la dote en el bloque de una criatura) da +4.
+function conCheck(con, endurance, extra) {
+  const roll = d20(), bonus = mod(con) + (endurance ? 4 : 0), dc = 10 + extra;
+  return { roll, bonus, dc, ok: roll + bonus >= dc };
+}
+export const runCheck = (s, extra) => conCheck(s.ab.con, !!s.talents.aguante, extra);
+export const creatureRunCheck = (c, extra) => conCheck(c.abilities.con, (c.feats ?? []).some((f) => f.startsWith('Aguante')), extra);
+export const deathAttackDC = (s) => 10 + sneakDice(s) + mod(s.ab.int);
+
+// Bono de habilidad de un personaje: rangos + modificador de la característica + penalizador de armadura
+// y escudo (si la habilidad lo aplica; en 3.5 cuenta aunque se tenga la competencia).
+export function skillBonus(s, eq, key) {
+  const sk = SKILLS[key];
+  const armor = sk.armor ? (eq.armor?.penalty ?? 0) + (eq.shield?.penalty ?? 0) : 0;
+  return (s.skills[key] ?? 0) + mod(s.ab[sk.ab]) + armor;
+}
+// Criaturas: el total de su bloque.
+export const creatureSkill = (c, key) => c.skills?.[key] ?? 0;
+
 // Perfil de combate de un personaje con su equipo ({weapon, armor, shield} del catálogo o null).
+// Con un arma de proyectiles (arco, ballesta, honda) en la mano, el cuerpo a cuerpo es a puñetazos.
 export function characterProfile(s, eq) {
-  const w = eq.weapon ?? UNARMED, { armor, shield } = eq;
+  const w = eq.weapon && !eq.weapon.ammo ? eq.weapon : UNARMED, { armor, shield } = eq;
   const str = mod(s.ab.fue), dex = mod(s.ab.des);
   const dexAc = Math.min(dex, armor?.maxDex ?? Infinity, shield?.maxDex ?? Infinity);
   const ac = 10 + (armor?.ac ?? 0) + (shield?.ac ?? 0) + dexAc;
@@ -162,9 +221,28 @@ export function characterProfile(s, eq) {
   if (missing.shield) atk += shield.penalty;
   const strDmg = w.hands === 2 && str > 0 ? Math.floor(str * 1.5) : str;
   return {
-    ac, acParts: { armor: armor?.ac ?? 0, shield: shield?.ac ?? 0, dex: dexAc },
+    ac, flat: ac - Math.max(0, dexAc), acParts: { armor: armor?.ac ?? 0, shield: shield?.ac ?? 0, dex: dexAc },
     atk, dmg: withBonus(w.dmg, strDmg), crit: w.crit, weapon: w.name, verb: null,
     init: dex, speed: armor && armor.weight !== 'ligera' ? armor.speed : BASE_SPEED, missing,
+  };
+}
+
+// Ataque a distancia con `w` (catálogo): mode 'fire' = el arma disparada, 'throw' = el objeto arrojado.
+// tiles = distancia al objetivo en casillas. Ataque = base + Des, −2 por incremento completo de distancia,
+// −4 sin competencia o con un objeto improvisado (1d4), penalizadores de armadura sin competencia.
+export function rangedProfile(s, eq, w, mode, tiles) {
+  const base = characterProfile(s, eq);
+  const improvised = isImprovised(w, mode);
+  const weaponMissing = !improvised && !knows(s, w.prof) ? w.prof : null;
+  const str = mod(s.ab.fue);
+  let atk = bab(s) + mod(s.ab.des) - 2 * Math.floor((tiles - 1) / rangeIncrement(w, mode));
+  if (improvised || weaponMissing) atk -= 4;
+  if (base.missing.armor) atk += eq.armor.penalty;
+  if (base.missing.shield) atk += eq.shield.penalty;
+  const strDmg = w.strDmg === 'none' ? 0 : w.strDmg === 'penalty' ? Math.min(0, str) : str;
+  return {
+    atk, dmg: withBonus(improvised ? '1d4' : w.dmg, strDmg), crit: improvised ? [20, 2] : w.crit,
+    weapon: w.name, verb: null, missing: { weapon: weaponMissing },
   };
 }
 
@@ -175,29 +253,61 @@ export function newCreature(kind, c) {
 
 export function creatureProfile(c) {
   const a = c.attacks[0];
-  return { ac: c.ac.total, atk: a.bonus, dmg: a.dmg, crit: a.crit, weapon: a.name, verb: a.verb, init: c.init, speed: c.speed.land };
+  return { ac: c.ac.total, flat: c.ac.flat ?? c.ac.total, atk: a.bonus, dmg: a.dmg, crit: a.crit, weapon: a.name, verb: a.verb, init: c.init, speed: c.speed.land };
 }
 
 // Milisegundos por casilla: la velocidad D&D (pies por asalto, 5 pies = 1 casilla) escalada a ROUND_MS.
 export const msPerTile = (speedFt) => ROUND_MS / (speedFt / 5);
 
+// Disparo con el arma empuñada a corta distancia (para la hoja).
+function rangedSheet(s, eq) {
+  const r = rangedProfile(s, eq, eq.weapon, 'fire', 1);
+  return { weapon: r.weapon, atk: r.atk, dmg: r.dmg, crit: r.crit, range: eq.weapon.range, max: eq.weapon.fireTiles };
+}
+
+// Estilo dominante para la hoja: nombre, puntos y cuántos faltan para el siguiente título.
+function styleSheet(s) {
+  const st = styleOf(s);
+  if (!st) return null;
+  return { name: STYLES[st.key].name, score: st.score, next: MASTERY[st.tier + 1] ?? null };
+}
+
 // Datos de la hoja de personaje (tecla @). El cliente solo los muestra.
 export function sheet(s, eq) {
   const p = characterProfile(s, eq), lvl = level(s);
   return {
-    race: s.race, level: lvl, ghost: s.ghost, title: titleOf(s, lvl),
+    race: s.race, level: lvl, ghost: s.ghost, title: titleOf(s, lvl), style: styleSheet(s),
     competences: Object.entries(COMPETENCES).map(([key, c]) => ({
       name: c.name, known: knows(s, key), practice: s.profPractice[key] ?? 0, need: c.need,
       locked: !!c.requires && !knows(s, c.requires),
     })),
     xp: s.xp, xpNext: lvl < MAX_LEVEL ? xpForLevel(lvl + 1) : null,
     hp: s.hp, hpMax: hpMax(s),
+    ranged: eq.weapon?.ammo ? rangedSheet(s, eq) : null,
     ac: p.ac, acParts: p.acParts, atk: p.atk, bab: bab(s), dmg: p.dmg, crit: p.crit, weapon: p.weapon,
     init: p.init, speed: p.speed, saves: saves(s),
     abilities: ABILITIES.map((a) => ({
       key: a, name: ABILITY_NAMES[a], score: s.ab[a], mod: mod(s.ab[a]),
       practice: s.practice[a], need: s.ab[a] >= PRACTICE_CAP ? null : practiceNeed(s.ab[a]),
     })),
+    skills: Object.entries(SKILLS).map(([key, k]) => {
+      const ranks = s.skills[key] ?? 0, need = skillNeed(ranks), practice = s.skillPractice[key] ?? 0;
+      const waiting = practice >= need ? (ranks >= maxRanks(lvl) ? 'tope por nivel' : s.skillPoints < 1 ? 'sin puntos' : null) : null;
+      return { key, name: k.name, ranks, total: skillBonus(s, eq, key), practice, need, waiting };
+    }),
+    maxRanks: maxRanks(lvl),
+    talents: Object.entries(TALENTS).map(([key, t]) => {
+      if (!t.need) {
+        const r = t.requires;
+        const reqs = [
+          ...Object.entries(r.talents).map(([k, n]) => `${TALENTS[k].name} ${n}`),
+          ...Object.entries(r.skills).map(([k, n]) => `${SKILLS[k].name} ${n}`),
+        ];
+        return { key, name: t.name, unlocked: meetsTalent(s, key), dc: deathAttackDC(s), requires: reqs.join(', ') };
+      }
+      const tier = s.talents[key] ?? 0, need = t.need(tier), practice = s.talentPractice[key] ?? 0;
+      return { key, name: t.name, dice: !!t.dice, tier, max: t.max(lvl), practice, need, waiting: practice >= need && tier >= t.max(lvl) };
+    }),
     feats: s.feats, skillPoints: s.skillPoints,
   };
 }

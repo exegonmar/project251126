@@ -21,8 +21,8 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - ESM (`"type": "module"`), sin clases, sin bundler, sin TypeScript.
 - bitECS **0.4**: componentes son objetos de arrays (`{x: [], y: []}`); `query(world, [A, B])`, `addComponent(world, eid, Comp)`. No usar la API de 0.3 (`defineComponent`, `defineQuery`).
 - La lógica de juego va en sistemas (`server/ecs/systems.js`); `game.js` solo orquesta conexiones y mensajes. Los sistemas no envían ni escriben en la DB: devuelven eventos `{type, a, b, …}`; el texto del log solo en `server/messages.js` (`FORMAT`).
-- Reglas D&D 3.5 puras en `server/rules/` (sin ECS ni red). Extender por tablas: `CREATURES`, `ITEMS`, `COMPETENCES`, `TITLES`, `FORMAT`, `COMMANDS` (arena), `HANDLERS` (mensajes del cliente), `ON`/`MAP_KEYS` (cliente).
-- **Una sola clase genérica** (`progression.js`): el nivel da lo mismo a todos; el personaje se diferencia por lo que entrena (características, competencias y, en el futuro, habilidades) siguiendo el patrón tabla + práctica por uso (`COMPETENCES`). No mostrar clases; la identidad es el título (`titles.js`: característica más alta + tramo de 5 niveles).
+- Reglas D&D 3.5 puras en `server/rules/` (sin ECS ni red). Extender por tablas: `CREATURES`, `ITEMS`, `COMPETENCES`, `SKILLS`, `TALENTS`, `STYLES`, `TITLES`, `FORMAT`, `COMMANDS` (arena), `HANDLERS` (mensajes del cliente), `ON`/`MAP_KEYS` (cliente).
+- **Una sola clase genérica** (`progression.js`): el nivel da lo mismo a todos; el personaje se diferencia por lo que entrena (características, competencias, habilidades, talentos) siguiendo el patrón tabla + práctica por uso. No mostrar clases; la identidad es el título (`titles.js`): por estilo (`STYLES`, hazañas en `stats.deeds`) y maestría en él; sin estilo, por característica más alta + tramo de 5 niveles.
 - Cliente en módulos: `client.js` + `public/ui/` (menús, hoja, log, teclas). Las ventanas son objetos `{onKey, render}`; colores del log solo en `style.css` (`.log-<kind>`).
 - Los tiles se definen solo en `server/world/tiles.js` (id de 1 carácter); el cliente recibe el catálogo en `init`, no tiene tiles hardcodeados.
 - El servidor es autoritativo: validar todo lo que llega por WebSocket (`handleMessage`).
@@ -51,6 +51,14 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - El cliente identifica entidades por `Net.id` (creciente), nunca por eid (se reciclan). `selfId` es el `Net.id` propio.
 - `db.js` y `map.js` leen `DB_FILE`/`ARENA` al cargarse: `scripts/arena.js` los pone antes de un `import()` dinámico.
 - bitECS 0.4 difiere las bajas de las queries hasta la siguiente `query()`: no llamar a `query()` dentro de un bucle que itera otra query y quita componentes.
+- En las reglas de combate **1 casilla = 5 pies** (`msPerTile`, alcances): no confundir con la escala del mundo (1 tile = 1 m).
+- `line()` de `public/fov.js` la usan el servidor (proyectiles) y el cliente (línea de apuntado): si cambia, cambia en ambos.
+- Una ventana con `marks()` (apuntado) no usa `#overlay`: marca casillas del mapa y pone su `hint()` en la barra de estado.
+- `rangedAttack` no toca la DB ni el inventario: devuelve dónde cae el proyectil y si se rompió; `game.js` (`launchOne`) mueve la unidad. Los objetos llevan `qty` en todos lados (inventario, montones, DB).
+- Visibilidad entre entidades: usar `perceives(world, r, p)` (FOV + sigilo), no `sees`, para decidir qué se envía, quién es testigo y a quién persigue una criatura. `sees` solo sabe del FOV y necesita que `a` tenga visión (jugador).
+- `world.spotted` y `world.study` guardan eids: `destroyEntity` los limpia (se reciclan). `reveal` borra el estudio: en `attack()` se lee `studied` **antes** de revelar.
+- Movimiento con cola (`MoveIntent.queue`, `enqueueMove`): 1 paso pendiente, 2 corriendo. `nextMove` se acumula desde su valor anterior solo si el paso dura menos que el tick (`TICK_MS` de `systems.js` debe coincidir con el de `game.js`). El cliente repite `move` cada 50 ms mientras la tecla esté apretada (no usa el autorepeat del sistema).
+- Correr y sigilo se excluyen (`run` quita `Sneaking`, `sneak` quita `Running`). Correr deja desprevenido en `attack()` (`flat`).
 - `ROUND_MS` (1,5 s) es la base de ataques y velocidades (`msPerTile`); cambiarlo cambia el ritmo de todo.
 - No usar Ctrl+letra para acciones: Chrome no deja capturar Ctrl+N/W/T. En menús las letras eligen objetos: el cursor va con flechas/numpad/Ctrl+j/k.
 - Las letras de los objetos son las del inventario (orden por categoría y nombre, `rows()` en `ui/items.js`): los menús filtrados (`w` armas, `W` armaduras/escudos) conservan esa letra (`letter` en la fila), no reasignan desde `a`.
@@ -60,4 +68,4 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 ## Ideas pendientes (no implementadas)
 - Caducidad de sesiones, límite de frecuencia de chat/login.
 - Edición de tiles en juego (los chunks ya se guardan en la DB; bastaría `saveChunk` + avisar a los clientes).
-- Revivir fantasmas fuera de la arena; criaturas en el mundo por bioma; usar dotes, habilidades y magia (clases Experto/Lanzador); carga, tiempo de colocarse armadura, enfermedades y ataques especiales de criaturas.
+- Revivir fantasmas fuera de la arena; criaturas en el mundo por bioma; usar dotes y magia; más habilidades (mismo patrón que `SKILLS`); criaturas que se ocultan o disparan; carga, tiempo de colocarse armadura, enfermedades y ataques especiales de criaturas.

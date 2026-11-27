@@ -7,9 +7,9 @@ import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost } from './ecs/components.js';
 import { spawnCreature, freeTileNear, heal, revive, grantXp } from './ecs/systems.js';
 import { CREATURES } from './rules/creatures.js';
-import { ITEMS } from './rules/items.js';
+import { ITEMS, itemName } from './rules/items.js';
 import { ABILITIES, setAbility } from './rules/dnd.js';
-import { COMPETENCES } from './rules/progression.js';
+import { COMPETENCES, SKILLS, TALENTS } from './rules/progression.js';
 import { deleteGroundItems } from './db.js';
 
 const int = (v, def, min, max) => {
@@ -32,14 +32,16 @@ export const COMMANDS = {
     },
   },
   spawn: {
-    args: '<criatura> [n]', help: 'hace aparecer criaturas cerca (máx. 20)',
-    run: (ctx, [kind, n]) => {
-      const count = int(n, 1, 1, 20);
-      if (!Object.hasOwn(CREATURES, kind ?? '') || count === null) return ctx.reply('warn', 'Uso: /spawn <criatura> [n]. Ver /lista.');
+    args: '<criatura> [n] [distancia]', help: 'hace aparecer criaturas (máx. 20); con distancia, a esas casillas en una dirección al azar',
+    run: (ctx, [kind, n, d]) => {
+      const count = int(n, 1, 1, 20), far = int(d, 0, 0, 40);
+      if (!Object.hasOwn(CREATURES, kind ?? '') || count === null || far === null) return ctx.reply('warn', 'Uso: /spawn <criatura> [n] [distancia 0-40]. Ver /lista.');
       const { world, eid } = ctx;
+      const angle = Math.random() * 2 * Math.PI;
+      const cx = Position.x[eid] + Math.round(far * Math.cos(angle)), cy = Position.y[eid] + Math.round(far * Math.sin(angle));
       let made = 0;
       for (let i = 0; i < count; i++) {
-        const pos = freeTileNear(world, Position.x[eid], Position.y[eid]);
+        const pos = freeTileNear(world, cx, cy);
         if (!pos) break;
         spawnCreature(world, kind, pos.x, pos.y);
         made++;
@@ -48,13 +50,13 @@ export const COMMANDS = {
     },
   },
   give: {
-    args: '<objeto> [n]', help: 'te da objetos (máx. 10)',
+    args: '<objeto> [n]', help: 'te da objetos (máx. 10; la munición viene en pilas de 20)',
     run: (ctx, [base, n]) => {
       const count = int(n, 1, 1, 10);
       if (!Object.hasOwn(ITEMS, base ?? '') || count === null) return ctx.reply('warn', 'Uso: /give <objeto> [n]. Ver /lista.');
       let made = 0;
       for (let i = 0; i < count && ctx.giveItem(base); i++) made++;
-      ctx.reply('sys', `Recibes ${made} × ${ITEMS[base].name}.`);
+      ctx.reply('sys', `Recibes ${made} × ${itemName(base, ITEMS[base].stack ?? 1)}.`);
     },
   },
   heal: {
@@ -97,6 +99,27 @@ export const COMMANDS = {
       if (i >= 0) s.prof.splice(i, 1); else s.prof.push(key);
       ctx.world.dirtySelf.add(ctx.eid);
       ctx.reply('sys', `${COMPETENCES[key].name}: ${i >= 0 ? 'quitada' : 'dada'}.`);
+    },
+  },
+  hab: {
+    args: '<habilidad> <rangos>', help: `fija los rangos de una habilidad (${Object.keys(SKILLS).join(', ')}; 0 a 23)`,
+    run: (ctx, [key, n]) => {
+      const ranks = int(n, undefined, 0, 23);
+      if (!SKILLS[key] || ranks === null) return ctx.reply('warn', `Uso: /hab <${Object.keys(SKILLS).join('|')}> <0-23>.`);
+      Actor.stats[ctx.eid].skills[key] = ranks;
+      ctx.world.dirtySelf.add(ctx.eid);
+      ctx.reply('sys', `${SKILLS[key].name}: ${ranks} rangos.`);
+    },
+  },
+  talento: {
+    args: '<talento> <tramo>', help: 'fija un talento (ataque_furtivo 0 a 10; correr y aguante 0 o 1). El golpe mortal se desbloquea con sus requisitos',
+    run: (ctx, [key, n]) => {
+      const t = TALENTS[key];
+      const tier = int(n, undefined, 0, t?.dice ? 10 : 1);
+      if (!t?.need || tier === null) return ctx.reply('warn', 'Uso: /talento <ataque_furtivo 0-10 | correr 0-1 | aguante 0-1>.');
+      Actor.stats[ctx.eid].talents[key] = tier;
+      ctx.world.dirtySelf.add(ctx.eid);
+      ctx.reply('sys', `${TALENTS[key].name}: tramo ${tier}.`);
     },
   },
   reset: {

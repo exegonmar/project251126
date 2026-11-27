@@ -13,9 +13,13 @@ export function sheetView(getSelf, name) {
       const lines = [
         `<div class="menu-title">${esc(name())}, ${esc(s.title)} — ${esc(s.race)}${s.ghost ? ' <span class="log-death">(fantasma)</span>' : ''}</div>`,
         `Nivel ${s.level}   XP ${s.xp}${s.xpNext ? ` / ${s.xpNext}` : ' (máximo)'}`,
+        s.style
+          ? `Estilo: ${esc(s.style.name)}   maestría ${s.style.score}${s.style.next ? ` / ${s.style.next} para el siguiente título` : ' (máxima)'}`
+          : 'Sin estilo todavía: el título sale de tu característica más alta',
         `PG ${s.hp} / ${s.hpMax}`,
         `CA ${s.ac}  (10 + armadura ${s.acParts.armor} + escudo ${s.acParts.shield} + Des ${sg(s.acParts.dex)})`,
         `Ataque ${sg(s.atk)}  (base ${sg(s.bab)})  con ${esc(s.weapon)}: ${esc(s.dmg)}, crítico ${s.crit[0] < 20 ? `${s.crit[0]}–20` : '20'}/×${s.crit[1]}`,
+        ...(s.ranged ? [`A distancia ${sg(s.ranged.atk)} con ${esc(s.ranged.weapon)}: ${esc(s.ranged.dmg)}, crítico ${s.ranged.crit[0] < 20 ? `${s.ranged.crit[0]}–20` : '20'}/×${s.ranged.crit[1]}, incremento ${s.ranged.range} pies (−2 por cada uno), alcance ${s.ranged.max} casillas`] : []),
         `Iniciativa ${sg(s.init)}   Velocidad ${s.speed} pies`,
         `Salvaciones: Fortaleza ${sg(s.saves.fort)}  Reflejos ${sg(s.saves.ref)}  Voluntad ${sg(s.saves.vol)}`,
         '<div class="menu-group">Características</div>',
@@ -29,7 +33,23 @@ export function sheetView(getSelf, name) {
             : c.locked ? 'requiere la anterior' : `práctica ${Math.floor((100 * c.practice) / c.need)} %`;
           return `${pad(c.name, 17)} ${state}`;
         }),
-        `<div class="menu-group">Pendiente de usar</div>Dotes ${s.feats}   Puntos de habilidad ${s.skillPoints}`,
+        `<div class="menu-group">Habilidades</div>Puntos de habilidad libres ${s.skillPoints}   (máximo ${s.maxRanks} rangos)`,
+        ...s.skills.map((k) => {
+          const bar = k.waiting ? `práctica llena: ${k.waiting}` : `práctica ${Math.floor((100 * k.practice) / k.need)} %`;
+          return `${pad(k.name, 22)} ${pad(sg(k.total), 4)} (${k.ranks} rangos)   ${bar}`;
+        }),
+        '<div class="menu-group">Talentos</div>',
+        ...s.talents.map((k) => {
+          if (k.unlocked !== undefined) {
+            return k.unlocked
+              ? `${pad(k.name, 22)} <span class="eq">disponible</span> (CD ${k.dc})`
+              : `${pad(k.name, 22)} requiere: ${esc(k.requires)}`;
+          }
+          const bar = k.waiting ? 'práctica llena: tope por nivel' : `práctica ${Math.floor((100 * k.practice) / k.need)} %`;
+          if (!k.dice) return `${pad(k.name, 22)} ${k.tier ? '<span class="eq">aprendido</span>' : `práctica ${Math.floor((100 * k.practice) / k.need)} %`}`;
+          return `${pad(k.name, 22)} ${k.tier ? `+${k.tier}d6` : '—'} (máx. ${k.max})   ${bar}`;
+        }),
+        `<div class="menu-group">Pendiente de usar</div>Dotes ${s.feats}`,
         '<div class="menu-help">Esc o @: cerrar</div>',
       ];
       return lines.map((l) => (l.startsWith('<div') ? l : `<div>${l}</div>`)).join('');
