@@ -663,7 +663,7 @@ function skill(world, eid, key) {
     : dnd.skillBonus(s, equipped(Inventory.items[eid]), key);
 }
 
-// Ejecuta fn y aprende los talentos por requisitos (golpe mortal) que ya se puedan pagar con una dote.
+// Ejecuta fn y aprende los talentos por requisitos (golpe mortal) que ya se cumplan.
 function watchUnlock(eid, events, fn) {
   fn();
   for (const key of dnd.learnPending(Actor.stats[eid])) events.push({ type: 'talent', a: eid, key, private: true });

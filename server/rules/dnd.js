@@ -5,8 +5,8 @@
 //   hdHp, hp, xp, prof: [competencias], profPractice: {competencia: puntos},
 //   skills: {habilidad: rangos}, skillPractice: {habilidad: puntos},
 //   talents: {talento: tramo}, talentPractice: {talento: puntos}, deeds: {hazaña: n} (estilo, titles.js),
-//   trained: {característica: +n ganados por práctica} (tope total trainedMax(nivel)),
-//   feats, skillPoints, ghost }
+//   trained: {característica: +n ganados por práctica} (tope por característica trainedMax(nivel)),
+//   feats, skillPoints (se guardan; no se gastan), ghost }
 // hdHp = suma de los dados de golpe tirados (sin Con): los PG máximos se recalculan si cambia la Con.
 //
 // Criatura (no se guarda): { kind, hp, hpMax } + su entrada de CREATURES.
@@ -97,10 +97,8 @@ export function migrateCharacter(s) {
   s.talents ??= {};
   s.talentPractice ??= {};
   s.deeds ??= {};
-  // Personajes de antes del límite por nivel (sin `trained`): el golpe mortal se tenía con solo cumplir los
-  // requisitos, así que quien los cumplía lo conserva sin pagar la dote.
-  if (!s.trained && !s.talents.golpe_mortal && meetsTalent(s, 'golpe_mortal')) s.talents.golpe_mortal = 1;
   s.trained ??= {};
+  if (!s.talents.golpe_mortal && meetsTalent(s, 'golpe_mortal')) s.talents.golpe_mortal = 1;
   return s;
 }
 
@@ -135,20 +133,20 @@ export function gainXp(s, xp) {
   return ups;
 }
 
-// El nivel pone el techo de todo lo entrenable (como en 3.5): dotes para competencias y talentos, puntos
-// de habilidad para rangos, y este tope para las características subidas por práctica (aparte del +1 de
-// nivel cada 4 niveles): 1 al empezar y +1 cada 4 niveles.
-export const trainedMax = (level) => 1 + Math.floor(level / 4);
-export const trainedTotal = (s) => Object.values(s.trained).reduce((a, b) => a + b, 0);
+// Entrenamiento simple y fluido: todo sube solo con el uso, sin gastar nada. El único límite es el nivel,
+// que pone el tope de cada cosa: características (trainedMax subidas por práctica cada una), rangos de
+// habilidad (nivel + 3) y tramos de ataque furtivo (½ nivel). En el tope, la práctica se acumula y la
+// mejora llega sola al subir de nivel.
+export const trainedMax = (level) => 1 + Math.floor(level / 4); // por característica: 1 al empezar, +1 cada 4 niveles
 
 // Práctica: +1 punto en la característica; si llena la barra y el tope por nivel lo permite, sube +1.
-// Si no, la barra espera llena. Devuelve el nuevo valor o null.
+// Devuelve el nuevo valor o null.
 export function practice(s, a) {
   s.used[a]++;
   if (s.ab[a] >= PRACTICE_CAP) return null;
   const need = practiceNeed(s.ab[a]);
   s.practice[a] = Math.min(need, s.practice[a] + 1);
-  if (s.practice[a] < need || trainedTotal(s) >= trainedMax(s.level)) return null;
+  if (s.practice[a] < need || (s.trained[a] ?? 0) >= trainedMax(s.level)) return null;
   s.practice[a] = 0;
   s.trained[a] = (s.trained[a] ?? 0) + 1;
   setAbility(s, a, s.ab[a] + 1);
@@ -160,9 +158,8 @@ export function practiceCompetence(s, key) {
   const c = COMPETENCES[key];
   if (!c || knows(s, key) || (c.requires && !knows(s, c.requires))) return false;
   s.profPractice[key] = Math.min(c.need, (s.profPractice[key] ?? 0) + 1);
-  if (s.profPractice[key] < c.need || s.feats < 1) return false; // sin dote libre, la barra espera
+  if (s.profPractice[key] < c.need) return false;
   delete s.profPractice[key];
-  s.feats--;
   s.prof.push(key);
   return true;
 }
@@ -171,9 +168,8 @@ export function practiceCompetence(s, key) {
 export function practiceSkill(s, key) {
   const ranks = s.skills[key] ?? 0, need = skillNeed(ranks);
   s.skillPractice[key] = Math.min(need, (s.skillPractice[key] ?? 0) + 1);
-  if (s.skillPractice[key] < need || s.skillPoints < 1 || ranks >= maxRanks(s.level)) return null;
+  if (s.skillPractice[key] < need || ranks >= maxRanks(s.level)) return null;
   s.skillPractice[key] = 0;
-  s.skillPoints--;
   return (s.skills[key] = ranks + 1);
 }
 
@@ -182,19 +178,17 @@ export function practiceSkill(s, key) {
 export function practiceTalent(s, key) {
   const t = TALENTS[key], tier = s.talents[key] ?? 0, need = t.need(tier);
   s.talentPractice[key] = Math.min(need, (s.talentPractice[key] ?? 0) + 1);
-  if (s.talentPractice[key] < need || tier >= t.max(s.level) || (t.feat && s.feats < 1)) return null;
+  if (s.talentPractice[key] < need || tier >= t.max(s.level)) return null;
   s.talentPractice[key] = 0;
-  if (t.feat) s.feats--;
   return (s.talents[key] = tier + 1);
 }
 
-// Talentos que se aprenden por requisitos (golpe mortal): si se cumplen y hay dote libre, se aprenden.
+// Talentos que se aprenden por requisitos (golpe mortal): se aprenden solos al cumplirlos.
 // Se llama al subir de nivel y cuando sube algo que puede ser requisito. Devuelve las claves aprendidas.
 export function learnPending(s) {
   const learned = [];
   for (const [key, t] of Object.entries(TALENTS)) {
-    if (t.need || s.talents[key] || s.feats < 1 || !meetsTalent(s, key)) continue;
-    s.feats--;
+    if (t.need || s.talents[key] || !meetsTalent(s, key)) continue;
     s.talents[key] = 1;
     learned.push(key);
   }
@@ -310,7 +304,6 @@ export function sheet(s, eq) {
     competences: Object.entries(COMPETENCES).map(([key, c]) => ({
       name: c.name, known: knows(s, key), practice: s.profPractice[key] ?? 0, need: c.need,
       locked: !!c.requires && !knows(s, c.requires),
-      waiting: !knows(s, key) && (s.profPractice[key] ?? 0) >= c.need && s.feats < 1,
     })),
     xp: s.xp, xpNext: lvl < MAX_LEVEL ? xpForLevel(lvl + 1) : null,
     hp: s.hp, hpMax: hpMax(s),
@@ -320,12 +313,13 @@ export function sheet(s, eq) {
     abilities: ABILITIES.map((a) => ({
       key: a, name: ABILITY_NAMES[a], score: s.ab[a], mod: mod(s.ab[a]),
       practice: s.practice[a], need: s.ab[a] >= PRACTICE_CAP ? null : practiceNeed(s.ab[a]),
-      waiting: s.ab[a] < PRACTICE_CAP && s.practice[a] >= practiceNeed(s.ab[a]) && trainedTotal(s) >= trainedMax(lvl),
+      trained: s.trained[a] ?? 0,
+      waiting: s.ab[a] < PRACTICE_CAP && s.practice[a] >= practiceNeed(s.ab[a]) && (s.trained[a] ?? 0) >= trainedMax(lvl),
     })),
-    trained: { used: trainedTotal(s), max: trainedMax(lvl) },
+    trainedMax: trainedMax(lvl),
     skills: Object.entries(SKILLS).map(([key, k]) => {
       const ranks = s.skills[key] ?? 0, need = skillNeed(ranks), practice = s.skillPractice[key] ?? 0;
-      const waiting = practice >= need ? (ranks >= maxRanks(lvl) ? 'tope por nivel' : s.skillPoints < 1 ? 'sin puntos' : null) : null;
+      const waiting = practice >= need && ranks >= maxRanks(lvl);
       return { key, name: k.name, ranks, total: skillBonus(s, eq, key), practice, need, waiting };
     }),
     maxRanks: maxRanks(lvl),
@@ -339,9 +333,8 @@ export function sheet(s, eq) {
         return { key, name: t.name, learned: !!s.talents[key], meets: meetsTalent(s, key), dc: deathAttackDC(s), requires: reqs.join(', ') };
       }
       const tier = s.talents[key] ?? 0, need = t.need(tier), practice = s.talentPractice[key] ?? 0;
-      const waiting = practice < need ? null : tier >= t.max(lvl) ? 'tope por nivel' : t.feat && s.feats < 1 ? 'sin dotes' : null;
+      const waiting = practice >= need && tier >= t.max(lvl);
       return { key, name: t.name, dice: !!t.dice, tier, max: t.max(lvl), practice, need, waiting };
     }),
-    feats: s.feats, skillPoints: s.skillPoints,
   };
 }

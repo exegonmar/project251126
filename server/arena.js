@@ -112,7 +112,7 @@ export const COMMANDS = {
     },
   },
   talento: {
-    args: '<talento> <tramo>', help: 'fija un talento (ataque_furtivo 0 a 10; correr y aguante 0 o 1). El golpe mortal se aprende con sus requisitos y una dote libre',
+    args: '<talento> <tramo>', help: 'fija un talento (ataque_furtivo 0 a 10; correr y aguante 0 o 1). El golpe mortal se aprende solo al cumplir sus requisitos',
     run: (ctx, [key, n]) => {
       const t = TALENTS[key];
       const tier = int(n, undefined, 0, t?.dice ? 10 : 1);
@@ -120,16 +120,6 @@ export const COMMANDS = {
       Actor.stats[ctx.eid].talents[key] = tier;
       ctx.world.dirtySelf.add(ctx.eid);
       ctx.reply('sys', `${TALENTS[key].name}: tramo ${tier}.`);
-    },
-  },
-  dotes: {
-    args: '<n>', help: 'fija tus dotes libres (0 a 20): las gastan competencias, Correr, Aguante y golpe mortal',
-    run: (ctx, [n]) => {
-      const feats = int(n, undefined, 0, 20);
-      if (feats === null) return ctx.reply('warn', 'Uso: /dotes <0-20>.');
-      Actor.stats[ctx.eid].feats = feats;
-      ctx.world.dirtySelf.add(ctx.eid);
-      ctx.reply('sys', `Dotes libres: ${feats}.`);
     },
   },
   reset: {

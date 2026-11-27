@@ -14,8 +14,7 @@ export const CLASS = {
   feat: (n) => n === 1 || n % 3 === 0,          // dote general en 1 y cada 3 niveles (+1 humana en el 1)
 };
 
-// Competencias. Se ganan usando el equipo sin tenerla: cada uso suma 1 punto; con `need` puntos se obtiene
-// gastando una dote (en 3.5 son dotes). Sin dote libre, la barra espera llena. Las iniciales son gratis.
+// Competencias. Se ganan usando el equipo sin tenerla: cada uso suma 1 punto y con `need` puntos se obtiene.
 // `requires`: hace falta la competencia previa para empezar a practicar esta (como las dotes de 3.5).
 // Las claves coinciden con los campos de ITEMS: arma.prof (sencilla/marcial), armadura.weight
 // (ligera/media/pesada) y 'escudo'. Se guardan en el personaje (stats.prof): son ids estables.
@@ -31,8 +30,8 @@ export const COMPETENCES = {
 
 // Habilidades de D&D 3.5 (las que ya se usan; se agregan más según haga falta). Claves = las de los
 // bloques de CREATURES. ab: característica clave; armor: aplica el penalizador de armadura y escudo.
-// Suben por práctica + puntos: usar la habilidad llena su barra (skillNeed); al llenarse gasta 1 punto de
-// habilidad y sube 1 rango, con un tope de nivel + 3 (maxRanks). Sin punto o en el tope, la barra espera llena.
+// Suben con el uso: usar la habilidad llena su barra (skillNeed); al llenarse sube 1 rango, con un tope de
+// nivel + 3 (maxRanks). En el tope, la barra espera llena hasta subir de nivel.
 export const SKILLS = {
   esconderse:            { name: 'Esconderse', ab: 'des', armor: true },
   moverse_sigilosamente: { name: 'Moverse sigilosamente', ab: 'des', armor: true },
@@ -44,8 +43,8 @@ export const skillNeed = (ranks) => 10 * (ranks + 1);
 export const maxRanks = (level) => level + 3;
 
 // Talentos: capacidades especiales que se ganan entrenando (el "pícaro" o el "asesino" sin clase).
-// feat: true = cuesta una dote al aprenderse (en 3.5 son dotes). El ataque furtivo no: su tope por nivel
-// ya hace de límite (en 3.5 es un rasgo de clase).
+// Todo se aprende solo al llenar la barra (o al cumplir los requisitos); el nivel pone el tope de tramos.
+// feat: true = en 3.5 es una dote (solo informativo).
 // - Ataque furtivo (pícaro): +1d6 de daño por tramo contra un objetivo desprevenido (no te detectó) o
 //   flanqueado (otro enemigo suyo al lado opuesto). A distancia, solo hasta SNEAK_RANGE casillas. Cada impacto
 //   así suma práctica, también con tramo 0: el tramo n+1 pide need(n) impactos. Tope: max(nivel).
