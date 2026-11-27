@@ -14,7 +14,8 @@ export const CLASS = {
   feat: (n) => n === 1 || n % 3 === 0,          // dote general en 1 y cada 3 niveles (+1 humana en el 1)
 };
 
-// Competencias. Se ganan usando el equipo sin tenerla: cada uso suma 1 punto y con `need` puntos se obtiene.
+// Competencias. Se ganan usando el equipo sin tenerla: cada uso suma 1 punto; con `need` puntos se obtiene
+// gastando una dote (en 3.5 son dotes). Sin dote libre, la barra espera llena. Las iniciales son gratis.
 // `requires`: hace falta la competencia previa para empezar a practicar esta (como las dotes de 3.5).
 // Las claves coinciden con los campos de ITEMS: arma.prof (sencilla/marcial), armadura.weight
 // (ligera/media/pesada) y 'escudo'. Se guardan en el personaje (stats.prof): son ids estables.
@@ -43,6 +44,8 @@ export const skillNeed = (ranks) => 10 * (ranks + 1);
 export const maxRanks = (level) => level + 3;
 
 // Talentos: capacidades especiales que se ganan entrenando (el "pícaro" o el "asesino" sin clase).
+// feat: true = cuesta una dote al aprenderse (en 3.5 son dotes). El ataque furtivo no: su tope por nivel
+// ya hace de límite (en 3.5 es un rasgo de clase).
 // - Ataque furtivo (pícaro): +1d6 de daño por tramo contra un objetivo desprevenido (no te detectó) o
 //   flanqueado (otro enemigo suyo al lado opuesto). A distancia, solo hasta SNEAK_RANGE casillas. Cada impacto
 //   así suma práctica, también con tramo 0: el tramo n+1 pide need(n) impactos. Tope: max(nivel).
@@ -52,10 +55,10 @@ export const maxRanks = (level) => level + 3;
 export const TALENTS = {
   ataque_furtivo: { name: 'Ataque furtivo', dice: true, need: (tier) => 20 * (tier + 1), max: (level) => Math.ceil(level / 2) },
   // Correr (dote de 3.5): corres a ×5 (×4 con armadura pesada). Se aprende corriendo (asaltos).
-  correr:         { name: 'Correr', need: () => 100, max: () => 1 },
+  correr:         { name: 'Correr', feat: true, need: () => 100, max: () => 1 },
   // Aguante (dote de 3.5): +4 a las tiradas de Con por correr. Se aprende haciendo esas tiradas.
-  aguante:        { name: 'Aguante', need: () => 30, max: () => 1 },
-  golpe_mortal:   { name: 'Golpe mortal', requires: { talents: { ataque_furtivo: 3 }, skills: { esconderse: 8, moverse_sigilosamente: 8 } } },
+  aguante:        { name: 'Aguante', feat: true, need: () => 30, max: () => 1 },
+  golpe_mortal:   { name: 'Golpe mortal', feat: true, requires: { talents: { ataque_furtivo: 3 }, skills: { esconderse: 8, moverse_sigilosamente: 8 } } },
 };
 export const SNEAK_RANGE = 6;   // casillas (30 pies)
 export const STUDY_ROUNDS = 3;

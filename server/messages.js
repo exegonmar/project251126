@@ -61,7 +61,7 @@ const FORMAT = {
     text: `¡Subes a nivel ${e.level}! +${e.hpGain} PG máximos${e.abilityUp ? `, +1 a ${ABILITY_NAMES[e.abilityUp]}` : ''}.`,
   }),
   practice: (e) => ({ kind: 'level', text: `Tu ${ABILITY_NAMES[e.ab]} sube a ${e.value} por la práctica.` }),
-  competence: (e) => ({ kind: 'level', text: `Ganas la competencia: ${COMPETENCES[e.key].name.toLowerCase()}. Ya no tienes penalizador.` }),
+  competence: (e) => ({ kind: 'level', text: `Ganas la competencia: ${COMPETENCES[e.key].name.toLowerCase()} (gastas una dote). Ya no tienes penalizador.` }),
   skill: (e) => ({ kind: 'level', text: `Tu habilidad ${SKILLS[e.key].name} sube a ${e.value} ${e.value === 1 ? 'rango' : 'rangos'}.` }),
   spotted: (e, v) => (v === e.b
     ? { kind: 'warn', text: `${cap(e.aName)} te descubre.` }
@@ -81,9 +81,9 @@ const FORMAT = {
   talent: (e) => ({
     kind: 'level',
     text: e.key === 'golpe_mortal'
-      ? `Aprendes el golpe mortal: estudia a tu objetivo ${STUDY_ROUNDS} asaltos oculto y sin que te descubra, y atácalo cuerpo a cuerpo.`
+      ? `Aprendes el golpe mortal (gastas una dote): estudia a tu objetivo ${STUDY_ROUNDS} asaltos oculto y sin que te descubra, y atácalo cuerpo a cuerpo.`
       : TALENTS[e.key].dice ? `Tu ${TALENTS[e.key].name.toLowerCase()} sube a +${e.value}d6.`
-        : `Aprendes ${TALENTS[e.key].name}: ${TALENT_TEXT[e.key]}`,
+        : `Aprendes ${TALENTS[e.key].name} (gastas una dote): ${TALENT_TEXT[e.key]}`,
   }),
   deathblow(e, v) {
     const tirada = `Fortaleza ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;

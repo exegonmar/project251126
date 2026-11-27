@@ -68,13 +68,13 @@ Al disparar (`f`) o arrojar (`F`) aparece una línea desde ti hasta el objetivo,
 
   - Gana el estilo en el que más hiciste. Los títulos piden 20, 150, 500, 1500 y 4000 puntos de ese estilo: lo que cuenta es tu maestría en él, no tu nivel.
   - Mientras no tengas estilo (al empezar), el título sale de tu característica más alta y cambia cada 5 niveles (por ejemplo, con Fuerza: Camorrista, Combatiente, Azote del campo, Coloso, Leyenda de acero).
-- **Hoja de personaje (`@`)**: nivel y XP, PG, CA (desglosada), ataque y daño con tu arma, iniciativa, velocidad, salvaciones, características con su avance de práctica, habilidades, competencias, puntos de habilidad libres y dotes acumuladas (todavía no se usan).
+- **Hoja de personaje (`@`)**: nivel y XP, PG, CA (desglosada), ataque y daño con tu arma, iniciativa, velocidad, salvaciones, características con su avance de práctica, dotes libres, competencias, habilidades (con tus puntos libres) y talentos.
 
 ## 4. Experiencia y niveles
 - Ganas **XP al matar**: criaturas u otros jugadores. Se la lleva entera quien da el golpe final; si algo muere desangrado, nadie la gana.
 - Cuánta XP da depende de lo peligroso que es (su VD) frente a tu nivel: el perro salvaje da 100 XP a un personaje de nivel 1–3, el lobo 300. Lo que es muy débil para tu nivel deja de dar XP. Un jugador vale como una criatura de VD igual a su nivel.
 - **Niveles**: nivel 2 con 1000 XP, 3 con 3000, 4 con 6000, 5 con 10 000… hasta el **nivel 20**.
-- **Cada nivel** da: PG (1d8 + modificador de Constitución), mejor ataque base y salvaciones, puntos de habilidad y, cada 3 niveles, una dote. **Cada 4 niveles**, +1 a la característica que más hayas usado.
+- **Cada nivel** da: PG (1d8 + modificador de Constitución), mejor ataque base y salvaciones, puntos de habilidad y, cada 3 niveles, una dote. **Cada 4 niveles**, +1 a la característica que más hayas usado y lugar para subir una característica más por práctica.
 
 ## 5. Práctica y competencias
 
@@ -87,10 +87,22 @@ Se entrenan con el uso en combate:
 | Te atacan y fallan (esquivas) | Destreza |
 | Te impactan | Constitución |
 
-Cuando la barra se llena (10 × el valor actual: con Fuerza 14 hacen falta 140) la característica sube 1. Por práctica no se pasa de 20. Inteligencia, Sabiduría y Carisma todavía no se entrenan.
+Cuando la barra se llena (10 × el valor actual: con Fuerza 14 hacen falta 140) la característica sube 1. Por práctica no se pasa de 20, y en total solo puedes subir así **1 característica al empezar y 1 más cada 4 niveles** (ver Límites). Inteligencia, Sabiduría y Carisma todavía no se entrenan.
+
+### Límites: el nivel manda
+Entrenar te **habilita** a mejorar, pero para quedarte con la mejora tienes que pagarla con lo que te da el nivel, como en D&D 3.5. Así nadie puede ser todo a la vez: hay que elegir en qué te conviertes.
+
+| Mejora | Cuesta | Cuánto tienes |
+|---|---|---|
+| Competencia nueva, Correr, Aguante, Golpe mortal | 1 **dote** | 2 al empezar y 1 más cada 3 niveles |
+| Rango de habilidad | 1 **punto de habilidad** | según tu Inteligencia, cada nivel (ver Habilidades) |
+| Subir una característica por práctica | lugar en el **tope por nivel** | 1 al empezar y 1 más cada 4 niveles |
+| Tramo de ataque furtivo | nada | como mucho la mitad de tu nivel |
+
+Si llenas una barra y no tienes con qué pagar, la barra **espera llena** (la hoja dice "sin dotes", "sin puntos" o "tope por nivel") y la mejora llega con el siguiente uso cuando ya puedas pagarla, por ejemplo al subir de nivel. Piensa bien en qué gastas tus dotes: todavía no se puede cambiar lo aprendido.
 
 ### Competencias
-Saber usar un tipo de arma o armadura.
+Saber usar un tipo de arma o armadura. Aprender una nueva cuesta **una dote**.
 
 | Competencia | Usos para aprenderla | Requiere |
 |---|---|---|
@@ -133,8 +145,8 @@ Saber usar un tipo de arma o armadura.
 - **Mientras corres** no puedes atacar, disparar, arrojar ni robar, y estás **desprevenido**: quien te ataque no cuenta tu Destreza en tu CA (y un pícaro te puede meter su ataque furtivo). Correr y el sigilo no se pueden usar a la vez.
 - **Aliento**: puedes correr tantos asaltos como tu **Constitución**. Después, cada asalto tiras Constitución contra 10 + los asaltos de más. Si fallas, te quedas **sin aliento**: dejas de correr y no puedes volver a hacerlo durante 15 s (`[SIN ALIENTO]`). Sin correr, recuperas el aliento poco a poco (un asalto por asalto).
 - Correr entrena tu **Constitución** y te puede enseñar dos talentos:
-  - **Correr**: después de unos 100 asaltos corriendo, corres a ×5 (×4 con armadura pesada).
-  - **Aguante**: después de unas 30 tiradas de Constitución por correr, tienes +4 en ellas.
+  - **Correr** (cuesta una dote): después de unos 100 asaltos corriendo, corres a ×5 (×4 con armadura pesada).
+  - **Aguante** (cuesta una dote): después de unas 30 tiradas de Constitución por correr, tienes +4 en ellas.
 - **Las criaturas también corren** si tú corres y estás lejos: escapar depende de quién tenga más aliento (y de esconderte cuando las pierdas de vista).
 
 ### Combate a distancia
@@ -160,7 +172,7 @@ Saber usar un tipo de arma o armadura.
 - **Ataque furtivo**: si impactas a alguien **desprevenido** (no te descubrió) o **flanqueado** (tienes a otro enemigo suyo justo del lado opuesto: una criatura que lo persigue o un jugador en modo combate), le haces +1d6 de daño por cada tramo de ataque furtivo. A distancia solo vale a 6 casillas o menos, y no hay flanqueo. El log lo muestra: "(ataque furtivo +2d6: 7)".
   - Se aprende haciéndolo: cada impacto así cuenta, aunque todavía no tengas ningún tramo. El primer tramo pide 20 impactos, el segundo 40, el tercero 60…
   - Como mucho puedes tener la mitad de tu nivel (redondeando hacia arriba) en tramos.
-- **Golpe mortal**: lo aprendes solo cuando tienes ataque furtivo +3d6, Esconderse 8 y Moverse sigilosamente 8 (el registro te avisa).
+- **Golpe mortal**: lo aprendes cuando tienes ataque furtivo +3d6, Esconderse 8 y Moverse sigilosamente 8, gastando **una dote** (si no tienes, la hoja dice "falta una dote" y lo aprendes al conseguirla; el registro te avisa).
   - Cómo se usa: en sigilo y sin que te descubra, **observa** a tu objetivo durante 3 asaltos (4,5 s) y atácalo cuerpo a cuerpo.
   - Si impactas, tira Fortaleza contra 10 + tus tramos de furtivo + tu modificador de Inteligencia. Si falla, una criatura muere en el acto y un jugador cae moribundo.
   - Si te descubre o lo pierdes de vista, el estudio vuelve a empezar.
@@ -232,6 +244,7 @@ Un servidor aparte para probar el combate: un círculo de piedra con columnas, u
 | `/ayuda` | lista los comandos |
 | `/lista` | criaturas y objetos disponibles |
 | `/spawn <criatura> [n] [distancia]` | hace aparecer criaturas cerca (máx. 20); con distancia, a esas casillas en una dirección al azar |
+| `/dotes <n>` | fija tus dotes libres |
 | `/talento <talento> <tramo>` | fija un talento: `ataque_furtivo` 0 a 10, `correr` o `aguante` 0 o 1 |
 | `/give <objeto> [n]` | te da objetos (máx. 10; la munición en pilas de 20) |
 | `/heal` | PG al máximo |
@@ -254,6 +267,6 @@ Un servidor aparte para probar el combate: un círculo de piedra con columnas, u
 - **Desprevenido**: no te ve venir: no suma su Destreza a la CA.
 - **Flanquear**: atacar a alguien que tiene a otro enemigo suyo justo del lado opuesto.
 - **Talento**: una capacidad especial que se gana entrenando (ataque furtivo, golpe mortal).
-- **Dote**: una aptitud especial (se acumulan; todavía no se usan).
+- **Dote**: lo que pagas para quedarte con una competencia o un talento que entrenaste (2 al empezar, 1 más cada 3 niveles).
 - **Asalto**: 1,5 s, el tiempo de un ataque.
 - **Aliento**: cuánto puedes seguir corriendo; depende de tu Constitución.

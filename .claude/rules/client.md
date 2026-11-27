@@ -16,4 +16,4 @@ paths:
 - Objetos como DCSS: `i` inventario, `w` empuñar arma, `W` ponerse/quitarse armadura o escudo, `g`/`,` recoger, `d` soltar. Cada objeto conserva su letra del inventario en todos los menús; se elige con la letra o con cursor + `Enter`.
 - Apuntado (`ui/target.js`, teclas `f`/`F`): ventana con `marks()`/`hint()` en vez de panel; la línea usa `line()` de `fov.js` (la misma que el servidor). El cliente solo propone la casilla; el servidor valida alcance y visión. `fx` es solo animación.
 - Peticiones de dirección (robar con `r`) con `directionPrompt` en `client.js`: misma forma que el apuntado (`marks`/`hint`), no tapa el mapa.
-- La hoja (`@`) muestra título, estilo y maestría, nivel, habilidades, talentos y competencias (sí / % de práctica), nunca nombres de clase.
+- La hoja (`@`) muestra título, estilo y maestría, nivel, dotes libres, tope de características, habilidades, talentos y competencias (sí / % de práctica), nunca nombres de clase.

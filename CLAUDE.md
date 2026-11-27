@@ -23,6 +23,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - La lógica de juego va en sistemas (`server/ecs/systems.js`); `game.js` solo orquesta conexiones y mensajes. Los sistemas no envían ni escriben en la DB: devuelven eventos `{type, a, b, …}`; el texto del log solo en `server/messages.js` (`FORMAT`).
 - Reglas D&D 3.5 puras en `server/rules/` (sin ECS ni red). Extender por tablas: `CREATURES`, `ITEMS`, `COMPETENCES`, `SKILLS`, `TALENTS`, `STYLES`, `TITLES`, `FORMAT`, `COMMANDS` (arena), `HANDLERS` (mensajes del cliente), `ON`/`MAP_KEYS` (cliente).
 - **Una sola clase genérica** (`progression.js`): el nivel da lo mismo a todos; el personaje se diferencia por lo que entrena (características, competencias, habilidades, talentos) siguiendo el patrón tabla + práctica por uso. No mostrar clases; la identidad es el título (`titles.js`): por estilo (`STYLES`, hazañas en `stats.deeds`) y maestría en él; sin estilo, por característica más alta + tramo de 5 niveles.
+- **El nivel pone el techo de todo lo entrenable** (fiel a 3.5): la práctica habilita y la mejora se paga con dotes (competencias, talentos con `feat`), puntos de habilidad (rangos) o el tope de características (`trainedMax`). Sin con qué pagar, la barra espera llena. Todo lo entrenable nuevo (otras características, carga por Fuerza…) debe entrar en este presupuesto.
 - Cliente en módulos: `client.js` + `public/ui/` (menús, hoja, log, teclas). Las ventanas son objetos `{onKey, render}`; colores del log solo en `style.css` (`.log-<kind>`).
 - Los tiles se definen solo en `server/world/tiles.js` (id de 1 carácter); el cliente recibe el catálogo en `init`, no tiene tiles hardcodeados.
 - El servidor es autoritativo: validar todo lo que llega por WebSocket (`handleMessage`).
@@ -66,6 +67,8 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - Fantasmas no tienen `Collider` ni ocupan casilla; criaturas a ≤ 0 PG siguen existiendo hasta que `handleEvents` las borra en el mismo tick (`targetable` las excluye).
 
 ## Ideas pendientes (no implementadas)
+- Reentrenar (Manual del Jugador II): al subir de nivel cambiar una dote o rangos de habilidad por otros.
+- Carga de 3.5 por Fuerza (ligera/media/pesada: Des máx., penalizador, velocidad, correr ×3) con el peso `lb` ya catalogado; cargar peso entrenaría FUE (dentro del tope por nivel). Decidir si se mantiene el límite de 52 objetos.
 - Caducidad de sesiones, límite de frecuencia de chat/login.
 - Edición de tiles en juego (los chunks ya se guardan en la DB; bastaría `saveChunk` + avisar a los clientes).
 - Revivir fantasmas fuera de la arena; criaturas en el mundo por bioma; usar dotes y magia; más habilidades (mismo patrón que `SKILLS`); criaturas que se ocultan o disparan; carga, tiempo de colocarse armadura, enfermedades y ataques especiales de criaturas.

@@ -224,9 +224,9 @@ function trainCompetence(world, eid, key, events) {
 export function grantXp(world, eid, xp, events) {
   if (xp <= 0) return;
   events.push({ type: 'xp', a: eid, xp, private: true });
-  watchTitle(eid, events, () => {
+  watchTitle(eid, events, () => watchUnlock(eid, events, () => {
     for (const up of dnd.gainXp(Actor.stats[eid], xp)) events.push({ type: 'level', a: eid, ...up, private: true });
-  });
+  }));
   world.dirtySelf.add(eid);
 }
 
@@ -305,7 +305,7 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   const sneak = hit && sneakOk ? dnd.sneakDice(sa) : 0;
   const sneakDmg = sneak ? dnd.roll(`${sneak}d6`) : 0;
   dmg += sneakDmg;
-  const deadly = hit && !ranged && unseen && studied && isPlayer(world, a) && dnd.meetsTalent(sa, 'golpe_mortal');
+  const deadly = hit && !ranged && unseen && studied && isPlayer(world, a) && !!sa.talents.golpe_mortal;
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
   Actor.lastFight[a] = Actor.lastFight[b] = now;
   if (hasComponent(world, b, Creature) && Creature.target[b] < 0) Creature.target[b] = a; // se defiende
@@ -663,11 +663,10 @@ function skill(world, eid, key) {
     : dnd.skillBonus(s, equipped(Inventory.items[eid]), key);
 }
 
-// Ejecuta fn y, si con eso se desbloqueó el golpe mortal (requisitos de talento y habilidades), lo avisa.
+// Ejecuta fn y aprende los talentos por requisitos (golpe mortal) que ya se puedan pagar con una dote.
 function watchUnlock(eid, events, fn) {
-  const s = Actor.stats[eid], before = dnd.meetsTalent(s, 'golpe_mortal');
   fn();
-  if (!before && dnd.meetsTalent(s, 'golpe_mortal')) events.push({ type: 'talent', a: eid, key: 'golpe_mortal', private: true });
+  for (const key of dnd.learnPending(Actor.stats[eid])) events.push({ type: 'talent', a: eid, key, private: true });
 }
 
 // Práctica de una habilidad (solo jugadores).
@@ -769,7 +768,7 @@ export function stealthSystem(world, now) {
       }
     }
     // Golpe mortal: cuenta los asaltos que lleva viendo a cada objetivo sin que la detecte.
-    if (isPlayer(world, eid) && dnd.meetsTalent(Actor.stats[eid], 'golpe_mortal')) {
+    if (isPlayer(world, eid) && Actor.stats[eid].talents.golpe_mortal) {
       const before = world.study.get(eid), next = new Map();
       for (const o of observers(world, eid)) if (!spotted.has(o)) next.set(o, (before?.get(o) ?? 0) + 1);
       world.study.set(eid, next);
