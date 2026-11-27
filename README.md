@@ -2,6 +2,8 @@
 
 MMORPG ASCII multijugador que corre en el navegador. Servidor en Node.js con WebSockets, SQLite y un Entity Component System (bitECS). Controles roguelike estilo DCSS (teclas vi).
 
+Cómo se juega (controles, reglas, objetos, criaturas): ver [`MANUAL.md`](MANUAL.md).
+
 ## Requisitos
 - Node.js ≥ 22.5 (usa `node:sqlite`, incluido en Node; desarrollado con Node 25).
 
@@ -57,6 +59,7 @@ Solo en la arena existen los comandos de chat (`server/arena.js`):
 | `/revivir` | de fantasma a vivo |
 | `/xp <n>` | suma experiencia |
 | `/set <car> <valor>` | cambia una característica (`fue des con int sab car`) |
+| `/comp <competencia>` | da o quita una competencia (`sencilla marcial ligera media pesada escudo`) |
 | `/reset` | borra criaturas y objetos del suelo |
 
 ## Controles
@@ -110,7 +113,7 @@ server/
     systems.js        Movimiento, combate, IA, moribundos, curación, montones, ocupación y visión
   rules/              Reglas D&D 3.5 puras (sin ECS ni red)
     dnd.js            Dados, personaje, XP/niveles, práctica, perfiles de combate, hoja
-    classes.js        Perfiles de crecimiento (tablas de clase genérica): Guerrero, Experto, Lanzador
+    progression.js    Clase genérica única (PG, ataque base, salvaciones, dotes) y competencias (COMPETENCES)
     titles.js         Título por característica más alta y tramo de 5 niveles
     items.js          Catálogo de objetos (armas, armaduras, escudos), kit inicial, equipar
     creatures.js      Catálogo de criaturas (bloque completo del Manual de Monstruos)
@@ -189,7 +192,7 @@ No hay clases: el código es funcional y los datos viven en componentes ECS (arr
 Códigos de cierre: `4000` sesión iniciada en otro lugar, `4001` no autenticado.
 
 ### Base de datos (`data/game.db`)
-- `users(id, username UNIQUE NOCASE, pass_hash, salt, x, y, created, stats)`: `stats` = personaje D&D en JSON (ver cabecera de `server/rules/dnd.js`); NULL = se crea al entrar (migración con `ALTER TABLE` al arrancar).
+- `users(id, username UNIQUE NOCASE, pass_hash, salt, x, y, created, stats)`: `stats` = personaje D&D en JSON (ver cabecera de `server/rules/dnd.js`); NULL = se crea al entrar (migración con `ALTER TABLE` al arrancar). Los personajes con el formato viejo (`classes`/`activity`) se convierten al entrar (`migrateCharacter`).
 - `items(id, owner, x, y, base, equipped)`: un objeto por fila. `owner` = id del usuario, o NULL si está en el suelo en (`x`, `y`); `base` = id del catálogo (`server/rules/items.js`). Los del suelo se cargan como montones al arrancar; `saveWorld` (regenerar) los borra.
 - `sessions(token, user_id, created)`
 - `world_meta(id = 1, seed, width, height, params, macro, features, spawn_x, spawn_y)`: `params` (JSON) son las opciones usadas; `macro` es el mapa regional (1 byte por celda de 16×16 m, deflate); `features` (JSON deflate) tiene `rivers` (polilíneas `[x,y,ancho,…]` en m), `fords` (`[x,y,radio,…]`) y `volcanoes` (`[x,y,radio,…]`).
@@ -246,8 +249,9 @@ Bloquean la vista los tiles con `opaque: true`: montaña, cumbre nevada, árbol,
 Reglas en `server/rules/` (funciones puras). Resumen de la adaptación:
 - **Asalto = 1,5 s** (`ROUND_MS`). Cada combatiente ataca como mucho una vez por asalto; la iniciativa (d20 + Des) ordena los ataques que caen en el mismo tick.
 - **Velocidad**: pies por asalto escalados al asalto: `ms por casilla = ROUND_MS / (pies / 5)`. Humano 30 ft → 250 ms; perro 40 ft → 188 ms; armadura media/pesada 20 ft → 375 ms.
-- **Personaje**: humano, atributos 4d6 descartando el menor (en orden), dote y 4 puntos de habilidad extra. Todos empiezan como **Guerrero 1** con espada larga, escudo ligero de madera y armadura de cuero equipados (CA = 10 + 2 + 1 + Des).
-- **Sin clase elegida**: el personaje se arma con lo que hace. Por debajo se usan las tablas de las clases genéricas de Unearthed Arcana como **perfiles de crecimiento** (`classes.js`): combate = Guerrero (d10, ataque base completo, Fort buena), habilidades = Experto (d6, ¾, Ref y Vol buenas), magia = Lanzador (d4, ½, Vol buena). Cada nivel nuevo usa el perfil de la actividad que más XP dio (`stats.activity`); ataque base y salvaciones se suman por perfil como en la multiclase. Hoy solo hay combate. La hoja lo muestra como “Crecimiento: combate 3”, nunca como clase. Dotes y puntos de habilidad se acumulan pero aún no se usan.
+- **Personaje**: humano, atributos 4d6 descartando el menor (en orden), dote y 4 puntos de habilidad extra. Empieza con maza ligera, escudo ligero de madera y armadura de cuero equipados (CA = 10 + 2 + 1 + Des) y competencia con armas sencillas y armadura ligera.
+- **Una sola clase genérica** (`progression.js`, `CLASS`): igual para todos, de progresión media: d8 PG por nivel (máximo en el 1), ataque base ¾ del nivel, las tres salvaciones iguales (⌊1 + 5·nivel/12⌋), 4 + Int puntos de habilidad (+1 humano), dote en el nivel 1 y cada 3. Lo que diferencia a los personajes es lo que entrenan: características, competencias y, más adelante, habilidades. Dotes y puntos de habilidad se acumulan pero aún no se usan.
+- **Competencias** (`COMPETENCES`): armas sencillas, marciales; armadura ligera, media, pesada; escudos. Sin competencia: −4 al ataque con el arma; el penalizador de la armadura o el escudo se resta al ataque. Se ganan **usando el equipo sin tenerla**: cada ataque entrena la del arma, cada ataque recibido la de la armadura y la del escudo; con `need` usos se obtiene (sencillas 50, marciales 100, ligera 50, media 150, pesada 200, escudos 100). Marciales requiere sencillas; media requiere ligera; pesada requiere media. La hoja muestra el % de cada una.
 - **Título** (`titles.js`): sale de la característica más alta (empate: la más usada) y cambia cada 5 niveles (1–4, 5–9, 10–14, 15–19, 20). Ej.: FUE → Camorrista, Combatiente, Azote del campo, Coloso, Leyenda de acero. Se avisa en el log cuando cambia.
 - **XP**: tabla 3.5 (nivel n con 500·n·(n−1) XP, máx. 20). Por matar: VD × 300 en niveles ≤ 3 (perro VD 1/3 = 100 XP); más arriba 300 × nivel × 2^((VD−nivel)/2). Solo para quien da el golpe final. PvP: VD = nivel de la víctima. +1 a la característica más usada cada 4 niveles.
 - **Práctica**: impactar cuerpo a cuerpo entrena FUE, que te fallen entrena DES, recibir daño entrena CON. Con `10 × puntuación` puntos sube +1 (tope 20). La Con recalcula los PG máximos (`hdHp` + nivel × mod Con).

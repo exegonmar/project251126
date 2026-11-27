@@ -194,12 +194,19 @@ function train(world, eid, ab, events) {
   world.dirtySelf.add(eid);
 }
 
-// Suma XP (por ahora siempre de combate → perfil Guerrero) y emite las subidas de nivel.
-export function grantXp(world, eid, xp, events, cls = 'guerrero') {
+// Práctica de una competencia que le falta (usar equipo sin competencia). Solo jugadores.
+function trainCompetence(world, eid, key, events) {
+  if (!key) return;
+  if (dnd.practiceCompetence(Actor.stats[eid], key)) events.push({ type: 'competence', a: eid, key, private: true });
+  world.dirtySelf.add(eid);
+}
+
+// Suma XP y emite las subidas de nivel.
+export function grantXp(world, eid, xp, events) {
   if (xp <= 0) return;
   events.push({ type: 'xp', a: eid, xp, private: true });
   watchTitle(eid, events, () => {
-    for (const up of dnd.gainXp(Actor.stats[eid], xp, cls)) events.push({ type: 'level', a: eid, ...up, private: true });
+    for (const up of dnd.gainXp(Actor.stats[eid], xp)) events.push({ type: 'level', a: eid, ...up, private: true });
   });
   world.dirtySelf.add(eid);
 }
@@ -268,8 +275,15 @@ function attack(world, a, b, now, events) {
     roll, bonus: p.atk, total, ac: q.ac, hit, crit, dmg,
   };
   events.push(ev);
-  if (isPlayer(world, a) && hit) train(world, a, 'fue', events);
-  if (isPlayer(world, b)) train(world, b, hit ? 'con' : 'des', events);
+  if (isPlayer(world, a)) {
+    if (hit) train(world, a, 'fue', events);
+    trainCompetence(world, a, p.missing.weapon, events);  // atacar entrena el arma
+  }
+  if (isPlayer(world, b)) {
+    train(world, b, hit ? 'con' : 'des', events);
+    trainCompetence(world, b, q.missing.armor, events);   // recibir ataques entrena armadura y escudo
+    trainCompetence(world, b, q.missing.shield, events);
+  }
   if (hit) damage(world, b, dmg, a, now, events);
   ev.hp = Actor.stats[b].hp;
   ev.hpMax = hasComponent(world, b, Creature) ? Actor.stats[b].hpMax : dnd.hpMax(Actor.stats[b]);

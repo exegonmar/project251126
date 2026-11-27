@@ -11,7 +11,7 @@ import {
 import { world as gameMap, isWalkable, findSpawn, getChunk, CHUNK, ARENA } from './world/map.js';
 import { TILES } from './world/tiles.js';
 import { ITEMS, STARTING_KIT, equipped, toggleEquip } from './rules/items.js';
-import { newCharacter, sheet, ROUND_MS } from './rules/dnd.js';
+import { newCharacter, migrateCharacter, sheet, ROUND_MS } from './rules/dnd.js';
 import * as db from './db.js';
 import { describe } from './messages.js';
 import { runCommand } from './arena.js';
@@ -171,7 +171,7 @@ export function joinPlayer(ws, user) {
   }
 
   // Personaje nuevo (o cuenta anterior al combate): tirada de atributos y kit inicial equipado.
-  let stats = user.stats ? JSON.parse(user.stats) : null;
+  let stats = user.stats ? migrateCharacter(JSON.parse(user.stats)) : null;
   if (!stats) {
     stats = newCharacter();
     db.saveStats(user.id, stats);

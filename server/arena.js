@@ -9,6 +9,7 @@ import { spawnCreature, freeTileNear, heal, revive, grantXp } from './ecs/system
 import { CREATURES } from './rules/creatures.js';
 import { ITEMS } from './rules/items.js';
 import { ABILITIES, setAbility } from './rules/dnd.js';
+import { COMPETENCES } from './rules/progression.js';
 import { deleteGroundItems } from './db.js';
 
 const int = (v, def, min, max) => {
@@ -86,6 +87,16 @@ export const COMMANDS = {
       setAbility(Actor.stats[ctx.eid], ab, value);
       ctx.world.dirtySelf.add(ctx.eid);
       ctx.reply('sys', `${ab.toUpperCase()} = ${value}.`);
+    },
+  },
+  comp: {
+    args: '<competencia>', help: `da o quita una competencia (${Object.keys(COMPETENCES).join(', ')})`,
+    run: (ctx, [key]) => {
+      if (!COMPETENCES[key]) return ctx.reply('warn', `Uso: /comp <${Object.keys(COMPETENCES).join('|')}>.`);
+      const s = Actor.stats[ctx.eid], i = s.prof.indexOf(key);
+      if (i >= 0) s.prof.splice(i, 1); else s.prof.push(key);
+      ctx.world.dirtySelf.add(ctx.eid);
+      ctx.reply('sys', `${COMPETENCES[key].name}: ${i >= 0 ? 'quitada' : 'dada'}.`);
     },
   },
   reset: {

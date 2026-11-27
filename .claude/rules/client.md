@@ -13,4 +13,4 @@ paths:
 - Teclas: vi-keys de DCSS (`hjklyubn`) + flechas + numpad (tabla única en `ui/keys.js`); acciones del mapa en `MAP_KEYS`. Si se añade una tecla, documentarla en la tabla de controles del README.
 - Ventanas: objetos `{onKey, render}` en `ui/`; el menú genérico es `ui/menu.js`. Colores del log como clases `.log-<kind>` en `style.css`.
 - Objetos como DCSS: `i` inventario, `w` empuñar arma, `W` ponerse/quitarse armadura o escudo, `g`/`,` recoger, `d` soltar. Cada objeto conserva su letra del inventario en todos los menús; se elige con la letra o con cursor + `Enter`.
-- La hoja (`@`) muestra título y "Crecimiento: <actividad> n", nunca nombres de clase.
+- La hoja (`@`) muestra título, nivel y competencias (sí / % de práctica), nunca nombres de clase.

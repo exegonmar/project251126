@@ -4,7 +4,7 @@
 //
 // Tipos de log: sys, info, warn, combat, hit, miss, hurt, dodge, kill, death, xp, level.
 import { signed, ABILITY_NAMES } from './rules/dnd.js';
-import { CLASSES } from './rules/classes.js';
+import { COMPETENCES } from './rules/progression.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const toA = (name) => (name.startsWith('el ') ? `al ${name.slice(3)}` : `a ${name}`); // "a el" → "al"
@@ -45,9 +45,10 @@ const FORMAT = {
   xp: (e) => ({ kind: 'xp', text: `+${e.xp} XP.` }),
   level: (e) => ({
     kind: 'level',
-    text: `¡Subes a nivel ${e.level} (${CLASSES[e.cls].activity})! +${e.hpGain} PG máximos${e.abilityUp ? `, +1 a ${ABILITY_NAMES[e.abilityUp]}` : ''}.`,
+    text: `¡Subes a nivel ${e.level}! +${e.hpGain} PG máximos${e.abilityUp ? `, +1 a ${ABILITY_NAMES[e.abilityUp]}` : ''}.`,
   }),
   practice: (e) => ({ kind: 'level', text: `Tu ${ABILITY_NAMES[e.ab]} sube a ${e.value} por la práctica.` }),
+  competence: (e) => ({ kind: 'level', text: `Ganas la competencia: ${COMPETENCES[e.key].name.toLowerCase()}. Ya no tienes penalizador.` }),
   title: (e) => ({ kind: 'level', text: `Ahora te conocen como «${e.title}».` }),
   peaceful: () => ({ kind: 'warn', text: 'Modo combate desactivado: pulsa ! para atacar.' }),
 };

@@ -14,4 +14,4 @@ paths:
 - Si cambia el protocolo WebSocket, actualizar la tabla del README y `public/client.js` en el mismo cambio.
 - Cambios en tablas de `db.js`: documentarlos en el README (sección Base de datos).
 - Los sistemas devuelven eventos `{type, a, b, …, private?}`; para un tipo nuevo, agregar su texto en `FORMAT` (`messages.js`) y su color `.log-<kind>` en `style.css`. Cambios de título se detectan con `watchTitle` (en `train` y `grantXp`).
-- Nada de clases visibles: en textos usar `CLASSES[c].activity` ("combate"), no `CLASSES[c].name`.
+- La práctica se reparte en `attack()`: `train` (características) y `trainCompetence` (competencias que faltan, según `profile().missing`).

@@ -1,13 +1,13 @@
 # CLAUDE.md
 
-Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitectura y protocolo en `README.md`; visión del juego en `DESIGN_DOCUMENT.md`; no duplicarlos aquí. Reglas por área en `.claude/rules/` (cliente, servidor/ECS, generación, reglas D&D, scripts, flujo de trabajo).
+Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitectura y protocolo en `README.md`; visión del juego en `DESIGN_DOCUMENT.md`; manual del jugador en `MANUAL.md`; no duplicarlos aquí. Reglas por área en `.claude/rules/` (cliente, servidor/ECS, generación, reglas D&D, scripts, flujo de trabajo).
 
 ## Reglas de trabajo (preferencias del usuario)
 - Responder en español.
 - **KISS**: solución mínima, sin abstracciones de más, sin dependencias nuevas salvo necesidad real.
 - **No ejecutar comprobaciones, tests, builds ni arrancar el servidor**: las hace el usuario. Escribir el código y terminar indicando cómo probarlo.
 - Cambios grandes: usar modo plan y preguntar lo ambiguo antes de implementar.
-- **Documentar siempre**: cada cambio, también los pequeños, actualiza `README.md` (módulos, protocolo, DB, tiles, controles), este archivo (convenciones/trampas nuevas), los `.claude/rules/*.md` afectados y la memoria del proyecto.
+- **Documentar siempre**: cada cambio, también los pequeños, actualiza `README.md` (módulos, protocolo, DB, tiles, controles), este archivo (convenciones/trampas nuevas), los `.claude/rules/*.md` afectados y la memoria del proyecto. Si el cambio lo nota el jugador (controles, reglas, objetos, criaturas, comandos de arena), también `MANUAL.md`.
 - **Paridad de controles**: toda UI con teclado usa vi-keys + flechas + numpad (`public/ui/keys.js`).
 
 ## Comandos
@@ -21,8 +21,8 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - ESM (`"type": "module"`), sin clases, sin bundler, sin TypeScript.
 - bitECS **0.4**: componentes son objetos de arrays (`{x: [], y: []}`); `query(world, [A, B])`, `addComponent(world, eid, Comp)`. No usar la API de 0.3 (`defineComponent`, `defineQuery`).
 - La lógica de juego va en sistemas (`server/ecs/systems.js`); `game.js` solo orquesta conexiones y mensajes. Los sistemas no envían ni escriben en la DB: devuelven eventos `{type, a, b, …}`; el texto del log solo en `server/messages.js` (`FORMAT`).
-- Reglas D&D 3.5 puras en `server/rules/` (sin ECS ni red). Extender por tablas: `CREATURES`, `ITEMS`, `CLASSES`, `TITLES`, `FORMAT`, `COMMANDS` (arena), `HANDLERS` (mensajes del cliente), `ON`/`MAP_KEYS` (cliente).
-- **No hay clases visibles**: el personaje se arma con lo que hace. `CLASSES` (Guerrero/Experto/Lanzador) son perfiles de crecimiento internos elegidos por actividad; en la UI y el log se nombran por actividad ("combate 3") y nunca como clase. La identidad que se muestra es el título (`titles.js`: característica más alta + tramo de 5 niveles).
+- Reglas D&D 3.5 puras en `server/rules/` (sin ECS ni red). Extender por tablas: `CREATURES`, `ITEMS`, `COMPETENCES`, `TITLES`, `FORMAT`, `COMMANDS` (arena), `HANDLERS` (mensajes del cliente), `ON`/`MAP_KEYS` (cliente).
+- **Una sola clase genérica** (`progression.js`): el nivel da lo mismo a todos; el personaje se diferencia por lo que entrena (características, competencias y, en el futuro, habilidades) siguiendo el patrón tabla + práctica por uso (`COMPETENCES`). No mostrar clases; la identidad es el título (`titles.js`: característica más alta + tramo de 5 niveles).
 - Cliente en módulos: `client.js` + `public/ui/` (menús, hoja, log, teclas). Las ventanas son objetos `{onKey, render}`; colores del log solo en `style.css` (`.log-<kind>`).
 - Los tiles se definen solo en `server/world/tiles.js` (id de 1 carácter); el cliente recibe el catálogo en `init`, no tiene tiles hardcodeados.
 - El servidor es autoritativo: validar todo lo que llega por WebSocket (`handleMessage`).
@@ -54,7 +54,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - `ROUND_MS` (1,5 s) es la base de ataques y velocidades (`msPerTile`); cambiarlo cambia el ritmo de todo.
 - No usar Ctrl+letra para acciones: Chrome no deja capturar Ctrl+N/W/T. En menús las letras eligen objetos: el cursor va con flechas/numpad/Ctrl+j/k.
 - Las letras de los objetos son las del inventario (orden por categoría y nombre, `rows()` en `ui/items.js`): los menús filtrados (`w` armas, `W` armaduras/escudos) conservan esa letra (`letter` en la fila), no reasignan desde `a`.
-- Las competencias con armas/armaduras todavía dependen de los perfiles (`CLASSES`): cuando exista la magia, un personaje solo "Lanzador" no sabría usar armadura. Revisarlo entonces.
+- Las claves de `COMPETENCES` coinciden con `prof` de las armas, `weight` de las armaduras y `'escudo'`, y se guardan en `stats.prof`: un grupo nuevo de armas (p. ej. exóticas) necesita su entrada. Los personajes del formato viejo se convierten en `migrateCharacter` al entrar.
 - Fantasmas no tienen `Collider` ni ocupan casilla; criaturas a ≤ 0 PG siguen existiendo hasta que `handleEvents` las borra en el mismo tick (`targetable` las excluye).
 
 ## Ideas pendientes (no implementadas)

@@ -1,12 +1,12 @@
 // Reglas de D&D 3.5 adaptadas a tiempo real. Funciones puras sobre objetos de datos (sin ECS ni red).
 //
 // Personaje (se guarda como JSON en users.stats):
-// { race, ab: {fue,des,con,int,sab,car}, practice: {…}, used: {…}, classes: {guerrero: n, …},
-//   hdHp, hp, xp, activity: {clase: xp}, feats, skillPoints, ghost }
+// { race, ab: {fue,des,con,int,sab,car}, practice: {…}, used: {…}, level,
+//   hdHp, hp, xp, prof: [competencias], profPractice: {competencia: puntos}, feats, skillPoints, ghost }
 // hdHp = suma de los dados de golpe tirados (sin Con): los PG máximos se recalculan si cambia la Con.
 //
 // Criatura (no se guarda): { kind, hp, hpMax } + su entrada de CREATURES.
-import { CLASSES, saveBase } from './classes.js';
+import { CLASS, COMPETENCES, STARTING_COMPETENCES } from './progression.js';
 import { UNARMED } from './items.js';
 import { titleOf } from './titles.js';
 
@@ -38,7 +38,7 @@ const withBonus = (dice, b) => (b ? `${dice}${signed(b)}` : dice);
 const roll4d6 = () => [die(6), die(6), die(6), die(6)].sort((a, b) => a - b).slice(1).reduce((a, b) => a + b, 0);
 
 // ---------- Experiencia ----------
-export const level = (s) => Object.values(s.classes).reduce((a, b) => a + b, 0);
+export const level = (s) => s.level;
 export const xpForLevel = (n) => 500 * n * (n - 1); // XP total para llegar al nivel n (1000, 3000, 6000…)
 
 // XP por derrotar algo de VD `cr` siendo de nivel `lvl` (aproximación de la tabla del DMG).
@@ -52,37 +52,42 @@ export function xpForKill(lvl, cr) {
 
 // ---------- Personaje ----------
 export const hpMax = (s) => Math.max(level(s), s.hdHp + level(s) * mod(s.ab.con));
-export const bab = (s) => Object.entries(s.classes).reduce((t, [c, n]) => t + CLASSES[c].bab(n), 0);
+export const bab = (s) => CLASS.bab(s.level);
 
 export function saves(s) {
-  const base = (k) => Object.entries(s.classes).reduce((t, [c, n]) => t + saveBase(CLASSES[c].goodSaves.includes(k), n), 0);
-  return { fort: base('fort') + mod(s.ab.con), ref: base('ref') + mod(s.ab.des), vol: base('vol') + mod(s.ab.sab) };
+  const base = CLASS.save(s.level);
+  return { fort: base + mod(s.ab.con), ref: base + mod(s.ab.des), vol: base + mod(s.ab.sab) };
 }
 
-function proficiencies(s) {
-  const p = { weapons: new Set(), armor: new Set(), shields: false };
-  for (const c of Object.keys(s.classes)) {
-    CLASSES[c].weapons.forEach((w) => p.weapons.add(w));
-    CLASSES[c].armor.forEach((a) => p.armor.add(a));
-    p.shields ||= CLASSES[c].shields;
-  }
-  return p;
-}
+const knows = (s, key) => s.prof.includes(key);
 
-// Humano nivel 1: 4d6 descartando el menor en orden, Guerrero 1 (PG máximos del dado),
-// dote y 4 puntos de habilidad extra por ser humano.
+// Humano nivel 1: 4d6 descartando el menor en orden, PG máximos del dado de la clase genérica,
+// competencias iniciales, dote y 4 puntos de habilidad extra por ser humano.
 export function newCharacter() {
   const ab = Object.fromEntries(ABILITIES.map((a) => [a, roll4d6()]));
   const zero = () => Object.fromEntries(ABILITIES.map((a) => [a, 0]));
-  const g = CLASSES.guerrero;
   const s = {
-    race: 'humano', ab, practice: zero(), used: zero(), classes: { guerrero: 1 },
-    hdHp: g.hd, hp: 0, xp: 0, activity: {},
-    feats: 1 + (g.feat(1) ? 1 : 0),
-    skillPoints: Math.max(1, g.skills + mod(ab.int)) * 4 + 4,
+    race: 'humano', ab, practice: zero(), used: zero(), level: 1,
+    hdHp: CLASS.hd, hp: 0, xp: 0, prof: [...STARTING_COMPETENCES], profPractice: {},
+    feats: 1 + (CLASS.feat(1) ? 1 : 0),
+    skillPoints: Math.max(1, CLASS.skills + mod(ab.int)) * 4 + 4,
     ghost: false,
   };
   s.hp = hpMax(s);
+  return s;
+}
+
+// Personajes guardados con versiones anteriores: antes había perfiles de clase (`classes`, `activity`).
+// Los que eran "Guerrero" conservan las competencias que ya tenían.
+export function migrateCharacter(s) {
+  if (s.classes) {
+    s.level = Object.values(s.classes).reduce((a, b) => a + b, 0);
+    s.prof ??= s.classes.guerrero ? ['sencilla', 'marcial', 'ligera', 'media', 'escudo'] : [...STARTING_COMPETENCES];
+    delete s.classes;
+    delete s.activity;
+  }
+  s.prof ??= [...STARTING_COMPETENCES];
+  s.profPractice ??= {};
   return s;
 }
 
@@ -93,33 +98,25 @@ export function setAbility(s, a, value) {
   s.hp += hpMax(s) - before;
 }
 
-// Sube un nivel. La clase es la de la actividad que más XP dio desde el último nivel (por ahora
-// solo existe el combate → Guerrero). Devuelve {cls, level, hpGain, abilityUp}.
+// Sube un nivel de la clase genérica. Devuelve {level, hpGain, abilityUp}.
 export function levelUp(s) {
-  let cls = 'guerrero', best = -1;
-  for (const [c, xp] of Object.entries(s.activity)) if (xp > best) [cls, best] = [c, xp];
-  const C = CLASSES[cls];
   const before = hpMax(s);
-  s.classes[cls] = (s.classes[cls] ?? 0) + 1;
-  s.hdHp += die(C.hd);
-  const lvl = level(s);
-  s.skillPoints += Math.max(1, C.skills + mod(s.ab.int)) + 1; // +1 humano
-  if (C.feat(s.classes[cls])) s.feats++;
-  if (lvl % 3 === 0) s.feats++;                               // dote general cada 3 niveles
+  const lvl = ++s.level;
+  s.hdHp += die(CLASS.hd);
+  s.skillPoints += Math.max(1, CLASS.skills + mod(s.ab.int)) + 1; // +1 humano
+  if (CLASS.feat(lvl)) s.feats++;
   let abilityUp = null;
   if (lvl % 4 === 0) {                                        // +1 a la característica más usada
     abilityUp = ABILITIES.reduce((b, a) => (s.used[a] > s.used[b] ? a : b), 'fue');
     s.ab[abilityUp]++;
   }
   s.hp += hpMax(s) - before;
-  s.activity = {};
-  return { cls, level: lvl, hpGain: hpMax(s) - before, abilityUp };
+  return { level: lvl, hpGain: hpMax(s) - before, abilityUp };
 }
 
-// Suma XP de una actividad (clase) y sube los niveles que correspondan. Devuelve la lista de subidas.
-export function gainXp(s, xp, cls = 'guerrero') {
+// Suma XP y sube los niveles que correspondan. Devuelve la lista de subidas.
+export function gainXp(s, xp) {
   s.xp += xp;
-  s.activity[cls] = (s.activity[cls] ?? 0) + xp;
   const ups = [];
   while (level(s) < MAX_LEVEL && s.xp >= xpForLevel(level(s) + 1)) ups.push(levelUp(s));
   return ups;
@@ -135,23 +132,39 @@ export function practice(s, a) {
   return s.ab[a];
 }
 
+// Práctica de una competencia (se llama al usar equipo sin tenerla). Devuelve true si se acaba de ganar.
+export function practiceCompetence(s, key) {
+  const c = COMPETENCES[key];
+  if (!c || knows(s, key) || (c.requires && !knows(s, c.requires))) return false;
+  s.profPractice[key] = (s.profPractice[key] ?? 0) + 1;
+  if (s.profPractice[key] < c.need) return false;
+  delete s.profPractice[key];
+  s.prof.push(key);
+  return true;
+}
+
 // Perfil de combate de un personaje con su equipo ({weapon, armor, shield} del catálogo o null).
 export function characterProfile(s, eq) {
   const w = eq.weapon ?? UNARMED, { armor, shield } = eq;
-  const prof = proficiencies(s);
   const str = mod(s.ab.fue), dex = mod(s.ab.des);
   const dexAc = Math.min(dex, armor?.maxDex ?? Infinity, shield?.maxDex ?? Infinity);
   const ac = 10 + (armor?.ac ?? 0) + (shield?.ac ?? 0) + dexAc;
+  // Competencias que le faltan para el equipo que usa (se practican al usarlo; ver systems.js).
+  const missing = {
+    weapon: knows(s, w.prof) ? null : w.prof,
+    armor: armor && !knows(s, armor.weight) ? armor.weight : null,
+    shield: shield && !knows(s, 'escudo') ? 'escudo' : null,
+  };
   // Sin competencia: −4 con el arma; el penalizador de armadura/escudo se aplica al ataque.
   let atk = bab(s) + str;
-  if (!prof.weapons.has(w.prof)) atk -= 4;
-  if (armor && !prof.armor.has(armor.weight)) atk += armor.penalty;
-  if (shield && !prof.shields) atk += shield.penalty;
+  if (missing.weapon) atk -= 4;
+  if (missing.armor) atk += armor.penalty;
+  if (missing.shield) atk += shield.penalty;
   const strDmg = w.hands === 2 && str > 0 ? Math.floor(str * 1.5) : str;
   return {
     ac, acParts: { armor: armor?.ac ?? 0, shield: shield?.ac ?? 0, dex: dexAc },
     atk, dmg: withBonus(w.dmg, strDmg), crit: w.crit, weapon: w.name, verb: null,
-    init: dex, speed: armor && armor.weight !== 'ligera' ? armor.speed : BASE_SPEED,
+    init: dex, speed: armor && armor.weight !== 'ligera' ? armor.speed : BASE_SPEED, missing,
   };
 }
 
@@ -173,8 +186,10 @@ export function sheet(s, eq) {
   const p = characterProfile(s, eq), lvl = level(s);
   return {
     race: s.race, level: lvl, ghost: s.ghost, title: titleOf(s, lvl),
-    // Niveles por perfil de crecimiento (tablas de clase genérica), mostrados por actividad: "combate 3".
-    growth: Object.entries(s.classes).map(([c, n]) => ({ name: CLASSES[c].activity, level: n })),
+    competences: Object.entries(COMPETENCES).map(([key, c]) => ({
+      name: c.name, known: knows(s, key), practice: s.profPractice[key] ?? 0, need: c.need,
+      locked: !!c.requires && !knows(s, c.requires),
+    })),
     xp: s.xp, xpNext: lvl < MAX_LEVEL ? xpForLevel(lvl + 1) : null,
     hp: s.hp, hpMax: hpMax(s),
     ac: p.ac, acParts: p.acParts, atk: p.atk, bab: bab(s), dmg: p.dmg, crit: p.crit, weapon: p.weapon,
