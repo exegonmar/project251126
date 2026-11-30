@@ -1,5 +1,5 @@
 // Pesca y lo que la rodea (hoja de ruta de pesca). Datos puros: los usan server/ecs/systems.js y items.js.
-// Fase 1: carnada (critters), inspeccionar casillas (tecla e, habilidad Buscar), atrapar critters (tecla a,
+// Fase 1: carnada (critters), inspeccionar casillas (tecla e, habilidad Buscar), atrapar critters (chocando contra ellos,
 // habilidad Pesca) y leer la zona (tecla X, Supervivencia).
 
 // Carnada: cada critter es un objeto (cat 'carnada', generado en items.js) con la CD de Buscar para encontrarlo

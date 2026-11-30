@@ -44,7 +44,7 @@ export const SKILLS = {
   minero:          { name: 'Minero', ab: 'fue', group: 'Oficios' },
   supervivencia:   { name: 'Supervivencia', ab: 'sab', group: 'Oficios' }, // fabricar (tecla C, RECIPES)
   cazador:         { name: 'Cazador', ab: 'sab', group: 'Oficios' },       // despiezar cadáveres (tecla c, con cuchillo)
-  pescador:        { name: 'Pesca', ab: 'sab', group: 'Oficios' },         // atrapar critters (tecla a); pescar (fase 2)
+  pescador:        { name: 'Pesca', ab: 'sab', group: 'Oficios' },         // atrapar critters (chocando); pescar (fase 2)
 };
 // Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
 // lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).

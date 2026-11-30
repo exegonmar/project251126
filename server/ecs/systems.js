@@ -469,9 +469,17 @@ export function rangedAttack(world, a, tx, ty, shot, now) {
   return { events, land, broke: ev.hit && shot.mode === 'fire' && Math.random() < 0.5 };
 }
 
-// Choque: si corresponde, convierte el movimiento en ataque.
-function bump(world, a, b, events) {
+// Choque: si corresponde, convierte el movimiento en ataque. Un jugador sin modo combate que choca contra un critter
+// (pesca, fase 1) intenta atraparlo; mientras se recupera del intento anterior, el choque no hace nada.
+function bump(world, a, b, now, events) {
   if (!hasComponent(world, b, Actor)) return;
+  if (isPlayer(world, a) && !hasComponent(world, a, CombatMode) && !hasComponent(world, a, Running) && !inWater(world, a)
+    && hasComponent(world, b, Creature) && CREATURES[Creature.kind[b]].bait) {
+    if (now < Actor.nextAttack[a]) return;
+    const r = catchCritter(world, a, Position.x[b], Position.y[b], now);
+    if (typeof r !== 'string') events.push(...r);
+    return;
+  }
   if (hasComponent(world, a, Creature)) {
     if (Creature.target[a] !== b) return;
   } else if (!hasComponent(world, a, CombatMode) || hasComponent(world, a, Running) || inWater(world, a)) {
@@ -764,7 +772,7 @@ function tryStep(world, eid, dx, dy, now, events) {
   if (hasComponent(world, eid, Grappled)) return escape(world, eid, now, events), false; // moverse = intentar soltarse
   const blocker = world.occupancy.get(key(nx, ny));
   if (!hasComponent(world, eid, Ghost) && blocker !== undefined && blocker !== eid) {
-    if (actor) bump(world, eid, blocker, events);
+    if (actor) bump(world, eid, blocker, now, events);
     return false;
   }
   // Jugadores: entrar o moverse por el agua (o salir de debajo) tira Nadar; subir a un árbol, Trepar.
@@ -1613,10 +1621,10 @@ function search(world, eid, x, y) {
   return events;
 }
 
-// Atrapar con las manos el critter de la casilla vecina (x, y) (tecla a): d20 + Pesca contra su CA de toque.
-// Gasta el asalto y cansa. Si sale, evento `catch` (game.js lo quita del mundo y da su carnada); si no, huye.
-// Devuelve los eventos o un texto de error.
-export function catchCritter(world, eid, x, y, now) {
+// Atrapar con las manos el critter de la casilla vecina (x, y) (chocando contra él sin modo combate, ver bump):
+// d20 + Pesca contra su CA de toque. Gasta el asalto y cansa. Si sale, evento `catch` (game.js lo quita del mundo y
+// da su carnada); si no, huye. Devuelve los eventos o un texto de error.
+function catchCritter(world, eid, x, y, now) {
   const c = world.occupancy.get(key(x, y)), info = c !== undefined && hasComponent(world, c, Creature) ? CREATURES[Creature.kind[c]] : null;
   if (!info?.bait || !targetable(world, c) || !perceives(world, eid, c)) return 'Ahí no hay ningún bicho que atrapar (ranas, cangrejos, mariposas, moscas…).';
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';

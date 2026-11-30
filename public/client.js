@@ -328,7 +328,7 @@ function render() {
   const flags = cond + working + resting + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
     + (s?.ghost ? '<span class="log-death">[FANTASMA]</span> ' : self?.down ? '<span class="log-death">[EN EL SUELO]</span> ' : '');
   $('status').innerHTML = `${esc(me.name)}  ${hp}${flags} (${me.x},${me.y})   `
-    + esc(overlay?.hint?.() ?? 'mover: hjkl yubn (mantener) · x: mirar · X: leer la zona · e: inspeccionar · a: atrapar · c: talar/picar/despiezar · C: fabricar · z: descansar · R: correr · !: combate · s: sigilo · r: robar · f/F: disparar/arrojar · g: recoger · d: soltar · w/W: empuñar/ponerse · i: inventario · @: hoja · t: chat');
+    + esc(overlay?.hint?.() ?? 'mover: hjkl yubn (mantener) · x: mirar · X: leer la zona · e: inspeccionar · c: talar/picar/despiezar · C: fabricar · z: descansar · R: correr · !: combate · s: sigilo · r: robar · f/F: disparar/arrojar · g: recoger · d: soltar · w/W: empuñar/ponerse · i: inventario · @: hoja · t: chat');
   $('players').innerHTML = online
     .map((name) => `<li class="${name === me.name ? 'me' : ''}">@ ${esc(name)}</li>`).join('');
 
@@ -439,11 +439,11 @@ const MAP_KEYS = {
     ? directionPrompt(`¿Dónde: ${r.name.toLowerCase()}?`, (dx, dy) => send({ t: 'craft', key: r.key, dx, dy }))
     : send({ t: 'craft', key: r.key })))),
   z: () => send({ t: 'rest' }),
-  // Pesca, fase 1: mirar (cursor y lista, solo cliente), leer la zona, inspeccionar una casilla y atrapar critters.
+  // Pesca, fase 1: mirar (cursor y lista, solo cliente), leer la zona e inspeccionar una casilla (los critters se
+  // atrapan chocando contra ellos sin modo combate).
   x: () => ui.open(lookView(lookCtx)),
   X: () => send({ t: 'survey' }),
   e: () => ui.open(directionPrompt('¿Inspeccionar qué casilla? (busca carnada y lo que esté oculto)', (dx, dy) => send({ t: 'search', dx, dy }), true)),
-  a: () => ui.open(directionPrompt('¿Atrapar en qué dirección? (ranas, cangrejos, mariposas, moscas)', (dx, dy) => send({ t: 'catch', dx, dy }))),
   f: () => ui.aim('fire'),
   F: () => ui.open(throwMenu(ui)),
 };

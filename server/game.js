@@ -10,7 +10,7 @@ import {
   isOccupied, updateVision, raiseAbility, toggleLock,
   perceives, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
   startWork, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
-  conditionSystem, toxinSystem, inTree, workVerb, catchDisease, catchCritter, survey,
+  conditionSystem, toxinSystem, inTree, workVerb, catchDisease, survey,
 } from './ecs/systems.js';
 import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, CHUNK, ARENA } from './world/map.js';
 import { TILES } from './world/tiles.js';
@@ -208,7 +208,7 @@ function harvest(ev) {
   addToPile(world, x, y, [{ id: db.createItem(null, base, { x, y, qty }), base, qty }]);
 }
 
-// Pesca, fase 1: critter atrapado (catchCritter). Uno menos en la ecología de su área; su carnada, al jugador.
+// Pesca, fase 1: critter atrapado (chocando contra él, catchCritter en systems.js). Uno menos en la ecología de su área; su carnada, al jugador.
 function caught(ev, now) {
   if (!entityExists(world, ev.b) || !hasComponent(world, ev.b, Creature)) return;
   if (Creature.areaX[ev.b] >= 0) ecology.kill(Creature.areaX[ev.b], Creature.areaY[ev.b], Creature.kind[ev.b], now);
@@ -828,16 +828,6 @@ const HANDLERS = {
     const r = startWork(world, eid, Position.x[eid] + dx, Position.y[eid] + dy, Date.now(), true);
     if (typeof r === 'string') return log(eid, 'warn', r);
     handleEvents([r]);
-  },
-
-  // Atrapar el critter de la casilla vecina {dx, dy} (tecla a).
-  catch(eid, msg) {
-    if (!canHandle(eid)) return;
-    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
-    if (!dx && !dy) return;
-    const r = catchCritter(world, eid, Position.x[eid] + dx, Position.y[eid] + dy, Date.now());
-    if (typeof r === 'string') return log(eid, 'warn', r);
-    handleEvents(r);
   },
 
   // Leer la zona (tecla X): bioma, agua cercana y, con Supervivencia, cuánto queda de cada especie.

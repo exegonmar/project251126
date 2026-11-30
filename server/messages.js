@@ -200,7 +200,7 @@ const FORMAT = {
     kind: 'info',
     text: `Comes ${itemName(e.base)} junto al fuego: ${e.mins} min de descanso de campamento (curas más rápido).${e.raw ? ' Estaba cruda…' : ''}`,
   }),
-  // Pesca, fase 1: inspeccionar (tecla e, Buscar), atrapar critters (tecla a, Pesca) y leer la zona (tecla X).
+  // Pesca, fase 1: inspeccionar (tecla e, Buscar), atrapar critters (chocando contra ellos, Pesca) y leer la zona (tecla X).
   forage(e) {
     if (e.item) return { kind: 'hit', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): encuentras ${itemName(e.item)}.` };
     if (e.missed) return { kind: 'miss', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): algo se mueve, pero se te escapa.` };

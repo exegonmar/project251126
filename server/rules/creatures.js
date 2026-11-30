@@ -13,7 +13,7 @@
 //   courage  huye con los PG por debajo de esta fracción (0 = pelea hasta morir; 1 = huye ante cualquier amenaza)
 //   hungerMin  minutos en pasar de saciado a hambriento;  meat: trozos de carne que deja al morir
 //   traits   rasgos especiales (rules/traits.js: olfato, nadar, veneno, derribo, agarrón…); `special` es solo descripción
-//   bait     critter (pesca, fase 1): se atrapa con la tecla a y da esa carnada (clave de BAIT en rules/fishing.js); no
+//   bait     critter (pesca, fase 1): se atrapa chocando contra él (sin modo combate) y da esa carnada (clave de BAIT en rules/fishing.js); no
 //            deja cadáver (meat 0). Dieta `insectivoro`: come lo que no se simula (no pasta ni come carne del suelo).
 
 export const CREATURES = {
@@ -319,7 +319,7 @@ export const CREATURES = {
 };
 
 // Critters (pesca, fase 1): adaptados (no están en el Manual de Monstruos 3.5), animales Diminutos e inofensivos que
-// huyen de la gente. Aparecen por bioma con su propio cupo (CRITTERS en fauna.js) y se atrapan para carnada (tecla a).
+// huyen de la gente. Aparecen por bioma con su propio cupo (CRITTERS en fauna.js) y se atrapan para carnada chocando contra ellos.
 // Los voladores (mariposa, mosca) vuelan bajo: usan su velocidad de vuelo como velocidad en tierra.
 const critter = (name, article, glyph, color, bait, extra) => ({
   name, article, glyph, color, perception: 6, traits: [], bait,

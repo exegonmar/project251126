@@ -9,7 +9,7 @@ Un mundo enorme en ASCII que se juega en el navegador, con otros jugadores, en t
 - **Personaje**: la primera vez que entras eliges **cómo quieres empezar** (guerrero, arquero, pícaro, asesino, leñador, minero o cazador) y se tiran tus características (ver §3). Recibes el equipo de ese comienzo ya puesto. No es una clase: después entrenas lo que quieras.
 - **Pantalla**: el mapa ocupa casi todo; a la derecha está el **chat y registro**, donde también aparece todo lo que pasa en combate, con colores según el tipo de mensaje.
 - **Lo que ves**: solo ves lo que está en tu campo de visión (unos 20 m). Lo que ya viste y ahora no ves queda dibujado en gris. Montañas, árboles, rocas, juncos y muros tapan la vista. Tú eres `@`.
-- **Barra de estado**: tu nombre, PG (verde, amarillo o rojo según cuánto te queda), nivel, y avisos: `[COMBATE]` si el modo combate está activo, `[EN EL SUELO]` si caíste, `[FANTASMA]` si moriste, `[FATIGADO n]`/`[EXHAUSTO n]` según tu agotamiento y `[CARGA MEDIA]`/`[CARGA PESADA]` con el peso que llevas.
+- **Barra de estado**: tu nombre, PG (verde, amarillo o rojo según cuánto te queda), nivel, y avisos: `[COMBATE]` si el modo combate está activo, `[EN EL SUELO]` si caíste, `[FANTASMA]` si moriste, `[FATIGADO n]`/`[EXHAUSTO n]` según tu agotamiento y `[CARGA MEDIA]`/`[CARGA PESADA]` con el peso que llevas; mientras trabajas, `[TALANDO n s]`, `[PICANDO n s]`, `[INSPECCIONANDO n s]`… con la cuenta atrás.
 
 ## 2. Controles
 
@@ -25,7 +25,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 ### Acciones
 | Tecla | Acción |
 |---|---|
-| `!` | activar o desactivar el **modo combate**. Con él activo, moverte contra alguien lo ataca. |
+| `!` | activar o desactivar el **modo combate**. Con él activo, moverte contra alguien lo ataca. Sin él, moverte contra un bicho (rana, cangrejo, mariposa, mosca) **intenta atraparlo** para carnada. |
 | `f` | disparar el arco, la ballesta o la honda que empuñas |
 | `F` | arrojar un objeto (cualquiera) |
 | `R` | **correr** / dejar de correr (no se puede fatigado) |
@@ -34,7 +34,6 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `x` | **mirar**: a la derecha, la lista de lo que ves (animales, gente, cosas en el suelo); un cursor que mueves con las direcciones te describe cada casilla (§5, Mirar) |
 | `X` | **leer la zona**: en qué bioma estás, qué agua hay cerca y, si sabes leerla, qué animales abundan y qué carnada hay aquí |
 | `e` | **inspeccionar** una casilla al lado (o la tuya con `.` o `5`): buscas carnada y lo que esté escondido ahí |
-| `a` | **atrapar** un bicho al lado tuyo (rana, cangrejo, mariposa, mosca) para carnada (pide la dirección) |
 | `c` | **trabajar**: talar un árbol, picar roca y montaña, o despiezar un cadáver al lado tuyo (pide la dirección) |
 | `C` | **fabricar**: pedernal, fogata, avivar el fuego, asar carne (§5) |
 | `z` | **descansar** junto a una fogata encendida / dejar de descansar |
@@ -140,7 +139,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Minero | Fuerza | picar roca y montaña más rápido y con menos fallos | picando |
 | Supervivencia | Sabiduría | fabricar pedernal, fogatas y asar carne con menos fallos | fabricando (`C`) |
 | Cazador | Sabiduría | despiezar cadáveres más rápido y con menos fallos | despiezando (`c`) |
-| Pesca | Sabiduría | atrapar bichos para carnada (y pescar, próximamente) | atrapando (`a`) |
+| Pesca | Sabiduría | atrapar bichos para carnada (y pescar, próximamente) | atrapando bichos (moverte contra ellos) |
 | Buscar | Inteligencia | encontrar carnada y lo escondido al inspeccionar una casilla | inspeccionando (`e`) |
 
 - **El rango** sube con la XP de la habilidad, con la misma tabla que el nivel: si entrenas una sola cosa, su rango es igual a tu nivel. Repartirte entre muchas cuesta más.
@@ -194,7 +193,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | rana, cangrejo | 13 |
 | mosca, mariposa | 14 |
 
-- **Atrapar** (`a` y una dirección): algunos bichos andan a la vista y huyen si te acercas: **ranas** (`'` verde, junto al agua dulce y en el pantano), **cangrejos** (`x` rojo, en la costa), **mariposas** (`` ` `` rosa, en praderas y bosques) y **moscas** (`` ` `` gris, en pantanos y sabanas). Acércate y tira d20 + Pesca + Sabiduría contra su CA de toque (ranas y mariposas 16, cangrejos 14, moscas 18). Si sale, va a tu inventario como carnada; si no, se escapa. Gasta un asalto y cansa un poco.
+- **Atrapar**: algunos bichos andan a la vista y huyen si te acercas: **ranas** (`'` verde, junto al agua dulce y en el pantano), **cangrejos** (`x` rojo, en la costa), **mariposas** (`` ` `` rosa, en praderas y bosques) y **moscas** (`` ` `` gris, en pantanos y sabanas). Acércate y **muévete contra él** (sin modo combate; con el modo combate lo atacas): tiras d20 + Pesca + Sabiduría contra su CA de toque (ranas y mariposas 16, cangrejos 14, moscas 18). Si sale, va a tu inventario como carnada; si no, se escapa. Gasta un asalto y cansa un poco.
 - La **carnada** no se pudre y se apila. Sirve para pescar (próximamente).
 
 ### Supervivencia: fabricar, fogata y descanso
@@ -381,7 +380,7 @@ La munición viene en pilas (`20 flechas`).
 | Piel | 3 lb | despiezando (si el despiece sale bien) |
 | Hueso | 1 lb | despiezando |
 
-**Carnada** (no se pudre, se apila; 0,05 lb): gusano, caracol, rana, mosca, mariposa, camarón, mejillón y cangrejo. Se encuentra inspeccionando (`e`) o atrapando bichos (`a`).
+**Carnada** (no se pudre, se apila; 0,05 lb): gusano, caracol, rana, mosca, mariposa, camarón, mejillón y cangrejo. Se encuentra inspeccionando (`e`) o atrapando bichos (moviéndote contra ellos).
 
 **Comida** (se pudre, también encima): **carne cruda** (1 lb, despiezando; se pudre a los 30 min) y **carne asada** (1 lb, asando carne en la fogata; dura 3 h). Los **cadáveres** se pudren a los 20 min.
 
