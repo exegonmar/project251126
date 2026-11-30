@@ -6,7 +6,7 @@ Un mundo enorme en ASCII que se juega en el navegador, con otros jugadores, en t
 
 ## 1. Primeros pasos
 - **Cuenta**: al entrar por primera vez te registras con un usuario y una contraseña. Una cuenta solo puede estar conectada en un lugar a la vez.
-- **Personaje**: al crear la cuenta se tiran tus características (ver §3) y recibes un equipo inicial ya puesto: maza ligera, armadura de cuero y escudo ligero de madera.
+- **Personaje**: la primera vez que entras eliges **cómo quieres empezar** (guerrero, arquero, pícaro o asesino) y se tiran tus características (ver §3). Recibes el equipo de ese comienzo ya puesto. No es una clase: después entrenas lo que quieras.
 - **Pantalla**: el mapa ocupa casi todo; a la derecha está el **chat y registro**, donde también aparece todo lo que pasa en combate, con colores según el tipo de mensaje.
 - **Lo que ves**: solo ves lo que está en tu campo de visión (unos 20 m). Lo que ya viste y ahora no ves queda dibujado en gris. Montañas, árboles, rocas, juncos y muros tapan la vista. Tú eres `@`.
 - **Barra de estado**: tu nombre, PG (verde, amarillo o rojo según cuánto te queda), nivel, y avisos: `[COMBATE]` si el modo combate está activo, `[EN EL SUELO]` si caíste y `[FANTASMA]` si moriste.
@@ -54,85 +54,95 @@ Al disparar (`f`) o arrojar (`F`) aparece una línea desde ti hasta el objetivo,
 - La línea se pone roja donde ya no llegas (fuera de alcance o tapado por algo).
 
 ## 3. Tu personaje
-- Todos son **humanos**. Las seis características (Fuerza, Destreza, Constitución, Inteligencia, Sabiduría y Carisma) se tiran al nacer: 4 dados de 6 caras, descartando el más bajo, en orden. No todos nacemos iguales.
-- **No hay clases.** Todos suben de nivel igual; lo que te distingue es lo que entrenas: tus características, las competencias con armas y armaduras, tus habilidades y tus talentos. Así puedes llegar a ser un guerrero, un arquero, un pícaro o un asesino sin elegirlo nunca.
-- **Título y estilo**: tu título dice **quién eres según lo que más haces**, y sube a medida que te vuelves experto en eso. El registro te avisa cuando cambia, y la hoja muestra tu estilo y cuánto te falta para el siguiente título.
+- Todos son **humanos**. **No hay clases**: lo que eres sale de lo que entrenas. El orden es: características (la tirada) → habilidades (lo que practicas) → nivel (todo lo que practicaste).
 
-| Estilo | Qué lo hace crecer | Títulos, de novato a maestro |
+### Cómo empiezas
+Al crear el personaje eliges un punto de partida. Se tiran 6 veces 4 dados de 6 caras (descartando el más bajo) y los resultados, de mayor a menor, van a las características que ese comienzo necesita:
+
+| Comienzo | Características, de la más alta a la más baja | Equipo | Empiezas con rango 1 en |
+|---|---|---|---|
+| Guerrero | Fuerza, Constitución, Destreza, Sabiduría, Inteligencia, Carisma | maza ligera, escudo ligero de madera, armadura de cuero | Cuerpo a cuerpo |
+| Arquero | Destreza, Sabiduría, Constitución, Fuerza, Inteligencia, Carisma | arco corto, 20 flechas, daga, armadura de cuero | Tiro con arco |
+| Pícaro | Destreza, Inteligencia, Carisma, Constitución, Sabiduría, Fuerza | daga, armadura de cuero | Robar y Esconderse |
+| Asesino | Destreza, Fuerza, Inteligencia, Constitución, Sabiduría, Carisma | daga, armadura de cuero | Apuñalar y Esconderse |
+
+El registro te muestra la tirada. **Las características no suben con el uso**: en los niveles 4, 8, 12, 16 y 20 ganas 1 punto que repartes tú (en la hoja, `+`).
+
+### Título
+Tu título dice **quién eres según tus habilidades**, y sube a medida que te vuelves experto. El registro te avisa cuando cambia.
+
+| Estilo | Habilidad principal (y las que ayudan) | Títulos, de novato a maestro |
 |---|---|---|
-| Combatiente | cada golpe cuerpo a cuerpo | Pendenciero, Soldado, Veterano, Campeón, Señor de la guerra |
-| Arquero | cada impacto a distancia (disparando o arrojando) | Tirador, Arquero, Ojo de halcón, Flecha certera, Maestro arquero |
-| Pícaro | ataques furtivos (cuentan doble) y robos logrados (×5) | Ratero, Pícaro, Sombra, Maestro ladrón, Príncipe de los ladrones |
-| Asesino | golpes mortales logrados (×25) | Matón a sueldo, Asesino, Daga silenciosa, Segador, La muerte misma |
-| Corredor | cada asalto corriendo | Andariego, Corredor, Mensajero veloz, Pies alados, Viento del camino |
+| Combatiente | Cuerpo a cuerpo (Correr) | Pendenciero, Soldado, Veterano, Campeón, Señor de la guerra |
+| Arquero | Tiro con arco (Esconderse, Correr) | Tirador, Arquero, Ojo de halcón, Flecha certera, Maestro arquero |
+| Hostigador | Lanzar (Correr) | Lanzapiedras, Jabalinero, Hostigador, Mano certera, Maestro lanzador |
+| Pícaro | Robar (Esconderse) | Ratero, Pícaro, Sombra, Maestro ladrón, Príncipe de los ladrones |
+| Asesino | Apuñalar (Esconderse) | Matón a sueldo, Asesino, Daga silenciosa, Segador, La muerte misma |
+| Corredor | Correr | Andariego, Corredor, Mensajero veloz, Pies alados, Viento del camino |
 
-  - Gana el estilo en el que más hiciste. Los títulos piden 20, 150, 500, 1500 y 4000 puntos de ese estilo: lo que cuenta es tu maestría en él, no tu nivel.
-  - Mientras no tengas estilo (al empezar), el título sale de tu característica más alta y cambia cada 5 niveles (por ejemplo, con Fuerza: Camorrista, Combatiente, Azote del campo, Coloso, Leyenda de acero).
-- **Hoja de personaje (`@`)**: nivel y XP, PG, CA (desglosada), ataque y daño con tu arma, iniciativa, velocidad, salvaciones, características con su avance de práctica, competencias, habilidades y talentos.
+- Gana el estilo en el que más rangos tienes (contando la principal el doble). El título sube con el rango de la habilidad principal: 1, 5, 10, 15 y 20.
+- Sin rangos en ninguna habilidad principal, el título sale de tu característica más alta y cambia cada 5 niveles (por ejemplo, con Fuerza: Camorrista, Combatiente, Azote del campo, Coloso, Leyenda de acero).
+
+### Hoja de personaje (`@`)
+Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa, velocidad, percepción, salvaciones, características, habilidades (rango, bono y avance), dotes y competencias.
+- Flechas, numpad `8`/`2` o `Ctrl+j`/`Ctrl+k`: elegir una habilidad. **`L`**: bloquearla o desbloquearla (ver §5).
+- **`+`**: gastar un punto de característica, si tienes.
 
 ## 4. Experiencia y niveles
-- Ganas **XP al matar**: criaturas u otros jugadores. Se la lleva entera quien da el golpe final; si algo muere desangrado, nadie la gana.
-- Cuánta XP da depende de lo peligroso que es (su VD) frente a tu nivel: el perro salvaje da 100 XP a un personaje de nivel 1–3, el lobo 300. Lo que es muy débil para tu nivel deja de dar XP. Un jugador vale como una criatura de VD igual a su nivel.
-- **Niveles**: nivel 2 con 1000 XP, 3 con 3000, 4 con 6000, 5 con 10 000… hasta el **nivel 20**.
-- **Cada nivel** da: PG (1d8 + modificador de Constitución), mejor ataque base y salvaciones, y un tope más alto para lo que entrenas (ver Límites). **Cada 4 niveles**, +1 a la característica que más hayas usado.
+- **Toda la experiencia viene de tus habilidades**: cada vez que una habilidad gana XP, también suma a tu XP total, y esa da el nivel.
+- **Niveles**: nivel 2 con 1000 XP, 3 con 3000, 4 con 6000, 5 con 10 000… hasta el **nivel 20**. Pasado el 20 tus habilidades siguen mejorando.
+- **Cada nivel** da PG (1d8 + modificador de Constitución) y mejores salvaciones. En los niveles 4, 8, 12, 16 y 20, además, **1 punto de característica** para repartir.
+- **Matar** da XP a la habilidad con la que diste el golpe final (Apuñalar si fue un ataque furtivo), según lo peligroso que era frente a tu nivel: el perro salvaje da 100 a un personaje de nivel 1–3, el lobo 300. Lo que es muy débil para tu nivel no da nada. Un jugador vale como una criatura de VD igual a su nivel. Si algo muere desangrado, nadie gana esa XP.
 
-## 5. Práctica y competencias
+## 5. Habilidades y competencias
 
-### Características
-Se entrenan con el uso en combate:
+### Habilidades
+| Habilidad | Característica | Para qué sirve | Cómo se entrena |
+|---|---|---|---|
+| Cuerpo a cuerpo | Fuerza | tu ataque cuerpo a cuerpo: el rango es tu ataque base | atacando cuerpo a cuerpo |
+| Tiro con arco | Destreza | tu ataque con arco, ballesta u honda | disparando |
+| Lanzar | Destreza | tu ataque al arrojar cosas | arrojando |
+| Apuñalar | Destreza | ataque furtivo (+1d6 cada 2 rangos) y golpe mortal | atacando a alguien desprevenido o flanqueado |
+| Correr | Constitución | dotes Correr y Aguante | corriendo **en peligro**: en combate o perseguido |
+| Esconderse | Destreza | que no te vean ni te oigan en sigilo | estando oculto mientras alguien intenta descubrirte |
+| Robar | Destreza | quitarle cosas a otro jugador | robando |
 
-| Qué pasa | Qué entrena |
-|---|---|
-| Impactas a alguien | Fuerza |
-| Te atacan y fallan (esquivas) | Destreza |
-| Te impactan | Constitución |
+- **El rango** sube con la XP de la habilidad, con la misma tabla que el nivel: si entrenas una sola cosa, su rango es igual a tu nivel. Repartirte entre muchas cuesta más.
+- **La tirada**: d20 + rango + modificador de la característica. En Esconderse y Robar, la armadura y el escudo restan su penalizador.
+- **Lo fácil no enseña**: cada intento da XP según lo difícil que era (lo que necesitabas sacar en el d20, hasta 20). Si no podías fallar, no aprendes nada; si fallas, aprendes la mitad. Pegarle a algo indefenso o correr por el campo sin peligro no sirve para entrenar.
+- **Avistar y Escuchar** no son habilidades: tu **percepción** es tu modificador de Sabiduría + la mitad de tu nivel.
 
-Cuando la barra se llena (10 × el valor actual: con Fuerza 14 hacen falta 140) la característica sube 1. Por práctica no se pasa de 20, y cada característica puede subir así **+1 al empezar y +1 más cada 4 niveles** (ver Límites). Inteligencia, Sabiduría y Carisma todavía no se entrenan.
+### Tope total: especializarse
+- La suma de los rangos de todas tus habilidades no puede pasar de **60**. Cuando una habilidad sube y te pasarías, **baja un rango la habilidad que llevas más tiempo sin usar** (nunca la que estás entrenando). El registro te avisa.
+- **Bloquear** (`L` en la hoja): una habilidad bloqueada nunca baja. Si todas las demás están bloqueadas, la que entrenas no sube: su barra queda llena (“esperando: tope total”) hasta que desbloquees alguna.
+- Así puedes cambiar de camino: un guerrero que empieza a entrenar sigilo va perdiendo lo que no usa, salvo lo que bloquee.
 
-### Límites: el nivel manda
-Todo sube **solo, con el uso**: no hay nada que gastar ni que elegir. Lo único que frena es tu **nivel**, que pone un tope a cada cosa:
+### Dotes
+Capacidades especiales que tienes mientras cumplas sus requisitos (si pierdes rangos por debajo, la pierdes; el registro te avisa).
 
-| Qué | Tope |
-|---|---|
-| Cada característica, por práctica | +1 al empezar y +1 más cada 4 niveles (y nunca más de 20) |
-| Rangos de una habilidad | nivel + 3 |
-| Tramos de ataque furtivo | la mitad de tu nivel |
-| Competencias y demás talentos | sin tope: se aprenden al llenar su barra (o al cumplir los requisitos) |
-
-Si llegas al tope, sigues practicando igual: la barra queda llena y la mejora llega sola cuando subes de nivel.
+| Dote | Requisitos | Qué da |
+|---|---|---|
+| Correr | Correr 3 | corres a ×5 (×4 con armadura pesada) |
+| Aguante | Correr 6 | +4 a las tiradas de Constitución para seguir corriendo |
+| Golpe mortal | Apuñalar 8, Esconderse 6, Destreza 15 | ver §6, Apuñalar |
 
 ### Competencias
-Saber usar un tipo de arma o armadura.
+Saber llevar una armadura o un escudo.
 
-| Competencia | Usos para aprenderla | Requiere |
+| Competencia | Ataques recibidos para aprenderla | Requiere |
 |---|---|---|
-| Armas sencillas | (se empieza con ella) | — |
-| Armas marciales | 100 | Armas sencillas |
 | Armadura ligera | (se empieza con ella) | — |
 | Armadura media | 150 | Armadura ligera |
 | Armadura pesada | 200 | Armadura media |
 | Escudos | 100 | — |
 
-- **Sin competencia** se pelea peor: −4 al ataque con un arma que no sabes usar, y el penalizador de la armadura o el escudo se resta a tu ataque.
-- **Se aprende usándola**: cada ataque que haces con el arma cuenta para su competencia; cada ataque que recibes con la armadura o el escudo puesto cuenta para la suya. La hoja muestra el porcentaje; al completarla, el registro te avisa y el penalizador desaparece.
-- Las que tienen un requisito no avanzan hasta tenerlo (la hoja dice "requiere la anterior").
-
-### Habilidades
-| Habilidad | Característica | Para qué sirve |
-|---|---|---|
-| Esconderse | Destreza | que no te vean estando en sigilo |
-| Moverse sigilosamente | Destreza | que no te oigan cuando te mueves en sigilo |
-| Avistar | Sabiduría | descubrir a quien se esconde; darte cuenta de que te roban |
-| Escuchar | Sabiduría | oír a quien se mueve en sigilo |
-| Juego de manos | Destreza | robar |
-
-- **La tirada**: d20 + rangos + modificador de la característica. La armadura y el escudo restan su penalizador a las de Destreza (también si sabes usarlos).
-- **Cómo suben**: cada vez que la usas se llena un poco su barra. Cuando se llena, sube 1 rango. Como mucho puedes tener **nivel + 3** rangos; en el tope, la barra espera llena hasta que subas de nivel.
+- **Sin competencia**, el penalizador de la armadura o el escudo se resta a tu ataque. Cada ataque que recibes con ella puesta cuenta; la hoja muestra el porcentaje y el registro avisa al completarla.
+- Las **armas** no tienen competencia: cualquiera sabe usar las sencillas. Las **marciales** (espadas, hacha, arcos) dan −4 si no tienes ningún rango en su habilidad (Cuerpo a cuerpo para las de mano, Tiro con arco para los arcos).
 
 ## 6. Combate
 - **Tiempo real**: un **asalto** dura 1,5 segundos. Cada uno ataca como mucho una vez por asalto.
 - **Atacar**: activa el modo combate con `!` y muévete contra el objetivo. Sin el modo combate, chocar con alguien no hace nada (te lo recuerda el registro). Cuidado: hay PvP, también puedes atacar a otros jugadores y ellos a ti.
-- **La tirada**: d20 + tu ataque contra la **CA** del objetivo. Si iguala o supera, impactas. Un 20 natural siempre impacta y un 1 natural siempre falla. El registro muestra la tirada completa: `14+3 = 17 contra CA 15`.
+- **La tirada**: d20 + tu ataque (rango de Cuerpo a cuerpo + Fuerza) contra la **CA** del objetivo. Si iguala o supera, impactas. Un 20 natural siempre impacta y un 1 natural siempre falla. El registro muestra la tirada completa: `14+3 = 17 contra CA 15`.
 - **Críticos**: cada arma amenaza crítico con ciertos resultados (la espada larga con 19–20). Si amenazas, se tira otra vez para confirmar; si se confirma, el daño se multiplica (×2, ×3 según el arma).
 - **Daño**: el dado del arma + tu modificador de Fuerza (×1,5 con armas a dos manos).
 - **CA**: 10 + armadura + escudo + Destreza (la armadura limita cuánta Destreza cuenta).
@@ -144,37 +154,34 @@ Saber usar un tipo de arma o armadura.
 - **`R`** activa o desactiva la carrera. Corres a **×4** tu velocidad (×3 con armadura pesada): un humano pasa de unas 4 a unas 16 casillas por segundo. La barra de estado muestra `[CORRIENDO · aliento N/M]`.
 - **Mientras corres** no puedes atacar, disparar, arrojar ni robar, y estás **desprevenido**: quien te ataque no cuenta tu Destreza en tu CA (y un pícaro te puede meter su ataque furtivo). Correr y el sigilo no se pueden usar a la vez.
 - **Aliento**: puedes correr tantos asaltos como tu **Constitución**. Después, cada asalto tiras Constitución contra 10 + los asaltos de más. Si fallas, te quedas **sin aliento**: dejas de correr y no puedes volver a hacerlo durante 15 s (`[SIN ALIENTO]`). Sin correr, recuperas el aliento poco a poco (un asalto por asalto).
-- Correr entrena tu **Constitución** y te puede enseñar dos talentos:
-  - **Correr**: después de unos 100 asaltos corriendo, corres a ×5 (×4 con armadura pesada).
-  - **Aguante**: después de unas 30 tiradas de Constitución por correr, tienes +4 en ellas.
+- Correr **en peligro** (en combate o perseguido por una criatura) entrena la habilidad Correr; correr por el campo sin peligro no. Con Correr 3 ganas la dote **Correr** (×5; ×4 con armadura pesada) y con Correr 6 la dote **Aguante** (+4 a las tiradas de Constitución).
 - **Las criaturas también corren** si tú corres y estás lejos: escapar depende de quién tenga más aliento (y de esconderte cuando las pierdas de vista).
 
 ### Combate a distancia
 - **Disparar** (`f`): empuña un arco, una ballesta o una honda y lleva su munición (flechas, virotes o balas). Cada disparo gasta una.
 - **Arrojar** (`F`): puedes arrojar **cualquier objeto**. Daga, lanza y jabalina están hechas para eso; cualquier otra cosa es un arma improvisada (−4 al ataque, 1d4 de daño, poco alcance). Si arrojas tu arma, te quedas sin ella hasta recogerla.
-- **La tirada**: d20 + ataque base + **Destreza**, −2 por cada incremento de distancia que superes (el incremento depende del arma; cada casilla son 5 pies), −4 si no tienes la competencia, y −4 si el objetivo está peleando cuerpo a cuerpo con otro.
+- **La tirada**: d20 + rango de **Tiro con arco** (al disparar) o de **Lanzar** (al arrojar) + **Destreza**, −2 por cada incremento de distancia que superes (el incremento depende del arma; cada casilla son 5 pies), −4 con un arma marcial sin rangos en esa habilidad, y −4 si el objetivo está peleando cuerpo a cuerpo con otro.
 - **Alcance**: 10 incrementos disparando, 5 arrojando, y nunca más allá de lo que ves.
 - **Daño**: el del arma. Las arrojadizas y la honda suman tu Fuerza; los arcos solo la restan si es negativa; la ballesta no la usa.
 - **Por dónde va**: el proyectil sigue la línea recta y golpea al **primero** que se cruce. Muros, columnas, árboles y otras cosas opacas lo frenan.
 - **Después**: lo que lanzas cae al suelo donde llegó y puedes recogerlo. La munición que impacta se rompe la mitad de las veces. Al recoger munición se junta con la que ya llevas.
-- Disparar o arrojar comparte el asalto con el cuerpo a cuerpo: un ataque cada 1,5 s. Impactar a distancia entrena la **Destreza**.
+- Disparar o arrojar comparte el asalto con el cuerpo a cuerpo: un ataque cada 1,5 s.
 - Con un arco o una ballesta en las manos, si chocas contra alguien en modo combate peleas a puñetazos.
 
 ### Sigilo y robo
 - **Sigilo** (`s`): vas a media velocidad e intentas ocultarte. La barra de estado muestra `[SIGILO]`, `[OCULTO]` cuando nadie te ve o `[OCULTO · te ven N]` si alguien te tiene localizado.
 - **Quien ya te estaba mirando te sigue viendo**: para esconderte de alguien tienes que salir de su vista (detrás de una columna, de árboles, de juncos) y volver a entrar sin que te descubra.
-- Cada asalto, quien te tiene a la vista y no te ha descubierto tira **Avistar** contra tu **Esconderse** (−1 por cada 2 casillas de distancia; −10 para ti si no tienes nada opaco al lado donde cubrirte). Si te moviste, también tira **Escuchar** contra tu **Moverse sigilosamente**. Si gana alguna, te descubre (te avisa el registro).
+- Cada asalto, quien te tiene a la vista y no te ha descubierto tira su percepción (**Avistar**) contra tu **Esconderse** (−1 por cada 2 casillas de distancia; −10 para ti si no tienes nada opaco al lado donde cubrirte). Si te moviste, también tira **Escuchar** contra tu Esconderse. Si gana alguna, te descubre (te avisa el registro).
 - Quien no te ha descubierto **no te ve**: no apareces en su pantalla, las criaturas no te persiguen y no lee lo que haces.
 - **Atacar sin ser visto**: el objetivo está desprevenido: +2 a tu ataque y no suma su Destreza a la CA. Atacar o recibir un ataque te deja a la vista; si sigues en sigilo, al asalto siguiente vuelves a intentar ocultarte.
-- **Robar** (`r` + dirección): solo a otro jugador que tengas al lado. Tiras **Juego de manos**: con 20 o más te llevas un objeto al azar de los que no lleva puestos. La víctima tira **Avistar** contra tu tirada: si la iguala, se da cuenta y quedas a la vista. Si no se da cuenta, ni se entera. Robar gasta tu acción del asalto.
+- **Robar** (`r` + dirección): solo a otro jugador que tengas al lado. Tiras **Robar**: con 20 o más te llevas un objeto al azar de los que no lleva puestos. La víctima tira su percepción contra tu tirada: si la iguala, se da cuenta y quedas a la vista. Si no se da cuenta, ni se entera. Robar gasta tu acción del asalto.
 
-### Talentos: pícaro y asesino
-- **Ataque furtivo**: si impactas a alguien **desprevenido** (no te descubrió) o **flanqueado** (tienes a otro enemigo suyo justo del lado opuesto: una criatura que lo persigue o un jugador en modo combate), le haces +1d6 de daño por cada tramo de ataque furtivo. A distancia solo vale a 6 casillas o menos, y no hay flanqueo. El log lo muestra: "(ataque furtivo +2d6: 7)".
-  - Se aprende haciéndolo: cada impacto así cuenta, aunque todavía no tengas ningún tramo. El primer tramo pide 20 impactos, el segundo 40, el tercero 60…
-  - Como mucho puedes tener la mitad de tu nivel (redondeando hacia arriba) en tramos.
-- **Golpe mortal**: lo aprendes solo cuando tienes ataque furtivo +3d6, Esconderse 8 y Moverse sigilosamente 8 (el registro te avisa).
+### Apuñalar: pícaro y asesino
+- **Ataque furtivo**: si impactas a alguien **desprevenido** (no te descubrió) o **flanqueado** (tienes a otro enemigo suyo justo del lado opuesto: una criatura que lo persigue o un jugador en modo combate), le haces +1d6 de daño por cada 2 rangos de **Apuñalar** (redondeando hacia arriba). A distancia solo vale a 6 casillas o menos, y no hay flanqueo. El log lo muestra: "(ataque furtivo +2d6: 7)".
+  - Esos ataques entrenan Apuñalar aunque todavía no tengas ningún dado.
+- **Golpe mortal** (dote: Apuñalar 8, Esconderse 6 y Destreza 15; el registro te avisa).
   - Cómo se usa: en sigilo y sin que te descubra, **observa** a tu objetivo durante 3 asaltos (4,5 s) y atácalo cuerpo a cuerpo.
-  - Si impactas, tira Fortaleza contra 10 + tus tramos de furtivo + tu modificador de Inteligencia. Si falla, una criatura muere en el acto y un jugador cae moribundo.
+  - Si impactas, tira Fortaleza contra 10 + tus dados de furtivo + tu modificador de Inteligencia. Si falla, una criatura muere en el acto y un jugador cae moribundo.
   - Si te descubre o lo pierdes de vista, el estudio vuelve a empezar.
 
 ### Caer y morir
@@ -244,27 +251,27 @@ Un servidor aparte para probar el combate: un círculo de piedra con columnas, u
 | `/ayuda` | lista los comandos |
 | `/lista` | criaturas y objetos disponibles |
 | `/spawn <criatura> [n] [distancia]` | hace aparecer criaturas cerca (máx. 20); con distancia, a esas casillas en una dirección al azar |
-| `/talento <talento> <tramo>` | fija un talento: `ataque_furtivo` 0 a 10, `correr` o `aguante` 0 o 1 |
 | `/give <objeto> [n]` | te da objetos (máx. 10; la munición en pilas de 20) |
 | `/heal` | PG al máximo |
 | `/revivir` | vuelves de fantasma a la vida |
-| `/xp <n>` | suma experiencia |
+| `/xp <n>` | suma experiencia general (sube de nivel, sin tocar habilidades) |
 | `/set <car> <valor>` | cambia una característica (`fue des con int sab car`) |
-| `/hab <habilidad> <rangos>` | fija los rangos de una habilidad (`esconderse moverse_sigilosamente avistar escuchar juego_de_manos`) |
-| `/comp <competencia>` | da o quita una competencia (`sencilla marcial ligera media pesada escudo`) |
+| `/hab <habilidad> <rango>` | fija el rango de una habilidad (`cuerpo_a_cuerpo tiro_con_arco lanzar apunalar correr esconderse robar`, 0 a 20); al subir respeta el tope total |
+| `/comp <competencia>` | da o quita una competencia (`ligera media pesada escudo`) |
 | `/reset` | borra criaturas y objetos del suelo |
 
 ## 10. Glosario
 - **PG** (puntos de golpe): tu vida.
 - **CA** (clase de armadura): lo difícil que es impactarte.
-- **Ataque base**: lo que sumas al d20 por tu nivel (¾ del nivel, redondeado hacia abajo).
+- **Ataque base**: lo que sumas al d20 por tu entrenamiento: el rango de Cuerpo a cuerpo, Tiro con arco o Lanzar según cómo ataques.
 - **Salvaciones** (Fortaleza, Reflejos, Voluntad): resistencia a venenos, explosiones, magia… (todavía no se usan).
 - **VD** (valor de desafío): lo peligrosa que es una criatura; decide cuánta XP da.
 - **Modificador**: lo que aporta una característica: (valor − 10) / 2, redondeado hacia abajo. Con 14, +2; con 8, −1.
-- **Competencia**: saber usar un tipo de arma, armadura o escudo.
-- **Rango**: lo que sabes de una habilidad; se suma a su tirada.
+- **Competencia**: saber llevar un tipo de armadura o escudo.
+- **Rango**: lo que sabes de una habilidad; se suma a su tirada. Sube con la XP de la habilidad.
+- **Tope total**: la suma de todos tus rangos (60 como mucho).
 - **Desprevenido**: no te ve venir: no suma su Destreza a la CA.
 - **Flanquear**: atacar a alguien que tiene a otro enemigo suyo justo del lado opuesto.
-- **Talento**: una capacidad especial que se gana entrenando (ataque furtivo, golpe mortal).
+- **Dote**: una capacidad especial que tienes mientras cumplas sus requisitos (Correr, Aguante, Golpe mortal).
 - **Asalto**: 1,5 s, el tiempo de un ataque.
 - **Aliento**: cuánto puedes seguir corriendo; depende de tu Constitución.

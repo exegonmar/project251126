@@ -21,9 +21,10 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - ESM (`"type": "module"`), sin clases, sin bundler, sin TypeScript.
 - bitECS **0.4**: componentes son objetos de arrays (`{x: [], y: []}`); `query(world, [A, B])`, `addComponent(world, eid, Comp)`. No usar la API de 0.3 (`defineComponent`, `defineQuery`).
 - La lógica de juego va en sistemas (`server/ecs/systems.js`); `game.js` solo orquesta conexiones y mensajes. Los sistemas no envían ni escriben en la DB: devuelven eventos `{type, a, b, …}`; el texto del log solo en `server/messages.js` (`FORMAT`).
-- Reglas D&D 3.5 puras en `server/rules/` (sin ECS ni red). Extender por tablas: `CREATURES`, `ITEMS`, `COMPETENCES`, `SKILLS`, `TALENTS`, `STYLES`, `TITLES`, `FORMAT`, `COMMANDS` (arena), `HANDLERS` (mensajes del cliente), `ON`/`MAP_KEYS` (cliente).
-- **Una sola clase genérica** (`progression.js`): el nivel da lo mismo a todos; el personaje se diferencia por lo que entrena (características, competencias, habilidades, talentos) siguiendo el patrón tabla + práctica por uso. No mostrar clases; la identidad es el título (`titles.js`): por estilo (`STYLES`, hazañas en `stats.deeds`) y maestría en él; sin estilo, por característica más alta + tramo de 5 niveles.
-- **Entrenamiento simple y fluido** (decisión del usuario): todo sube solo con el uso, sin gastar dotes ni puntos ni elegir. El único límite es el nivel, como tope de cada cosa (`trainedMax` por característica, nivel + 3 rangos, ⌈nivel/2⌉ tramos). Lo entrenable nuevo (otras características, carga por Fuerza…) sigue este mismo patrón: barra por uso + tope por nivel.
+- Reglas D&D 3.5 puras en `server/rules/` (sin ECS ni red). Extender por tablas: `CREATURES`, `ITEMS`, `COMPETENCES`, `SKILLS`, `FEATS`, `ARCHETYPES`, `STYLES`, `TITLES`, `FORMAT`, `COMMANDS` (arena), `HANDLERS` (mensajes del cliente), `ON`/`MAP_KEYS` (cliente).
+- **Sin clases, progresión por habilidades** (diseño del usuario en `WORKFLOW-SistemaDePersonajesProgresionYHabilitdades.md`): atributos (tirada al crear, +1 manual en niveles 4/8/12/16/20) → habilidades (`SKILLS`, XP por uso) → nivel (suma de la XP de habilidades). No mostrar clases; la identidad es el título (`titles.js`, estilos ponderados por rangos). El arquetipo (`ARCHETYPES`) es solo el comienzo, no se guarda.
+- **Toda progresión entra por `trainSkill(world, eid, key, xp, events)`** con XP antigrind (`rollXp(need, ok)`: 0 si no podía fallar). Una habilidad nueva = fila en `SKILLS` + `trainSkill` donde se use; una dote nueva = fila en `FEATS` con `requires` (se evalúan en vivo, no se guardan). Los atributos no suben con el uso.
+- Rango de habilidad = misma curva que el nivel (`rankXp`), así rango ≤ nivel sin tope explícito. Las habilidades de combate hacen de ataque base (no hay BAB por nivel). Tope total `SKILL_CAP` (60) con pérdida de la menos usada no bloqueada (`skillLock`).
 - Cliente en módulos: `client.js` + `public/ui/` (menús, hoja, log, teclas). Las ventanas son objetos `{onKey, render}`; colores del log solo en `style.css` (`.log-<kind>`).
 - Los tiles se definen solo en `server/world/tiles.js` (id de 1 carácter); el cliente recibe el catálogo en `init`, no tiene tiles hardcodeados.
 - El servidor es autoritativo: validar todo lo que llega por WebSocket (`handleMessage`).
@@ -48,7 +49,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - La regla de descarte de chunks (`KEEP_R` en `game.js`, `keep` en el cliente) debe ser la misma en ambos lados o el cliente se queda sin chunks.
 - Cambiar `CHUNK`, `REGION` o los ids de tiles invalida los mundos guardados.
 - Las claves de `ITEMS` se guardan en la tabla `items`: renombrar o borrar una deja huérfanas las filas (se ignoran al cargar).
-- Cuentas anteriores al combate (`users.stats` NULL) reciben personaje y kit al entrar; si se agregan campos al personaje, contemplar los ya guardados.
+- Personajes sin `v: 2` (o `users.stats` NULL) pasan por la creación al conectarse (`index.js` manda `create` antes de `joinPlayer`) y **pierden su inventario** (`deleteInventory`). Si se agregan campos a un personaje v2, contemplarlos en `migrateCharacter`; si se cambia su forma de modo incompatible, subir `VERSION` en `dnd.js` (recrea a todos).
 - El cliente identifica entidades por `Net.id` (creciente), nunca por eid (se reciclan). `selfId` es el `Net.id` propio.
 - `db.js` y `map.js` leen `DB_FILE`/`ARENA` al cargarse: `scripts/arena.js` los pone antes de un `import()` dinámico.
 - bitECS 0.4 difiere las bajas de las queries hasta la siguiente `query()`: no llamar a `query()` dentro de un bucle que itera otra query y quita componentes.
@@ -63,11 +64,13 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - `ROUND_MS` (1,5 s) es la base de ataques y velocidades (`msPerTile`); cambiarlo cambia el ritmo de todo.
 - No usar Ctrl+letra para acciones: Chrome no deja capturar Ctrl+N/W/T. En menús las letras eligen objetos: el cursor va con flechas/numpad/Ctrl+j/k.
 - Las letras de los objetos son las del inventario (orden por categoría y nombre, `rows()` en `ui/items.js`): los menús filtrados (`w` armas, `W` armaduras/escudos) conservan esa letra (`letter` en la fila), no reasignan desde `a`.
-- Las claves de `COMPETENCES` coinciden con `prof` de las armas, `weight` de las armaduras y `'escudo'`, y se guardan en `stats.prof`: un grupo nuevo de armas (p. ej. exóticas) necesita su entrada. Los personajes del formato viejo se convierten en `migrateCharacter` al entrar.
+- Las claves de `COMPETENCES` coinciden con `weight` de las armaduras y `'escudo'`, y se guardan en `stats.prof`. Las armas no tienen competencia: `prof: 'marcial'` da −4 sin `MARTIAL_RANKS` en la habilidad del arma (`weaponSkill`: cuerpo a cuerpo, `fire` → tiro con arco, `throw` → lanzar).
+- Las claves de `SKILLS` se guardan en `stats.skillXp`/`skillLock`: renombrar una pierde su XP. Las tiradas de sigilo usan las claves del bloque de criaturas (`avistar`, `escuchar`, `esconderse`, `moverse_sigilosamente`, `juego_de_manos`); `skill()` en systems.js las traduce para jugadores (`PLAYER_SKILL`; percepción = Sab + ½ nivel).
+- `stats.xp` (nivel) no baja aunque una habilidad pierda rangos por el tope total; la XP de cada habilidad sí.
 - Fantasmas no tienen `Collider` ni ocupan casilla; criaturas a ≤ 0 PG siguen existiendo hasta que `handleEvents` las borra en el mismo tick (`targetable` las excluye).
 
 ## Ideas pendientes (no implementadas)
-- Carga de 3.5 por Fuerza (ligera/media/pesada: Des máx., penalizador, velocidad, correr ×3) con el peso `lb` ya catalogado; cargar peso entrenaría FUE (dentro del tope por nivel). Decidir si se mantiene el límite de 52 objetos.
+- Carga de 3.5 por Fuerza (ligera/media/pesada: Des máx., penalizador, velocidad, correr ×3) con el peso `lb` ya catalogado. Decidir si se mantiene el límite de 52 objetos.
 - Caducidad de sesiones, límite de frecuencia de chat/login.
 - Edición de tiles en juego (los chunks ya se guardan en la DB; bastaría `saveChunk` + avisar a los clientes).
-- Revivir fantasmas fuera de la arena; criaturas en el mundo por bioma; usar dotes y magia; más habilidades (mismo patrón que `SKILLS`); criaturas que se ocultan o disparan; carga, tiempo de colocarse armadura, enfermedades y ataques especiales de criaturas.
+- Revivir fantasmas fuera de la arena; criaturas en el mundo por bioma; más dotes por requisitos; oficios y magia como habilidades (mismo patrón que `SKILLS`); criaturas que se ocultan o disparan; carga, tiempo de colocarse armadura, enfermedades y ataques especiales de criaturas.

@@ -6,7 +6,9 @@ import { WebSocketServer } from 'ws';
 import { register, login } from './auth.js';
 import { getUserByToken } from './db.js';
 import { ensureWorld } from './world/map.js';
-import { joinPlayer, leavePlayer, handleMessage, startLoop, saveAll } from './game.js';
+import {
+  joinPlayer, leavePlayer, handleMessage, startLoop, saveAll, needsCharacter, archetypeList, createCharacter,
+} from './game.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -53,11 +55,24 @@ wss.on('connection', (ws, req) => {
   const token = new URL(req.url, 'http://x').searchParams.get('token');
   const user = token && getUserByToken(token);
   if (!user) return ws.close(4001, 'No autenticado');
+  if (!needsCharacter(user)) return enter(ws, user);
 
+  // Sin personaje (o del formato anterior): el cliente elige arquetipo y recién entonces entra al mundo.
+  ws.send(JSON.stringify({ t: 'create', archetypes: archetypeList() }));
+  const onCreate = (data) => {
+    if (!createCharacter(user, data.toString())) return;
+    ws.off('message', onCreate);
+    enter(ws, user);
+  };
+  ws.on('message', onCreate);
+});
+
+function enter(ws, user) {
+  if (ws.readyState !== ws.OPEN) return;
   const eid = joinPlayer(ws, user);
   ws.on('message', (data) => handleMessage(eid, ws, data.toString()));
   ws.on('close', () => leavePlayer(eid, ws));
-});
+}
 
 ensureWorld();
 startLoop();

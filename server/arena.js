@@ -5,11 +5,11 @@
 // ctx (lo arma game.js): { world, eid, reply(kind, text), emit(events), despawn(eid), giveItem(base) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost } from './ecs/components.js';
-import { spawnCreature, freeTileNear, heal, revive, grantXp } from './ecs/systems.js';
+import { spawnCreature, freeTileNear, heal, revive, grantXp, setSkillRank } from './ecs/systems.js';
 import { CREATURES } from './rules/creatures.js';
 import { ITEMS, itemName } from './rules/items.js';
-import { ABILITIES, setAbility } from './rules/dnd.js';
-import { COMPETENCES, SKILLS, TALENTS } from './rules/progression.js';
+import { ABILITIES, setAbility, MAX_LEVEL } from './rules/dnd.js';
+import { COMPETENCES, SKILLS } from './rules/progression.js';
 import { deleteGroundItems } from './db.js';
 
 const int = (v, def, min, max) => {
@@ -72,7 +72,7 @@ export const COMMANDS = {
     run: (ctx) => ctx.reply('sys', revive(ctx.world, ctx.eid) ? 'Vuelves a la vida.' : 'No eres un fantasma.'),
   },
   xp: {
-    args: '<n>', help: 'suma experiencia (sube de nivel si corresponde)',
+    args: '<n>', help: 'suma experiencia general sin habilidad (sube de nivel si corresponde)',
     run: (ctx, [n]) => {
       const xp = int(n, undefined, 1, 1_000_000);
       if (xp === null) return ctx.reply('warn', 'Uso: /xp <n> (1 a 1000000).');
@@ -92,7 +92,7 @@ export const COMMANDS = {
     },
   },
   comp: {
-    args: '<competencia>', help: `da o quita una competencia (${Object.keys(COMPETENCES).join(', ')})`,
+    args: '<competencia>', help: `da o quita una competencia de armadura o escudo (${Object.keys(COMPETENCES).join(', ')})`,
     run: (ctx, [key]) => {
       if (!COMPETENCES[key]) return ctx.reply('warn', `Uso: /comp <${Object.keys(COMPETENCES).join('|')}>.`);
       const s = Actor.stats[ctx.eid], i = s.prof.indexOf(key);
@@ -102,24 +102,14 @@ export const COMMANDS = {
     },
   },
   hab: {
-    args: '<habilidad> <rangos>', help: `fija los rangos de una habilidad (${Object.keys(SKILLS).join(', ')}; 0 a 23)`,
+    args: '<habilidad> <rango>', help: `fija el rango de una habilidad (${Object.keys(SKILLS).join(', ')}; 0 a ${MAX_LEVEL}). Subir respeta el tope total`,
     run: (ctx, [key, n]) => {
-      const ranks = int(n, undefined, 0, 23);
-      if (!SKILLS[key] || ranks === null) return ctx.reply('warn', `Uso: /hab <${Object.keys(SKILLS).join('|')}> <0-23>.`);
-      Actor.stats[ctx.eid].skills[key] = ranks;
-      ctx.world.dirtySelf.add(ctx.eid);
-      ctx.reply('sys', `${SKILLS[key].name}: ${ranks} rangos.`);
-    },
-  },
-  talento: {
-    args: '<talento> <tramo>', help: 'fija un talento (ataque_furtivo 0 a 10; correr y aguante 0 o 1). El golpe mortal se aprende solo al cumplir sus requisitos',
-    run: (ctx, [key, n]) => {
-      const t = TALENTS[key];
-      const tier = int(n, undefined, 0, t?.dice ? 10 : 1);
-      if (!t?.need || tier === null) return ctx.reply('warn', 'Uso: /talento <ataque_furtivo 0-10 | correr 0-1 | aguante 0-1>.');
-      Actor.stats[ctx.eid].talents[key] = tier;
-      ctx.world.dirtySelf.add(ctx.eid);
-      ctx.reply('sys', `${TALENTS[key].name}: tramo ${tier}.`);
+      const rank = int(n, undefined, 0, MAX_LEVEL);
+      if (!Object.hasOwn(SKILLS, key ?? '') || rank === null) return ctx.reply('warn', `Uso: /hab <${Object.keys(SKILLS).join('|')}> <0-${MAX_LEVEL}>.`);
+      const events = [];
+      setSkillRank(ctx.world, ctx.eid, key, rank, events);
+      ctx.emit(events);
+      ctx.reply('sys', `${SKILLS[key].name}: rango ${rank} pedido.`);
     },
   },
   reset: {

@@ -18,8 +18,7 @@ import { computeFov, line } from '../../public/fov.js';
 import { ITEMS, equipped, itemName } from '../rules/items.js';
 import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
-import { titleOf } from '../rules/titles.js';
-import { SNEAK_RANGE, STUDY_ROUNDS, WINDED_ROUNDS } from '../rules/progression.js';
+import { SNEAK_RANGE, STUDY_ROUNDS, WINDED_ROUNDS, RUN_XP } from '../rules/progression.js';
 
 export const FOV_RADIUS = 20; // metros (tiles)
 
@@ -186,48 +185,68 @@ function setDying(world, eid, now) {
   world.dirty.add(eid);
 }
 
-// Ejecuta fn y, si cambió el título del jugador (característica más alta o tramo de 5 niveles), lo avisa.
-function watchTitle(eid, events, fn) {
-  const s = Actor.stats[eid], before = titleOf(s, dnd.level(s));
+// Ejecuta fn y avisa si cambió el título del jugador (sus habilidades o su característica más alta) o
+// si ganó o perdió dotes (dependen de rangos, características y nivel).
+function watch(eid, events, fn) {
+  const s = Actor.stats[eid], title = dnd.title(s), feats = dnd.featsOf(s);
   fn();
-  const after = titleOf(s, dnd.level(s));
-  if (after !== before) events.push({ type: 'title', a: eid, title: after, private: true });
+  const after = dnd.featsOf(s);
+  for (const key of after) if (!feats.includes(key)) events.push({ type: 'feat', a: eid, key, private: true });
+  for (const key of feats) if (!after.includes(key)) events.push({ type: 'feat', a: eid, key, lost: true, private: true });
+  if (dnd.title(s) !== title) events.push({ type: 'title', a: eid, title: dnd.title(s), private: true });
 }
 
-// Hazaña de un jugador (define su estilo y su título, ver titles.js).
-function deed(world, eid, key, events) {
-  if (!isPlayer(world, eid)) return;
-  watchTitle(eid, events, () => {
-    const d = Actor.stats[eid].deeds;
-    d[key] = (d[key] ?? 0) + 1;
+// XP para una habilidad de un jugador (la única fuente de progreso). Avisa de los rangos que suben o bajan
+// (tope total), de las subidas de nivel, dotes y título.
+export function trainSkill(world, eid, key, xp, events) {
+  if (!isPlayer(world, eid) || xp <= 0) return;
+  watch(eid, events, () => {
+    const r = dnd.gainSkill(Actor.stats[eid], key, xp, Date.now());
+    if (r.up) events.push({ type: 'skill', a: eid, key, value: r.up, private: true });
+    for (const d of r.down) events.push({ type: 'skillDown', a: eid, key: d.key, value: d.value, private: true });
+    if (r.capped) events.push({ type: 'skillCap', a: eid, key, private: true });
+    for (const up of r.levels) events.push({ type: 'level', a: eid, ...up, private: true });
   });
   world.dirtySelf.add(eid);
 }
 
-// Práctica de una característica (solo jugadores).
-function train(world, eid, ab, events) {
-  watchTitle(eid, events, () => {
-    const v = dnd.practice(Actor.stats[eid], ab);
-    if (v) events.push({ type: 'practice', a: eid, ab, value: v, private: true });
-  });
-  world.dirtySelf.add(eid);
-}
-
-// Práctica de una competencia que le falta (usar equipo sin competencia). Solo jugadores.
+// Práctica de una competencia de armadura/escudo que le falta (ser atacado llevándola). Solo jugadores.
 function trainCompetence(world, eid, key, events) {
   if (!key) return;
   if (dnd.practiceCompetence(Actor.stats[eid], key)) events.push({ type: 'competence', a: eid, key, private: true });
   world.dirtySelf.add(eid);
 }
 
-// Suma XP y emite las subidas de nivel.
+// XP general sin habilidad (solo el comando /xp de la arena): sube el nivel.
 export function grantXp(world, eid, xp, events) {
   if (xp <= 0) return;
   events.push({ type: 'xp', a: eid, xp, private: true });
-  watchTitle(eid, events, () => watchUnlock(eid, events, () => {
+  watch(eid, events, () => {
     for (const up of dnd.gainXp(Actor.stats[eid], xp)) events.push({ type: 'level', a: eid, ...up, private: true });
-  }));
+  });
   world.dirtySelf.add(eid);
+}
+
+// Fija el rango de una habilidad (arena). Subir pasa por gainSkill (respeta el tope total); bajar es directo.
+export function setSkillRank(world, eid, key, rank, events) {
+  const s = Actor.stats[eid], xp = dnd.rankXp(rank) - (s.skillXp[key] ?? 0);
+  if (xp > 0) return trainSkill(world, eid, key, xp, events);
+  watch(eid, events, () => { s.skillXp[key] = dnd.rankXp(rank); });
+  world.dirtySelf.add(eid);
+}
+
+// Gasta un punto de característica.
+export function raiseAbility(world, eid, ab, events) {
+  let v = null;
+  watch(eid, events, () => { v = dnd.raiseAbility(Actor.stats[eid], ab); });
+  world.dirtySelf.add(eid);
+  return v;
+}
+
+// Bloquea/desbloquea una habilidad. Devuelve si quedó bloqueada.
+export function toggleLock(world, eid, key) {
+  world.dirtySelf.add(eid);
+  return dnd.toggleLock(Actor.stats[eid], key);
 }
 
 // Jugador muerto → fantasma: suelta todo en el suelo y deja de ocupar casilla.
@@ -247,8 +266,9 @@ function makeGhost(world, eid, ev) {
   world.dirtySelf.add(eid);
 }
 
-// killer = eid del que dio el golpe final o -1 (se desangró).
-function kill(world, b, killer, events) {
+// killer = eid del que dio el golpe final o -1 (se desangró); skill = habilidad con la que lo dio (recibe la
+// XP por la víctima, según su VD o su nivel).
+function kill(world, b, killer, events, skill) {
   const creature = hasComponent(world, b, Creature);
   const ev = { type: 'death', a: killer, b, aName: killer >= 0 ? label(world, killer) : null, bName: label(world, b), creature };
   events.push(ev);
@@ -256,19 +276,19 @@ function kill(world, b, killer, events) {
   if (killer >= 0 && entityExists(world, killer) && isPlayer(world, killer) && !hasComponent(world, killer, Ghost)) {
     const s = Actor.stats[b];
     const cr = creature ? CREATURES[s.kind].cr : dnd.level(s);
-    grantXp(world, killer, dnd.xpForKill(dnd.level(Actor.stats[killer]), cr), events);
+    if (skill) trainSkill(world, killer, skill, dnd.xpForKill(dnd.level(Actor.stats[killer]), cr), events);
   }
 }
 
-function damage(world, b, dmg, killer, now, events) {
+function damage(world, b, dmg, killer, now, events, skill) {
   const s = Actor.stats[b];
   s.hp -= dmg;
   if (isPlayer(world, b)) world.dirtySelf.add(b);
   if (hasComponent(world, b, Creature)) {
-    if (s.hp <= 0) kill(world, b, killer, events);
+    if (s.hp <= 0) kill(world, b, killer, events, skill);
     return;
   }
-  if (s.hp <= -10) return kill(world, b, killer, events);
+  if (s.hp <= -10) return kill(world, b, killer, events, skill);
   if (s.hp > 0) return;
   if (hasComponent(world, b, Dying)) {
     Dying.stable[b] = false; // un golpe a un estabilizado lo vuelve a desangrar
@@ -305,7 +325,7 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   const sneak = hit && sneakOk ? dnd.sneakDice(sa) : 0;
   const sneakDmg = sneak ? dnd.roll(`${sneak}d6`) : 0;
   dmg += sneakDmg;
-  const deadly = hit && !ranged && unseen && studied && isPlayer(world, a) && !!sa.talents.golpe_mortal;
+  const deadly = hit && !ranged && unseen && studied && isPlayer(world, a) && dnd.hasFeat(sa, 'golpe_mortal');
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
   Actor.lastFight[a] = Actor.lastFight[b] = now;
   if (hasComponent(world, b, Creature) && Creature.target[b] < 0) Creature.target[b] = a; // se defiende
@@ -314,19 +334,18 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
     roll, bonus: atk, total, ac, hit, crit, dmg, unseen, flat, sneak, sneakDmg, ...extra,
   };
   events.push(ev);
-  if (isPlayer(world, a)) {
-    if (hit) train(world, a, extra.ranged ? 'des' : 'fue', events); // a distancia entrena la Destreza
-    trainCompetence(world, a, p.missing.weapon, events);  // atacar entrena el arma
-    if (hit && sneakOk) trainTalent(world, a, 'ataque_furtivo', events);
-    if (hit) deed(world, a, ranged ? 'ranged' : 'melee', events);
-    if (sneak) deed(world, a, 'sneak', events);
+  // XP según lo difícil que era impactar (lo que necesitaba el d20): la habilidad del arma y, si el
+  // objetivo estaba desprevenido o flanqueado, Apuñalar (también sin dados todavía: así se empieza).
+  if (isPlayer(world, a) && p.skill) {
+    const xp = dnd.rollXp(ac - atk, hit);
+    trainSkill(world, a, p.skill, xp, events);
+    if (sneakOk) trainSkill(world, a, 'apunalar', xp, events);
   }
   if (isPlayer(world, b)) {
-    train(world, b, hit ? 'con' : 'des', events);
     trainCompetence(world, b, q.missing.armor, events);   // recibir ataques entrena armadura y escudo
     trainCompetence(world, b, q.missing.shield, events);
   }
-  if (hit) damage(world, b, dmg, a, now, events);
+  if (hit) damage(world, b, dmg, a, now, events, sneak ? 'apunalar' : p.skill);
   if (deadly && targetable(world, b)) deathAttack(world, a, b, now, events);
   ev.hp = Actor.stats[b].hp;
   ev.hpMax = hasComponent(world, b, Creature) ? Actor.stats[b].hpMax : dnd.hpMax(Actor.stats[b]);
@@ -350,9 +369,8 @@ function deathAttack(world, a, b, now, events) {
   const roll = dnd.d20(), dc = dnd.deathAttackDC(Actor.stats[a]), saved = roll + fort >= dc;
   events.push({ type: 'deathblow', a, b, aName: label(world, a), bName: label(world, b), roll, bonus: fort, dc, saved });
   if (saved) return;
-  deed(world, a, 'deathblow', events);
   const lethal = creature ? s.hp : s.hp + 1; // criatura a 0 (muere); jugador a −1 (moribundo)
-  if (lethal > 0) damage(world, b, lethal, a, now, events);
+  if (lethal > 0) damage(world, b, lethal, a, now, events, 'apunalar');
 }
 
 // Ataque a distancia de un jugador hacia (tx, ty). shot = { mode: 'fire'|'throw', weapon (catálogo del arma
@@ -579,10 +597,10 @@ export function dyingSystem(world, now) {
   return events;
 }
 
-// Aliento, una vez por asalto por combatiente. Si corrió en el asalto: +1 asalto corrido (los jugadores
-// practican CON y el talento Correr, y suman la hazaña `run`); pasados tantos asaltos como su Con, tirada de
-// Con contra CD 10 + asaltos de más (practica Aguante): si falla, deja de correr y queda sin aliento
-// WINDED_ROUNDS asaltos. Sin correr, recupera 1 asalto de aliento por asalto.
+// Aliento, una vez por asalto por combatiente. Si corrió en el asalto: +1 asalto corrido; pasados tantos
+// asaltos como su Con, tirada de Con contra CD 10 + asaltos de más: si falla, deja de correr y queda sin
+// aliento WINDED_ROUNDS asaltos. Sin correr, recupera 1 asalto de aliento por asalto.
+// Un jugador solo entrena Correr si corre en peligro (inDanger): RUN_XP por asalto y la XP de la tirada.
 export function runSystem(world, now) {
   const events = [];
   for (const eid of [...query(world, [Actor, Position])]) {
@@ -597,14 +615,11 @@ export function runSystem(world, now) {
       continue;
     }
     const s = Actor.stats[eid], extra = ++Actor.breath[eid] - breathMax(world, eid);
-    if (player) {
-      train(world, eid, 'con', events);
-      trainTalent(world, eid, 'correr', events);
-      deed(world, eid, 'run', events);
-    }
+    const danger = player && inDanger(world, eid, now);
+    if (danger) trainSkill(world, eid, 'correr', RUN_XP, events);
     if (extra <= 0) continue;
     const check = player ? dnd.runCheck(s, extra) : dnd.creatureRunCheck(CREATURES[s.kind], extra);
-    if (player) trainTalent(world, eid, 'aguante', events);
+    if (danger) trainSkill(world, eid, 'correr', dnd.rollXp(check.dc - check.bonus, check.ok), events);
     if (check.ok) continue;
     removeComponent(world, eid, Running);
     Actor.windedUntil[eid] = now + WINDED_ROUNDS * dnd.ROUND_MS;
@@ -614,6 +629,10 @@ export function runSystem(world, now) {
   }
   return events;
 }
+// En peligro (antigrind de Correr): en combate hace poco o perseguido por una criatura.
+const inDanger = (world, eid, now) =>
+  now - Actor.lastFight[eid] < dnd.CALM_MS || query(world, [Creature]).some((c) => Creature.target[c] === eid);
+
 // Asaltos que se puede correr sin tirar: la Constitución.
 export const breathMax = (world, eid) =>
   (hasComponent(world, eid, Creature) ? CREATURES[Actor.stats[eid].kind].abilities.con : Actor.stats[eid].ab.con);
@@ -655,37 +674,13 @@ export function revive(world, eid) {
 }
 
 // ---------- Habilidades y sigilo ----------
-// Bono de habilidad: jugadores según rangos, característica y armadura; criaturas, el de su bloque.
+// Bono de una tirada por clave del bloque de criaturas: las criaturas usan su bloque; los jugadores
+// Esconderse para esconderse/moverse sigilosamente y su percepción (Sab + ½ nivel) para avistar/escuchar.
+const PLAYER_SKILL = { esconderse: 'esconderse', moverse_sigilosamente: 'esconderse', juego_de_manos: 'robar' };
 function skill(world, eid, key) {
   const s = Actor.stats[eid];
-  return hasComponent(world, eid, Creature)
-    ? dnd.creatureSkill(CREATURES[s.kind], key)
-    : dnd.skillBonus(s, equipped(Inventory.items[eid]), key);
-}
-
-// Ejecuta fn y aprende los talentos por requisitos (golpe mortal) que ya se cumplan.
-function watchUnlock(eid, events, fn) {
-  fn();
-  for (const key of dnd.learnPending(Actor.stats[eid])) events.push({ type: 'talent', a: eid, key, private: true });
-}
-
-// Práctica de una habilidad (solo jugadores).
-function trainSkill(world, eid, key, events) {
-  if (!isPlayer(world, eid)) return;
-  watchUnlock(eid, events, () => {
-    const v = dnd.practiceSkill(Actor.stats[eid], key);
-    if (v) events.push({ type: 'skill', a: eid, key, value: v, private: true });
-  });
-  world.dirtySelf.add(eid);
-}
-
-// Práctica de un talento con tramos (solo jugadores).
-function trainTalent(world, eid, key, events) {
-  watchUnlock(eid, events, () => {
-    const v = dnd.practiceTalent(Actor.stats[eid], key);
-    if (v) events.push({ type: 'talent', a: eid, key, value: v, private: true });
-  });
-  world.dirtySelf.add(eid);
+  if (hasComponent(world, eid, Creature)) return dnd.creatureSkill(CREATURES[s.kind], key);
+  return PLAYER_SKILL[key] ? dnd.skillBonus(s, equipped(Inventory.items[eid]), PLAYER_SKILL[key]) : dnd.perception(s);
 }
 
 // ¿p está en el campo de visión de o? Solo los jugadores tienen FOV calculado: si o es una criatura se usa
@@ -731,8 +726,8 @@ function covered(eid) {
 // - si no está oculta, se oculta (los que ya la miraban la siguen viendo);
 // - quien la detectó y la pierde de vista, la olvida;
 // - cada observador nuevo tira Avistar (−1 cada 2 casillas) contra Esconderse (−10 sin cobertura) y, si se
-//   movió en el último asalto, Escuchar contra Moverse sigilosamente. Si gana alguna, la detecta.
-// Practican el que se oculta y los jugadores que observan.
+//   movió en el último asalto, Escuchar contra Esconderse. Si gana alguna, la detecta.
+// Si hubo tiradas, el que se oculta entrena Esconderse según el mejor observador (lo que necesitaba sacar).
 export function stealthSystem(world, now) {
   const events = [];
   for (const eid of [...query(world, [Sneaking, Actor, Position])]) {
@@ -746,7 +741,7 @@ export function stealthSystem(world, now) {
     const spotted = world.spotted.get(eid);
     const moved = now - Actor.lastMove[eid] < dnd.ROUND_MS;
     const cover = covered(eid) ? 0 : -10;
-    let rolled = false, changed = false;
+    let rolled = false, changed = false, need = -Infinity, found = false;
     for (const o of spotted) {
       if (!entityExists(world, o) || !canAct(world, o) || !inView(world, o, eid)) {
         spotted.delete(o);
@@ -756,27 +751,24 @@ export function stealthSystem(world, now) {
     for (const o of observers(world, eid)) {
       if (spotted.has(o)) continue;
       rolled = true;
-      const far = Math.floor(dist(o, eid) / 2);
-      const seen = dnd.d20() + skill(world, o, 'avistar') - far > dnd.d20() + skill(world, eid, 'esconderse') + cover;
+      const far = Math.floor(dist(o, eid) / 2), hideBonus = skill(world, eid, 'esconderse');
+      const seen = dnd.d20() + skill(world, o, 'avistar') - far > dnd.d20() + hideBonus + cover;
       const heard = moved && dnd.d20() + skill(world, o, 'escuchar') - far > dnd.d20() + skill(world, eid, 'moverse_sigilosamente');
-      trainSkill(world, o, 'avistar', events);
-      if (moved) trainSkill(world, o, 'escuchar', events);
+      need = Math.max(need, 11 + skill(world, o, 'avistar') - far - hideBonus - cover); // tirada media del observador
       if (seen || heard) {
+        found = true;
         spotted.add(o);
         changed = true;
         events.push({ type: 'spotted', a: o, b: eid, aName: label(world, o), bName: label(world, eid), private: true });
       }
     }
     // Golpe mortal: cuenta los asaltos que lleva viendo a cada objetivo sin que la detecte.
-    if (isPlayer(world, eid) && Actor.stats[eid].talents.golpe_mortal) {
+    if (isPlayer(world, eid) && dnd.hasFeat(Actor.stats[eid], 'golpe_mortal')) {
       const before = world.study.get(eid), next = new Map();
       for (const o of observers(world, eid)) if (!spotted.has(o)) next.set(o, (before?.get(o) ?? 0) + 1);
       world.study.set(eid, next);
     }
-    if (rolled) {
-      trainSkill(world, eid, 'esconderse', events);
-      if (moved) trainSkill(world, eid, 'moverse_sigilosamente', events);
-    }
+    if (rolled) trainSkill(world, eid, 'esconderse', dnd.rollXp(need, !found), events);
     if (changed) {
       world.dirty.add(eid);
       world.dirtySelf.add(eid);
@@ -785,25 +777,23 @@ export function stealthSystem(world, now) {
   return events;
 }
 
-// Robo de a a b (jugadores adyacentes): Juego de manos contra CD 20 se lleva un objeto no equipado al azar.
+// Robo de a a b (jugadores adyacentes): Robar contra CD 20 se lleva un objeto no equipado al azar.
 // La víctima tira Avistar contra la tirada del ladrón: si la iguala, se da cuenta y el ladrón queda a la
 // vista. Gasta el asalto. No mueve el objeto: devuelve { events, item } y game.js lo pasa de inventario.
 export function steal(world, a, b, now) {
   const events = [];
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
-  const roll = dnd.d20() + skill(world, a, 'juego_de_manos');
+  const bonus = skill(world, a, 'juego_de_manos'), roll = dnd.d20() + bonus;
   const loot = Inventory.items[b].filter((i) => !i.equipped);
   const ok = roll >= 20;
   const item = ok && loot.length ? loot[Math.floor(Math.random() * loot.length)] : null;
   const noticed = dnd.d20() + skill(world, b, 'avistar') >= roll;
-  trainSkill(world, a, 'juego_de_manos', events);
-  trainSkill(world, b, 'avistar', events);
+  trainSkill(world, a, 'robar', dnd.rollXp(20 - bonus, ok && !noticed), events);
   events.push({
     type: 'steal', a, b, aName: label(world, a), bName: label(world, b), ok, noticed,
     item: item ? itemName(item.base, item.qty) : null, private: true,
   });
   if (noticed) reveal(world, a);
-  if (item) deed(world, a, 'steal', events);
   return { events, item };
 }
 

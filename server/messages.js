@@ -4,13 +4,7 @@
 //
 // Tipos de log: sys, info, warn, combat, hit, miss, hurt, dodge, kill, death, xp, level.
 import { signed, ABILITY_NAMES } from './rules/dnd.js';
-import { COMPETENCES, SKILLS, TALENTS, STUDY_ROUNDS } from './rules/progression.js';
-
-// Qué da cada talento que se aprende de una vez (para el aviso).
-const TALENT_TEXT = {
-  correr: 'corres más rápido (×5; ×4 con armadura pesada).',
-  aguante: '+4 a las tiradas de Constitución para seguir corriendo.',
-};
+import { COMPETENCES, SKILLS, FEATS, STUDY_ROUNDS, SKILL_CAP } from './rules/progression.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const toA = (name) => (name.startsWith('el ') ? `al ${name.slice(3)}` : `a ${name}`); // "a el" → "al"
@@ -58,11 +52,13 @@ const FORMAT = {
   xp: (e) => ({ kind: 'xp', text: `+${e.xp} XP.` }),
   level: (e) => ({
     kind: 'level',
-    text: `¡Subes a nivel ${e.level}! +${e.hpGain} PG máximos${e.abilityUp ? `, +1 a ${ABILITY_NAMES[e.abilityUp]}` : ''}.`,
+    text: `¡Subes a nivel ${e.level}! +${e.hpGain} PG máximos${e.abilityPoint ? ' y 1 punto de característica (pulsa @ y luego +)' : ''}.`,
   }),
-  practice: (e) => ({ kind: 'level', text: `Tu ${ABILITY_NAMES[e.ab]} sube a ${e.value} por la práctica.` }),
+  raise: (e) => ({ kind: 'level', text: `Tu ${ABILITY_NAMES[e.ab]} sube a ${e.value}.` }),
   competence: (e) => ({ kind: 'level', text: `Ganas la competencia: ${COMPETENCES[e.key].name.toLowerCase()} Ya no tienes penalizador.` }),
   skill: (e) => ({ kind: 'level', text: `Tu habilidad ${SKILLS[e.key].name} sube a ${e.value} ${e.value === 1 ? 'rango' : 'rangos'}.` }),
+  skillDown: (e) => ({ kind: 'warn', text: `Tu habilidad ${SKILLS[e.key].name} baja a ${e.value} ${e.value === 1 ? 'rango' : 'rangos'} (tope total de ${SKILL_CAP} rangos; bloquéala en la hoja con L para conservarla).` }),
+  skillCap: (e) => ({ kind: 'warn', text: `${SKILLS[e.key].name} no puede subir: llegaste al tope total de ${SKILL_CAP} rangos y las demás están bloqueadas. Desbloquea alguna en la hoja (@, L).` }),
   spotted: (e, v) => (v === e.b
     ? { kind: 'warn', text: `${cap(e.aName)} te descubre.` }
     : { kind: 'info', text: `Descubres ${toA(e.bName)}, que intentaba ocultarse.` }),
@@ -78,13 +74,14 @@ const FORMAT = {
       ? { kind: 'hurt', text: `¡${cap(e.aName)} te roba ${e.item}!` }
       : { kind: 'warn', text: `${cap(e.aName)} intenta robarte.` };
   },
-  talent: (e) => ({
-    kind: 'level',
-    text: e.key === 'golpe_mortal'
-      ? `Aprendes el golpe mortal: estudia a tu objetivo ${STUDY_ROUNDS} asaltos oculto y sin que te descubra, y atácalo cuerpo a cuerpo.`
-      : TALENTS[e.key].dice ? `Tu ${TALENTS[e.key].name.toLowerCase()} sube a +${e.value}d6.`
-        : `Aprendes ${TALENTS[e.key].name}: ${TALENT_TEXT[e.key]}`,
-  }),
+  feat: (e) => (e.lost
+    ? { kind: 'warn', text: `Pierdes la dote ${FEATS[e.key].name}: ya no cumples sus requisitos.` }
+    : {
+      kind: 'level',
+      text: e.key === 'golpe_mortal'
+        ? `Ganas la dote Golpe mortal: estudia a tu objetivo ${STUDY_ROUNDS} asaltos oculto y sin que te descubra, y atácalo cuerpo a cuerpo.`
+        : `Ganas la dote ${FEATS[e.key].name}: ${FEATS[e.key].text}`,
+    }),
   deathblow(e, v) {
     const tirada = `Fortaleza ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
     if (v === e.a) {

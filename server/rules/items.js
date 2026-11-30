@@ -51,9 +51,7 @@ export const ITEMS = {
 // Golpe desarmado (no es un objeto: se usa si no hay arma empuñada).
 export const UNARMED = { name: 'puños', prof: 'sencilla', hands: 1, light: true, dmg: '1d3', crit: [20, 2], dmgType: 'contundente' };
 
-// Kit inicial de todo personaje nuevo (se crea equipado). Arma sencilla y armadura ligera (competencias
-// iniciales); el escudo empieza sin competencia y se entrena usándolo.
-export const STARTING_KIT = ['maza_ligera', 'escudo_ligero_de_madera', 'cuero'];
+// El kit inicial depende del arquetipo elegido al crear el personaje (ARCHETYPES en progression.js).
 
 // Alcance máximo en casillas de cada objeto, para disparar (fire: 10 incrementos) y para arrojar
 // (throw: 5 incrementos; lo que no es arma arrojadiza es improvisado, incremento 10 pies). Viaja en el catálogo.

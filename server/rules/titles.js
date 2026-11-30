@@ -1,7 +1,8 @@
-// Título del personaje: por su estilo (STYLES, lo que más hace) y su maestría en él; mientras no tenga
-// estilo, por su característica más alta (empate: la más usada) y el tramo de 5 niveles.
-// Para cambiar o agregar títulos basta editar STYLES/MASTERY o TITLES (5 por característica: niveles 1–4,
-// 5–9, 10–14, 15–19, 20).
+// Título del personaje: la "clase" emergente. Sale de sus habilidades (STYLES): el estilo con más puntos
+// (rangos × peso) da el título, y el tramo depende del rango de su habilidad principal (la primera de
+// `skills`). Sin rangos en ninguna habilidad principal, el título sale de la característica más alta y del
+// tramo de 5 niveles (TITLES).
+// Para cambiar o agregar títulos basta editar STYLES o TITLES (5 tramos: 1–4, 5–9, 10–14, 15–19, 20).
 
 export const TITLES = {
   fue: ['Camorrista', 'Combatiente', 'Azote del campo', 'Coloso', 'Leyenda de acero'],
@@ -12,49 +13,45 @@ export const TITLES = {
   car: ['Cara amable', 'Portavoz', 'Estandarte', 'Voz de multitudes', 'Leyenda viva'],
 };
 
-export const titleTier = (lvl) => Math.min(4, Math.floor(lvl / 5));
+// Tramo de 5 (niveles o rangos): 1–4 → 0, 5–9 → 1, … 20 → 4.
+export const titleTier = (n) => Math.min(4, Math.floor(n / 5));
+export const TIER_AT = [1, 5, 10, 15, 20]; // rango de la habilidad principal para cada título
 
-// Estilos: lo que más haces define quién eres. Cada hazaña (s.deeds) suma puntos al estilo con su peso;
-// el estilo con más puntos da el título si llega al primer umbral de MASTERY. El título dentro del estilo
-// sube con la maestría en ese estilo (sus puntos), no con el nivel general.
-// Hazañas (las cuenta systems.js): melee = impacto cuerpo a cuerpo, ranged = impacto a distancia,
-// sneak = impacto con ataque furtivo, steal = robo logrado, deathblow = golpe mortal logrado,
-// run = asalto corriendo.
+// Estilos: pesos por habilidad. La primera es la principal (pone el tramo del título).
 export const STYLES = {
-  combatiente: { name: 'combatiente', deeds: { melee: 1 },
+  combatiente: { name: 'combatiente', skills: { cuerpo_a_cuerpo: 2, correr: 0.5 },
     titles: ['Pendenciero', 'Soldado', 'Veterano', 'Campeón', 'Señor de la guerra'] },
-  arquero: { name: 'arquero', deeds: { ranged: 1 },
+  arquero: { name: 'arquero', skills: { tiro_con_arco: 2, esconderse: 0.5, correr: 0.5 },
     titles: ['Tirador', 'Arquero', 'Ojo de halcón', 'Flecha certera', 'Maestro arquero'] },
-  picaro: { name: 'pícaro', deeds: { sneak: 2, steal: 5 },
+  hostigador: { name: 'hostigador', skills: { lanzar: 2, correr: 0.5 },
+    titles: ['Lanzapiedras', 'Jabalinero', 'Hostigador', 'Mano certera', 'Maestro lanzador'] },
+  picaro: { name: 'pícaro', skills: { robar: 2, esconderse: 1 },
     titles: ['Ratero', 'Pícaro', 'Sombra', 'Maestro ladrón', 'Príncipe de los ladrones'] },
-  asesino: { name: 'asesino', deeds: { deathblow: 25 },
+  asesino: { name: 'asesino', skills: { apunalar: 2, esconderse: 1 },
     titles: ['Matón a sueldo', 'Asesino', 'Daga silenciosa', 'Segador', 'La muerte misma'] },
-  corredor: { name: 'corredor', deeds: { run: 1 },
+  corredor: { name: 'corredor', skills: { correr: 2 },
     titles: ['Andariego', 'Corredor', 'Mensajero veloz', 'Pies alados', 'Viento del camino'] },
 };
-// Puntos de estilo para cada título (el primero es el mínimo para tener estilo).
-export const MASTERY = [20, 150, 500, 1500, 4000];
 
-export const styleScore = (s, key) =>
-  Object.entries(STYLES[key].deeds).reduce((t, [d, w]) => t + (s.deeds?.[d] ?? 0) * w, 0);
+const mainSkill = (key) => Object.keys(STYLES[key].skills)[0];
 
-// Estilo dominante {key, score, tier} o null si todavía no hay ninguno.
-export function styleOf(s) {
+// Estilo dominante {key, skill, rank, tier} o null. rankOf(key) = rango de la habilidad `key` del personaje.
+export function styleOf(rankOf) {
   let best = null;
-  for (const key of Object.keys(STYLES)) {
-    const score = styleScore(s, key);
-    if (score >= MASTERY[0] && (!best || score > best.score)) best = { key, score };
+  for (const [key, st] of Object.entries(STYLES)) {
+    const skill = mainSkill(key), rank = rankOf(skill);
+    if (!rank) continue;
+    const score = Object.entries(st.skills).reduce((t, [k, w]) => t + rankOf(k) * w, 0);
+    if (!best || score > best.score) best = { key, skill, rank, score };
   }
-  if (best) best.tier = MASTERY.filter((m) => best.score >= m).length - 1;
+  if (best) best.tier = titleTier(best.rank);
   return best;
 }
 
-// s = personaje (dnd.js), lvl = su nivel total. Con estilo: título según la maestría en él. Sin estilo
-// todavía: según la característica más alta y el tramo de 5 niveles.
-export function titleOf(s, lvl) {
-  const st = styleOf(s);
+// s = personaje (dnd.js), lvl = su nivel, rankOf como en styleOf.
+export function titleOf(s, lvl, rankOf) {
+  const st = styleOf(rankOf);
   if (st) return STYLES[st.key].titles[st.tier];
-  const best = Object.keys(TITLES).reduce((b, a) =>
-    (s.ab[a] > s.ab[b] || (s.ab[a] === s.ab[b] && s.used[a] > s.used[b]) ? a : b));
+  const best = Object.keys(TITLES).reduce((b, a) => (s.ab[a] > s.ab[b] ? a : b));
   return TITLES[best][titleTier(lvl)];
 }

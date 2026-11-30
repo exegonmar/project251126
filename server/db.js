@@ -81,6 +81,7 @@ const q = {
   ground: db.prepare('SELECT id, x, y, base, qty FROM items WHERE owner IS NULL ORDER BY id'),
   setQty: db.prepare('UPDATE items SET qty = ? WHERE id = ?'),
   deleteItem: db.prepare('DELETE FROM items WHERE id = ?'),
+  deleteInventory: db.prepare('DELETE FROM items WHERE owner = ?'),
   giveItem: db.prepare('UPDATE items SET owner = ?, x = NULL, y = NULL, equipped = 0 WHERE id = ?'),
   groundItem: db.prepare('UPDATE items SET owner = NULL, x = ?, y = ?, equipped = 0 WHERE id = ?'),
   setEquipped: db.prepare('UPDATE items SET equipped = ? WHERE id = ?'),
@@ -140,6 +141,7 @@ export const loadInventory = (userId) =>
   q.inventory.all(userId).map((r) => ({ id: r.id, base: r.base, equipped: r.equipped === 1, qty: r.qty }));
 export const setQty = (id, qty) => q.setQty.run(qty, id);
 export const deleteItem = (id) => q.deleteItem.run(id);
+export const deleteInventory = (userId) => q.deleteInventory.run(userId);
 export const loadGroundItems = () => q.ground.all();
 // Varios cambios en una transacción (recoger/soltar/morir mueven varios objetos a la vez).
 function tx(fn) {

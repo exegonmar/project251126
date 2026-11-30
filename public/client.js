@@ -6,6 +6,7 @@ import { addLog } from './ui/log.js';
 import { sheetView } from './ui/sheet.js';
 import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu } from './ui/items.js';
 import { targetView } from './ui/target.js';
+import { menu } from './ui/menu.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -90,6 +91,18 @@ const ON = {
   chunks(msg) { msg.list.forEach((c) => chunks.set(`${c.cx},${c.cy}`, c.data)); },
   ents(msg) { msg.list.forEach((p) => ents.set(p.id, p)); },
   gone(msg) { msg.ids.forEach((id) => ents.delete(id)); },
+  // Personaje nuevo (o del formato anterior): elegir arquetipo; el servidor tira los atributos y envía `init`.
+  create(msg) {
+    $('login').hidden = true;
+    $('game').hidden = false;
+    const m = menu({
+      title: '¿Cómo quieres empezar?',
+      items: () => msg.archetypes.map((a) => ({ id: a.key, name: `${a.name}: ${a.text}`, group: 'Punto de partida (no es una clase: luego entrenas lo que quieras)' })),
+      onPick: (it) => { send({ t: 'create', archetype: it.id }); return 'close'; },
+      help: 'letra o Enter: elegir · al elegir se tiran tus características (4d6, sin el menor)',
+    });
+    overlay = { ...m, onKey: (e) => (e.key === 'Escape' ? undefined : m.onKey(e)) }; // no se puede saltar
+  },
   log(msg) { addLog(msg.kind, msg.text); return false; },
   chat(msg) { addLog(msg.from ? 'chat' : 'sys', msg.text, msg.from); return false; },
   fx(msg) { animate(msg); return false; },
@@ -175,7 +188,11 @@ function hpColor(hp, max) {
 
 function render() {
   const me = ents.get(selfId);
-  if (!me) return;
+  if (!me) { // todavía sin entrar al mundo (creación del personaje): solo la ventana
+    $('overlay').hidden = !overlay;
+    if (overlay) $('overlay').innerHTML = overlay.render();
+    return;
+  }
   evictChunks(me);
   updateFov(me);
 
@@ -313,7 +330,7 @@ const chatInput = $('chat-input');
 const MAP_KEYS = {
   t: () => { chatInput.disabled = false; chatInput.focus(); },
   '!': () => send({ t: 'combat' }),
-  '@': () => ui.open(sheetView(() => self, () => ents.get(selfId)?.name ?? '')),
+  '@': () => ui.open(sheetView(ui, () => ents.get(selfId)?.name ?? '')),
   i: () => ui.open(inventoryMenu(ui)),
   d: () => ui.open(dropMenu(ui)),
   w: () => ui.open(equipMenu(ui, ['arma'], 'Empuñar (elegir el arma empuñada la guarda)')),

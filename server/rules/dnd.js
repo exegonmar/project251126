@@ -1,25 +1,26 @@
 // Reglas de D&D 3.5 adaptadas a tiempo real. Funciones puras sobre objetos de datos (sin ECS ni red).
 //
 // Personaje (se guarda como JSON en users.stats):
-// { race, ab: {fue,des,con,int,sab,car}, practice: {…}, used: {…}, level,
-//   hdHp, hp, xp, prof: [competencias], profPractice: {competencia: puntos},
-//   skills: {habilidad: rangos}, skillPractice: {habilidad: puntos},
-//   talents: {talento: tramo}, talentPractice: {talento: puntos}, deeds: {hazaña: n} (estilo, titles.js),
-//   trained: {característica: +n ganados por práctica} (tope por característica trainedMax(nivel)),
-//   feats, skillPoints (se guardan; no se gastan), ghost }
+// { v: 2, race, ab: {fue,des,con,int,sab,car}, level, hdHp, hp, xp,
+//   skillXp: {habilidad: XP}, skillUsed: {habilidad: ms del último uso}, skillLock: [habilidades bloqueadas],
+//   abilityPoints (puntos de característica sin gastar), prof: [competencias de armadura/escudo],
+//   profPractice: {competencia: puntos}, ghost }
+// xp = toda la XP ganada (no baja aunque una habilidad pierda rangos): da el nivel.
 // hdHp = suma de los dados de golpe tirados (sin Con): los PG máximos se recalculan si cambia la Con.
+// Personajes sin `v: 2` (formato anterior) se vuelven a crear (needsCharacter).
 //
 // Criatura (no se guarda): { kind, hp, hpMax } + su entrada de CREATURES.
-import { CLASS, COMPETENCES, STARTING_COMPETENCES, SKILLS, skillNeed, maxRanks, TALENTS } from './progression.js';
+import {
+  CLASS, COMPETENCES, STARTING_COMPETENCES, SKILLS, SKILL_CAP, FEATS, ARCHETYPES, MARTIAL_RANKS,
+} from './progression.js';
 import { UNARMED, rangeIncrement, isImprovised } from './items.js';
-import { titleOf, styleOf, STYLES, MASTERY } from './titles.js';
+import { titleOf, styleOf, STYLES, TIER_AT } from './titles.js';
 
+export const VERSION = 2;
 export const ROUND_MS = 1500;          // 1 asalto en tiempo real (D&D: 6 s). Base de ataques y velocidades.
 export const REGEN_MS = 60_000;        // curación natural: +nivel PG cada REGEN_MS sin combatir
 export const CALM_MS = 10_000;         // sin atacar ni ser atacado durante esto = fuera de combate
 export const MAX_LEVEL = 20;
-export const PRACTICE_CAP = 20;        // la práctica no sube una característica por encima de esto
-export const practiceNeed = (score) => 10 * score; // puntos de práctica para +1
 const BASE_SPEED = 30;                 // pies (humano)
 
 export const ABILITIES = ['fue', 'des', 'con', 'int', 'sab', 'car'];
@@ -41,12 +42,12 @@ export const signed = (n) => (n >= 0 ? `+${n}` : `${n}`);
 const withBonus = (dice, b) => (b ? `${dice}${signed(b)}` : dice);
 const roll4d6 = () => [die(6), die(6), die(6), die(6)].sort((a, b) => a - b).slice(1).reduce((a, b) => a + b, 0);
 
-// ---------- Experiencia ----------
+// ---------- Experiencia y nivel ----------
 export const level = (s) => s.level;
 export const xpForLevel = (n) => 500 * n * (n - 1); // XP total para llegar al nivel n (1000, 3000, 6000…)
 
-// XP por derrotar algo de VD `cr` siendo de nivel `lvl` (aproximación de la tabla del DMG).
-// Nivel ≤ 3: 300 × VD. Más alto: 300 × nivel × 2^((VD − nivel)/2). VD fraccionario: proporcional al VD 1.
+// XP por derrotar algo de VD `cr` siendo de nivel `lvl` (aproximación de la tabla del DMG). Se suma a la
+// habilidad con la que se dio el golpe final.
 export function xpForKill(lvl, cr) {
   const base = (c) => (lvl <= 3 ? 300 * c : 300 * lvl * 2 ** ((c - lvl) / 2));
   if (cr < 1) return Math.round(base(1) * cr);
@@ -54,9 +55,96 @@ export function xpForKill(lvl, cr) {
   return Math.round(base(cr));
 }
 
+// XP de una tirada (antigrind): need = lo que necesitaba el d20 (CD o CA − bono). Lo que no podía fallar
+// (need ≤ 1) no enseña nada; cuanto más difícil, más XP (hasta 20); un fallo da la mitad.
+export function rollXp(need, ok) {
+  if (need <= 1) return 0;
+  const x = Math.min(20, need);
+  return ok ? x : Math.ceil(x / 2);
+}
+
+// ---------- Habilidades ----------
+// Rango de habilidad: la misma curva que el nivel (un especialista puro tiene rango = nivel). La primera XP
+// da el rango 1. Tope MAX_LEVEL; la XP sigue sumando por encima.
+export const rankXp = (r) => (r <= 0 ? 0 : Math.max(1, xpForLevel(r)));
+export function rankOf(xp) {
+  let r = 0;
+  while (r < MAX_LEVEL && xp >= rankXp(r + 1)) r++;
+  return r;
+}
+export const ranks = (s, key) => rankOf(s.skillXp[key] ?? 0);
+export const totalRanks = (s) => Object.keys(SKILLS).reduce((t, k) => t + ranks(s, k), 0);
+const rankFn = (s) => (key) => ranks(s, key);
+
+// Habilidad que pierde un rango para dejar sitio a `key`: no bloqueada, con rangos y la que lleva más
+// tiempo sin usarse. null si no hay ninguna.
+function victim(s, key) {
+  let best = null;
+  for (const k of Object.keys(SKILLS)) {
+    if (k === key || s.skillLock.includes(k) || !ranks(s, k)) continue;
+    if (best === null || (s.skillUsed[k] ?? 0) < (s.skillUsed[best] ?? 0)) best = k;
+  }
+  return best;
+}
+
+// Suma XP a una habilidad (now = ms del uso). Respeta el tope total (SKILL_CAP): cada rango nuevo que lo
+// pasaría quita uno a victim(); si no hay a quién, la barra se queda llena sin subir.
+// Devuelve { up: rango nuevo o null, down: [{key, value}], capped: true si acaba de quedarse esperando,
+//            levels: subidas de nivel }.
+export function gainSkill(s, key, xp, now) {
+  const out = { up: null, down: [], capped: false, levels: [] };
+  if (xp <= 0) return out;
+  s.skillUsed[key] = now;
+  const old = s.skillXp[key] ?? 0, before = rankOf(old);
+  let next = old + xp, r = before;
+  while (r < rankOf(next)) {
+    s.skillXp[key] = rankXp(r);   // para que totalRanks cuente el rango actual
+    if (totalRanks(s) + 1 > SKILL_CAP) {
+      const v = victim(s, key);
+      if (!v) {
+        next = rankXp(r + 1) - 1;
+        out.capped = old < next;
+        break;
+      }
+      const value = ranks(s, v) - 1;
+      s.skillXp[v] = rankXp(value);
+      out.down.push({ key: v, value });
+    }
+    r++;
+  }
+  s.skillXp[key] = next;
+  if (r > before) out.up = r;
+  out.levels = gainXp(s, next - old);
+  return out;
+}
+
+// Bloquea o desbloquea una habilidad (una bloqueada nunca pierde rangos). Devuelve si quedó bloqueada.
+export function toggleLock(s, key) {
+  const i = s.skillLock.indexOf(key);
+  if (i >= 0) s.skillLock.splice(i, 1);
+  else s.skillLock.push(key);
+  return i < 0;
+}
+
+// ---------- Dotes ----------
+export function hasFeat(s, key) {
+  const r = FEATS[key].requires;
+  return Object.entries(r.skills ?? {}).every(([k, n]) => ranks(s, k) >= n)
+    && Object.entries(r.ab ?? {}).every(([a, n]) => s.ab[a] >= n)
+    && level(s) >= (r.level ?? 0);
+}
+export const featsOf = (s) => Object.keys(FEATS).filter((k) => hasFeat(s, k));
+export function featRequires(key) {
+  const r = FEATS[key].requires;
+  return [
+    ...Object.entries(r.skills ?? {}).map(([k, n]) => `${SKILLS[k].name} ${n}`),
+    ...Object.entries(r.ab ?? {}).map(([a, n]) => `${a.toUpperCase()} ${n}`),
+    ...(r.level ? [`nivel ${r.level}`] : []),
+  ].join(', ');
+}
+
 // ---------- Personaje ----------
 export const hpMax = (s) => Math.max(level(s), s.hdHp + level(s) * mod(s.ab.con));
-export const bab = (s) => CLASS.bab(s.level);
 
 export function saves(s) {
   const base = CLASS.save(s.level);
@@ -65,40 +153,42 @@ export function saves(s) {
 
 const knows = (s, key) => s.prof.includes(key);
 
-// Humano nivel 1: 4d6 descartando el menor en orden, PG máximos del dado de la clase genérica,
-// competencias iniciales, dote y 4 puntos de habilidad extra por ser humano.
-export function newCharacter() {
-  const ab = Object.fromEntries(ABILITIES.map((a) => [a, roll4d6()]));
-  const zero = () => Object.fromEntries(ABILITIES.map((a) => [a, 0]));
+// Humano nivel 1 del arquetipo `key` (ARCHETYPES): 6 × 4d6 descartando el menor, de mayor a menor en el
+// orden del arquetipo; PG máximos del dado; rango 1 en sus habilidades. Devuelve { s, rolls }.
+export function newCharacter(key) {
+  const a = ARCHETYPES[key];
+  const rolls = ABILITIES.map(roll4d6).sort((x, y) => y - x);
   const s = {
-    race: 'humano', ab, practice: zero(), used: zero(), level: 1,
-    hdHp: CLASS.hd, hp: 0, xp: 0, prof: [...STARTING_COMPETENCES], profPractice: {}, skills: {}, skillPractice: {}, talents: {}, talentPractice: {}, deeds: {}, trained: {},
-    feats: 1 + (CLASS.feat(1) ? 1 : 0),
-    skillPoints: Math.max(1, CLASS.skills + mod(ab.int)) * 4 + 4,
-    ghost: false,
+    v: VERSION, race: 'humano', ab: Object.fromEntries(a.order.map((ab, i) => [ab, rolls[i]])), level: 1,
+    hdHp: CLASS.hd, hp: 0, xp: 0, skillXp: {}, skillUsed: {}, skillLock: [], abilityPoints: 0,
+    prof: [...STARTING_COMPETENCES], profPractice: {}, ghost: false,
   };
+  for (const k of a.skills) {
+    s.skillXp[k] = rankXp(1);
+    s.xp += rankXp(1);
+  }
   s.hp = hpMax(s);
-  return s;
+  return { s, rolls };
 }
 
-// Personajes guardados con versiones anteriores: antes había perfiles de clase (`classes`, `activity`).
-// Los que eran "Guerrero" conservan las competencias que ya tenían.
-export function migrateCharacter(s) {
-  if (s.classes) {
-    s.level = Object.values(s.classes).reduce((a, b) => a + b, 0);
-    s.prof ??= s.classes.guerrero ? ['sencilla', 'marcial', 'ligera', 'media', 'escudo'] : [...STARTING_COMPETENCES];
-    delete s.classes;
-    delete s.activity;
+// ¿Hay que (volver a) crear el personaje? Sin personaje o con el formato anterior a las habilidades.
+export function needsCharacter(json) {
+  if (!json) return true;
+  try {
+    return JSON.parse(json).v !== VERSION;
+  } catch {
+    return true;
   }
+}
+
+// Campos agregados después de VERSION 2 (para personajes ya guardados).
+export function migrateCharacter(s) {
+  s.skillXp ??= {};
+  s.skillUsed ??= {};
+  s.skillLock ??= [];
+  s.abilityPoints ??= 0;
   s.prof ??= [...STARTING_COMPETENCES];
   s.profPractice ??= {};
-  s.skills ??= {};
-  s.skillPractice ??= {};
-  s.talents ??= {};
-  s.talentPractice ??= {};
-  s.deeds ??= {};
-  s.trained ??= {};
-  if (!s.talents.golpe_mortal && meetsTalent(s, 'golpe_mortal')) s.talents.golpe_mortal = 1;
   return s;
 }
 
@@ -109,23 +199,27 @@ export function setAbility(s, a, value) {
   s.hp += hpMax(s) - before;
 }
 
-// Sube un nivel de la clase genérica. Devuelve {level, hpGain, abilityUp}.
+// Gasta un punto de característica (+1 a `a`). Devuelve el valor nuevo o null.
+export function raiseAbility(s, a) {
+  if (!ABILITIES.includes(a) || s.abilityPoints <= 0) return null;
+  s.abilityPoints--;
+  setAbility(s, a, s.ab[a] + 1);
+  return s.ab[a];
+}
+
+// Sube un nivel. Niveles 4, 8, 12, 16 y 20: +1 punto de característica que el jugador reparte.
+// Devuelve {level, hpGain, abilityPoint}.
 export function levelUp(s) {
   const before = hpMax(s);
   const lvl = ++s.level;
   s.hdHp += die(CLASS.hd);
-  s.skillPoints += Math.max(1, CLASS.skills + mod(s.ab.int)) + 1; // +1 humano
-  if (CLASS.feat(lvl)) s.feats++;
-  let abilityUp = null;
-  if (lvl % 4 === 0) {                                        // +1 a la característica más usada
-    abilityUp = ABILITIES.reduce((b, a) => (s.used[a] > s.used[b] ? a : b), 'fue');
-    s.ab[abilityUp]++;
-  }
+  const abilityPoint = lvl % 4 === 0;
+  if (abilityPoint) s.abilityPoints++;
   s.hp += hpMax(s) - before;
-  return { level: lvl, hpGain: hpMax(s) - before, abilityUp };
+  return { level: lvl, hpGain: hpMax(s) - before, abilityPoint };
 }
 
-// Suma XP y sube los niveles que correspondan. Devuelve la lista de subidas.
+// Suma XP al total y sube los niveles que correspondan. Devuelve la lista de subidas.
 export function gainXp(s, xp) {
   s.xp += xp;
   const ups = [];
@@ -133,27 +227,7 @@ export function gainXp(s, xp) {
   return ups;
 }
 
-// Entrenamiento simple y fluido: todo sube solo con el uso, sin gastar nada. El único límite es el nivel,
-// que pone el tope de cada cosa: características (trainedMax subidas por práctica cada una), rangos de
-// habilidad (nivel + 3) y tramos de ataque furtivo (½ nivel). En el tope, la práctica se acumula y la
-// mejora llega sola al subir de nivel.
-export const trainedMax = (level) => 1 + Math.floor(level / 4); // por característica: 1 al empezar, +1 cada 4 niveles
-
-// Práctica: +1 punto en la característica; si llena la barra y el tope por nivel lo permite, sube +1.
-// Devuelve el nuevo valor o null.
-export function practice(s, a) {
-  s.used[a]++;
-  if (s.ab[a] >= PRACTICE_CAP) return null;
-  const need = practiceNeed(s.ab[a]);
-  s.practice[a] = Math.min(need, s.practice[a] + 1);
-  if (s.practice[a] < need || (s.trained[a] ?? 0) >= trainedMax(s.level)) return null;
-  s.practice[a] = 0;
-  s.trained[a] = (s.trained[a] ?? 0) + 1;
-  setAbility(s, a, s.ab[a] + 1);
-  return s.ab[a];
-}
-
-// Práctica de una competencia (se llama al usar equipo sin tenerla). Devuelve true si se acaba de ganar.
+// Práctica de una competencia de armadura/escudo (al ser atacado sin tenerla). true si se acaba de ganar.
 export function practiceCompetence(s, key) {
   const c = COMPETENCES[key];
   if (!c || knows(s, key) || (c.requires && !knows(s, c.requires))) return false;
@@ -164,109 +238,82 @@ export function practiceCompetence(s, key) {
   return true;
 }
 
-// Práctica de una habilidad (al usarla). Devuelve el nuevo rango si subió, o null.
-export function practiceSkill(s, key) {
-  const ranks = s.skills[key] ?? 0, need = skillNeed(ranks);
-  s.skillPractice[key] = Math.min(need, (s.skillPractice[key] ?? 0) + 1);
-  if (s.skillPractice[key] < need || ranks >= maxRanks(s.level)) return null;
-  s.skillPractice[key] = 0;
-  return (s.skills[key] = ranks + 1);
-}
+// Ataque furtivo: +1d6 cada 2 rangos de Apuñalar (redondeando hacia arriba, como el pícaro de 3.5).
+export const sneakDice = (s) => Math.ceil(ranks(s, 'apunalar') / 2);
 
-// Práctica de un talento con tramos (ataque furtivo). Devuelve el nuevo tramo si subió, o null.
-// En el tope por nivel la barra espera llena.
-export function practiceTalent(s, key) {
-  const t = TALENTS[key], tier = s.talents[key] ?? 0, need = t.need(tier);
-  s.talentPractice[key] = Math.min(need, (s.talentPractice[key] ?? 0) + 1);
-  if (s.talentPractice[key] < need || tier >= t.max(s.level)) return null;
-  s.talentPractice[key] = 0;
-  return (s.talents[key] = tier + 1);
-}
-
-// Talentos que se aprenden por requisitos (golpe mortal): se aprenden solos al cumplirlos.
-// Se llama al subir de nivel y cuando sube algo que puede ser requisito. Devuelve las claves aprendidas.
-export function learnPending(s) {
-  const learned = [];
-  for (const [key, t] of Object.entries(TALENTS)) {
-    if (t.need || s.talents[key] || !meetsTalent(s, key)) continue;
-    s.talents[key] = 1;
-    learned.push(key);
-  }
-  return learned;
-}
-
-// ¿Cumple los requisitos de un talento sin tramos (golpe mortal)?
-export function meetsTalent(s, key) {
-  const r = TALENTS[key].requires ?? {};
-  return Object.entries(r.talents ?? {}).every(([k, n]) => (s.talents[k] ?? 0) >= n)
-    && Object.entries(r.skills ?? {}).every(([k, n]) => (s.skills[k] ?? 0) >= n);
-}
-export const sneakDice = (s) => s.talents.ataque_furtivo ?? 0;
-
-// Correr (acción de 3.5): ×4 la velocidad, ×3 con armadura pesada; el talento Correr suma 1.
-export const runMultiplier = (s, eq) => (eq.armor?.weight === 'pesada' ? 3 : 4) + (s.talents.correr ? 1 : 0);
+// Correr (acción de 3.5): ×4 la velocidad, ×3 con armadura pesada; la dote Correr suma 1.
+export const runMultiplier = (s, eq) => (eq.armor?.weight === 'pesada' ? 3 : 4) + (hasFeat(s, 'correr') ? 1 : 0);
 // Tirada de Con para seguir corriendo pasados tantos asaltos como la Con: CD 10 + asaltos de más.
-// Aguante (talento, o la dote en el bloque de una criatura) da +4.
+// Aguante (dote, o la del bloque de una criatura) da +4.
 function conCheck(con, endurance, extra) {
   const roll = d20(), bonus = mod(con) + (endurance ? 4 : 0), dc = 10 + extra;
   return { roll, bonus, dc, ok: roll + bonus >= dc };
 }
-export const runCheck = (s, extra) => conCheck(s.ab.con, !!s.talents.aguante, extra);
+export const runCheck = (s, extra) => conCheck(s.ab.con, hasFeat(s, 'aguante'), extra);
 export const creatureRunCheck = (c, extra) => conCheck(c.abilities.con, (c.feats ?? []).some((f) => f.startsWith('Aguante')), extra);
 export const deathAttackDC = (s) => 10 + sneakDice(s) + mod(s.ab.int);
 
-// Bono de habilidad de un personaje: rangos + modificador de la característica + penalizador de armadura
-// y escudo (si la habilidad lo aplica; en 3.5 cuenta aunque se tenga la competencia).
+// Bono de una habilidad: rangos + modificador de su característica + penalizador de armadura y escudo
+// (si la habilidad lo aplica).
 export function skillBonus(s, eq, key) {
   const sk = SKILLS[key];
   const armor = sk.armor ? (eq.armor?.penalty ?? 0) + (eq.shield?.penalty ?? 0) : 0;
-  return (s.skills[key] ?? 0) + mod(s.ab[sk.ab]) + armor;
+  return ranks(s, key) + mod(s.ab[sk.ab]) + armor;
 }
+// Percepción de un jugador (Avistar y Escuchar no son habilidades entrenables): Sab + ½ nivel.
+export const perception = (s) => mod(s.ab.sab) + Math.floor(level(s) / 2);
 // Criaturas: el total de su bloque.
 export const creatureSkill = (c, key) => c.skills?.[key] ?? 0;
 
+// Habilidad que hace de ataque base según cómo se usa el arma: mode 'fire' = disparada, 'throw' = arrojada,
+// sin mode = cuerpo a cuerpo.
+export const weaponSkill = (mode) => (mode === 'fire' ? 'tiro_con_arco' : mode === 'throw' ? 'lanzar' : 'cuerpo_a_cuerpo');
+// −4 con un arma marcial sin rangos suficientes en su habilidad.
+const untrained = (s, w, skill) => w.prof === 'marcial' && ranks(s, skill) < MARTIAL_RANKS;
+
 // Perfil de combate de un personaje con su equipo ({weapon, armor, shield} del catálogo o null).
 // Con un arma de proyectiles (arco, ballesta, honda) en la mano, el cuerpo a cuerpo es a puñetazos.
+// Ataque = rangos de Cuerpo a cuerpo (hacen de ataque base) + Fue.
 export function characterProfile(s, eq) {
   const w = eq.weapon && !eq.weapon.ammo ? eq.weapon : UNARMED, { armor, shield } = eq;
   const str = mod(s.ab.fue), dex = mod(s.ab.des);
   const dexAc = Math.min(dex, armor?.maxDex ?? Infinity, shield?.maxDex ?? Infinity);
   const ac = 10 + (armor?.ac ?? 0) + (shield?.ac ?? 0) + dexAc;
-  // Competencias que le faltan para el equipo que usa (se practican al usarlo; ver systems.js).
+  // Competencias de armadura/escudo que le faltan (se practican al ser atacado; ver systems.js).
   const missing = {
-    weapon: knows(s, w.prof) ? null : w.prof,
     armor: armor && !knows(s, armor.weight) ? armor.weight : null,
     shield: shield && !knows(s, 'escudo') ? 'escudo' : null,
   };
-  // Sin competencia: −4 con el arma; el penalizador de armadura/escudo se aplica al ataque.
-  let atk = bab(s) + str;
-  if (missing.weapon) atk -= 4;
+  const skill = 'cuerpo_a_cuerpo', base = ranks(s, skill);
+  // Sin competencia, el penalizador de armadura/escudo se aplica al ataque.
+  let atk = base + str;
+  if (untrained(s, w, skill)) atk -= 4;
   if (missing.armor) atk += armor.penalty;
   if (missing.shield) atk += shield.penalty;
   const strDmg = w.hands === 2 && str > 0 ? Math.floor(str * 1.5) : str;
   return {
     ac, flat: ac - Math.max(0, dexAc), acParts: { armor: armor?.ac ?? 0, shield: shield?.ac ?? 0, dex: dexAc },
-    atk, dmg: withBonus(w.dmg, strDmg), crit: w.crit, weapon: w.name, verb: null,
+    atk, base, skill, dmg: withBonus(w.dmg, strDmg), crit: w.crit, weapon: w.name, verb: null,
     init: dex, speed: armor && armor.weight !== 'ligera' ? armor.speed : BASE_SPEED, missing,
   };
 }
 
-// Ataque a distancia con `w` (catálogo): mode 'fire' = el arma disparada, 'throw' = el objeto arrojado.
-// tiles = distancia al objetivo en casillas. Ataque = base + Des, −2 por incremento completo de distancia,
-// −4 sin competencia o con un objeto improvisado (1d4), penalizadores de armadura sin competencia.
+// Ataque a distancia con `w` (catálogo): mode 'fire' = el arma disparada (Tiro con arco), 'throw' = el
+// objeto arrojado (Lanzar). tiles = distancia al objetivo en casillas. Ataque = rangos de la habilidad + Des,
+// −2 por incremento completo de distancia, −4 con un objeto improvisado (1d4) o un arma marcial sin rangos,
+// penalizadores de armadura sin competencia.
 export function rangedProfile(s, eq, w, mode, tiles) {
   const base = characterProfile(s, eq);
   const improvised = isImprovised(w, mode);
-  const weaponMissing = !improvised && !knows(s, w.prof) ? w.prof : null;
-  const str = mod(s.ab.fue);
-  let atk = bab(s) + mod(s.ab.des) - 2 * Math.floor((tiles - 1) / rangeIncrement(w, mode));
-  if (improvised || weaponMissing) atk -= 4;
+  const skill = weaponSkill(mode), str = mod(s.ab.fue);
+  let atk = ranks(s, skill) + mod(s.ab.des) - 2 * Math.floor((tiles - 1) / rangeIncrement(w, mode));
+  if (improvised || untrained(s, w, skill)) atk -= 4;
   if (base.missing.armor) atk += eq.armor.penalty;
   if (base.missing.shield) atk += eq.shield.penalty;
   const strDmg = w.strDmg === 'none' ? 0 : w.strDmg === 'penalty' ? Math.min(0, str) : str;
   return {
-    atk, dmg: withBonus(improvised ? '1d4' : w.dmg, strDmg), crit: improvised ? [20, 2] : w.crit,
-    weapon: w.name, verb: null, missing: { weapon: weaponMissing },
+    atk, skill, dmg: withBonus(improvised ? '1d4' : w.dmg, strDmg), crit: improvised ? [20, 2] : w.crit,
+    weapon: w.name, verb: null, missing: {},
   };
 }
 
@@ -277,11 +324,14 @@ export function newCreature(kind, c) {
 
 export function creatureProfile(c) {
   const a = c.attacks[0];
-  return { ac: c.ac.total, flat: c.ac.flat ?? c.ac.total, atk: a.bonus, dmg: a.dmg, crit: a.crit, weapon: a.name, verb: a.verb, init: c.init, speed: c.speed.land };
+  return { ac: c.ac.total, flat: c.ac.flat ?? c.ac.total, atk: a.bonus, dmg: a.dmg, crit: a.crit, weapon: a.name, verb: a.verb, init: c.init, speed: c.speed.land, missing: {} };
 }
 
 // Milisegundos por casilla: la velocidad D&D (pies por asalto, 5 pies = 1 casilla) escalada a ROUND_MS.
 export const msPerTile = (speedFt) => ROUND_MS / (speedFt / 5);
+
+// Título (la "clase" emergente, titles.js).
+export const title = (s) => titleOf(s, level(s), rankFn(s));
 
 // Disparo con el arma empuñada a corta distancia (para la hoja).
 function rangedSheet(s, eq) {
@@ -289,52 +339,40 @@ function rangedSheet(s, eq) {
   return { weapon: r.weapon, atk: r.atk, dmg: r.dmg, crit: r.crit, range: eq.weapon.range, max: eq.weapon.fireTiles };
 }
 
-// Estilo dominante para la hoja: nombre, puntos y cuántos faltan para el siguiente título.
+// Estilo dominante para la hoja: nombre, habilidad principal y su rango, y el rango del siguiente título.
 function styleSheet(s) {
-  const st = styleOf(s);
+  const st = styleOf(rankFn(s));
   if (!st) return null;
-  return { name: STYLES[st.key].name, score: st.score, next: MASTERY[st.tier + 1] ?? null };
+  return { name: STYLES[st.key].name, skill: SKILLS[st.skill].name, rank: st.rank, next: TIER_AT[st.tier + 1] ?? null };
 }
 
 // Datos de la hoja de personaje (tecla @). El cliente solo los muestra.
 export function sheet(s, eq) {
   const p = characterProfile(s, eq), lvl = level(s);
   return {
-    race: s.race, level: lvl, ghost: s.ghost, title: titleOf(s, lvl), style: styleSheet(s),
+    race: s.race, level: lvl, ghost: s.ghost, title: title(s), style: styleSheet(s),
+    xp: s.xp, xpNext: lvl < MAX_LEVEL ? xpForLevel(lvl + 1) : null,
+    hp: s.hp, hpMax: hpMax(s),
+    ranged: eq.weapon?.ammo ? rangedSheet(s, eq) : null,
+    ac: p.ac, acParts: p.acParts, atk: p.atk, base: p.base, dmg: p.dmg, crit: p.crit, weapon: p.weapon,
+    init: p.init, speed: p.speed, saves: saves(s), perception: perception(s),
+    abilities: ABILITIES.map((a) => ({ key: a, name: ABILITY_NAMES[a], score: s.ab[a], mod: mod(s.ab[a]) })),
+    abilityPoints: s.abilityPoints,
+    skills: Object.entries(SKILLS).map(([key, k]) => {
+      const xp = s.skillXp[key] ?? 0, r = rankOf(xp);
+      const from = rankXp(r), to = r < MAX_LEVEL ? rankXp(r + 1) : null;
+      return {
+        key, name: k.name, group: k.group, ranks: r, total: skillBonus(s, eq, key), xp,
+        progress: to ? Math.floor((100 * (xp - from)) / (to - from)) : null,
+        locked: s.skillLock.includes(key), waiting: to !== null && xp > 0 && xp >= to - 1, // tope total: espera llena
+      };
+    }),
+    totalRanks: totalRanks(s), skillCap: SKILL_CAP,
+    sneak: sneakDice(s), deathDC: deathAttackDC(s),
+    feats: Object.entries(FEATS).map(([key, f]) => ({ key, name: f.name, has: hasFeat(s, key), requires: featRequires(key) })),
     competences: Object.entries(COMPETENCES).map(([key, c]) => ({
       name: c.name, known: knows(s, key), practice: s.profPractice[key] ?? 0, need: c.need,
       locked: !!c.requires && !knows(s, c.requires),
     })),
-    xp: s.xp, xpNext: lvl < MAX_LEVEL ? xpForLevel(lvl + 1) : null,
-    hp: s.hp, hpMax: hpMax(s),
-    ranged: eq.weapon?.ammo ? rangedSheet(s, eq) : null,
-    ac: p.ac, acParts: p.acParts, atk: p.atk, bab: bab(s), dmg: p.dmg, crit: p.crit, weapon: p.weapon,
-    init: p.init, speed: p.speed, saves: saves(s),
-    abilities: ABILITIES.map((a) => ({
-      key: a, name: ABILITY_NAMES[a], score: s.ab[a], mod: mod(s.ab[a]),
-      practice: s.practice[a], need: s.ab[a] >= PRACTICE_CAP ? null : practiceNeed(s.ab[a]),
-      trained: s.trained[a] ?? 0,
-      waiting: s.ab[a] < PRACTICE_CAP && s.practice[a] >= practiceNeed(s.ab[a]) && (s.trained[a] ?? 0) >= trainedMax(lvl),
-    })),
-    trainedMax: trainedMax(lvl),
-    skills: Object.entries(SKILLS).map(([key, k]) => {
-      const ranks = s.skills[key] ?? 0, need = skillNeed(ranks), practice = s.skillPractice[key] ?? 0;
-      const waiting = practice >= need && ranks >= maxRanks(lvl);
-      return { key, name: k.name, ranks, total: skillBonus(s, eq, key), practice, need, waiting };
-    }),
-    maxRanks: maxRanks(lvl),
-    talents: Object.entries(TALENTS).map(([key, t]) => {
-      if (!t.need) {
-        const r = t.requires;
-        const reqs = [
-          ...Object.entries(r.talents).map(([k, n]) => `${TALENTS[k].name} ${n}`),
-          ...Object.entries(r.skills).map(([k, n]) => `${SKILLS[k].name} ${n}`),
-        ];
-        return { key, name: t.name, learned: !!s.talents[key], meets: meetsTalent(s, key), dc: deathAttackDC(s), requires: reqs.join(', ') };
-      }
-      const tier = s.talents[key] ?? 0, need = t.need(tier), practice = s.talentPractice[key] ?? 0;
-      const waiting = practice >= need && tier >= t.max(lvl);
-      return { key, name: t.name, dice: !!t.dice, tier, max: t.max(lvl), practice, need, waiting };
-    }),
   };
 }

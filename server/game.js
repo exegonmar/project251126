@@ -6,13 +6,14 @@ import {
 } from './ecs/components.js';
 import {
   movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove,
-  isOccupied, updateVision,
+  isOccupied, updateVision, raiseAbility, toggleLock,
   perceives, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
 } from './ecs/systems.js';
 import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, CHUNK, ARENA } from './world/map.js';
 import { TILES } from './world/tiles.js';
-import { ITEMS, STARTING_KIT, equipped, toggleEquip, itemName } from './rules/items.js';
-import { newCharacter, migrateCharacter, sheet, ROUND_MS } from './rules/dnd.js';
+import { ITEMS, equipped, toggleEquip, itemName, slotOf } from './rules/items.js';
+import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, ROUND_MS, ABILITIES } from './rules/dnd.js';
+import { ARCHETYPES, SKILLS } from './rules/progression.js';
 import * as db from './db.js';
 import { describe } from './messages.js';
 import { runCommand } from './arena.js';
@@ -162,7 +163,7 @@ function handleEvents(events) {
     }
     if (ev.type === 'death' && ev.creature) despawn(ev.b);
     else if (ev.type === 'death') db.groundItems(ev.dropped, ev.x, ev.y);
-    if (['death', 'level', 'practice', 'skill', 'competence', 'talent', 'steal'].includes(ev.type)) {
+    if (['death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise'].includes(ev.type)) {
       for (const e of [ev.a, ev.b]) {
         if (e >= 0 && entityExists(world, e) && hasComponent(world, e, Player)) db.saveStats(Player.userId[e], Actor.stats[e]);
       }
@@ -171,6 +172,30 @@ function handleEvents(events) {
 }
 
 // ---------- Conexión ----------
+// Creación del personaje (index.js la pide antes de joinPlayer): sin personaje o con el formato anterior.
+export const needsCharacter = (user) => needsNew(user.stats);
+export const archetypeList = () => Object.entries(ARCHETYPES).map(([key, a]) => ({ key, name: a.name, text: a.text }));
+
+// Mensaje {t:'create', archetype} del cliente: tira los atributos, reemplaza el inventario por el kit del
+// arquetipo (armas, armaduras y escudos equipados) y guarda. Devuelve false si el mensaje no sirve.
+export function createCharacter(user, raw) {
+  let msg;
+  try { msg = JSON.parse(raw); } catch { return false; }
+  if (msg?.t !== 'create' || typeof msg.archetype !== 'string' || !Object.hasOwn(ARCHETYPES, msg.archetype)) return false;
+  const { s, rolls } = newCharacter(msg.archetype);
+  db.deleteInventory(user.id);
+  const slots = new Set(); // se equipa el primero de cada ranura (el arquero empuña el arco, no la daga)
+  for (const base of ARCHETYPES[msg.archetype].kit) {
+    const slot = slotOf(base), equip = !!slot && !slots.has(slot);
+    if (equip) slots.add(slot);
+    db.createItem(user.id, base, { equipped: equip, qty: ITEMS[base].stack ?? 1 });
+  }
+  db.saveStats(user.id, s);
+  user.stats = JSON.stringify(s);
+  user.created = { archetype: msg.archetype, rolls }; // joinPlayer lo cuenta en el log
+  return true;
+}
+
 export function joinPlayer(ws, user) {
   // Un usuario = una sesión activa: expulsa la conexión anterior.
   const prev = byUser.get(user.id);
@@ -180,13 +205,7 @@ export function joinPlayer(ws, user) {
     oldWs.close(4000, 'Sesión iniciada en otro lugar');
   }
 
-  // Personaje nuevo (o cuenta anterior al combate): tirada de atributos y kit inicial equipado.
-  let stats = user.stats ? migrateCharacter(JSON.parse(user.stats)) : null;
-  if (!stats) {
-    stats = newCharacter();
-    db.saveStats(user.id, stats);
-    for (const base of STARTING_KIT) db.createItem(user.id, base, { equipped: true });
-  }
+  const stats = migrateCharacter(JSON.parse(user.stats)); // createCharacter ya pasó si hacía falta
   const items = db.loadInventory(user.id).filter((i) => ITEMS[i.base]);
 
   let pos = { x: user.x, y: user.y };
@@ -212,6 +231,13 @@ export function joinPlayer(ws, user) {
   systemChat(`${user.username} ha entrado al mundo.`);
   if (ARENA) log(eid, 'sys', 'Arena de pruebas: escribe /ayuda en el chat para ver los comandos.');
   if (stats.ghost) log(eid, 'death', 'Eres un fantasma.');
+  if (user.created) {
+    const { archetype, rolls } = user.created;
+    log(eid, 'level', `Empiezas como ${ARCHETYPES[archetype].name.toLowerCase()}. Tirada (4d6, sin el menor): ${rolls.join(', ')} → `
+      + ABILITIES.map((a) => `${a.toUpperCase()} ${stats.ab[a]}`).join(' ') + '.');
+    log(eid, 'sys', 'Mejoras lo que practicas: tus habilidades suben con el uso y te dan el nivel. Pulsa @ para ver tu hoja.');
+    delete user.created;
+  }
   return eid;
 }
 
@@ -414,6 +440,23 @@ const HANDLERS = {
       : 'Dejas de correr.');
     world.dirty.add(eid);
     world.dirtySelf.add(eid);
+  },
+
+  // Gastar un punto de característica (+1 a msg.ab).
+  raise(eid, msg) {
+    if (!ABILITIES.includes(msg.ab)) return;
+    const events = [];
+    const value = raiseAbility(world, eid, msg.ab, events);
+    if (value === null) return log(eid, 'warn', 'No tienes puntos de característica para gastar.');
+    handleEvents([{ type: 'raise', a: eid, ab: msg.ab, value, private: true }, ...events]);
+  },
+
+  // Bloquear/desbloquear una habilidad (una bloqueada no pierde rangos por el tope total).
+  lock(eid, msg) {
+    if (typeof msg.skill !== 'string' || !Object.hasOwn(SKILLS, msg.skill)) return;
+    const locked = toggleLock(world, eid, msg.skill);
+    log(eid, 'info', `${SKILLS[msg.skill].name}: ${locked ? 'bloqueada (no perderá rangos)' : 'desbloqueada'}.`);
+    db.saveStats(Player.userId[eid], Actor.stats[eid]);
   },
 
   // Robar a un jugador adyacente en la dirección {dx, dy}.
