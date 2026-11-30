@@ -31,8 +31,8 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `R` | **correr** / dejar de correr (no se puede fatigado) |
 | `s` | activar o desactivar el **sigilo** |
 | `r` | robar a quien tengas al lado (pide la dirección) |
-| `c` | **trabajar**: talar un árbol o picar roca y montaña al lado tuyo (pide la dirección) |
-| `C` | **fabricar**: pedernal, fogata, avivar el fuego (§5) |
+| `c` | **trabajar**: talar un árbol, picar roca y montaña, o despiezar un cadáver al lado tuyo (pide la dirección) |
+| `C` | **fabricar**: pedernal, fogata, avivar el fuego, asar carne (§5) |
 | `z` | **descansar** junto a una fogata encendida / dejar de descansar |
 | `@` | hoja de personaje |
 | `i` | inventario |
