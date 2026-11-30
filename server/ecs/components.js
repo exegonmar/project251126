@@ -42,3 +42,6 @@ export const Prone = { until: [] };
 export const Grappled = { by: [], nextCrush: [], nextEscape: [] };
 export const Underwater = { air: [], extra: [], next: [] };
 export const Resting = {};                          // descansando junto a una fogata (tecla z): cura más rápido
+// Pesca (fase 2, tecla p): anzuelo en (x, y) con la carnada `bait` (clave de objeto) desde `since` (ms); `fish` = eid del
+// pez que viene al anzuelo o −1 (world.hooks: pez → pescador); `next` = próxima búsqueda de pez; `lured` = desde cuándo viene.
+export const Fishing = { x: [], y: [], bait: [], since: [], fish: [], next: [], lured: [] };

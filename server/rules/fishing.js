@@ -51,6 +51,18 @@ export function forageList(tileAt, x, y) {
   return sea ? SHORE_SEA : fresh ? SHORE_FRESH : FORAGE[tileAt(x, y)] ?? [];
 }
 
+// Pescar (fase 2, tecla p): caña (`tool: 'cana'`, se lleva) + 1 carnada; el anzuelo cae en agua con `fish` a ≤
+// CAST_TILES casillas a la vista. Cada LURE_MS se busca un pez cercano (≤ LURE_R del anzuelo, en agua de su `waters`)
+// al que le guste la carnada; si no hay, puede aparecer uno (BITE_CHANCE × abundancia del área) a SPAWN_R casillas.
+// El pez nada hasta el anzuelo y pica: d20 + Pesca + caña contra su fishDc. Sin pez a los FISH_WAIT ms, no pican.
+export const CAST_TILES = 6;
+export const LURE_R = 8;
+export const LURE_MS = 2000;
+export const BITE_CHANCE = 0.35;
+export const SPAWN_R = [4, 8];
+export const FISH_WAIT = 60_000;
+export const SWIM_WAIT = 20_000; // un pez que no llega al anzuelo en este tiempo se suelta
+
 export const SEARCH_MS = 6000;  // inspeccionar una casilla, con rango 0 de Buscar (dnd.workMs lo acorta)
 export const SURVEY_R = 8;      // leer la zona: casillas alrededor en las que mira el agua y la fauna "cercana"
 export const SURVEY_DC = 10;    // Supervivencia para sacar en claro qué vive en la zona

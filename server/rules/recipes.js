@@ -12,6 +12,9 @@ export const RECIPES = {
   fogata:   { name: 'Fogata', skill: 'supervivencia', dc: 12, needs: { tronco: 3, pedernal: 1 }, place: 'F' },
   avivar:   { name: 'Avivar una fogata (o la ceniza)', skill: 'supervivencia', dc: 5, needs: { tronco: 1 }, place: 'F', on: ['F', 'e'] },
   asar:     { name: 'Asar carne', skill: 'supervivencia', dc: 5, needs: { carne: 1 }, lose: { carne: 1 }, item: 'carne_asada', fire: true },
+  // Pesca (fase 2): la fibra sale de cortar juncos con cuchillo (tecla c).
+  cana:     { name: 'Caña de pescar', skill: 'supervivencia', dc: 10, needs: { tronco: 1, fibra: 2 }, lose: { fibra: 1 }, item: 'cana_de_pescar' },
+  asar_pescado: { name: 'Asar pescado', skill: 'supervivencia', dc: 5, needs: { pescado: 1 }, lose: { pescado: 1 }, item: 'pescado_asado', fire: true },
 };
 
 export const FIRE_MS = 30 * 60_000; // lo que arde una fogata (avivarla la renueva)

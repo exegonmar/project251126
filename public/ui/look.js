@@ -26,6 +26,7 @@ function entText(p, catalog) {
   if (p.mood) st.unshift(MOODS[p.mood] ?? p.mood);
   if (p.tired) st.push(p.tired === 2 ? 'exhausto' : 'fatigado');
   if (p.work) st.push('trabajando');
+  if (p.hook) st.push('pescando');
   if (p.ghost) st.push('fantasma');
   return `${p.name}${p.kind === 'player' ? ' (jugador)' : ''}${st.length ? ` (${st.join(', ')})` : ''}`;
 }
@@ -34,6 +35,7 @@ function entText(p, catalog) {
 function tileText(t) {
   const out = [t.name];
   if (t.work) out.push(`se puede ${t.work.verb} con ${t.work.tool}`);
+  if (t.fish) out.push('se pesca (p)');
   if (!t.walkable) out.push('no se pisa');
   return out.join(', ');
 }

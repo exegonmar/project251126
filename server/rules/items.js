@@ -13,6 +13,7 @@
 // Comida:    cat 'comida' (se come descansando en el campamento: rules/hunting.js). rotMin: se pudre (también encima)
 // Cadáveres: cat 'cadaver', uno por especie con carne (`cadaver_<especie>`, generados de CREATURES); se despiezan
 // Materiales: cat 'material', stack 1 (se juntan en una pila al recogerlos)
+// Herramientas que no son armas: cat 'herramienta' con `tool` (caña de pescar: tool 'cana', cast = alcance del anzuelo)
 // Carnada:   cat 'carnada', una por critter (gusano, rana, cangrejo…), generadas de BAIT (rules/fishing.js); no se pudre
 // rotMin: se pudre en el suelo a los N minutos (y no sobrevive a un reinicio del servidor). En el inventario no.
 
@@ -70,13 +71,18 @@ export const ITEMS = {
   carne_asada:        { ...R('trozo de carne asada', 'trozos de carne asada', '%', '#c84', 1), cat: 'comida', rotMin: 180 },
   piel:               R('piel', 'pieles', '"', '#a75', 3), // del despiece (la clave `cuero` es la armadura)
   hueso:              R('hueso', 'huesos', '/', '#eed', 1),
+  // Pesca (fase 2)
+  fibra:              R('fibra', 'fibras', '~', '#9b6', 0.5),  // cortando juncos con cuchillo
+  cana_de_pescar:     { name: 'caña de pescar', cat: 'herramienta', glyph: '/', color: '#c96', tool: 'cana', cast: 6, cost: '1 po', lb: 4 },
+  pescado:            { ...R('trozo de pescado crudo', 'trozos de pescado crudo', '%', '#f99', 0.5), cat: 'comida', rotMin: 20 },
+  pescado_asado:      { ...R('trozo de pescado asado', 'trozos de pescado asado', '%', '#fb7', 0.5), cat: 'comida', rotMin: 120 },
 };
 
 // Un cadáver por especie con carne (fauna, fase 5): pesa según su tamaño (BUTCHER) y se pudre.
 for (const [kind, c] of Object.entries(CREATURES)) {
   if (!c.meat) continue;
-  ITEMS[`cadaver_${kind}`] = {
-    name: `cadáver de ${c.name}`, plural: `cadáveres de ${c.name}`, cat: 'cadaver', glyph: '%', color: c.color,
+  ITEMS[`cadaver_${kind}`] = { // los peces: el pez entero (`corpse`)
+    name: c.corpse?.[0] ?? `cadáver de ${c.name}`, plural: c.corpse?.[1] ?? `cadáveres de ${c.name}`, cat: 'cadaver', glyph: '%', color: c.color,
     stack: 1, cost: '—', lb: BUTCHER[c.size].lb, rotMin: CORPSE_ROT_MIN, kind,
   };
 }
@@ -107,7 +113,7 @@ export const weightOf = (items) => items.reduce((t, i) => t + (ITEMS[i.base]?.lb
 // Nombre con cantidad: "flecha", "20 flechas".
 export const itemName = (base, qty = 1) => (qty > 1 ? `${qty} ${ITEMS[base].plural ?? ITEMS[base].name}` : ITEMS[base].name);
 
-export const CATEGORY_ORDER = ['arma', 'armadura', 'escudo', 'municion', 'comida', 'carnada', 'material', 'cadaver'];
+export const CATEGORY_ORDER = ['arma', 'armadura', 'escudo', 'municion', 'herramienta', 'comida', 'carnada', 'material', 'cadaver'];
 const SLOT = { arma: 'weapon', armadura: 'armor', escudo: 'shield' };
 export const slotOf = (base) => SLOT[ITEMS[base]?.cat];
 // La mejor herramienta de tipo `tool` que lleva (equipada o no; la de mayor toolBonus), del catálogo, o null.

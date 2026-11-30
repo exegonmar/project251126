@@ -6,7 +6,7 @@ Un mundo enorme en ASCII que se juega en el navegador, con otros jugadores, en t
 
 ## 1. Primeros pasos
 - **Cuenta**: al entrar por primera vez te registras con un usuario y una contraseña. Una cuenta solo puede estar conectada en un lugar a la vez.
-- **Personaje**: la primera vez que entras eliges **cómo quieres empezar** (guerrero, arquero, pícaro, asesino, leñador, minero o cazador) y se tiran tus características (ver §3). Recibes el equipo de ese comienzo ya puesto. No es una clase: después entrenas lo que quieras.
+- **Personaje**: la primera vez que entras eliges **cómo quieres empezar** (guerrero, arquero, pícaro, asesino, leñador, minero, cazador o pescador) y se tiran tus características (ver §3). Recibes el equipo de ese comienzo ya puesto. No es una clase: después entrenas lo que quieras.
 - **Pantalla**: el mapa ocupa casi todo; a la derecha está el **chat y registro**, donde también aparece todo lo que pasa en combate, con colores según el tipo de mensaje.
 - **Lo que ves**: solo ves lo que está en tu campo de visión (unos 20 m). Lo que ya viste y ahora no ves queda dibujado en gris. Montañas, árboles, rocas, juncos y muros tapan la vista. Tú eres `@`.
 - **Barra de estado**: tu nombre, PG (verde, amarillo o rojo según cuánto te queda), nivel, y avisos: `[COMBATE]` si el modo combate está activo, `[EN EL SUELO]` si caíste, `[FANTASMA]` si moriste, `[FATIGADO n]`/`[EXHAUSTO n]` según tu agotamiento y `[CARGA MEDIA]`/`[CARGA PESADA]` con el peso que llevas; mientras trabajas, `[TALANDO n s]`, `[PICANDO n s]`, `[INSPECCIONANDO n s]`… con la cuenta atrás.
@@ -33,12 +33,13 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `r` | robar a quien tengas al lado (pide la dirección) |
 | `x` | **mirar**: a la derecha, la lista de lo que ves (animales, gente, cosas en el suelo); un cursor que mueves con las direcciones te describe cada casilla (§5, Mirar) |
 | `X` | **leer la zona**: en qué bioma estás, qué agua hay cerca y, si sabes leerla, qué animales abundan y qué carnada hay aquí |
+| `p` | **pescar**: con una caña, eliges la carnada y apuntas el anzuelo al agua (§5, Pesca) |
 | `e` | **inspeccionar** una casilla al lado (o la tuya con `.` o `5`): buscas carnada y lo que esté escondido ahí |
-| `c` | **trabajar**: talar un árbol, picar roca y montaña, o despiezar un cadáver al lado tuyo (pide la dirección) |
-| `C` | **fabricar**: pedernal, fogata, avivar el fuego, asar carne (§5) |
+| `c` | **trabajar**: talar un árbol, picar roca y montaña, cortar juncos, o despiezar un cadáver o un pez al lado tuyo o **a tus pies** (pide la dirección; `.` o `5` = tu casilla) |
+| `C` | **fabricar**: pedernal, fogata, avivar el fuego, asar carne o pescado, caña de pescar (§5) |
 | `z` | **descansar** junto a una fogata encendida / dejar de descansar |
 | `@` | hoja de personaje |
-| `i` | inventario |
+| `i` | inventario (cada objeto, con sus acciones) |
 | `w` | empuñar un arma (o guardarla si eliges la que ya tienes en la mano) |
 | `W` | ponerse o quitarse una armadura o un escudo |
 | `g` o `,` | recoger lo que hay en el suelo |
@@ -48,6 +49,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 
 ### Qué te dice el mapa (animaciones)
 - **Lo que estás trabajando parpadea**: el árbol o la roca que talas o picas (o la casilla que inspeccionas) se ilumina y se apaga mientras dura el trabajo. También ves parpadear lo que trabajan los demás.
+- **Pescando, tu anzuelo parpadea** en el agua (blanco y azul); al caer, la casilla salpica en azul. Ves al pez acercarse; si lo sacas, destella en ámbar.
 - **Encontrar carnada destella en ámbar**: la casilla inspeccionada (o el bicho atrapado) se ilumina al encontrar algo; en gris si no hay nada o se escapa.
 - **Mirando** (`x`), la casilla del cursor se marca en azul.
 - **Destellos**: la casilla de quien recibe un golpe destella en **rojo**; un ataque fallado, en **gris**; quien cae al suelo, en **naranja**; quien muere, en **blanco**.
@@ -59,7 +61,16 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 - Lo que llevas puesto sale en **verde** con "(equipado)".
 - Para elegir: pulsa su letra, o mueve el cursor con flechas, numpad `8`/`2` o `Ctrl+j`/`Ctrl+k` y pulsa `Enter`.
 - Al recoger o soltar varios objetos: la letra o `Espacio` marca, `,` marca todos, `Enter` confirma.
-- En el inventario, al elegir un objeto ves su ficha y puedes equiparlo (`Enter`, `w` o `W`), arrojarlo (`F`) o soltarlo (`d`).
+- En el inventario, al elegir un objeto ves su ficha y **todo lo que puedes hacer con él según lo que es** (lo que haces con un objeto desde el mapa también se puede hacer desde aquí):
+  - armas: `w` empuñar o guardar; armaduras y escudos: `W` ponerte o quitarte;
+  - comida: `e` **comer** (en cualquier momento; ver §5, Supervivencia); carne o pescado crudos: `C` **cocinar** (junto a una fogata);
+  - cadáveres y peces: `c` **despiezar** (lo dejas a tus pies y lo despiezas ahí; hace falta un cuchillo);
+  - materiales: `C` **fabricar** con ellos (solo las recetas que los usan);
+  - carnada: `p` **pescar** con esa carnada; caña de pescar: `p` pescar (eliges la carnada);
+  - arco, ballesta u honda empuñados, o su munición: `f` **disparar**;
+  - hacha, pico, cuchillo o daga: `c` **trabajar** con ellos (pide la dirección);
+  - cualquier objeto: `F` arrojar, `d` soltar.
+  - `Enter` hace la primera acción de la lista.
 
 ### Apuntar
 Al disparar (`f`) o arrojar (`F`) aparece una línea desde ti hasta el objetivo, que empieza sobre el enemigo visible más cercano (o el último al que apuntaste).
@@ -82,8 +93,9 @@ Al crear el personaje eliges un punto de partida. Se tiran 6 veces 4 dados de 6 
 | Leñador | Fuerza, Constitución, Destreza, Sabiduría, Inteligencia, Carisma | hacha de batalla, armadura de cuero | Leñador |
 | Minero | Fuerza, Constitución, Sabiduría, Destreza, Inteligencia, Carisma | pico pesado, armadura de cuero | Minero |
 | Cazador | Sabiduría, Destreza, Constitución, Fuerza, Inteligencia, Carisma | 3 jabalinas (empuñada una), cuchillo de cazador, armadura de cuero | Cazador |
+| Pescador | Sabiduría, Destreza, Constitución, Inteligencia, Fuerza, Carisma | caña de pescar, 6 gusanos, daga, armadura acolchada | Pesca |
 
-Todos empiezan además con **Armadura 1**. El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero y el cuchillo de cazador con el cazador (la daga del pícaro, el asesino y el arquero también despieza, peor). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
+Todos empiezan además con **Armadura 1**. El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero, el cuchillo de cazador con el cazador y la caña con el pescador (la daga del pícaro, el asesino y el arquero también despieza, peor). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
 
 El registro te muestra la tirada. **Las características no suben con el uso**: en los niveles 4, 8, 12, 16 y 20 ganas 1 punto que repartes tú (en la hoja, `+`).
 
@@ -99,6 +111,7 @@ Tu título dice **quién eres según tus habilidades**, y sube a medida que te v
 | Asesino | Apuñalar (Esconderse) | Matón a sueldo, Asesino, Daga silenciosa, Segador, La muerte misma |
 | Corredor | Correr (y algo de Nadar y Trepar) | Andariego, Corredor, Mensajero veloz, Pies alados, Viento del camino |
 | Cazador | Cazador (y algo de Tiro con arco y Supervivencia) | Trampero, Cazador, Rastreador, Montero, Señor de la caza |
+| Pescador | Pesca (y algo de Buscar y Supervivencia) | Pescador de caña, Pescador, Pescador de altura, Maestro pescador, Señor de las aguas |
 | Nadador | Nadar (y algo de Correr) | Chapoteador, Nadador, Bracista, Hijo del río, Señor de las mareas |
 | Explorador | Trepar (y algo de Nadar y Correr) | Caminante, Explorador, Batidor, Pionero, Señor de los caminos |
 | Leñador | Leñador | Hachero, Leñador, Talador, Señor del bosque, Gigante de los bosques |
@@ -139,7 +152,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Minero | Fuerza | picar roca y montaña más rápido y con menos fallos | picando |
 | Supervivencia | Sabiduría | fabricar pedernal, fogatas y asar carne con menos fallos | fabricando (`C`) |
 | Cazador | Sabiduría | despiezar cadáveres más rápido y con menos fallos | despiezando (`c`) |
-| Pesca | Sabiduría | atrapar bichos para carnada (y pescar, próximamente) | atrapando bichos (moverte contra ellos) |
+| Pesca | Sabiduría | pescar y atrapar bichos para carnada | pescando (`p`) y atrapando bichos (moverte contra ellos) |
 | Buscar | Inteligencia | encontrar carnada y lo escondido al inspeccionar una casilla | inspeccionando (`e`) |
 
 - **El rango** sube con la XP de la habilidad, con la misma tabla que el nivel: si entrenas una sola cosa, su rango es igual a tu nivel. Repartirte entre muchas cuesta más.
@@ -162,7 +175,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - Lo talado y lo picado **no vuelve a crecer**. Como siempre, lo fácil deja de enseñar: cuando los árboles ya no te dan XP, toca picar montaña.
 
 ### Cazador: despiezar
-- Un animal muerto deja su **cadáver**. Pulsa **`c`** y la dirección del cadáver para **despiezarlo**: necesitas llevar un **cuchillo de cazador** (+2) o una **daga** (más lenta y −2).
+- Un animal muerto deja su **cadáver**. Pulsa **`c`** y la dirección del cadáver (o `.` si está a tus pies) para **despiezarlo**; si lo llevas encima (un pez que pescaste, por ejemplo), ábrelo en el inventario y pulsa `c` en su ficha: necesitas llevar un **cuchillo de cazador** (+2) o una **daga** (más lenta y −2).
 - Tarda según su tamaño (diminuto 3 s, pequeño 6 s, mediano 15 s, grande 30 s, menos con más rangos) y tiras d20 + Cazador + Sabiduría contra 8 / 10 / 12 / 15. Si sale, a tus pies caen la **carne** de la especie, **piel** y **hueso**; si falla, la mitad de la carne y la piel se arruina.
 - Los cadáveres grandes pesan mucho (un oso, 600 lb): despiézalos donde caen.
 
@@ -194,7 +207,34 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | mosca, mariposa | 14 |
 
 - **Atrapar**: algunos bichos andan a la vista y huyen si te acercas: **ranas** (`'` verde, junto al agua dulce y en el pantano), **cangrejos** (`x` rojo, en la costa), **mariposas** (`` ` `` rosa, en praderas y bosques) y **moscas** (`` ` `` gris, en pantanos y sabanas). Acércate y **muévete contra él** (sin modo combate; con el modo combate lo atacas): tiras d20 + Pesca + Sabiduría contra su CA de toque (ranas y mariposas 16, cangrejos 14, moscas 18). Si sale, va a tu inventario como carnada; si no, se escapa. Gasta un asalto y cansa un poco.
-- La **carnada** no se pudre y se apila. Sirve para pescar (próximamente).
+- La **carnada** no se pudre y se apila. Sirve para pescar (ver abajo).
+
+### Pesca
+- Necesitas **llevar una caña de pescar** (viene con el pescador, o fabrícala con `C`: 1 tronco y 2 fibras) y **carnada**.
+- Pulsa **`p`**: si llevas varias carnadas, eliges cuál; después apuntas el anzuelo a una casilla de **agua** que veas, a **6 casillas o menos** (el cursor empieza en la más cercana). Se pesca en el mar, lagos, ríos, arroyos, vados y charcos.
+- Espera. La barra muestra `[PESCANDO · carnada]` y el anzuelo parpadea. Si a un pez le gusta tu carnada, **lo ves salir de su escondite y nadar hasta el anzuelo** (`[PESCANDO · ¡ALGO SE ACERCA!]`). Al llegar, **pica**: tiras d20 + Pesca + Sabiduría contra la dificultad del pez.
+  - Si sale, el pez va a tu inventario (entero: **despiézalo** con un cuchillo, `c`, para sacar pescado).
+  - Si falla, se suelta y huye. **La carnada se gasta** en los dos casos.
+  - Si en un minuto no pica nada, recoges el sedal y **conservas la carnada**: prueba otra carnada u otra agua.
+- **Moverte, pelear o trabajar recoge el sedal.** Pescar cansa poco.
+- **Cada pez tiene sus gustos y su agua**:
+
+| Pez | Dónde vive | Carnada que le gusta | Dificultad | Tamaño |
+|---|---|---|---|---|
+| Trucha | ríos y arroyos (bosque, pradera, taiga, tundra, pasos) | gusano, mosca, mariposa | 12 | diminuto |
+| Salmón | ríos y arroyos fríos (taiga, tundra, glaciar, pasos) | camarón, mosca | 15 | pequeño |
+| Carpa | lagos, charcos y ríos (lagos, bosque, pradera, sabana, pantano) | gusano, caracol | 12 | pequeño |
+| Bagre | lagos, charcos y ríos (lagos, pradera, sabana, desierto, pantano) | gusano, rana, camarón | 13 | pequeño |
+| Anguila | lagos, charcos y ríos (lagos, bosque, pantano) | gusano, camarón | 14 | diminuto |
+| Perca | lagos y ríos (lagos, bosque, pradera) | gusano, mosca, camarón | 10 | diminuto |
+| Lucio | lagos y ríos (lagos, taiga, pantano) | rana, mosca | 16 | pequeño |
+| Caballa | mar | camarón, mejillón | 11 | diminuto |
+| Lubina | mar | cangrejo, camarón | 14 | pequeño |
+| Bacalao | mar | mejillón, cangrejo | 15 | pequeño |
+
+- Los peces se ven en el agua poco profunda (arroyos, vados, charcos); en la profunda (mar, lagos, ríos) se esconden y solo los descubres si tienes buen ojo. **Leer la zona** (`X`) junto al agua te dice qué peces hay y si abundan.
+- **Sobrepescar se nota**: cada zona tiene sus peces. Si sacas muchos, pican menos hasta que se recuperan.
+- **Fibra**: corta **juncos** (`|`) con un cuchillo (`c` hacia ellos): 2 fibras, 4 s, dificultad 8 con Supervivencia. Queda barro.
 
 ### Supervivencia: fabricar, fogata y descanso
 - Pulsa **`C`** para abrir el menú de fabricación: cada receta dice qué materiales pide y cuántos llevas. Fabricar tira d20 + Supervivencia + Sabiduría contra la dificultad y gasta un asalto.
@@ -205,9 +245,12 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Fogata | 3 troncos + 1 pedernal | 12 | enciendes una fogata en la casilla que elijas (libre y sin objetos, o sobre ceniza) | no pierdes nada |
 | Avivar | 1 tronco | 5 | la fogata (o la ceniza) vuelve a arder 30 minutos | no pierdes nada |
 | Asar carne | 1 carne cruda, junto a una fogata | 5 | 1 carne asada | se quema la carne |
+| Caña de pescar | 1 tronco + 2 fibras | 10 | 1 caña al inventario | pierdes 1 fibra |
+| Asar pescado | 1 pescado crudo, junto a una fogata | 5 | 1 pescado asado | se quema el pescado |
 
 - Una fogata **arde 30 minutos** y queda en ceniza; avívala con un tronco para que siga. No se puede pisar.
 - **Descansar** (`z`): a **2 casillas o menos** de una fogata encendida, te sientas junto al fuego y **se te pasa el agotamiento** (unos 3 minutos de 100 a 0). **Moverte, pelear o trabajar lo interrumpe**, y si el fuego se apaga dejas de descansar.
+- **Comer cuando quieras**: desde el inventario (`i`, la comida, `e`) comes una ración en cualquier momento (gasta un asalto). Quedas **comido** un rato (`[COMIDO n min]`; se suma a lo que te quede, hasta 15 min), así que al descansar junto al fuego ya curas rápido. Lo crudo puede contagiarte la fiebre.
 - **Campamento**: descansando, tu personaje **come solo** lo que lleve cuando se le acaba la comida anterior: primero **carne asada** (alimenta 5 min) y, si no hay, **cruda** (2 min, y puede contagiarte la fiebre). Mientras estás comido **te curas 6 veces más rápido** (tu nivel en PG cada 10 s, fuera de combate); **sin comida, el descanso cura al ritmo normal**. La barra muestra `[CAMPAMENTO · comida n min]` o `[DESCANSANDO · SIN COMIDA]`.
 
 ### Carga y agotamiento
@@ -379,10 +422,13 @@ La munición viene en pilas (`20 flechas`).
 | Pedernal | 1 lb | fabricándolo con 2 piedras (`C`) |
 | Piel | 3 lb | despiezando (si el despiece sale bien) |
 | Hueso | 1 lb | despiezando |
+| Fibra | 0,5 lb | cortando juncos con cuchillo |
 
 **Carnada** (no se pudre, se apila; 0,05 lb): gusano, caracol, rana, mosca, mariposa, camarón, mejillón y cangrejo. Se encuentra inspeccionando (`e`) o atrapando bichos (moviéndote contra ellos).
 
-**Comida** (se pudre, también encima): **carne cruda** (1 lb, despiezando; se pudre a los 30 min) y **carne asada** (1 lb, asando carne en la fogata; dura 3 h). Los **cadáveres** se pudren a los 20 min.
+**Comida** (se pudre, también encima): **carne cruda** (1 lb, despiezando; se pudre a los 30 min), **carne asada** (1 lb, asando carne en la fogata; dura 3 h), **pescado crudo** (0,5 lb, despiezando un pez; 20 min) y **pescado asado** (0,5 lb; dura 2 h). Los **cadáveres** y los **peces enteros** se pudren a los 20 min. En el campamento se come primero la carne asada (5 min de comida), después el pescado asado (4 min) y, si no hay, lo crudo (2 min, puede contagiar la fiebre).
+
+**Herramientas** que no son armas: **caña de pescar** (4 lb; el anzuelo llega a 6 casillas). Se lleva en el inventario, no hace falta empuñarla.
 
 Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §5).
 
@@ -413,6 +459,20 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 | Desierto | moscas, cangrejos (en la costa) |
 | Pantano | ranas, moscas, cangrejos (en la costa) |
 
+**Peces** (también aparte, cada uno en su agua; ver §5, Pesca):
+
+| Agua | Peces |
+|---|---|
+| Mar | caballas, lubinas, bacalaos |
+| Lagos | carpas, percas, lucios, bagres, anguilas |
+| Ríos y arroyos del bosque | truchas, percas, carpas, anguilas |
+| … de la taiga | salmones, truchas, lucios |
+| … de la tundra y el glaciar | salmones, truchas |
+| … de la pradera | carpas, truchas, percas, bagres |
+| … de la sabana y el desierto | bagres, carpas |
+| Charcos y ríos del pantano | bagres, anguilas, carpas, lucios |
+| … de los pasos de montaña | truchas, salmones |
+
 **Los animales no atacan porque sí**: cada uno tiene su carácter y solo pelea por hambre, por defender su territorio, para defenderse o cuando ve una presa fácil.
 
 | Criatura | Letra | PG aprox. | CA | Ataque | Velocidad | VD | Come | Carácter |
@@ -437,6 +497,7 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 | Cangrejo | `x` (rojo) | 1 | 18 | pinza (inofensiva) | 15, nada | 1/10 | bichos | bicho: huye; atrápalo para carnada |
 | Mariposa | `` ` `` (rosa) | 1 | 16 | — | 30, vuela | 1/10 | néctar | bicho: huye; atrápala para carnada |
 | Mosca | `` ` `` (gris) | 1 | 18 | — | 40, vuela | 1/10 | carroña | bicho: huye; atrápala para carnada |
+| Peces | `<` (color según especie) | 2–4 | 14–15 | — | nada 30 | 1/8 | bichos | huyen y se esconden en el agua profunda; se pescan (§5, Pesca) |
 
 **Cómo se comportan:**
 - **Hambre**: los animales se van poniendo hambrientos con el tiempo. Los herbívoros pastan en la hierba; los carnívoros, con hambre, **cazan** a sus presas (los lobos a ciervos, conejos, jabalíes y ratas; el oso también caza).
@@ -464,7 +525,7 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 ## 9. Comandos (moderadores y administradores) y arena de pruebas
 Los **moderadores** y **administradores** tienen comandos que se escriben en el chat. Casi todos se pueden usar sobre otro jugador conectado agregando `@nombre` (por ejemplo `/heal @Ana` o `/tp 100 200 @Ana`); sin `@`, actúan sobre ti. Un moderador no puede usarlos sobre otro moderador ni sobre un administrador. Los jugadores comunes no tienen comandos.
 
-La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra con columnas, un estanque, juncos, árboles, rocas, un macizo de montaña para picar, hierba, barro y una poza de agua salada (para inspeccionar y buscar carnada) y un pasillo estrecho. Los bichos no aparecen solos en la arena: tráelos con `/spawn rana` (o `cangrejo`, `mariposa`, `mosca`). Se reinicia cada vez que se levanta (hay que registrarse de nuevo) y allí **todos son administradores**.
+La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra con columnas, un estanque, juncos, árboles, rocas, un macizo de montaña para picar, hierba, barro, un arroyo y una poza de agua salada (para inspeccionar, buscar carnada y pescar) y un pasillo estrecho. Los bichos y los peces no aparecen solos en la arena: tráelos con `/spawn rana` (o `cangrejo`, `mariposa`, `mosca`) y `/spawn trucha` (o `perca`, `carpa`, `caballa`…: aparecen en el agua más cercana donde vive su especie: el estanque es lago, el arroyo del norte es río, la poza es mar). En la arena solo pican los peces que haya cerca del anzuelo. Se reinicia cada vez que se levanta (hay que registrarse de nuevo) y allí **todos son administradores**.
 
 | Comando | Rol | Efecto |
 |---|---|---|

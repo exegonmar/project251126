@@ -8,15 +8,18 @@
 // Los tiles trabajados se guardan en el chunk (setTile en world/map.js): `npm run generate` los borra.
 //
 // anim: colores que el cliente alterna con el reloj de animación (fuego, agua viva…); color = el de la memoria.
+// fish: agua donde se pesca (pesca, fase 2) y donde viven los peces (`waters` de cada especie en rules/creatures.js).
 const TREE = { skill: 'lenador', tool: 'hacha', verb: 'talar', dc: 10, ms: 12000, item: 'tronco', qty: 3 };
 const ROCK = { skill: 'minero', tool: 'pico', verb: 'picar', dc: 15, ms: 15000, item: 'piedra', qty: 2, into: 'S' };
+// Juncos: se cortan con cuchillo para sacar fibra (cañas de pescar, pesca fase 2).
+const REEDS = { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 8, ms: 4000, item: 'fibra', qty: 2, into: 'b' };
 
 export const TILES = {
-  w: { name: 'océano',         glyph: '~', color: '#36f', walkable: false },
-  l: { name: 'lago',           glyph: '~', color: '#4af', walkable: false },
-  r: { name: 'río',            glyph: '~', color: '#5dd', walkable: false },
-  a: { name: 'arroyo',         glyph: '~', color: '#9ee', walkable: true },
-  v: { name: 'vado',           glyph: ':', color: '#9df', walkable: true },
+  w: { name: 'océano',         glyph: '~', color: '#36f', walkable: false, fish: true },
+  l: { name: 'lago',           glyph: '~', color: '#4af', walkable: false, fish: true },
+  r: { name: 'río',            glyph: '~', color: '#5dd', walkable: false, fish: true },
+  a: { name: 'arroyo',         glyph: '~', color: '#9ee', walkable: true, fish: true },
+  v: { name: 'vado',           glyph: ':', color: '#9df', walkable: true, fish: true },
   x: { name: 'paso',           glyph: '.', color: '#a74', walkable: true },
   m: { name: 'montaña',        glyph: '^', color: '#888', walkable: false, opaque: true, work: ROCK },
   K: { name: 'cumbre nevada',  glyph: '^', color: '#fff', walkable: false, opaque: true, work: { ...ROCK, dc: 18 } },
@@ -36,8 +39,8 @@ export const TILES = {
   y: { name: 'pasto seco',     glyph: ',', color: '#cc6', walkable: true },
   q: { name: 'acacia',         glyph: 'T', color: '#9a3', walkable: false, work: { ...TREE, qty: 2, into: 'y' } },
   b: { name: 'barro',          glyph: '.', color: '#864', walkable: true },
-  u: { name: 'juncos',         glyph: '|', color: '#7a5', walkable: true, opaque: true },
-  z: { name: 'charco turbio',  glyph: '~', color: '#574', walkable: false },
+  u: { name: 'juncos',         glyph: '|', color: '#7a5', walkable: true, opaque: true, work: REEDS },
+  z: { name: 'charco turbio',  glyph: '~', color: '#574', walkable: false, fish: true },
   // Construidos (la arena, server/world/arena.js) o excavados (S: montaña picada)
   S: { name: 'suelo de piedra', glyph: '.', color: '#999', walkable: true },
   M: { name: 'muro de piedra',  glyph: '#', color: '#ccc', walkable: false, opaque: true },

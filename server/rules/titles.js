@@ -39,6 +39,8 @@ export const STYLES = {
     titles: ['Acampante', 'Superviviente', 'Guardián del fuego', 'Hijo de la intemperie', 'Señor de lo salvaje'] },
   cazador: { name: 'cazador', skills: { cazador: 2, tiro_con_arco: 0.5, supervivencia: 0.5 },
     titles: ['Trampero', 'Cazador', 'Rastreador', 'Montero', 'Señor de la caza'] },
+  pescador: { name: 'pescador', skills: { pescador: 2, buscar: 0.5, supervivencia: 0.5 },
+    titles: ['Pescador de caña', 'Pescador', 'Pescador de altura', 'Maestro pescador', 'Señor de las aguas'] },
   nadador: { name: 'nadador', skills: { nadar: 2, correr: 0.5 },
     titles: ['Chapoteador', 'Nadador', 'Bracista', 'Hijo del río', 'Señor de las mareas'] },
   explorador: { name: 'explorador', skills: { trepar: 2, nadar: 0.5, correr: 0.5 },

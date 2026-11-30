@@ -8,10 +8,11 @@
 //   dirtySelf  Set de jugadores cuya hoja/inventario cambió (se les manda `self`)
 //   spotted    Map eid oculto → Set de observadores que lo detectaron (sigilo)
 //   study      Map eid oculto → Map objetivo → asaltos estudiándolo sin ser detectado (golpe mortal)
+//   hooks      Map eid del pez → eid del pescador cuyo anzuelo persigue (pesca, fase 2; lo crea fishingSystem)
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
-  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater,
+  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing,
 } from './components.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, CHUNK } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
@@ -23,9 +24,11 @@ import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
 import { SNEAK_RANGE, STUDY_ROUNDS, WINDED_ROUNDS, RUN_XP } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT } from '../rules/recipes.js';
-import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, TREES, CLIMB_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
-import { FAUNA, FAUNA_MAX, FAUNA_R, SPAWN_MIN, SPAWN_MAX, SPAWN_MS, DESPAWN_R, DESPAWN_MS, SAFE_R, CRITTERS, CRITTER_MAX, NEAR_R } from '../rules/fauna.js';
-import { BAIT, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, abundance, SEA, FRESH } from '../rules/fishing.js';
+import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
+import { FAUNA, FAUNA_MAX, FAUNA_R, SPAWN_MIN, SPAWN_MAX, SPAWN_MS, DESPAWN_R, DESPAWN_MS, SAFE_R, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
+import {
+  BAIT, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, abundance, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
+} from '../rules/fishing.js';
 import { BIOME_NAMES } from '../world/generate.js';
 
 export const FOV_RADIUS = 20; // metros (tiles)
@@ -45,17 +48,23 @@ export function isOccupied(world, x, y) {
   return world.occupancy.has(key(x, y));
 }
 
-// Casilla caminable y libre más cercana a (x, y) (anillos crecientes), o null.
-export function freeTileNear(world, x, y, maxR = 12) {
+// Casilla caminable (u `ok(x, y)`) y libre más cercana a (x, y) (anillos crecientes), o null.
+export function freeTileNear(world, x, y, maxR = 12, ok = isWalkable) {
   for (let r = 0; r <= maxR; r++) {
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        if (isWalkable(x + dx, y + dy) && !isOccupied(world, x + dx, y + dy)) return { x: x + dx, y: y + dy };
+        if (ok(x + dx, y + dy) && !isOccupied(world, x + dx, y + dy)) return { x: x + dx, y: y + dy };
       }
     }
   }
   return null;
+}
+
+// Sitio libre para que aparezca una criatura de `kind` cerca de (x, y): los peces (acuatico), en agua de su `waters`.
+export function spawnSpot(world, kind, x, y, maxR = 12) {
+  const c = CREATURES[kind];
+  return freeTileNear(world, x, y, maxR, hasTrait(c, 'acuatico') ? (tx, ty) => c.waters.includes(tileAt(tx, ty)) : isWalkable);
 }
 
 // ---------- Entidades ----------
@@ -84,6 +93,12 @@ export function destroyEntity(world, eid) {
   for (const s of world.study.values()) s.delete(eid);
   world.dirty.delete(eid);
   world.dirtySelf.delete(eid);
+  // Pesca: un pez que desaparece suelta el anzuelo; un pescador que se va suelta a su pez (los eid se reciclan).
+  if (world.hooks?.has(eid)) {
+    Fishing.fish[world.hooks.get(eid)] = -1;
+    world.hooks.delete(eid);
+  }
+  for (const [f, p] of world.hooks ?? []) if (p === eid) world.hooks.delete(f);
   removeEntity(world, eid);
 }
 
@@ -310,7 +325,7 @@ function makeGhost(world, eid, ev) {
   addToPile(world, ev.x, ev.y, items.map(({ id, base, qty }) => ({ id, base, qty })));
   vacate(world, eid);
   reveal(world, eid);
-  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater]) removeComponent(world, eid, C);
+  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater, Fishing]) removeComponent(world, eid, C);
   addComponent(world, eid, Ghost);
   Actor.stats[eid].ghost = true;
   world.dirty.add(eid);
@@ -505,9 +520,11 @@ const grappleBonus = (world, e) => (hasComponent(world, e, Creature) ? traitsOf(
 const fortOf = (world, e) => (hasComponent(world, e, Creature) ? traitsOf(world, e).saves.fort : dnd.saves(Actor.stats[e]).fort);
 const refOf = (world, e) => (hasComponent(world, e, Creature) ? traitsOf(world, e).saves.ref : dnd.saves(Actor.stats[e]).ref);
 
-// ¿Puede eid pisar (x, y)? Lo transitable, todos. El agua: las criaturas que nadan y los jugadores (con tirada).
+// ¿Puede eid pisar (x, y)? Los peces (acuatico), solo el agua de su `waters`. Lo transitable, todos. El agua: las criaturas que nadan y los jugadores (con tirada).
 // Los árboles: las criaturas que trepan y los jugadores (con tirada). Los fantasmas, solo lo transitable.
 export function canEnter(world, eid, x, y) {
+  const fish = traitsOf(world, eid);
+  if (fish && hasTrait(fish, 'acuatico')) return fish.waters.includes(tileAt(x, y)); // peces: solo su agua
   if (isWalkable(x, y)) return true;
   if (hasComponent(world, eid, Ghost)) return false;
   const t = tileAt(x, y), c = traitsOf(world, eid);
@@ -897,6 +914,20 @@ const huntsMe = (world, o, c) => !!kindOf(world, o) && CREATURES[kindOf(world, o
 // k = { world, c, info, now, seen (actores que percibe), allies (de su especie, a la vista), events }.
 // Cada regla devuelve { state, target?, x?, y?, mood, act } o null. act: attack | flee | go | stay | eat | graze | wander.
 const BEHAVIOR = [
+  { // Anzuelo (pesca, fase 2): el pez al que fishingSystem le asignó un anzuelo nada hasta él; al llegar, espera
+    // (fishingSystem decide si pica). Va antes que huir: el pescador está en la orilla, a su lado.
+    name: 'anzuelo',
+    decide(k) {
+      const { world, c } = k, p = world.hooks?.get(c);
+      if (p === undefined) return null;
+      if (!hasComponent(world, p, Fishing) || Fishing.fish[p] !== c) {
+        world.hooks.delete(c);
+        return null;
+      }
+      const x = Fishing.x[p], y = Fishing.y[p];
+      return Position.x[c] === x && Position.y[c] === y ? { state: 'anzuelo', mood: '', act: 'stay' } : { state: 'anzuelo', x, y, mood: '', act: 'go' };
+    },
+  },
   { // Huir: de quien la caza, de las personas si es asustadiza, o de quien la hirió si ya no le da el coraje.
     // En manada aguanta más (el coraje se reparte entre los que están).
     name: 'huir',
@@ -1116,6 +1147,8 @@ export function aiSystem(world, now) {
       (run ? addComponent : removeComponent)(world, c, Running);
       world.dirty.add(c);
     }
+    // Peces: en agua profunda se esconden, salvo yendo al anzuelo (así el pescador lo ve acercarse).
+    if (hasTrait(info, 'acuatico')) d.sneak = d.state !== 'anzuelo' && DEEP.has(tileAt(Position.x[c], Position.y[c]));
     // Emboscada y acecho: sigilo mientras la regla lo pida (stealthSystem la oculta); si no, se muestra.
     if (d.sneak && !hasComponent(world, c, Sneaking)) {
       addComponent(world, c, Sneaking);
@@ -1165,11 +1198,13 @@ export function nearTile(x, y, ids, r) {
   return false;
 }
 const isCritter = (kind) => !!CREATURES[kind].bait;
-// Grupos que aparecen por separado, cada uno con su tabla y su tope a FAUNA_R de cada jugador (pesca, fase 1: los
-// critters tienen su propio cupo y no le quitan sitio a la fauna).
+const isFish = (kind) => hasTrait(CREATURES[kind], 'acuatico');
+// Grupos que aparecen por separado, cada uno con su tabla y su tope a FAUNA_R de cada jugador (pesca: los critters y
+// los peces tienen su propio cupo y no le quitan sitio a la fauna). water: aparecen en agua (`waters` de la especie).
 const SPAWN_GROUPS = [
-  { table: FAUNA, max: FAUNA_MAX, member: (kind) => !isCritter(kind) },
+  { table: FAUNA, max: FAUNA_MAX, member: (kind) => !isCritter(kind) && !isFish(kind) },
   { table: CRITTERS, max: CRITTER_MAX, member: isCritter },
+  { table: FISH, max: FISH_MAX, member: isFish, water: true },
 ];
 
 // Puebla alrededor de los jugadores y quita lo que quedó lejos de todos. Cada SPAWN_MS por jugador vivo y por grupo
@@ -1198,7 +1233,8 @@ function spawnNear(world, p, players, creatures, g, pop) {
   if (creatures.filter((c) => g.member(Creature.kind[c]) && dist(c, p) <= FAUNA_R).length >= g.max) return;
   const ang = Math.random() * 2 * Math.PI, r = SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN);
   const x = Math.round(Position.x[p] + r * Math.cos(ang)), y = Math.round(Position.y[p] + r * Math.sin(ang));
-  if (!isWalkable(x, y) || isOccupied(world, x, y)) return;
+  const tile = tileAt(x, y);
+  if ((g.water ? !TILES[tile]?.fish : !isWalkable(x, y)) || isOccupied(world, x, y)) return;
   if (players.some((q) => world.vision.get(q)?.has(y * gameMap.width + x))) return; // que no aparezca a la vista
   const table = g.table[biomeAt(x, y)];
   if (!table) return;
@@ -1207,14 +1243,15 @@ function spawnNear(world, p, players, creatures, g, pop) {
   const live = {};
   for (const c of creatures) if (Creature.areaX[c] === cx && Creature.areaY[c] === cy) live[Creature.kind[c]] = (live[Creature.kind[c]] ?? 0) + 1;
   const rows = table
-    .filter((row) => (!safe || !dangerous(row.kind)) && (!row.near || nearTile(x, y, row.near, NEAR_R)))
+    .filter((row) => (!safe || !dangerous(row.kind)) && (!row.near || nearTile(x, y, row.near, NEAR_R))
+      && (!g.water || CREATURES[row.kind].waters.includes(tile)))
     .map((row) => ({ ...row, avail: Math.floor(area.n[row.kind] ?? 0) - (live[row.kind] ?? 0) }))
     .filter((row) => row.avail > 0);
   let roll = Math.random() * rows.reduce((t, row) => t + row.avail, 0), pick = null;
   for (const row of rows) if ((roll -= row.avail) < 0) { pick = row; break; }
   if (!pick) return;
   for (let i = Math.min(randInt(...pick.group), pick.avail); i > 0; i--) {
-    const pos = freeTileNear(world, x, y, 4);
+    const pos = spawnSpot(world, pick.kind, x, y, 4);
     if (!pos) break;
     const c = spawnCreature(world, pick.kind, pos.x, pos.y);
     Creature.areaX[c] = cx;
@@ -1413,6 +1450,10 @@ export function reveal(world, eid) {
   world.dirtySelf.add(eid);
 }
 
+// Pez (acuatico) en agua profunda (DEEP): se esconde ahí (pesca, fase 2).
+const deepFish = (world, e) => hasComponent(world, e, Creature) && hasTrait(CREATURES[Creature.kind[e]], 'acuatico')
+  && DEEP.has(tileAt(Position.x[e], Position.y[e]));
+
 // Sin ninguna casilla opaca alrededor no hay donde cubrirse: −10 a Esconderse.
 function covered(eid) {
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -1439,7 +1480,7 @@ export function stealthSystem(world, now) {
     }
     const spotted = world.spotted.get(eid);
     const moved = now - Actor.lastMove[eid] < dnd.ROUND_MS;
-    const cover = covered(eid) ? 0 : -10;
+    const cover = covered(eid) || deepFish(world, eid) ? 0 : -10; // un pez en agua profunda tiene donde esconderse
     let rolled = false, changed = false, need = -Infinity, found = false;
     for (const o of spotted) {
       if (!entityExists(world, o) || !canAct(world, o) || !inView(world, o, eid)) {
@@ -1519,13 +1560,14 @@ const workName = (w, x, y) => w.name ?? TILES[tileAt(x, y)].name;
 // `workStart` o un texto de error.
 export function startWork(world, eid, x, y, now, search = false) {
   const w = search ? searchOf() : workOf(world, x, y);
-  if (!w) return 'Ahí no hay nada que trabajar (árboles, rocas, montaña, cadáveres).';
+  if (!w) return 'Ahí no hay nada que trabajar (árboles, rocas, montaña, juncos, cadáveres).';
   const tool = w.tool ? bestTool(Inventory.items[eid], w.tool) : {};
   if (!tool) return `Necesitas un ${w.tool} para ${w.verb}.`;
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
   if (fatigueState(Actor.stats[eid]) === 2) return 'Estás exhausto: no puedes trabajar. Descansa junto a una fogata (z).';
   if (hasComponent(world, eid, MoveIntent)) removeComponent(world, eid, MoveIntent);
   removeComponent(world, eid, Resting); // trabajar deja de descansar
+  stopFishing(world, eid, [], null);    // y de pescar
   const ms = Math.round(dnd.workMs(w.ms, dnd.ranks(Actor.stats[eid], w.skill)) * (tool.toolSlow ?? 1)); // herramienta improvisada: más lento
   addComponent(world, eid, Working);
   Working.x[eid] = x;
@@ -1537,8 +1579,9 @@ export function startWork(world, eid, x, y, now, search = false) {
   return { type: 'workStart', a: eid, verb: w.verb, tile: workName(w, x, y), secs: Math.round(ms / 100) / 10, private: true };
 }
 
-// Interrumpe el trabajo (si trabajaba).
+// Interrumpe el trabajo (si trabajaba) y la pesca (si pescaba): moverse, pelear, agotarse.
 function stopWork(world, eid, events) {
+  stopFishing(world, eid, events);
   if (!hasComponent(world, eid, Working)) return;
   removeComponent(world, eid, Working);
   world.dirty.add(eid);
@@ -1573,7 +1616,7 @@ export function workSystem(world, now) {
       events.push({
         type: 'butcher', a: eid, aName: label(world, eid), tile, ok, ...check, pile: pileAt(world, x, y), corpseId: w.corpse.id,
         px: Position.x[eid], py: Position.y[eid],
-        yields: { carne: ok ? c.meat : Math.floor(c.meat / 2), piel: ok ? b.hide : 0, hueso: b.bone },
+        yields: { [c.meatItem ?? 'carne']: ok ? c.meat : Math.floor(c.meat / 2), piel: ok ? (c.hide ?? b.hide) : 0, hueso: c.bone ?? b.bone },
       });
       continue;
     }
@@ -1653,11 +1696,14 @@ export function survey(world, eid, pop, now) {
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
   if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
   Actor.nextAttack[eid] = now + dnd.ROUND_MS;
-  const x = Position.x[eid], y = Position.y[eid], events = [], waters = new Set();
+  const x = Position.x[eid], y = Position.y[eid], events = [], waters = new Set(), ids = new Set(), wetBiomes = new Set();
   for (let dy = -SURVEY_R; dy <= SURVEY_R; dy++) {
     for (let dx = -SURVEY_R; dx <= SURVEY_R; dx++) {
       const t = tileAt(x + dx, y + dy);
-      if (SEA.has(t) || FRESH.has(t)) waters.add(TILES[t].name);
+      if (!TILES[t]?.fish) continue;
+      waters.add(TILES[t].name);
+      ids.add(t);
+      wetBiomes.add(biomeAt(x + dx, y + dy)); // los peces del lago o del mar salen del bioma de su agua
     }
   }
   const b = biomeAt(x, y), bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'supervivencia');
@@ -1667,7 +1713,8 @@ export function survey(world, eid, pop, now) {
   let life = [], bait = [];
   if (ok) {
     const a = b == null ? null : pop(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
-    const rows = [...(FAUNA[b] ?? []), ...(CRITTERS[b] ?? [])].filter((r) => !r.near || nearTile(x, y, r.near, SURVEY_R));
+    const fish = [...wetBiomes].flatMap((wb) => FISH[wb] ?? []).filter((r) => CREATURES[r.kind].waters.some((t) => ids.has(t)));
+    const rows = [...(FAUNA[b] ?? []), ...(CRITTERS[b] ?? []), ...fish].filter((r) => !r.near || nearTile(x, y, r.near, SURVEY_R));
     life = [...new Set(rows.map((r) => r.kind))].filter((k) => a?.K[k])
       .map((k) => [CREATURES[k].name, abundance(a.n[k] / a.K[k])]);
     bait = [...new Set(forageList(tileAt, x, y).map(([k]) => k).filter(Boolean))].map((k) => BAIT[k].plural);
@@ -1675,6 +1722,141 @@ export function survey(world, eid, pop, now) {
   events.unshift({
     type: 'survey', a: eid, biome: b == null ? null : BIOME_NAMES[b], waters: [...waters], ok, roll, bonus, dc: SURVEY_DC, life, bait, private: true,
   });
+  return events;
+}
+
+// ---------- Pesca, fase 2: caña, anzuelo y peces ----------
+// Lanzar el anzuelo a (x, y) con la carnada `itemId` del inventario (tecla p): hace falta llevar caña (`tool: 'cana'`),
+// agua con `fish`, a ≤ su `cast` casillas y a la vista. Pone `Fishing` (el anzuelo parpadea: `hook` en entView); moverse,
+// pelear o agotarse lo corta (stopWork). Devuelve el evento `cast` o un texto de error.
+export function startFishing(world, eid, x, y, itemId, now) {
+  const items = Inventory.items[eid], rod = bestTool(items, 'cana'), cast = rod?.cast ?? CAST_TILES;
+  if (!rod) return 'Necesitas una caña de pescar (fabrícala con C: 1 tronco y 2 fibras de juncos).';
+  const bait = items.find((i) => i.id === itemId && ITEMS[i.base].cat === 'carnada');
+  if (!bait) return 'Elige una carnada que lleves (gusanos, ranas, camarones…: inspecciona con e o atrapa bichos).';
+  if (!TILES[tileAt(x, y)]?.fish) return 'El anzuelo tiene que caer en el agua (mar, lago, río, arroyo o charco).';
+  if (Math.max(Math.abs(x - Position.x[eid]), Math.abs(y - Position.y[eid])) > cast) return `Está demasiado lejos (la caña llega a ${cast} casillas).`;
+  if (!world.vision.get(eid)?.has(y * gameMap.width + x)) return 'No ves ese lugar.';
+  if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
+  if (fatigueState(Actor.stats[eid]) === 2) return 'Estás exhausto: no puedes pescar. Descansa junto a una fogata (z).';
+  if (hasComponent(world, eid, MoveIntent)) removeComponent(world, eid, MoveIntent);
+  removeComponent(world, eid, Resting);
+  stopWork(world, eid, []); // deja lo que hacía (y un anzuelo anterior)
+  addComponent(world, eid, Fishing);
+  Fishing.x[eid] = x;
+  Fishing.y[eid] = y;
+  Fishing.bait[eid] = bait.base;
+  Fishing.since[eid] = now;
+  Fishing.fish[eid] = -1;
+  Fishing.next[eid] = now + LURE_MS;
+  Fishing.lured[eid] = 0;
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  return { type: 'cast', a: eid, aName: label(world, eid), bait: bait.base, at: [x, y] };
+}
+
+// Recoge el sedal (si pescaba): suelta al pez que venía y cansa por el rato pescando. ev = evento a emitir (null: nada).
+function stopFishing(world, eid, events, ev = { type: 'reelIn', a: eid, private: true }) {
+  if (!hasComponent(world, eid, Fishing)) return;
+  const f = Fishing.fish[eid], secs = (Date.now() - Fishing.since[eid]) / 1000;
+  if (f >= 0 && world.hooks?.get(f) === eid) world.hooks.delete(f);
+  removeComponent(world, eid, Fishing); // antes de cansar: agotarse vuelve a llamar a stopWork
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  if (ev) events.push(ev);
+  tire(world, eid, secs / FATIGUE.fishSecs, events);
+}
+export const fishingBait = (world, eid) => (hasComponent(world, eid, Fishing) ? Fishing.bait[eid] : null);
+
+// ¿Le gusta a la especie `kind` la carnada `bait` y vive en el tile `tile`?
+const likes = (kind, bait, tile) => isFish(kind) && CREATURES[kind].eats.includes(bait) && CREATURES[kind].waters.includes(tile);
+
+// Busca un pez para el anzuelo de (hx, hy): el más cercano (≤ LURE_R) libre al que le guste la carnada; si no hay, con
+// BITE_CHANCE × abundancia aparece uno de la ecología del área del anzuelo, a SPAWN_R casillas en su agua. eid o −1.
+function lure(world, hx, hy, bait, pop) {
+  const tile = tileAt(hx, hy), near = (c) => Math.max(Math.abs(Position.x[c] - hx), Math.abs(Position.y[c] - hy));
+  let best = -1;
+  for (const c of query(world, [Creature, Position])) {
+    if (!likes(Creature.kind[c], bait, tile) || world.hooks.has(c) || !canAct(world, c) || Creature.state[c] === 'huir') continue;
+    if (near(c) <= LURE_R && (best < 0 || near(c) < near(best))) best = c;
+  }
+  if (best >= 0) return best;
+  const rows = (FISH[biomeAt(hx, hy)] ?? []).filter((r) => likes(r.kind, bait, tile));
+  if (!rows.length) return -1;
+  const cx = Math.floor(hx / CHUNK), cy = Math.floor(hy / CHUNK), area = pop(cx, cy), live = {};
+  for (const c of query(world, [Creature])) if (Creature.areaX[c] === cx && Creature.areaY[c] === cy) live[Creature.kind[c]] = (live[Creature.kind[c]] ?? 0) + 1;
+  const avail = rows.map((r) => [r.kind, Math.floor(area.n[r.kind] ?? 0) - (live[r.kind] ?? 0)]).filter(([, n]) => n > 0);
+  const n = rows.reduce((t, r) => t + (area.n[r.kind] ?? 0), 0), K = rows.reduce((t, r) => t + (area.K[r.kind] ?? 0), 0);
+  if (!avail.length || Math.random() >= BITE_CHANCE * (K ? n / K : 0)) return -1; // sobrepescado: pican menos
+  const kind = weighted(avail);
+  for (let i = 0; i < 10; i++) {
+    const ang = Math.random() * 2 * Math.PI, r = SPAWN_R[0] + Math.random() * (SPAWN_R[1] - SPAWN_R[0]);
+    const x = Math.round(hx + r * Math.cos(ang)), y = Math.round(hy + r * Math.sin(ang));
+    if (!CREATURES[kind].waters.includes(tileAt(x, y)) || isOccupied(world, x, y)) continue;
+    const c = spawnCreature(world, kind, x, y);
+    Creature.areaX[c] = cx;
+    Creature.areaY[c] = cy;
+    return c;
+  }
+  return -1;
+}
+
+// Pica: d20 + Pesca + bono de la caña contra el fishDc del pez (XP antigrind). La carnada se gasta salga o no (game.js
+// la descuenta). Si sale, `fishCatch` (game.js quita el pez y da su cadáver, el pez entero); si no, `fishLost` y huye.
+function bite(world, eid, f, now) {
+  const events = [], info = CREATURES[Creature.kind[f]], rod = bestTool(Inventory.items[eid], 'cana') ?? {};
+  const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'pescador') + (rod.toolBonus ?? 0);
+  const roll = dnd.d20(), ok = roll + bonus >= info.fishDc, bait = Fishing.bait[eid];
+  trainSkill(world, eid, 'pescador', dnd.rollXp(info.fishDc - bonus, ok), events);
+  stopFishing(world, eid, events, null);
+  events.unshift({
+    type: ok ? 'fishCatch' : 'fishLost', a: eid, b: f, aName: label(world, eid), bName: label(world, f), bait,
+    item: `cadaver_${Creature.kind[f]}`, roll, bonus, dc: info.fishDc,
+  });
+  if (!ok) { // se suelta y huye (regla huir de BEHAVIOR)
+    Creature.lastHit[f] = now;
+    Creature.lastHitBy[f] = eid;
+    Creature.nextThink[f] = 0;
+  }
+  return events;
+}
+
+// Cada tick: a cada pescador le busca pez (cada LURE_MS), suelta al que no llega en SWIM_WAIT, corta sin picada a los
+// FISH_WAIT (`noBite`, conserva la carnada) y, con el pez junto al anzuelo, pica (bite). pop(cx, cy) = área de la
+// ecología (como faunaSystem). Devuelve eventos.
+export function fishingSystem(world, now, pop) {
+  const events = [];
+  world.hooks ??= new Map();
+  for (const eid of [...query(world, [Fishing, Actor])]) {
+    if (!canAct(world, eid)) {
+      stopFishing(world, eid, events, null);
+      continue;
+    }
+    const hx = Fishing.x[eid], hy = Fishing.y[eid];
+    let f = Fishing.fish[eid];
+    if (f >= 0 && (!entityExists(world, f) || !hasComponent(world, f, Creature) || !canAct(world, f) || now - Fishing.lured[eid] > SWIM_WAIT)) {
+      world.hooks.delete(f);
+      f = Fishing.fish[eid] = -1;
+    }
+    if (f < 0) {
+      if (now - Fishing.since[eid] >= FISH_WAIT) {
+        stopFishing(world, eid, events, { type: 'noBite', a: eid, private: true });
+        continue;
+      }
+      if (now < Fishing.next[eid]) continue;
+      Fishing.next[eid] = now + LURE_MS;
+      f = lure(world, hx, hy, Fishing.bait[eid], pop);
+      if (f < 0) continue;
+      Fishing.fish[eid] = f;
+      Fishing.lured[eid] = now;
+      world.hooks.set(f, eid);
+      Creature.nextThink[f] = 0; // aiSystem lo saca de su escondite y lo manda al anzuelo
+      world.dirtySelf.add(eid);
+      events.push({ type: 'lure', a: eid, b: f, bName: label(world, f), private: true });
+      continue;
+    }
+    if (Math.max(Math.abs(Position.x[f] - hx), Math.abs(Position.y[f] - hy)) <= 1) events.push(...bite(world, eid, f, now));
+  }
   return events;
 }
 

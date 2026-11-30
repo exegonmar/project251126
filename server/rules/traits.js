@@ -12,6 +12,8 @@
 //   estampida    si uno de la manada huye, huyen todos y arrollan (`dmg`, Reflejos CD `dc` para la mitad)
 //   emboscada    con hambre acecha oculto (sigilo) a su presa hasta tenerla cerca
 //   acecho       sin presa espera quieto y oculto
+//   acuatico     pez (pesca, fase 2): solo entra a los tiles de su `waters`, nunca a tierra; en agua profunda (DEEP)
+//                se esconde (Esconderse sin el −10 por falta de cobertura): se ve o no
 export const TRAITS = {
   olfato: { name: 'olfato', range: 6 },
   nadar: { name: 'nadar' },
@@ -24,6 +26,7 @@ export const TRAITS = {
   estampida: { name: 'estampida', dmg: '1d12', dc: 18 },
   emboscada: { name: 'emboscada', range: 3 },
   acecho: { name: 'acecho' },
+  acuatico: { name: 'acuático' },
 };
 export const hasTrait = (creature, key) => !!creature.traits?.includes(key);
 
@@ -33,6 +36,7 @@ export const ABILITY_HEAL_FIRE = 5; // junto a la fogata se recuperan las caract
 
 // Agua que se puede nadar (CD de Nadar por tile; la lava no) y árboles que se pueden trepar (CD de Trepar).
 export const WATER = { l: 10, z: 10, r: 15, w: 20 };
+export const DEEP = new Set(['w', 'l', 'r']); // agua profunda: los peces (acuatico) se esconden en ella
 export const TREES = new Set(['t', 'A', 'q']);
 export const CLIMB_DC = 15;
 export const SINK_BY = 5;          // fallar Nadar por esto o más hunde; Trepar, te caes

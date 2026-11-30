@@ -88,7 +88,9 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .st-tree { color: #4c4 !important; }                                /* en un árbol: parpadea en verde */
 .st-sick { color: #8c4 !important; }                                /* envenenado o enfermo: parpadea en verde */
 .fx-poison > span { background: #3a0; color: #000 !important; }    /* recibe veneno */
-.fx-found > span { background: #c90; color: #000 !important; }     /* encuentra o atrapa carnada (pesca) */
+.fx-found > span { background: #c90; color: #000 !important; }     /* encuentra o atrapa carnada, o saca un pez (pesca) */
+.fx-splash > span { background: #28c; color: #fff !important; }    /* el anzuelo cae al agua */
+.anim-hook > span { background: #fff; color: #06c !important; }    /* anzuelo en el agua (parpadea) */
 .look-cur { background: #246; outline: 1px solid #8cf; }            /* mirar (x): casilla del cursor */
 .st-fatigued { color: #a96 !important; }                            /* fatigado: parpadea en amarillo apagado */
 .st-exhausted { color: #777 !important; }                           /* exhausto: alterna con ~ gris */
