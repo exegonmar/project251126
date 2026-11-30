@@ -1,0 +1,49 @@
+// Carga (D&D 3.5, por Fuerza) y agotamiento (stats.fatigue 0–100). Datos y funciones puras.
+// Ver WORKFLOW -  Sistema de Profesiones y Supervivencia.md (§7–9) y el README ("Carga y agotamiento").
+
+// Carga pesada máxima (lb) para Fue 1–29 (Manual del Jugador 3.5); por encima, ×4 cada +10.
+const HEAVY_LOAD = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 115, 130, 150, 175, 200, 230, 260, 300, 350,
+  400, 460, 520, 600, 700, 800, 920, 1040, 1200, 1400];
+const heavyMax = (fue) => (fue <= 0 ? 0 : fue < HEAVY_LOAD.length ? HEAVY_LOAD[fue] : 4 * heavyMax(fue - 10));
+
+// Límites de carga con la Fue base (no la reducida por el agotamiento: el cansancio no sobrecarga de golpe).
+export function limits(fue) {
+  const heavy = heavyMax(fue);
+  return { light: Math.floor(heavy / 3), medium: Math.floor((2 * heavy) / 3), heavy };
+}
+
+// Efectos de cada carga (como una armadura: Des máx., penalizador de habilidades, velocidad, multiplicador
+// al correr). No se suman a los de la armadura: se usa el peor de los dos.
+export const LOADS = [
+  { name: 'ligera' },
+  { name: 'media', maxDex: 3, penalty: -3, speed: 20, run: 4 },
+  { name: 'pesada', maxDex: 1, penalty: -6, speed: 20, run: 3 },
+  { name: 'sobrecarga', maxDex: 0, penalty: -6, speed: 5, run: 1 }, // no debería pasar: recoger lo rechaza
+];
+
+// Carga (índice de LOADS) de llevar `lb` libras.
+export function loadOf(s, lb) {
+  const l = limits(s.ab.fue);
+  return lb <= l.light ? 0 : lb <= l.medium ? 1 : lb <= l.heavy ? 2 : 3;
+}
+
+// Agotamiento: lo que suma cada esfuerzo y lo que se recupera. Ajustar aquí el balance.
+export const FATIGUE = {
+  workSecs: 3,       // +1 por cada 3 s de trabajo terminado (talar, picar)
+  attack: 1,         // +1 por ataque hecho
+  defend: 0.5,       // +0,5 por ataque recibido (impacte o no): defenderse también cansa
+  run: 1,            // +1 por asalto corriendo
+  carry: [0, 0.05, 0.15, 0.5], // por paso, según la carga
+  fire: 0.5,         // −0,5 por segundo descansando junto a la fogata
+  idle: 1 / 60,      // −1 por minuto quieto, fuera de combate y con carga ligera
+  idleMs: 5000,      // "quieto" = sin moverse durante esto
+};
+export const FATIGUED = 50;
+export const EXHAUSTED = 90;
+export const FATIGUE_PENALTY = [0, 2, 6]; // a Fue y Des: descansado, fatigado, exhausto
+
+// 0 descansado, 1 fatigado, 2 exhausto.
+export const fatigueState = (s) => ((s.fatigue ?? 0) >= EXHAUSTED ? 2 : (s.fatigue ?? 0) >= FATIGUED ? 1 : 0);
+export const FATIGUE_NAMES = ['descansado', 'fatigado', 'exhausto'];
+// Factor de la Constitución sobre lo que cansa: +2 de Con = ×0,8; −1 = ×1,1 (nunca menos de la mitad).
+export const conFactor = (conMod) => Math.max(0.5, 1 - 0.1 * conMod);

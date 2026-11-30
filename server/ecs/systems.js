@@ -11,14 +11,17 @@
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
-  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running,
+  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting,
 } from './components.js';
-import { world as gameMap, isWalkable, isOpaque, inBounds } from '../world/map.js';
+import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt } from '../world/map.js';
+import { TILES } from '../world/tiles.js';
 import { computeFov, line } from '../../public/fov.js';
-import { ITEMS, equipped, itemName } from '../rules/items.js';
+import { ITEMS, equipped, itemName, hasTool, weightOf } from '../rules/items.js';
+import { loadOf, FATIGUE, fatigueState, conFactor } from '../rules/load.js';
 import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
 import { SNEAK_RANGE, STUDY_ROUNDS, WINDED_ROUNDS, RUN_XP } from '../rules/progression.js';
+import { RECIPES, REST_R, REST_MULT } from '../rules/recipes.js';
 
 export const FOV_RADIUS = 20; // metros (tiles)
 
@@ -165,7 +168,14 @@ export function profile(world, eid) {
   const s = Actor.stats[eid];
   return hasComponent(world, eid, Creature)
     ? dnd.creatureProfile(CREATURES[s.kind])
-    : dnd.characterProfile(s, equipped(Inventory.items[eid]));
+    : dnd.characterProfile(s, gear(world, eid));
+}
+
+// Equipo de un jugador para las reglas: lo equipado ({weapon, armor, shield}) + el peso que lleva (lb) y su
+// carga (índice de LOADS). Usar esto, no equipped(), en todo lo que pase por dnd.js.
+export function gear(world, eid) {
+  const items = Inventory.items[eid], lb = weightOf(items);
+  return { ...equipped(items), lb, load: loadOf(Actor.stats[eid], lb) };
 }
 
 // Se le puede atacar: existe, es combatiente, no es fantasma ni criatura ya muerta (los moribundos sí).
@@ -182,6 +192,8 @@ function setDying(world, eid, now) {
   removeComponent(world, eid, AttackIntent);
   removeComponent(world, eid, MoveIntent);
   removeComponent(world, eid, Running);
+  removeComponent(world, eid, Working);
+  removeComponent(world, eid, Resting);
   world.dirty.add(eid);
 }
 
@@ -208,6 +220,27 @@ export function trainSkill(world, eid, key, xp, events) {
     for (const up of r.levels) events.push({ type: 'level', a: eid, ...up, private: true });
   });
   world.dirtySelf.add(eid);
+}
+
+// Agotamiento de un jugador (la única entrada, como trainSkill): amount > 0 cansa (× factor de Con), < 0
+// recupera. Al cambiar de estado avisa (`fatigue`) y aplica sus efectos: fatigado no corre; exhausto no trabaja.
+export function tire(world, eid, amount, events) {
+  if (!isPlayer(world, eid) || hasComponent(world, eid, Ghost) || !amount) return;
+  const s = Actor.stats[eid];
+  setFatigue(world, eid, (s.fatigue ?? 0) + (amount > 0 ? amount * conFactor(dnd.mod(s.ab.con)) : amount), events);
+}
+
+// Fija el agotamiento (0–100) y aplica el cambio de estado (también lo usa /fatiga de la arena).
+export function setFatigue(world, eid, value, events) {
+  const s = Actor.stats[eid], before = s.fatigue ?? 0, prev = fatigueState(s);
+  s.fatigue = Math.max(0, Math.min(100, value));
+  if (Math.floor(s.fatigue) !== Math.floor(before)) world.dirtySelf.add(eid);
+  const state = fatigueState(s);
+  if (state === prev) return;
+  world.dirty.add(eid); // los demás ven `tired`
+  if (state >= 1 && hasComponent(world, eid, Running)) removeComponent(world, eid, Running);
+  if (state === 2) stopWork(world, eid, events);
+  events.push({ type: 'fatigue', a: eid, aName: label(world, eid), state, prev });
 }
 
 // Práctica de una competencia de armadura/escudo que le falta (ser atacado llevándola). Solo jugadores.
@@ -259,7 +292,7 @@ function makeGhost(world, eid, ev) {
   addToPile(world, ev.x, ev.y, items.map(({ id, base, qty }) => ({ id, base, qty })));
   vacate(world, eid);
   reveal(world, eid);
-  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running]) removeComponent(world, eid, C);
+  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting]) removeComponent(world, eid, C);
   addComponent(world, eid, Ghost);
   Actor.stats[eid].ghost = true;
   world.dirty.add(eid);
@@ -310,6 +343,10 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   reveal(world, b);
   // Quien corre también está desprevenido (sin Des a la CA), pero sin el +2 de no ser visto.
   const flat = unseen || hasComponent(world, b, Running);
+  stopWork(world, a, events); // pelear interrumpe el trabajo (oficios) y el descanso
+  stopWork(world, b, events);
+  stopRest(world, a, events);
+  stopRest(world, b, events);
   const atk = p.atk + (unseen ? 2 : 0), ac = flat ? q.flat : q.ac;
   const roll = dnd.d20(), total = roll + atk;
   const hit = roll === 20 || (roll !== 1 && total >= ac); // 20 natural siempre impacta, 1 siempre falla
@@ -328,6 +365,8 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   const deadly = hit && !ranged && unseen && studied && isPlayer(world, a) && dnd.hasFeat(sa, 'golpe_mortal');
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
   Actor.lastFight[a] = Actor.lastFight[b] = now;
+  tire(world, a, FATIGUE.attack, events); // pelear cansa: atacar y, la mitad, defenderse
+  tire(world, b, FATIGUE.defend, events);
   if (hasComponent(world, b, Creature) && Creature.target[b] < 0) Creature.target[b] = a; // se defiende
   const ev = {
     type: 'attack', a, b, aName: label(world, a), bName: label(world, b), weapon: p.weapon, verb: p.verb,
@@ -394,7 +433,7 @@ export function rangedAttack(world, a, tx, ty, shot, now) {
     events.push({ type: 'missile', a, weapon: shot.weapon.name, ...fx });
     return { events, land, broke: false };
   }
-  const p = dnd.rangedProfile(Actor.stats[a], equipped(Inventory.items[a]), shot.weapon, shot.mode, dist(a, b));
+  const p = dnd.rangedProfile(Actor.stats[a], gear(world, a), shot.weapon, shot.mode, dist(a, b));
   // Disparar a alguien trabado en cuerpo a cuerpo con otro: −4 (D&D 3.5).
   const engaged = [...world.occupancy.values()].some((o) => o !== a && o !== b && targetable(world, o) && dist(o, b) <= 1);
   if (engaged) p.atk -= 4;
@@ -437,7 +476,7 @@ function msPerStep(world, eid) {
   let ms = dnd.msPerTile(profile(world, eid).speed);
   if (hasComponent(world, eid, Sneaking)) ms *= 2;
   if (hasComponent(world, eid, Running)) {
-    ms /= hasComponent(world, eid, Creature) ? 4 : dnd.runMultiplier(Actor.stats[eid], equipped(Inventory.items[eid]));
+    ms /= hasComponent(world, eid, Creature) ? 4 : dnd.runMultiplier(Actor.stats[eid], gear(world, eid));
   }
   return ms;
 }
@@ -457,6 +496,8 @@ function tryStep(world, eid, dx, dy, now, events) {
   Position.x[eid] = nx;
   Position.y[eid] = ny;
   if (solid) occupy(world, eid);
+  stopWork(world, eid, events); // moverse interrumpe el trabajo y el descanso
+  stopRest(world, eid, events);
   if (actor) {
     // nextMove avanza desde su valor anterior para que el ritmo medio sea exacto aunque el paso dure menos que
     // un tick (corriendo); sin acumular crédito si estuvo quieto.
@@ -464,6 +505,7 @@ function tryStep(world, eid, dx, dy, now, events) {
     const base = ms < TICK_MS ? Math.max(Actor.nextMove[eid], now - TICK_MS) : now;
     Actor.nextMove[eid] = base + ms;
     Actor.lastMove[eid] = now;
+    if (isPlayer(world, eid)) tire(world, eid, FATIGUE.carry[gear(world, eid).load], events); // cargar peso cansa
   }
   return true;
 }
@@ -615,6 +657,7 @@ export function runSystem(world, now) {
       continue;
     }
     const s = Actor.stats[eid], extra = ++Actor.breath[eid] - breathMax(world, eid);
+    tire(world, eid, FATIGUE.run, events); // correr cansa (solo jugadores)
     const danger = player && inDanger(world, eid, now);
     if (danger) trainSkill(world, eid, 'correr', RUN_XP, events);
     if (extra <= 0) continue;
@@ -637,17 +680,46 @@ const inDanger = (world, eid, now) =>
 export const breathMax = (world, eid) =>
   (hasComponent(world, eid, Creature) ? CREATURES[Actor.stats[eid].kind].abilities.con : Actor.stats[eid].ab.con);
 
-// Curación natural de jugadores fuera de combate: +nivel PG cada REGEN_MS (no a quien se desangra).
+// Curación natural de jugadores fuera de combate: +nivel PG cada REGEN_MS (no a quien se desangra);
+// descansando junto a una fogata (Resting), REST_MULT veces más seguido. Devuelve eventos (restStop).
 export function regenSystem(world, now) {
+  const events = [];
   for (const eid of query(world, [Player, Actor])) {
     if (hasComponent(world, eid, Ghost)) continue;
     const s = Actor.stats[eid], max = dnd.hpMax(s);
-    if (s.hp >= max || now - Actor.lastFight[eid] < dnd.CALM_MS || now - Actor.lastRegen[eid] < dnd.REGEN_MS) continue;
+    const resting = hasComponent(world, eid, Resting);
+    if (resting && !nearFire(Position.x[eid], Position.y[eid])) { // la fogata se apagó
+      removeComponent(world, eid, Resting);
+      world.dirty.add(eid);
+      world.dirtySelf.add(eid);
+      events.push({ type: 'restStop', a: eid, fireOut: true, private: true });
+    }
+    const every = hasComponent(world, eid, Resting) ? dnd.REGEN_MS / REST_MULT : dnd.REGEN_MS;
+    if (s.hp >= max || now - Actor.lastFight[eid] < dnd.CALM_MS || now - Actor.lastRegen[eid] < every) continue;
     if (hasComponent(world, eid, Dying) && s.hp < 0 && !Dying.stable[eid]) continue;
     Actor.lastRegen[eid] = now;
     s.hp = Math.min(max, s.hp + dnd.level(s));
     world.dirtySelf.add(eid);
   }
+  return events;
+}
+
+// Recuperación del agotamiento, una vez por segundo: rápida descansando junto a la fogata (Resting, que ya
+// exige fuego cerca) y muy lenta quieto, fuera de combate, sin trabajar y con carga ligera.
+export function fatigueSystem(world, now) {
+  const events = [];
+  if (now < (world.fatigueAt ?? 0)) return events;
+  world.fatigueAt = now + 1000;
+  for (const eid of query(world, [Player, Actor])) {
+    if (hasComponent(world, eid, Ghost) || !Actor.stats[eid].fatigue) continue;
+    if (hasComponent(world, eid, Resting)) {
+      tire(world, eid, -FATIGUE.fire, events);
+      continue;
+    }
+    const calm = now - Actor.lastFight[eid] >= dnd.CALM_MS && now - Actor.lastMove[eid] >= FATIGUE.idleMs;
+    if (calm && !hasComponent(world, eid, Working) && gear(world, eid).load === 0) tire(world, eid, -FATIGUE.idle, events);
+  }
+  return events;
 }
 
 // ---------- Utilidades para comandos (arena) ----------
@@ -680,7 +752,7 @@ const PLAYER_SKILL = { esconderse: 'esconderse', moverse_sigilosamente: 'esconde
 function skill(world, eid, key) {
   const s = Actor.stats[eid];
   if (hasComponent(world, eid, Creature)) return dnd.creatureSkill(CREATURES[s.kind], key);
-  return PLAYER_SKILL[key] ? dnd.skillBonus(s, equipped(Inventory.items[eid]), PLAYER_SKILL[key]) : dnd.perception(s);
+  return PLAYER_SKILL[key] ? dnd.skillBonus(s, gear(world, eid), PLAYER_SKILL[key]) : dnd.perception(s);
 }
 
 // ¿p está en el campo de visión de o? Solo los jugadores tienen FOV calculado: si o es una criatura se usa
@@ -795,6 +867,136 @@ export function steal(world, a, b, now) {
   });
   if (noticed) reveal(world, a);
   return { events, item };
+}
+
+// ---------- Oficios (trabajar tiles) ----------
+// Lo que se puede hacer en el tile (x, y): su `work` (world/tiles.js) o undefined.
+const workOf = (x, y) => TILES[tileAt(x, y)]?.work;
+
+// Empieza a trabajar el tile adyacente (x, y): tala, pica… (tecla c). Dura dnd.workMs según el rango del
+// oficio; moverse o pelear lo interrumpe (stopWork). Devuelve el evento `workStart` o un texto de error.
+export function startWork(world, eid, x, y, now) {
+  const w = workOf(x, y);
+  if (!w) return 'Ahí no hay nada que trabajar (árboles, rocas, montaña).';
+  if (!hasTool(Inventory.items[eid], w.tool)) return `Necesitas un ${w.tool} para ${w.verb}.`;
+  if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
+  if (fatigueState(Actor.stats[eid]) === 2) return 'Estás exhausto: no puedes trabajar. Descansa junto a una fogata (z).';
+  if (hasComponent(world, eid, MoveIntent)) removeComponent(world, eid, MoveIntent);
+  removeComponent(world, eid, Resting); // trabajar deja de descansar
+  const ms = dnd.workMs(w.ms, dnd.ranks(Actor.stats[eid], w.skill));
+  addComponent(world, eid, Working);
+  Working.x[eid] = x;
+  Working.y[eid] = y;
+  Working.until[eid] = now + ms;
+  world.dirty.add(eid); // los que lo ven reciben `work` (el tile trabajado parpadea)
+  world.dirtySelf.add(eid);
+  return { type: 'workStart', a: eid, verb: w.verb, tile: TILES[tileAt(x, y)].name, secs: Math.round(ms / 100) / 10, private: true };
+}
+
+// Interrumpe el trabajo (si trabajaba).
+function stopWork(world, eid, events) {
+  if (!hasComponent(world, eid, Working)) return;
+  removeComponent(world, eid, Working);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  events.push({ type: 'workStop', a: eid, private: true });
+}
+
+// Termina los trabajos vencidos: tirada d20 + oficio contra la CD del tile (XP antigrind con rollXp).
+// Si sale, devuelve `harvest` y game.js cambia el tile (into, salvo una roca que no se agotó) y deja `qty`
+// de `item` a los pies del jugador. Si falla, `workFail` (el tile queda igual: se puede volver a intentar).
+export function workSystem(world, now) {
+  const events = [];
+  for (const eid of [...query(world, [Working, Actor])]) {
+    if (now < Working.until[eid]) continue;
+    removeComponent(world, eid, Working);
+    world.dirty.add(eid);
+    world.dirtySelf.add(eid);
+    const x = Working.x[eid], y = Working.y[eid], w = workOf(x, y);
+    if (!canAct(world, eid) || !w || !hasTool(Inventory.items[eid], w.tool)) continue;
+    const s = Actor.stats[eid], bonus = dnd.skillBonus(s, gear(world, eid), w.skill);
+    const roll = dnd.d20(), ok = roll + bonus >= w.dc;
+    trainSkill(world, eid, w.skill, dnd.rollXp(w.dc - bonus, ok), events);
+    tire(world, eid, dnd.workMs(w.ms, dnd.ranks(s, w.skill)) / 1000 / FATIGUE.workSecs, events); // trabajar cansa
+    const tile = TILES[tileAt(x, y)].name, check = { roll, bonus, dc: w.dc };
+    if (!ok) {
+      events.push({ type: 'workFail', a: eid, verb: w.verb, tile, ...check, private: true });
+      continue;
+    }
+    const spent = !w.left || Math.random() < 1 / w.left;
+    events.push({
+      type: 'harvest', a: eid, aName: label(world, eid), verb: w.verb, tile, x, y, ...check,
+      item: w.item, qty: w.qty, into: spent ? w.into : null, px: Position.x[eid], py: Position.y[eid],
+    });
+  }
+  return events;
+}
+
+// ---------- Supervivencia: fabricar y descansar ----------
+// ¿Hay una fogata encendida (tile F) a ≤ REST_R casillas de (x, y)?
+export function nearFire(x, y) {
+  for (let dy = -REST_R; dy <= REST_R; dy++) {
+    for (let dx = -REST_R; dx <= REST_R; dx++) if (tileAt(x + dx, y + dy) === 'F') return true;
+  }
+  return false;
+}
+
+// Descansar junto a una fogata (tecla z): la curación natural va REST_MULT veces más rápido (regenSystem).
+// Devuelve el evento `restStart`/`restStop` o un texto de error.
+export function toggleRest(world, eid) {
+  if (hasComponent(world, eid, Resting)) {
+    const events = [];
+    stopRest(world, eid, events);
+    return events[0];
+  }
+  if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
+  if (!nearFire(Position.x[eid], Position.y[eid])) return `Necesitas una fogata encendida a ${REST_R} casillas o menos para descansar.`;
+  if (hasComponent(world, eid, MoveIntent)) removeComponent(world, eid, MoveIntent);
+  removeComponent(world, eid, Working);
+  addComponent(world, eid, Resting);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  return { type: 'restStart', a: eid, aName: label(world, eid) };
+}
+
+function stopRest(world, eid, events) {
+  if (!hasComponent(world, eid, Resting)) return;
+  removeComponent(world, eid, Resting);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  events.push({ type: 'restStop', a: eid, private: true });
+}
+
+// Cuántas unidades de `base` lleva en el inventario.
+const count = (items, base) => items.reduce((n, i) => n + (i.base === base ? i.qty : 0), 0);
+
+// Fabricar la receta `key` (RECIPES); (x, y) = casilla vecina donde colocar si la receta tiene `place`.
+// Tira d20 + habilidad contra la CD (XP antigrind con rollXp) y gasta 1 asalto. No toca la DB ni el
+// inventario: devuelve { events, spend: {objeto: cantidad}, item?, place?: {x, y, id} } y game.js lo aplica.
+// Si no se puede, devuelve un texto de error.
+export function craft(world, eid, key, x, y, now) {
+  const r = RECIPES[key], items = Inventory.items[eid];
+  const missing = Object.entries(r.needs).filter(([base, n]) => count(items, base) < n);
+  if (missing.length) return `Te falta: ${missing.map(([base, n]) => itemName(base, n - count(items, base))).join(', ')}.`;
+  if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
+  if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
+  if (r.place) {
+    const t = tileAt(x, y);
+    const ok = r.on ? r.on.includes(t)
+      : (isWalkable(x, y) || t === 'e') && !isOccupied(world, x, y) && pileAt(world, x, y) === undefined;
+    if (!ok) return r.on ? `Ahí no hay nada que ${r.name.toLowerCase()}.` : 'Ahí no cabe: elige una casilla libre, sin objetos.';
+  }
+  Actor.nextAttack[eid] = now + dnd.ROUND_MS;
+  const s = Actor.stats[eid], bonus = dnd.skillBonus(s, gear(world, eid), r.skill);
+  const roll = dnd.d20(), ok = roll + bonus >= r.dc, events = [];
+  trainSkill(world, eid, r.skill, dnd.rollXp(r.dc - bonus, ok), events);
+  const check = { roll, bonus, dc: r.dc, key, name: r.name };
+  if (!ok) {
+    events.unshift({ type: 'craftFail', a: eid, ...check, lost: r.lose ?? null, private: true });
+    return { events, spend: r.lose ?? {} };
+  }
+  events.unshift({ type: 'craft', a: eid, aName: label(world, eid), ...check, item: r.item ?? null, placed: r.place ? TILES[r.place].name : null });
+  return { events, spend: r.needs, item: r.item, place: r.place ? { x, y, id: r.place } : null };
 }
 
 // ---------- Visión ----------

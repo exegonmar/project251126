@@ -5,7 +5,7 @@
 // ctx (lo arma game.js): { world, eid, reply(kind, text), emit(events), despawn(eid), giveItem(base) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost } from './ecs/components.js';
-import { spawnCreature, freeTileNear, heal, revive, grantXp, setSkillRank } from './ecs/systems.js';
+import { spawnCreature, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue } from './ecs/systems.js';
 import { CREATURES } from './rules/creatures.js';
 import { ITEMS, itemName } from './rules/items.js';
 import { ABILITIES, setAbility, MAX_LEVEL } from './rules/dnd.js';
@@ -89,6 +89,18 @@ export const COMMANDS = {
       setAbility(Actor.stats[ctx.eid], ab, value);
       ctx.world.dirtySelf.add(ctx.eid);
       ctx.reply('sys', `${ab.toUpperCase()} = ${value}.`);
+    },
+  },
+  fatiga: {
+    args: '<0-100>', help: 'fija tu agotamiento (50 fatigado, 90 exhausto)',
+    run: (ctx, [v]) => {
+      const value = int(v, undefined, 0, 100);
+      if (value === null) return ctx.reply('warn', 'Uso: /fatiga <0-100>.');
+      const events = [];
+      setFatigue(ctx.world, ctx.eid, value, events);
+      ctx.world.dirtySelf.add(ctx.eid);
+      ctx.emit(events);
+      ctx.reply('sys', `Agotamiento = ${value}.`);
     },
   },
   comp: {

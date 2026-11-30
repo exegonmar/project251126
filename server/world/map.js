@@ -72,6 +72,17 @@ function tileCode(x, y) {
   return getChunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK))[(y % CHUNK) * CHUNK + (x % CHUNK)];
 }
 
+// Id (1 carácter) del tile en (x, y), o undefined fuera del mundo.
+export const tileAt = (x, y) => (inBounds(x, y) ? String.fromCharCode(tileCode(x, y)) : undefined);
+
+// Cambia un tile en caliente (oficios) y guarda su chunk. Solo desde game.js (escribe en la DB);
+// avisar a los clientes es cosa de quien lo llama.
+export function setTile(x, y, id) {
+  const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK), c = getChunk(cx, cy);
+  c[(y % CHUNK) * CHUNK + (x % CHUNK)] = id.charCodeAt(0);
+  saveChunk(cx, cy, c);
+}
+
 export const isWalkable = (x, y) => inBounds(x, y) && WALK[tileCode(x, y)] === 1;
 export const isOpaque = (x, y) => !inBounds(x, y) || OPAQUE[tileCode(x, y)] === 1; // fuera del mundo tapa
 

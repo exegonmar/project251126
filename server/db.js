@@ -56,6 +56,13 @@ db.exec(`
     qty      INTEGER NOT NULL DEFAULT 1
   );
   CREATE INDEX IF NOT EXISTS items_owner ON items(owner);
+  -- Fogatas encendidas (tile 'F'): hasta cuándo arden (ms). Al vencer, game.js las vuelve ceniza ('e').
+  CREATE TABLE IF NOT EXISTS fires (
+    x     INTEGER NOT NULL,
+    y     INTEGER NOT NULL,
+    until INTEGER NOT NULL,
+    PRIMARY KEY (x, y)
+  ) WITHOUT ROWID;
 `);
 // Migración: personaje D&D (JSON, ver server/rules/dnd.js). NULL = se crea al entrar.
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'stats')) {
@@ -85,6 +92,9 @@ const q = {
   giveItem: db.prepare('UPDATE items SET owner = ?, x = NULL, y = NULL, equipped = 0 WHERE id = ?'),
   groundItem: db.prepare('UPDATE items SET owner = NULL, x = ?, y = ?, equipped = 0 WHERE id = ?'),
   setEquipped: db.prepare('UPDATE items SET equipped = ? WHERE id = ?'),
+  setFire: db.prepare('INSERT OR REPLACE INTO fires (x, y, until) VALUES (?, ?, ?)'),
+  deleteFire: db.prepare('DELETE FROM fires WHERE x = ? AND y = ?'),
+  fires: db.prepare('SELECT x, y, until FROM fires'),
 };
 
 // Guarda el mundo (meta + mapa macro comprimido), borra los chunks y resetea las posiciones
@@ -99,6 +109,7 @@ export function saveWorld(w) {
     db.exec('DELETE FROM chunks');
     db.exec('UPDATE users SET x = NULL, y = NULL');
     db.exec('DELETE FROM items WHERE owner IS NULL'); // los objetos del suelo quedaban en el mundo viejo
+    db.exec('DELETE FROM fires');
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');
@@ -152,3 +163,8 @@ export const giveItems = (ids, owner) => tx(() => ids.forEach((id) => q.giveItem
 export const groundItems = (ids, x, y) => tx(() => ids.forEach((id) => q.groundItem.run(x, y, id)));
 export const saveEquipped = (items) => tx(() => items.forEach((i) => q.setEquipped.run(i.equipped ? 1 : 0, i.id)));
 export const deleteGroundItems = () => db.exec('DELETE FROM items WHERE owner IS NULL');
+
+// ---------- Fogatas ----------
+export const setFire = (x, y, until) => q.setFire.run(x, y, until);
+export const deleteFire = (x, y) => q.deleteFire.run(x, y);
+export const loadFires = () => q.fires.all();

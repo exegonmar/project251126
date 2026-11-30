@@ -66,6 +66,20 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .combat-on { color: #f44; font-weight: bold; }
 .sneak-on { color: #8af; font-weight: bold; }
 .run-on { color: #fc6; font-weight: bold; }
+.work-on { color: #c96; font-weight: bold; }
+.rest-on { color: #f80; font-weight: bold; }
+
+/* Animaciones (client.js: reloj FRAME_MS, STATUS, destellos fx.flash). Ver .claude/rules/client.md. */
+.anim-work > span { background: #ddd; color: #000 !important; }    /* tile trabajado (parpadea) */
+.fx-hit > span { background: #a00; color: #fff !important; }        /* impacto o daño */
+.fx-miss > span { background: #444; }                               /* fallo */
+.fx-down > span { background: #f40; color: #000 !important; }       /* cae al suelo */
+.fx-death > span { background: #fff; color: #a00 !important; }      /* muerte */
+.st-down { color: #f33 !important; }                                /* en el suelo: alterna con ↓ */
+.st-rest { color: #8af !important; }                                /* descansando: alterna con z */
+.st-hurt { color: #f33 !important; }                                /* tú con pocos PG: parpadea en rojo */
+.st-fatigued { color: #a96 !important; }                            /* fatigado: parpadea en amarillo apagado */
+.st-exhausted { color: #777 !important; }                           /* exhausto: alterna con ~ gris */
 .running { font-weight: bold; text-decoration: underline; } /* entidad corriendo */
 .ent-hidden { opacity: 0.5; font-style: italic; } /* oculto (lo ves porque lo detectaste o eres tú) */
 /* Apuntado (f / F): recorrido, objetivo y fuera de alcance o tapado. */

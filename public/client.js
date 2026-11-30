@@ -7,6 +7,7 @@ import { sheetView } from './ui/sheet.js';
 import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu } from './ui/items.js';
 import { targetView } from './ui/target.js';
 import { menu } from './ui/menu.js';
+import { craftMenu } from './ui/craft.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -39,7 +40,29 @@ let overlay = null;  // ventana abierta: {onKey(e) → 'close'?, render() → ht
 const missiles = new Set(); // proyectiles en vuelo (animación de `fx`): {x, y, glyph, color}
 const lastTarget = { id: null }; // objetivo recordado entre disparos
 let windedEnd = 0;   // hasta cuándo estás sin aliento (reloj local)
-setInterval(() => { if (windedEnd > Date.now() - 1000) render(); }, 1000); // cuenta atrás de "sin aliento"
+let work = null;     // trabajo en curso (oficios): {verb, end} (reloj local)
+let recipes = [];    // recetas de fabricación (init): [{key, name, needs, place}]
+
+// ---------- Animaciones ----------
+// Todo se deriva del estado + un reloj (sin animaciones CSS: render() regenera el HTML a menudo y las
+// reiniciaría). phase() avanza cada FRAME_MS; render() corre en cada fase (también las cuentas atrás).
+// Ver .claude/rules/client.md: toda mecánica nueva con foco o estado se muestra con esto.
+const FRAME_MS = 250;
+const phase = () => Math.floor(Date.now() / FRAME_MS);
+const blink = () => phase() % 2 === 1;
+// Destellos en una casilla (golpe, fallo, caída, muerte; mensaje fx.flash): "x,y" -> {cls, until}.
+const flashes = new Map();
+const FLASH_MS = { hit: 300, miss: 250, down: 700, death: 900 };
+// Estados que alternan el glifo de una entidad (orden = prioridad; agregar un estado = una fila).
+// when(p, mine): p = entidad, mine = es el propio jugador. glyph: el que alterna (null = el mismo); cls: clase CSS.
+const STATUS = [
+  { when: (p) => p.down, glyph: '↓', cls: 'st-down' },
+  { when: (p) => p.resting, glyph: 'z', cls: 'st-rest' },
+  { when: (p, mine) => (mine ? self?.sheet?.fatigue?.state : p.tired) === 2, glyph: '~', cls: 'st-exhausted' },
+  { when: (p, mine) => mine && self?.sheet && !self.sheet.ghost && self.sheet.hp < self.sheet.hpMax / 3, glyph: null, cls: 'st-hurt' },
+  { when: (p, mine) => (mine ? self?.sheet?.fatigue?.state : p.tired) === 1, glyph: null, cls: 'st-fatigued' },
+];
+setInterval(() => { if (ents.has(selfId)) render(); }, FRAME_MS);
 
 // Campo de visión (mismo algoritmo que el servidor). Claves y*worldW+x.
 // visible = lo que se ve ahora; memory = todo lo visto en la sesión (se dibuja en gris).
@@ -77,6 +100,7 @@ const ON = {
     fovR = msg.fov;
     tileset = msg.tileset;
     catalog = msg.items;
+    recipes = msg.recipes ?? [];
     selfId = msg.selfId;
     msg.ents.forEach((p) => ents.set(p.id, p));
     $('login').hidden = true;
@@ -86,9 +110,17 @@ const ON = {
   self(msg) {
     self = msg;
     windedEnd = Date.now() + (msg.winded ?? 0);
+    work = msg.work ? { verb: msg.work.verb, end: Date.now() + msg.work.ms } : null;
   },
   online(msg) { online = msg.names; },
   chunks(msg) { msg.list.forEach((c) => chunks.set(`${c.cx},${c.cy}`, c.data)); },
+  // Un tile cambió (oficios: árbol talado, montaña picada): se reemplaza en el chunk si lo tenemos.
+  tile(msg) {
+    const k = `${Math.floor(msg.x / chunkSize)},${Math.floor(msg.y / chunkSize)}`, c = chunks.get(k);
+    if (!c) return false;
+    const i = (msg.y % chunkSize) * chunkSize + (msg.x % chunkSize);
+    chunks.set(k, c.slice(0, i) + msg.id + c.slice(i + 1));
+  },
   ents(msg) { msg.list.forEach((p) => ents.set(p.id, p)); },
   gone(msg) { msg.ids.forEach((id) => ents.delete(id)); },
   // Personaje nuevo (o del formato anterior): elegir arquetipo; el servidor tira los atributos y envía `init`.
@@ -105,7 +137,14 @@ const ON = {
   },
   log(msg) { addLog(msg.kind, msg.text); return false; },
   chat(msg) { addLog(msg.from ? 'chat' : 'sys', msg.text, msg.from); return false; },
-  fx(msg) { animate(msg); return false; },
+  fx(msg) {
+    if (msg.flash) {
+      const { x, y, kind } = msg.flash;
+      flashes.set(`${x},${y}`, { cls: `fx-${kind}`, until: Date.now() + (FLASH_MS[kind] ?? 300) });
+    } else {
+      animate(msg);
+    }
+  },
 };
 
 // Anima un proyectil por su recorrido (solo visual: el resultado ya llegó en el log).
@@ -175,10 +214,19 @@ function updateFov(me) {
 const rank = (p) => (p.kind === 'pile' ? 0 : p.ghost ? 1 : 2);
 
 function entHtml(p) {
-  const cls = p.id === selfId ? 'me' : p.kind === 'player' ? 'other' : '';
-  const extra = [cls, p.ghost ? 'ghost' : '', p.down ? 'down' : '', p.hidden ? 'ent-hidden' : '', p.running ? 'running' : ''].join(' ').trim();
-  const style = p.kind === 'player' ? '' : ` style="color:${esc(p.color)}"`;
-  return `<span class="${extra}"${style} title="${esc(p.name)}">${esc(p.glyph)}</span>`;
+  const mine = p.id === selfId;
+  const cls = mine ? 'me' : p.kind === 'player' ? 'other' : '';
+  // Estado (STATUS): en las fases impares se ve su glifo y su color en lugar del normal.
+  const st = blink() ? STATUS.find((s) => s.when(p, mine)) : null;
+  const extra = [cls, p.ghost ? 'ghost' : '', p.down ? 'down' : '', p.hidden ? 'ent-hidden' : '', p.running ? 'running' : '', st?.cls ?? ''].join(' ').trim();
+  const style = p.kind === 'player' || st ? '' : ` style="color:${esc(p.color)}"`;
+  return `<span class="${extra}"${style} title="${esc(p.name)}">${esc(st?.glyph ?? p.glyph)}</span>`;
+}
+
+// Color de un tile: los que tienen `anim` (fuego) lo alternan con el reloj; en la memoria, gris.
+function tileColor(tile, seen) {
+  if (!seen) return MEMORY_COLOR;
+  return tile.anim ? tile.anim[phase() % tile.anim.length] : tile.color;
 }
 
 function hpColor(hp, max) {
@@ -203,6 +251,10 @@ function render() {
     if (!cur || rank(p) > rank(cur) || p.id === selfId) at.set(k, p);
   }
   const marks = overlay?.marks?.() ?? new Map(); // apuntado: casillas resaltadas
+  // Casillas animadas: destellos vigentes y tiles que alguien visible está trabajando (parpadean).
+  const now = Date.now(), fxAt = new Map();
+  for (const [k, f] of flashes) if (f.until < now) flashes.delete(k); else fxAt.set(k, f.cls);
+  if (blink()) for (const p of ents.values()) if (p.work) fxAt.set(`${p.work[0]},${p.work[1]}`, fxAt.get(`${p.work[0]},${p.work[1]}`) ?? 'anim-work');
   const flying = new Map();
   for (const m of missiles) if (visible.has(m.y * worldW + m.x)) flying.set(`${m.x},${m.y}`, m);
 
@@ -221,13 +273,15 @@ function render() {
       const k = y * worldW + x;
       const seen = visible.has(k), known = seen || memory.has(k);
       const tile = known && x >= 0 && y >= 0 && x < worldW ? tileset[tileAt(x, y)] : undefined;
-      const c = tile ? (seen ? tile.color : MEMORY_COLOR) : null;
-      if (p || m || mark) {
+      const c = tile ? tileColor(tile, seen) : null;
+      const fx = seen ? fxAt.get(key) : null;
+      if (p || m || mark || fx) {
         flush();
         color = null;
         const cell = m ? `<span style="color:${esc(m.color)}">${esc(m.glyph)}</span>`
           : p ? entHtml(p) : `<span style="color:${c ?? 'inherit'}">${tile ? esc(tile.glyph) : ' '}</span>`;
-        html += mark ? `<span class="${mark}">${cell}</span>` : cell;
+        const cls = [mark, fx].filter(Boolean).join(' ');
+        html += cls ? `<span class="${cls}">${cell}</span>` : cell;
         continue;
       }
       if (c !== color) { flush(); color = c; }
@@ -246,10 +300,16 @@ function render() {
   const winded = Math.ceil((windedEnd - Date.now()) / 1000);
   const run = self?.running ? `<span class="run-on">[CORRIENDO · aliento ${left}/${self.breath.max}${left ? '' : ', tirando Con'}]</span> `
     : winded > 0 ? `<span class="log-warn">[SIN ALIENTO ${winded} s]</span> ` : '';
-  const flags = run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
+  // Verbo en -ar → gerundio: talar → TALANDO, picar → PICANDO.
+  const working = work ? `<span class="work-on">[${work.verb.slice(0, -2).toUpperCase()}ANDO ${Math.max(0, Math.ceil((work.end - Date.now()) / 1000))} s]</span> ` : '';
+  const resting = self?.resting ? '<span class="rest-on">[DESCANSANDO]</span> ' : '';
+  const fat = s?.fatigue, load = s?.load;
+  const tired = fat?.state ? `<span class="${fat.state === 2 ? 'log-death' : 'log-warn'}">[${fat.state === 2 ? 'EXHAUSTO' : 'FATIGADO'} ${fat.value}]</span> ` : '';
+  const carry = load?.tier ? `<span class="${load.tier >= 2 ? 'log-warn' : 'work-on'}">[CARGA ${load.name.toUpperCase()} ${Math.round(load.lb)}/${load.heavy} lb]</span> ` : '';
+  const flags = working + resting + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
     + (s?.ghost ? '<span class="log-death">[FANTASMA]</span> ' : self?.down ? '<span class="log-death">[EN EL SUELO]</span> ' : '');
   $('status').innerHTML = `${esc(me.name)}  ${hp}${flags} (${me.x},${me.y})   `
-    + esc(overlay?.hint?.() ?? 'mover: hjkl yubn (mantener) · R: correr · !: combate · s: sigilo · r: robar · f/F: disparar/arrojar · g: recoger · d: soltar · w/W: empuñar/ponerse · i: inventario · @: hoja · t: chat');
+    + esc(overlay?.hint?.() ?? 'mover: hjkl yubn (mantener) · c: talar/picar · C: fabricar · z: descansar · R: correr · !: combate · s: sigilo · r: robar · f/F: disparar/arrojar · g: recoger · d: soltar · w/W: empuñar/ponerse · i: inventario · @: hoja · t: chat');
   $('players').innerHTML = online
     .map((name) => `<li class="${name === me.name ? 'me' : ''}">@ ${esc(name)}</li>`).join('');
 
@@ -340,6 +400,12 @@ const MAP_KEYS = {
   s: () => send({ t: 'sneak' }),
   R: () => send({ t: 'run' }),
   r: () => ui.open(directionPrompt('¿Robar en qué dirección?', (dx, dy) => send({ t: 'steal', dx, dy }))),
+  c: () => ui.open(directionPrompt('¿Talar o picar en qué dirección? (hacha: árboles · pico: rocas y montaña)', (dx, dy) => send({ t: 'work', dx, dy }))),
+  // Fabricar: las recetas que colocan algo (fogata) piden después la dirección.
+  C: () => ui.open(craftMenu(ui, () => recipes, (r) => (r.place
+    ? directionPrompt(`¿Dónde: ${r.name.toLowerCase()}?`, (dx, dy) => send({ t: 'craft', key: r.key, dx, dy }))
+    : send({ t: 'craft', key: r.key })))),
+  z: () => send({ t: 'rest' }),
   f: () => ui.aim('fire'),
   F: () => ui.open(throwMenu(ui)),
 };

@@ -3,8 +3,9 @@
 import { menu, letterFor } from './menu.js';
 import { esc } from './keys.js';
 
-const GROUPS = { arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición' };
-const ORDER = ['arma', 'armadura', 'escudo', 'municion'];
+const GROUPS = { arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', material: 'Materiales' };
+const ORDER = ['arma', 'armadura', 'escudo', 'municion', 'material'];
+const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña' };
 
 // Nombre con cantidad ("20 flechas").
 const named = (c, qty) => (qty > 1 ? `${qty} ${c.plural ?? c.name}` : c.name);
@@ -26,8 +27,11 @@ function stats(it) {
     const reach = it.ammo ? [`A distancia: incremento ${it.range} pies, alcance ${it.fireTiles} casillas; dispara ${it.ammo}s`]
       : it.thrown ? [`Arrojadiza: incremento ${it.range} pies, alcance ${it.throwTiles} casillas`] : [];
     return [`Arma ${it.prof}, ${it.hands === 2 ? 'a dos manos' : it.light ? 'ligera' : 'a una mano'}`,
-      `Daño ${it.dmg} (${it.dmgType}), crítico ${crit(it.crit)}`, ...reach, `Peso ${it.lb} lb, coste ${it.cost}`];
+      `Daño ${it.dmg} (${it.dmgType}), crítico ${crit(it.crit)}`, ...reach,
+      ...(it.tool ? [`Herramienta (${it.tool}): sirve para ${TOOLS[it.tool]} con c, basta con llevarla`] : []),
+      `Peso ${it.lb} lb, coste ${it.cost}`];
   }
+  if (it.cat === 'material') return [`Material: se obtiene con los oficios (c) o fabricando (C)`, `Peso ${it.lb} lb`];
   if (it.cat === 'municion') return [`Munición (${it.ammo}): se dispara con f`, `Peso ${it.lb} lb, coste ${it.cost}`];
   return [
     it.cat === 'armadura' ? `Armadura ${it.weight}` : 'Escudo',
@@ -39,8 +43,9 @@ function stats(it) {
 
 // ctx: { self(), catalog(), send(msg), open(view) }  (open(null) cierra el panel)
 export function inventoryMenu(ctx) {
+  const load = () => ctx.self()?.sheet?.load;
   const inv = menu({
-    title: 'Inventario',
+    get title() { const l = load(); return l ? `Inventario — ${Math.round(l.lb)} / ${l.heavy} lb (carga ${l.name})` : 'Inventario'; },
     items: () => rows(ctx.self()?.items ?? [], ctx.catalog()),
     help: 'letra o Enter: ver objeto · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
     onPick: (row) => ctx.open(itemView(ctx, row.id, inv)),
@@ -86,7 +91,7 @@ function itemView(ctx, id, back) {
       const c = ctx.catalog()[it.base];
       return `<div class="menu-title ${it.equipped ? 'eq' : ''}">${esc(c.name)}${it.equipped ? ' (equipado)' : ''}</div>`
         + stats(c).map((l) => `<div>${esc(l)}</div>`).join('')
-        + `<div class="menu-help">${c.cat === 'municion' ? '' : `${equipKey(c.cat)} / Enter: ${it.equipped ? 'quitar' : c.cat === 'arma' ? 'empuñar' : 'ponerse'} · `}F: arrojar · d: soltar · Esc: volver</div>`;
+        + `<div class="menu-help">${c.cat === 'municion' || c.cat === 'material' ? '' : `${equipKey(c.cat)} / Enter: ${it.equipped ? 'quitar' : c.cat === 'arma' ? 'empuñar' : 'ponerse'} · `}F: arrojar · d: soltar · Esc: volver</div>`;
     },
   };
 }

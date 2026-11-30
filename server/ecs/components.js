@@ -26,3 +26,5 @@ export const Pile = { items: [] };                  // objetos en el suelo: [{id
 export const Sneaking = { nextCheck: [] };          // modo sigilo (tecla s): mitad de velocidad, intenta ocultarse
 export const Running = {};                          // corriendo (tecla R): ×4 velocidad, sin atacar, desprevenido
 export const Hidden = {};                           // oculto: solo lo ven quienes lo detectaron (world.spotted)
+export const Working = { x: [], y: [], until: [] }; // trabajando el tile (x, y) (tecla c) hasta `until` (ms)
+export const Resting = {};                          // descansando junto a una fogata (tecla z): cura más rápido

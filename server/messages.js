@@ -5,6 +5,7 @@
 // Tipos de log: sys, info, warn, combat, hit, miss, hurt, dodge, kill, death, xp, level.
 import { signed, ABILITY_NAMES } from './rules/dnd.js';
 import { COMPETENCES, SKILLS, FEATS, STUDY_ROUNDS, SKILL_CAP } from './rules/progression.js';
+import { itemName } from './rules/items.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const toA = (name) => (name.startsWith('el ') ? `al ${name.slice(3)}` : `a ${name}`); // "a el" → "al"
@@ -101,6 +102,43 @@ const FORMAT = {
   winded: (e, v) => (v === e.b
     ? { kind: 'warn', text: `Te quedas sin aliento (Con ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}): descansa ${e.secs} s antes de volver a correr.` }
     : { kind: 'info', text: `${cap(e.bName)} se detiene, jadeando.` }),
+  // Oficios (tecla c). La tirada: d20 + oficio contra la CD del tile.
+  workStart: (e) => ({ kind: 'info', text: `Empiezas a ${e.verb} (${e.tile}): ${e.secs} s. Moverte o pelear lo interrumpe.` }),
+  workStop: () => ({ kind: 'warn', text: 'Dejas de trabajar.' }),
+  workFail: (e) => ({ kind: 'miss', text: `No logras ${e.verb} (${e.tile}): ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}. Puedes volver a intentarlo.` }),
+  harvest(e, v) {
+    const got = itemName(e.item, e.qty);
+    const did = e.verb === 'talar' ? 'tala' : 'pica';
+    if (v !== e.a) return { kind: 'info', text: `${cap(e.aName)} ${did} (${e.tile}) y obtiene ${got}.` };
+    const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
+    const left = e.into ? '' : ' La roca todavía da más.';
+    return { kind: 'hit', text: `${cap(did)}s (${e.tile}, ${tirada}): obtienes ${got}, a tus pies.${left}` };
+  },
+  // Supervivencia: fabricar (tecla C, rules/recipes.js) y descansar junto a la fogata (tecla z).
+  craft(e, v) {
+    const what = e.item ? itemName(e.item) : e.placed;
+    if (v !== e.a) return e.placed ? { kind: 'info', text: `${cap(e.aName)} enciende una ${e.placed}.` } : null;
+    const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
+    return { kind: 'hit', text: e.key === 'avivar'
+      ? `Avivas el fuego (${tirada}): arderá un buen rato más.`
+      : `Fabricas ${what} (${tirada}).${e.placed ? ' Pulsa z a su lado para descansar.' : ''}` };
+  },
+  craftFail(e) {
+    const lost = e.lost ? ` Pierdes ${Object.entries(e.lost).map(([b, n]) => itemName(b, n)).join(', ')}.` : ' No pierdes nada.';
+    return { kind: 'miss', text: `No logras ${e.name.toLowerCase()}: ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}.${lost}` };
+  },
+  restStart: (e, v) => (v === e.a
+    ? { kind: 'info', text: 'Te sientas junto al fuego a descansar: te curas más rápido. Moverte o pelear lo interrumpe.' }
+    : { kind: 'info', text: `${cap(e.aName)} se sienta junto al fuego.` }),
+  // Agotamiento (rules/load.js): cambios de estado. Los demás solo ven cuando alguien queda exhausto.
+  fatigue(e, v) {
+    if (v !== e.a) return e.state === 2 ? { kind: 'info', text: `${cap(e.aName)} se tambalea, exhausto.` } : null;
+    if (e.state === 2) return { kind: 'warn', text: 'Estás EXHAUSTO: −6 a Fuerza y Destreza, vas a media velocidad y no puedes correr ni trabajar. Descansa junto a una fogata (z).' };
+    if (e.state === 1 && e.prev === 0) return { kind: 'warn', text: 'Estás FATIGADO: −2 a Fuerza y Destreza y no puedes correr. Descansa junto a una fogata (z).' };
+    if (e.state === 1) return { kind: 'info', text: 'Ya no estás exhausto, pero sigues fatigado.' };
+    return { kind: 'info', text: 'Ya no estás fatigado.' };
+  },
+  restStop: (e) => ({ kind: 'warn', text: e.fireOut ? 'La fogata se apagó: dejas de descansar.' : 'Dejas de descansar.' }),
 };
 
 // Mensaje {kind, text} del evento para el jugador `viewer`, o null.

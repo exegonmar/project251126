@@ -4,7 +4,7 @@
 // { v: 2, race, ab: {fue,des,con,int,sab,car}, level, hdHp, hp, xp,
 //   skillXp: {habilidad: XP}, skillUsed: {habilidad: ms del último uso}, skillLock: [habilidades bloqueadas],
 //   abilityPoints (puntos de característica sin gastar), prof: [competencias de armadura/escudo],
-//   profPractice: {competencia: puntos}, ghost }
+//   profPractice: {competencia: puntos}, ghost, fatigue (agotamiento 0–100, rules/load.js) }
 // xp = toda la XP ganada (no baja aunque una habilidad pierda rangos): da el nivel.
 // hdHp = suma de los dados de golpe tirados (sin Con): los PG máximos se recalculan si cambia la Con.
 // Personajes sin `v: 2` (formato anterior) se vuelven a crear (needsCharacter).
@@ -15,6 +15,7 @@ import {
 } from './progression.js';
 import { UNARMED, rangeIncrement, isImprovised } from './items.js';
 import { titleOf, styleOf, STYLES, TIER_AT } from './titles.js';
+import { LOADS, FATIGUE_PENALTY, FATIGUE_NAMES, fatigueState, limits } from './load.js';
 
 export const VERSION = 2;
 export const ROUND_MS = 1500;          // 1 asalto en tiempo real (D&D: 6 s). Base de ataques y velocidades.
@@ -148,7 +149,7 @@ export const hpMax = (s) => Math.max(level(s), s.hdHp + level(s) * mod(s.ab.con)
 
 export function saves(s) {
   const base = CLASS.save(s.level);
-  return { fort: base + mod(s.ab.con), ref: base + mod(s.ab.des), vol: base + mod(s.ab.sab) };
+  return { fort: base + mod(s.ab.con), ref: base + mod(eff(s, 'des')), vol: base + mod(s.ab.sab) };
 }
 
 const knows = (s, key) => s.prof.includes(key);
@@ -189,6 +190,7 @@ export function migrateCharacter(s) {
   s.abilityPoints ??= 0;
   s.prof ??= [...STARTING_COMPETENCES];
   s.profPractice ??= {};
+  s.fatigue ??= 0;
   return s;
 }
 
@@ -242,7 +244,13 @@ export function practiceCompetence(s, key) {
 export const sneakDice = (s) => Math.ceil(ranks(s, 'apunalar') / 2);
 
 // Correr (acción de 3.5): ×4 la velocidad, ×3 con armadura pesada; la dote Correr suma 1.
-export const runMultiplier = (s, eq) => (eq.armor?.weight === 'pesada' ? 3 : 4) + (hasFeat(s, 'correr') ? 1 : 0);
+// La carga pesada también deja en ×3 (LOADS[].run).
+export const runMultiplier = (s, eq) =>
+  Math.min(eq.armor?.weight === 'pesada' ? 3 : 4, LOADS[eq.load ?? 0].run ?? 4) + (hasFeat(s, 'correr') ? 1 : 0);
+// Fatigado o exhausto no se puede correr (3.5).
+export const canRun = (s) => fatigueState(s) === 0;
+// Característica efectiva: Fue y Des bajan con el agotamiento (FATIGUE_PENALTY); las demás, no.
+export const eff = (s, a) => s.ab[a] - (a === 'fue' || a === 'des' ? FATIGUE_PENALTY[fatigueState(s)] : 0);
 // Tirada de Con para seguir corriendo pasados tantos asaltos como la Con: CD 10 + asaltos de más.
 // Aguante (dote, o la del bloque de una criatura) da +4.
 function conCheck(con, endurance, extra) {
@@ -257,9 +265,12 @@ export const deathAttackDC = (s) => 10 + sneakDice(s) + mod(s.ab.int);
 // (si la habilidad lo aplica).
 export function skillBonus(s, eq, key) {
   const sk = SKILLS[key];
-  const armor = sk.armor ? (eq.armor?.penalty ?? 0) + (eq.shield?.penalty ?? 0) : 0;
-  return ranks(s, key) + mod(s.ab[sk.ab]) + armor;
+  // Armadura + escudo y carga no se suman: cuenta el peor penalizador.
+  const armor = sk.armor ? Math.min((eq.armor?.penalty ?? 0) + (eq.shield?.penalty ?? 0), LOADS[eq.load ?? 0].penalty ?? 0) : 0;
+  return ranks(s, key) + mod(eff(s, sk.ab)) + armor;
 }
+// Oficios: duración de un trabajo (ms) según el rango de su habilidad. Rango 5 = la mitad, 20 = la quinta parte.
+export const workMs = (base, rank) => Math.round(base / (1 + rank / 5));
 // Percepción de un jugador (Avistar y Escuchar no son habilidades entrenables): Sab + ½ nivel.
 export const perception = (s) => mod(s.ab.sab) + Math.floor(level(s) / 2);
 // Criaturas: el total de su bloque.
@@ -271,13 +282,17 @@ export const weaponSkill = (mode) => (mode === 'fire' ? 'tiro_con_arco' : mode =
 // −4 con un arma marcial sin rangos suficientes en su habilidad.
 const untrained = (s, w, skill) => w.prof === 'marcial' && ranks(s, skill) < MARTIAL_RANKS;
 
-// Perfil de combate de un personaje con su equipo ({weapon, armor, shield} del catálogo o null).
+// Perfil de combate de un personaje con su equipo ({weapon, armor, shield} del catálogo o null, y load: índice
+// de LOADS). La carga limita la Des a la CA y la velocidad como una armadura; el agotamiento baja Fue y Des
+// (eff) y, exhausto, la velocidad a la mitad.
 // Con un arma de proyectiles (arco, ballesta, honda) en la mano, el cuerpo a cuerpo es a puñetazos.
 // Ataque = rangos de Cuerpo a cuerpo (hacen de ataque base) + Fue.
 export function characterProfile(s, eq) {
   const w = eq.weapon && !eq.weapon.ammo ? eq.weapon : UNARMED, { armor, shield } = eq;
-  const str = mod(s.ab.fue), dex = mod(s.ab.des);
-  const dexAc = Math.min(dex, armor?.maxDex ?? Infinity, shield?.maxDex ?? Infinity);
+  const str = mod(eff(s, 'fue')), dex = mod(eff(s, 'des')), load = LOADS[eq.load ?? 0];
+  const dexAc = Math.min(dex, armor?.maxDex ?? Infinity, shield?.maxDex ?? Infinity, load.maxDex ?? Infinity);
+  const armorSpeed = armor && armor.weight !== 'ligera' ? armor.speed : BASE_SPEED;
+  const speed = Math.min(armorSpeed, load.speed ?? BASE_SPEED) / (fatigueState(s) === 2 ? 2 : 1);
   const ac = 10 + (armor?.ac ?? 0) + (shield?.ac ?? 0) + dexAc;
   // Competencias de armadura/escudo que le faltan (se practican al ser atacado; ver systems.js).
   const missing = {
@@ -294,7 +309,7 @@ export function characterProfile(s, eq) {
   return {
     ac, flat: ac - Math.max(0, dexAc), acParts: { armor: armor?.ac ?? 0, shield: shield?.ac ?? 0, dex: dexAc },
     atk, base, skill, dmg: withBonus(w.dmg, strDmg), crit: w.crit, weapon: w.name, verb: null,
-    init: dex, speed: armor && armor.weight !== 'ligera' ? armor.speed : BASE_SPEED, missing,
+    init: dex, speed, missing,
   };
 }
 
@@ -305,8 +320,8 @@ export function characterProfile(s, eq) {
 export function rangedProfile(s, eq, w, mode, tiles) {
   const base = characterProfile(s, eq);
   const improvised = isImprovised(w, mode);
-  const skill = weaponSkill(mode), str = mod(s.ab.fue);
-  let atk = ranks(s, skill) + mod(s.ab.des) - 2 * Math.floor((tiles - 1) / rangeIncrement(w, mode));
+  const skill = weaponSkill(mode), str = mod(eff(s, 'fue'));
+  let atk = ranks(s, skill) + mod(eff(s, 'des')) - 2 * Math.floor((tiles - 1) / rangeIncrement(w, mode));
   if (improvised || untrained(s, w, skill)) atk -= 4;
   if (base.missing.armor) atk += eq.armor.penalty;
   if (base.missing.shield) atk += eq.shield.penalty;
@@ -356,7 +371,9 @@ export function sheet(s, eq) {
     ranged: eq.weapon?.ammo ? rangedSheet(s, eq) : null,
     ac: p.ac, acParts: p.acParts, atk: p.atk, base: p.base, dmg: p.dmg, crit: p.crit, weapon: p.weapon,
     init: p.init, speed: p.speed, saves: saves(s), perception: perception(s),
-    abilities: ABILITIES.map((a) => ({ key: a, name: ABILITY_NAMES[a], score: s.ab[a], mod: mod(s.ab[a]) })),
+    abilities: ABILITIES.map((a) => ({ key: a, name: ABILITY_NAMES[a], score: s.ab[a], eff: eff(s, a), mod: mod(eff(s, a)) })),
+    load: { lb: eq.lb ?? 0, ...limits(s.ab.fue), tier: eq.load ?? 0, name: LOADS[eq.load ?? 0].name },
+    fatigue: { value: Math.floor(s.fatigue ?? 0), state: fatigueState(s), name: FATIGUE_NAMES[fatigueState(s)], penalty: FATIGUE_PENALTY[fatigueState(s)] },
     abilityPoints: s.abilityPoints,
     skills: Object.entries(SKILLS).map(([key, k]) => {
       const xp = s.skillXp[key] ?? 0, r = rankOf(xp);

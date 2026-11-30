@@ -36,6 +36,10 @@ export const SKILLS = {
   correr:          { name: 'Correr', ab: 'con', group: 'Movimiento' },
   esconderse:      { name: 'Esconderse', ab: 'des', armor: true, group: 'Sigilo' },
   robar:           { name: 'Robar', ab: 'des', armor: true, group: 'Criminalidad' },
+  // Oficios: se usan trabajando el mundo (tecla c) con la herramienta del tile (`work` en world/tiles.js).
+  lenador:         { name: 'Leñador', ab: 'fue', group: 'Oficios' },
+  minero:          { name: 'Minero', ab: 'fue', group: 'Oficios' },
+  supervivencia:   { name: 'Supervivencia', ab: 'sab', group: 'Oficios' }, // fabricar (tecla C, RECIPES)
 };
 // Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
 // lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).
@@ -53,22 +57,32 @@ export const STUDY_ROUNDS = 3;  // asaltos de estudio para el golpe mortal
 export const WINDED_ROUNDS = 10; // sin aliento: asaltos de descanso (15 s; en 3.5 es 1 minuto)
 
 // Arquetipos al crear el personaje: la tirada (6 × 4d6, ordenada de mayor a menor) se reparte en `order`;
-// `kit` se entrega (armas, armaduras y escudos equipados) y cada habilidad de `skills` empieza en rango 1.
+// `kit` se entrega (el primer objeto de cada ranura, equipado; todos traen hachuela y pico ligero para los oficios) y cada habilidad de `skills` empieza en rango 1.
 export const ARCHETYPES = {
   guerrero: {
     name: 'Guerrero', text: 'cuerpo a cuerpo con maza ligera, escudo y armadura de cuero',
-    order: ['fue', 'con', 'des', 'sab', 'int', 'car'], kit: ['maza_ligera', 'escudo_ligero_de_madera', 'cuero'], skills: ['cuerpo_a_cuerpo'],
+    order: ['fue', 'con', 'des', 'sab', 'int', 'car'], kit: ['maza_ligera', 'escudo_ligero_de_madera', 'cuero', 'hachuela', 'pico_ligero'], skills: ['cuerpo_a_cuerpo'],
   },
   arquero: {
     name: 'Arquero', text: 'arco corto, flechas, daga y armadura de cuero',
-    order: ['des', 'sab', 'con', 'fue', 'int', 'car'], kit: ['arco_corto', 'flechas', 'daga', 'cuero'], skills: ['tiro_con_arco'],
+    order: ['des', 'sab', 'con', 'fue', 'int', 'car'], kit: ['arco_corto', 'flechas', 'daga', 'cuero', 'hachuela', 'pico_ligero'], skills: ['tiro_con_arco'],
   },
   picaro: {
     name: 'Pícaro', text: 'daga y armadura de cuero; sabe esconderse y robar',
-    order: ['des', 'int', 'car', 'con', 'sab', 'fue'], kit: ['daga', 'cuero'], skills: ['robar', 'esconderse'],
+    order: ['des', 'int', 'car', 'con', 'sab', 'fue'], kit: ['daga', 'cuero', 'hachuela', 'pico_ligero'], skills: ['robar', 'esconderse'],
   },
   asesino: {
     name: 'Asesino', text: 'daga y armadura de cuero; sabe esconderse y apuñalar',
-    order: ['des', 'fue', 'int', 'con', 'sab', 'car'], kit: ['daga', 'cuero'], skills: ['apunalar', 'esconderse'],
+    order: ['des', 'fue', 'int', 'con', 'sab', 'car'], kit: ['daga', 'cuero', 'hachuela', 'pico_ligero'], skills: ['apunalar', 'esconderse'],
+  },
+  // Oficios: la herramienta grande va primero (queda empuñada); es marcial, así que pelea con −4 hasta tener
+  // rango en Cuerpo a cuerpo.
+  lenador: {
+    name: 'Leñador', text: 'hacha de batalla y armadura de cuero; sabe talar árboles',
+    order: ['fue', 'con', 'des', 'sab', 'int', 'car'], kit: ['hacha_de_batalla', 'cuero', 'pico_ligero'], skills: ['lenador'],
+  },
+  minero: {
+    name: 'Minero', text: 'pico pesado y armadura de cuero; sabe picar roca y mineral',
+    order: ['fue', 'con', 'sab', 'des', 'int', 'car'], kit: ['pico_pesado', 'cuero', 'hachuela'], skills: ['minero'],
   },
 };

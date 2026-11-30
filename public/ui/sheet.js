@@ -50,9 +50,11 @@ export function sheetView(ui, name) {
         `Ataque ${sg(s.atk)}  (Cuerpo a cuerpo ${s.base})  con ${esc(s.weapon)}: ${esc(s.dmg)}, crítico ${s.crit[0] < 20 ? `${s.crit[0]}–20` : '20'}/×${s.crit[1]}`,
         ...(s.ranged ? [`A distancia ${sg(s.ranged.atk)} con ${esc(s.ranged.weapon)}: ${esc(s.ranged.dmg)}, crítico ${s.ranged.crit[0] < 20 ? `${s.ranged.crit[0]}–20` : '20'}/×${s.ranged.crit[1]}, incremento ${s.ranged.range} pies (−2 por cada uno), alcance ${s.ranged.max} casillas`] : []),
         `Iniciativa ${sg(s.init)}   Velocidad ${s.speed} pies   Percepción ${sg(s.perception)}`,
+        `Carga ${Math.round(s.load.lb)} lb: ${esc(s.load.name)}   (ligera hasta ${s.load.light}, media hasta ${s.load.medium}, máximo ${s.load.heavy} lb)`,
+        `Agotamiento ${s.fatigue.value} / 100: ${esc(s.fatigue.name)}${s.fatigue.penalty ? ` (−${s.fatigue.penalty} Fue y Des, no corres${s.fatigue.state === 2 ? ', media velocidad, no trabajas' : ''})` : ''}   fatigado desde 50, exhausto desde 90`,
         `Salvaciones: Fortaleza ${sg(s.saves.fort)}  Reflejos ${sg(s.saves.ref)}  Voluntad ${sg(s.saves.vol)}`,
         `<div class="menu-group">Características</div>${s.abilityPoints ? `<span class="log-level">Tienes ${s.abilityPoints} punto${s.abilityPoints > 1 ? 's' : ''} para repartir: pulsa +</span>` : 'Se ganan puntos en los niveles 4, 8, 12, 16 y 20'}`,
-        ...s.abilities.map((a) => `${pad(a.name, 13)} ${pad(a.score, 3)} (${sg(a.mod)})`),
+        ...s.abilities.map((a) => `${pad(a.name, 13)} ${pad(a.score, 3)} (${sg(a.mod)})${a.eff !== a.score ? `  <span class="log-warn">${a.eff} por el agotamiento</span>` : ''}`),
         `<div class="menu-group">Habilidades</div>Rangos ${s.totalRanks} / ${s.skillCap} en total (al pasarlo baja la menos usada que no esté bloqueada)`,
         ...s.skills.map((k, i) => {
           const bar = k.progress === null ? 'máximo' : k.waiting ? 'esperando: tope total' : `${k.progress} %`;

@@ -8,6 +8,8 @@
 // Munición:  ammo (tipo), stack (cantidad de una pila nueva), plural
 // Armaduras: weight (ligera/media/pesada), ac, maxDex, penalty (penalizador de armadura), arcane (%), speed (pies)
 // Escudos:   ac, maxDex (null = sin límite), penalty, arcane
+// Herramientas: tool ('hacha'/'pico') en armas que además sirven para un oficio (ver `work` en world/tiles.js)
+// Materiales: cat 'material', stack 1 (se juntan en una pila al recogerlos)
 
 const W = (name, prof, hands, dmg, crit, dmgType, cost, lb, light = false, extra = {}) =>
   ({ name, cat: 'arma', glyph: ')', color: '#ccc', prof, hands, light, dmg, crit, dmgType, cost, lb, ...extra });
@@ -15,6 +17,7 @@ const M = (name, plural, ammo, cost, lb) =>
   ({ name, plural, cat: 'municion', glyph: '(', color: '#db8', ammo, stack: 20, cost, lb });
 const A = (name, weight, ac, maxDex, penalty, arcane, speed, cost, lb) =>
   ({ name, cat: 'armadura', glyph: '[', color: '#c96', weight, ac, maxDex, penalty, arcane, speed, cost, lb });
+const R = (name, plural, glyph, color, lb) => ({ name, plural, cat: 'material', glyph, color, stack: 1, cost: '—', lb });
 const S = (name, ac, maxDex, penalty, arcane, cost, lb) =>
   ({ name, cat: 'escudo', glyph: '[', color: '#a73', ac, maxDex, penalty, arcane, cost, lb });
 
@@ -28,7 +31,10 @@ export const ITEMS = {
   ballesta_ligera:    W('ballesta ligera', 'sencilla', 2, '1d8', [19, 2], 'perforante', '35 po', 4, false, { range: 80, ammo: 'virote', strDmg: 'none' }),
   espada_corta:       W('espada corta', 'marcial', 1, '1d6', [19, 2], 'perforante', '10 po', 2, true),
   espada_larga:       W('espada larga', 'marcial', 1, '1d8', [19, 2], 'cortante', '15 po', 4),
-  hacha_de_batalla:   W('hacha de batalla', 'marcial', 1, '1d8', [20, 3], 'cortante', '10 po', 6),
+  hacha_de_batalla:   W('hacha de batalla', 'marcial', 1, '1d8', [20, 3], 'cortante', '10 po', 6, false, { tool: 'hacha' }),
+  hachuela:           W('hachuela', 'marcial', 1, '1d6', [20, 3], 'cortante', '6 po', 3, true, { tool: 'hacha' }),
+  pico_ligero:        W('pico ligero', 'marcial', 1, '1d4', [20, 4], 'perforante', '4 po', 3, true, { tool: 'pico' }),
+  pico_pesado:        W('pico pesado', 'marcial', 1, '1d6', [20, 4], 'perforante', '8 po', 6, false, { tool: 'pico' }),
   espadon:            W('espadón', 'marcial', 2, '2d6', [19, 2], 'cortante', '50 po', 8),
   arco_corto:         W('arco corto', 'marcial', 2, '1d6', [20, 3], 'perforante', '30 po', 2, false, { range: 60, ammo: 'flecha', strDmg: 'penalty' }),
   arco_largo:         W('arco largo', 'marcial', 2, '1d8', [20, 3], 'perforante', '75 po', 3, false, { range: 100, ammo: 'flecha', strDmg: 'penalty' }),
@@ -46,6 +52,10 @@ export const ITEMS = {
 
   escudo_ligero_de_madera: S('escudo ligero de madera', 1, null, -1, 5, '3 po', 5),
   escudo_pesado_de_madera: S('escudo pesado de madera', 2, null, -2, 15, '7 po', 10),
+
+  tronco:             R('tronco', 'troncos', '=', '#a73', 10),
+  piedra:             R('piedra', 'piedras', '*', '#aaa', 5),
+  pedernal:           R('pedernal', 'pedernales', '*', '#ddc', 1),
 };
 
 // Golpe desarmado (no es un objeto: se usa si no hay arma empuñada).
@@ -63,12 +73,17 @@ for (const it of Object.values(ITEMS)) {
 export const rangeIncrement = (it, mode) => (mode === 'fire' || it.thrown ? it.range : IMPROVISED_RANGE) / 5; // casillas
 export const isImprovised = (it, mode) => mode === 'throw' && !it.thrown;
 
+// Peso total (lb) de una lista de objetos [{base, qty}].
+export const weightOf = (items) => items.reduce((t, i) => t + (ITEMS[i.base]?.lb ?? 0) * i.qty, 0);
+
 // Nombre con cantidad: "flecha", "20 flechas".
 export const itemName = (base, qty = 1) => (qty > 1 ? `${qty} ${ITEMS[base].plural ?? ITEMS[base].name}` : ITEMS[base].name);
 
-export const CATEGORY_ORDER = ['arma', 'armadura', 'escudo', 'municion'];
+export const CATEGORY_ORDER = ['arma', 'armadura', 'escudo', 'municion', 'material'];
 const SLOT = { arma: 'weapon', armadura: 'armor', escudo: 'shield' };
 export const slotOf = (base) => SLOT[ITEMS[base]?.cat];
+// ¿Lleva en el inventario (equipada o no) una herramienta de tipo `tool`?
+export const hasTool = (items, tool) => items.some((i) => ITEMS[i.base]?.tool === tool);
 
 // Objetos equipados de un inventario [{id, base, equipped, qty}] → {weapon, armor, shield} (datos del catálogo o null).
 export function equipped(items) {
