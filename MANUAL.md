@@ -6,7 +6,7 @@ Un mundo enorme en ASCII que se juega en el navegador, con otros jugadores, en t
 
 ## 1. Primeros pasos
 - **Cuenta**: al entrar por primera vez te registras con un usuario y una contraseña. Una cuenta solo puede estar conectada en un lugar a la vez.
-- **Personaje**: la primera vez que entras eliges **cómo quieres empezar** (guerrero, arquero, pícaro, asesino, leñador o minero) y se tiran tus características (ver §3). Recibes el equipo de ese comienzo ya puesto. No es una clase: después entrenas lo que quieras.
+- **Personaje**: la primera vez que entras eliges **cómo quieres empezar** (guerrero, arquero, pícaro, asesino, leñador, minero o cazador) y se tiran tus características (ver §3). Recibes el equipo de ese comienzo ya puesto. No es una clase: después entrenas lo que quieras.
 - **Pantalla**: el mapa ocupa casi todo; a la derecha está el **chat y registro**, donde también aparece todo lo que pasa en combate, con colores según el tipo de mensaje.
 - **Lo que ves**: solo ves lo que está en tu campo de visión (unos 20 m). Lo que ya viste y ahora no ves queda dibujado en gris. Montañas, árboles, rocas, juncos y muros tapan la vista. Tú eres `@`.
 - **Barra de estado**: tu nombre, PG (verde, amarillo o rojo según cuánto te queda), nivel, y avisos: `[COMBATE]` si el modo combate está activo, `[EN EL SUELO]` si caíste, `[FANTASMA]` si moriste, `[FATIGADO n]`/`[EXHAUSTO n]` según tu agotamiento y `[CARGA MEDIA]`/`[CARGA PESADA]` con el peso que llevas.
@@ -46,7 +46,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 ### Qué te dice el mapa (animaciones)
 - **Lo que estás trabajando parpadea**: el árbol o la roca que talas o picas se ilumina y se apaga mientras dura el trabajo. También ves parpadear lo que trabajan los demás.
 - **Destellos**: la casilla de quien recibe un golpe destella en **rojo**; un ataque fallado, en **gris**; quien cae al suelo, en **naranja**; quien muere, en **blanco**.
-- **Estados**: el símbolo de alguien **en el suelo** alterna con `↓`; el de alguien **descansando**, con `z` azul; el de alguien **exhausto**, con `~` gris; el de alguien **fatigado** parpadea en amarillo apagado. **Tu `@` parpadea en rojo** cuando te queda menos de un tercio de tus PG.
+- **Estados**: el símbolo de alguien **en el suelo** alterna con `↓`; **nadando**, con `~` azul; **bajo el agua** parpadea en azul oscuro; **derribado** alterna con `_`; **agarrado** parpadea en naranja; **en un árbol**, en verde; **envenenado o enfermo**, en verde claro (la casilla destella en verde al recibir veneno); el de alguien **descansando**, con `z` azul; el de alguien **exhausto**, con `~` gris; el de alguien **fatigado** parpadea en amarillo apagado. **Tu `@` parpadea en rojo** cuando te queda menos de un tercio de tus PG.
 - **El fuego titila**: una fogata encendida (`&`) cambia entre rojo, naranja y amarillo. Apagada queda **ceniza** (`,` gris).
 
 ### Menús
@@ -74,10 +74,11 @@ Al crear el personaje eliges un punto de partida. Se tiran 6 veces 4 dados de 6 
 | Arquero | Destreza, Sabiduría, Constitución, Fuerza, Inteligencia, Carisma | arco corto, 20 flechas, daga, armadura de cuero | Tiro con arco |
 | Pícaro | Destreza, Inteligencia, Carisma, Constitución, Sabiduría, Fuerza | daga, armadura de cuero | Robar y Esconderse |
 | Asesino | Destreza, Fuerza, Inteligencia, Constitución, Sabiduría, Carisma | daga, armadura de cuero | Apuñalar y Esconderse |
-| Leñador | Fuerza, Constitución, Destreza, Sabiduría, Inteligencia, Carisma | hacha de batalla, armadura de cuero, pico ligero | Leñador |
-| Minero | Fuerza, Constitución, Sabiduría, Destreza, Inteligencia, Carisma | pico pesado, armadura de cuero, hachuela | Minero |
+| Leñador | Fuerza, Constitución, Destreza, Sabiduría, Inteligencia, Carisma | hacha de batalla, armadura de cuero | Leñador |
+| Minero | Fuerza, Constitución, Sabiduría, Destreza, Inteligencia, Carisma | pico pesado, armadura de cuero | Minero |
+| Cazador | Sabiduría, Destreza, Constitución, Fuerza, Inteligencia, Carisma | 3 jabalinas (empuñada una), cuchillo de cazador, armadura de cuero | Cazador |
 
-Los combatientes empiezan además con una **hachuela** y un **pico ligero** para los oficios (§7); el leñador y el minero traen su herramienta grande y la del otro oficio. El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
+Todos empiezan además con **Armadura 1**. El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero y el cuchillo de cazador con el cazador (la daga del pícaro, el asesino y el arquero también despieza, peor). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
 
 El registro te muestra la tirada. **Las características no suben con el uso**: en los niveles 4, 8, 12, 16 y 20 ganas 1 punto que repartes tú (en la hoja, `+`).
 
@@ -91,7 +92,10 @@ Tu título dice **quién eres según tus habilidades**, y sube a medida que te v
 | Hostigador | Lanzar (Correr) | Lanzapiedras, Jabalinero, Hostigador, Mano certera, Maestro lanzador |
 | Pícaro | Robar (Esconderse) | Ratero, Pícaro, Sombra, Maestro ladrón, Príncipe de los ladrones |
 | Asesino | Apuñalar (Esconderse) | Matón a sueldo, Asesino, Daga silenciosa, Segador, La muerte misma |
-| Corredor | Correr | Andariego, Corredor, Mensajero veloz, Pies alados, Viento del camino |
+| Corredor | Correr (y algo de Nadar y Trepar) | Andariego, Corredor, Mensajero veloz, Pies alados, Viento del camino |
+| Cazador | Cazador (y algo de Tiro con arco y Supervivencia) | Trampero, Cazador, Rastreador, Montero, Señor de la caza |
+| Nadador | Nadar (y algo de Correr) | Chapoteador, Nadador, Bracista, Hijo del río, Señor de las mareas |
+| Explorador | Trepar (y algo de Nadar y Correr) | Caminante, Explorador, Batidor, Pionero, Señor de los caminos |
 | Leñador | Leñador | Hachero, Leñador, Talador, Señor del bosque, Gigante de los bosques |
 | Minero | Minero | Picapedrero, Minero, Cantero, Maestro minero, Corazón de la montaña |
 | Superviviente | Supervivencia (y algo de Leñador) | Acampante, Superviviente, Guardián del fuego, Hijo de la intemperie, Señor de lo salvaje |
@@ -119,12 +123,17 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Tiro con arco | Destreza | tu ataque con arco, ballesta u honda | disparando |
 | Lanzar | Destreza | tu ataque al arrojar cosas | arrojando |
 | Apuñalar | Destreza | ataque furtivo (+1d6 cada 2 rangos) y golpe mortal | atacando a alguien desprevenido o flanqueado |
+| Armadura | Constitución | competencia con armadura ligera, media y pesada; menos penalizador | recibiendo ataques con armadura puesta |
+| Escudo | Fuerza | competencia con escudos; menos penalizador | recibiendo ataques con escudo |
 | Correr | Constitución | dotes Correr y Aguante | corriendo **en peligro**: en combate o perseguido |
+| Nadar | Fuerza | cruzar lagos, ríos y el mar | nadando |
+| Trepar | Fuerza | subir a los árboles | trepando |
 | Esconderse | Destreza | que no te vean ni te oigan en sigilo | estando oculto mientras alguien intenta descubrirte |
 | Robar | Destreza | quitarle cosas a otro jugador | robando |
 | Leñador | Fuerza | talar árboles más rápido y con menos fallos | talando |
 | Minero | Fuerza | picar roca y montaña más rápido y con menos fallos | picando |
-| Supervivencia | Sabiduría | fabricar pedernal y fogatas con menos fallos | fabricando (`C`) |
+| Supervivencia | Sabiduría | fabricar pedernal, fogatas y asar carne con menos fallos | fabricando (`C`) |
+| Cazador | Sabiduría | despiezar cadáveres más rápido y con menos fallos | despiezando (`c`) |
 
 - **El rango** sube con la XP de la habilidad, con la misma tabla que el nivel: si entrenas una sola cosa, su rango es igual a tu nivel. Repartirte entre muchas cuesta más.
 - **La tirada**: d20 + rango + modificador de la característica. En Esconderse y Robar, la armadura y el escudo restan su penalizador.
@@ -145,6 +154,11 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 
 - Lo talado y lo picado **no vuelve a crecer**. Como siempre, lo fácil deja de enseñar: cuando los árboles ya no te dan XP, toca picar montaña.
 
+### Cazador: despiezar
+- Un animal muerto deja su **cadáver**. Pulsa **`c`** y la dirección del cadáver para **despiezarlo**: necesitas llevar un **cuchillo de cazador** (+2) o una **daga** (más lenta y −2).
+- Tarda según su tamaño (diminuto 3 s, pequeño 6 s, mediano 15 s, grande 30 s, menos con más rangos) y tiras d20 + Cazador + Sabiduría contra 8 / 10 / 12 / 15. Si sale, a tus pies caen la **carne** de la especie, **cuero** y **hueso**; si falla, la mitad de la carne y el cuero se arruina.
+- Los cadáveres grandes pesan mucho (un oso, 600 lb): despiézalos donde caen.
+
 ### Supervivencia: fabricar, fogata y descanso
 - Pulsa **`C`** para abrir el menú de fabricación: cada receta dice qué materiales pide y cuántos llevas. Fabricar tira d20 + Supervivencia + Sabiduría contra la dificultad y gasta un asalto.
 
@@ -153,9 +167,11 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Pedernal | 2 piedras | 10 | 1 pedernal al inventario | pierdes 1 piedra |
 | Fogata | 3 troncos + 1 pedernal | 12 | enciendes una fogata en la casilla que elijas (libre y sin objetos, o sobre ceniza) | no pierdes nada |
 | Avivar | 1 tronco | 5 | la fogata (o la ceniza) vuelve a arder 30 minutos | no pierdes nada |
+| Asar carne | 1 carne cruda, junto a una fogata | 5 | 1 carne asada | se quema la carne |
 
 - Una fogata **arde 30 minutos** y queda en ceniza; avívala con un tronco para que siga. No se puede pisar.
-- **Descansar** (`z`): a **2 casillas o menos** de una fogata encendida, te sientas junto al fuego, **te curas 6 veces más rápido** (tu nivel en PG cada 10 s, siempre fuera de combate) y **se te pasa el agotamiento** (unos 3 minutos de 100 a 0). **Moverte, pelear o trabajar lo interrumpe**, y si el fuego se apaga dejas de descansar.
+- **Descansar** (`z`): a **2 casillas o menos** de una fogata encendida, te sientas junto al fuego y **se te pasa el agotamiento** (unos 3 minutos de 100 a 0). **Moverte, pelear o trabajar lo interrumpe**, y si el fuego se apaga dejas de descansar.
+- **Campamento**: descansando, tu personaje **come solo** lo que lleve cuando se le acaba la comida anterior: primero **carne asada** (alimenta 5 min) y, si no hay, **cruda** (2 min, y puede contagiarte la fiebre). Mientras estás comido **te curas 6 veces más rápido** (tu nivel en PG cada 10 s, fuera de combate); **sin comida, el descanso cura al ritmo normal**. La barra muestra `[CAMPAMENTO · comida n min]` o `[DESCANSANDO · SIN COMIDA]`.
 
 ### Carga y agotamiento
 **Carga**: lo que llevas pesa (todo, también lo que tienes puesto; mira el peso en el título del inventario `i` o en la hoja `@`). Tu Fuerza marca los límites:
@@ -195,14 +211,17 @@ Capacidades especiales que tienes mientras cumplas sus requisitos (si pierdes ra
 ### Competencias
 Saber llevar una armadura o un escudo.
 
-| Competencia | Ataques recibidos para aprenderla | Requiere |
-|---|---|---|
-| Armadura ligera | (se empieza con ella) | — |
-| Armadura media | 150 | Armadura ligera |
-| Armadura pesada | 200 | Armadura media |
-| Escudos | 100 | — |
+Ya no son competencias aparte: son dos **habilidades**, **Armadura** y **Escudo**, que suben **recibiendo ataques** con ese equipo puesto (más cuanto más le cuesta al enemigo fallar; un enemigo que nunca te acierta no te enseña nada). Sus rangos te hacen competente:
 
-- **Sin competencia**, el penalizador de la armadura o el escudo se resta a tu ataque. Cada ataque que recibes con ella puesta cuenta; la hoja muestra el porcentaje y el registro avisa al completarla.
+| Competencia | Hace falta |
+|---|---|
+| Armadura ligera | Armadura 1 (se empieza con ella) |
+| Armadura media | Armadura 4 |
+| Armadura pesada | Armadura 8 |
+| Escudos | Escudo 1 |
+
+- **Sin competencia**, el penalizador de la armadura o el escudo se resta a tu ataque. El registro avisa al ganarla.
+- **Entrenamiento**: cada 4 rangos, la armadura te estorba menos: su penalizador baja 1 (hasta 0) y su Destreza máxima sube 1. Con Escudo, baja 1 el penalizador del escudo. La hoja (`@`) lo muestra.
 - Las **armas** no tienen competencia: cualquiera sabe usar las sencillas. Las **marciales** (espadas, hacha, arcos) dan −4 si no tienes ningún rango en su habilidad (Cuerpo a cuerpo para las de mano, Tiro con arco para los arcos).
 
 ## 6. Combate
@@ -250,6 +269,19 @@ Saber llevar una armadura o un escudo.
   - Si impactas, tira Fortaleza contra 10 + tus dados de furtivo + tu modificador de Inteligencia. Si falla, una criatura muere en el acto y un jugador cae moribundo.
   - Si te descubre o lo pierdes de vista, el estudio vuelve a empezar.
 
+### Nadar y trepar
+- **El agua se puede cruzar nadando**: camina hacia un lago, un charco, un río o el mar. Cada paso tira Nadar + Fuerza contra una dificultad: **10** en lagos y charcos, **15** en ríos y **20** en el mar. La lava no.
+  - Si sale, avanzas, pero a un cuarto de tu velocidad. Si falla, no avanzas.
+  - Si **fallas por 5 o más estando en el agua, te hundes**: aguantas la respiración el doble de tu Constitución en asaltos. Después, cada asalto tiras Constitución y, si fallas, **te ahogas** (pierdes PG). Para salir, muévete: un paso con éxito te devuelve a la superficie.
+  - La armadura pesa el doble al nadar, y cargar más que una carga ligera también resta. **Nadar cansa mucho.**
+  - Nadando no puedes atacar, trabajar ni usar objetos.
+- **Trepar**: camina hacia un árbol y tiras Trepar + Fuerza contra 15. Arriba ves desde ahí, y los animales que no trepan no pueden alcanzarte (la víbora y la rata sí). Si fallas por 5 o más, te caes (1d6). Para bajar, camina a una casilla libre.
+
+### Venenos y enfermedades
+- **Veneno** (víbora): al morderte tiras Fortaleza contra 11. Si fallas, pierdes 1d6 de **Constitución**; al minuto tiras otra vez.
+- **Fiebre de la mugre** (rata terrible): si fallas Fortaleza contra 12 al morderte, la herida "tiene mal aspecto". Unos días de juego después (1 día = 5 minutos) empieza: cada día tiras Fortaleza; si fallas, pierdes 1d3 de Destreza y 1d3 de Constitución. Dos salvaciones seguidas te curan.
+- Lo perdido es **temporal**: recuperas 1 punto de cada característica por día de juego (cada 5 minutos), **5 veces más rápido descansando junto a una fogata**. Bajar la Constitución también baja tus PG máximos. **Si tu Constitución llega a 0, mueres.**
+
 ### Caer y morir
 - **0 PG**: incapacitado. **Por debajo de 0**: moribundo, caes al suelo, no puedes moverte ni atacar y pierdes 1 PG por asalto. Cada asalto tienes un 10 % de dejar de desangrarte. Si te vuelven a golpear, vuelves a desangrarte.
 - **−10 PG**: mueres y te conviertes en **fantasma**. Tus objetos quedan todos en el suelo donde caíste. Los fantasmas atraviesan a los demás, no atacan ni tocan objetos. Todavía no hay forma de revivir fuera de la arena.
@@ -275,7 +307,7 @@ Saber llevar una armadura o un escudo.
 | Pico ligero | marcial | 1 | 1d4 | 20/×4 |
 | Pico pesado | marcial | 1 | 1d6 | 20/×4 |
 
-Las hachas (hachuela, hacha de batalla) y los picos también son **herramientas** para los oficios: basta con llevarlas.
+Las hachas (hachuela, hacha de batalla), los picos y los cuchillos (cuchillo de cazador; la daga también, peor) también son **herramientas** para los oficios: basta con llevarlas.
 
 ### Armas a distancia y arrojadizas
 | Arma | Tipo | Manos | Daño | Crítico | Incremento | Munición |
@@ -308,38 +340,106 @@ La munición viene en pilas (`20 flechas`).
 | Tronco | 10 lb | talando |
 | Piedra | 5 lb | picando roca o montaña |
 | Pedernal | 1 lb | fabricándolo con 2 piedras (`C`) |
+| Cuero | 3 lb | despiezando (si el despiece sale bien) |
+| Hueso | 1 lb | despiezando |
+
+**Comida** (se pudre, también encima): **carne cruda** (1 lb, despiezando; se pudre a los 30 min) y **carne asada** (1 lb, asando carne en la fogata; dura 3 h). Los **cadáveres** se pudren a los 20 min.
 
 Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §5).
 
 ## 8. Criaturas
-Por ahora solo aparecen en la arena. Todas son agresivas: atacan a quien ven.
+**Dónde viven**: en el mundo, los animales aparecen alrededor tuyo según el bioma en el que estés (nunca a la vista: llegan desde lejos) y se van cuando te alejas. Cerca del punto donde empiezan los personajes nuevos (unos 100 m) solo hay animales que no son peligrosos.
 
-| Criatura | Letra | PG aprox. | CA | Ataque | Velocidad | VD |
-|---|---|---|---|---|---|---|
-| Perro salvaje | `d` (marrón) | 6 | 15 | mordisco +2, 1d4+1 | 40 | 1/3 |
-| Lobo | `d` (gris) | 13 | 14 | mordisco +3, 1d6+1 | 50 | 1 |
-| Rata terrible | `r` | 5 | 15 | mordisco +4, 1d4 | 40 | 1/3 |
-| Kobold | `k` | 4 | 15 | lanza +1, 1d6−1 | 30 | 1/4 |
-
-Si pierden de vista a su presa, dejan de perseguirla y deambulan: las columnas, los juncos y los árboles sirven para escapar.
-
-## 9. Arena de pruebas
-Un servidor aparte para probar el combate: un círculo de piedra con columnas, un estanque, juncos, árboles, rocas, un macizo de montaña para picar y un pasillo estrecho. Se reinicia cada vez que se levanta (hay que registrarse de nuevo). Allí se pueden usar comandos escribiendo en el chat:
-
-| Comando | Efecto |
+| Bioma | Fauna |
 |---|---|
-| `/ayuda` | lista los comandos |
-| `/lista` | criaturas y objetos disponibles |
-| `/spawn <criatura> [n] [distancia]` | hace aparecer criaturas cerca (máx. 20); con distancia, a esas casillas en una dirección al azar |
-| `/give <objeto> [n]` | te da objetos (máx. 10; la munición en pilas de 20) |
-| `/heal` | PG al máximo |
-| `/revivir` | vuelves de fantasma a la vida |
-| `/xp <n>` | suma experiencia general (sube de nivel, sin tocar habilidades) |
-| `/set <car> <valor>` | cambia una característica (`fue des con int sab car`) |
-| `/hab <habilidad> <rango>` | fija el rango de una habilidad (`cuerpo_a_cuerpo tiro_con_arco lanzar apunalar correr esconderse robar lenador minero supervivencia`, 0 a 20); al subir respeta el tope total |
-| `/comp <competencia>` | da o quita una competencia (`ligera media pesada escudo`) |
-| `/fatiga <0-100>` | fija tu agotamiento (50 fatigado, 90 exhausto) |
-| `/reset` | borra criaturas y objetos del suelo |
+| Bosque templado | ciervos, conejos, jabalíes, lobos, osos pardos, víboras, ratas |
+| Taiga | ciervos, conejos, lobos, osos pardos |
+| Tundra | conejos, lobos, osos polares, ciervos |
+| Glaciar | osos polares |
+| Pradera | conejos, caballos salvajes, bisontes, ciervos, perros salvajes, víboras |
+| Sabana | caballos salvajes, bisontes, leones, hienas, víboras |
+| Desierto | camellos, víboras, hienas, ratas |
+| Pantano | cocodrilos, víboras, ratas, jabalíes |
+| Paso de montaña | lobos, osos pardos, conejos |
+
+**Los animales no atacan porque sí**: cada uno tiene su carácter y solo pelea por hambre, por defender su territorio, para defenderse o cuando ve una presa fácil.
+
+| Criatura | Letra | PG aprox. | CA | Ataque | Velocidad | VD | Come | Carácter |
+|---|---|---|---|---|---|---|---|---|
+| Conejo | `c` | 2 | 15 | mordisco +5, 1d2−4 | 40 | 1/8 | pasto | asustadizo: huye si te acercas |
+| Ciervo | `C` | 11 | 14 | cornamenta +1, 1d4 | 50 | 1/3 | pasto | asustadizo, en manada |
+| Jabalí | `b` | 25 | 16 | colmillos +4, 1d8+3 | 40 | 2 | de todo | defensivo: te ignora, pero si lo atacas pelea hasta morir |
+| Oso pardo | `B` | 51 | 15 | garra +11, 1d8+8 | 40 | 4 | de todo | territorial: gruñe si te acercas a su sitio y ataca si no te vas |
+| Perro salvaje | `d` (marrón) | 6 | 15 | mordisco +2, 1d4+1 | 40 | 1/3 | carne | depredador en manada |
+| Lobo | `d` (gris) | 13 | 14 | mordisco +3, 1d6+1 | 50 | 1 | carne | depredador en manada |
+| Rata terrible | `r` | 5 | 15 | mordisco +4, 1d4 | 40 | 1/3 | carroña | carroñera: huye, pero va por lo que está en el suelo |
+| Víbora | `S` | 9 | 16 | mordisco +4, 1d4−1 | 20 | 1 | carne | defensiva: muerde si la atacas; caza conejos y ratas (veneno: próximamente) |
+| Oso polar | `B` (blanco) | 68 | 15 | garra +13, 1d8+8 | 40 | 4 | carne | depredador solitario: va por personas heridas |
+| Bisonte | `q` | 37 | 13 | cornada +8, 1d8+9 | 40 | 2 | pasto | defensivo, en manada |
+| Caballo salvaje | `u` (castaño) | 19 | 13 | coz −2, 1d4+1 | 60 | 1 | pasto | asustadizo, en manada |
+| León | `f` | 32 | 15 | garra +7, 1d4+5 | 40 | 3 | carne | depredador en manada |
+| Hiena | `d` (amarillo) | 13 | 14 | mordisco +3, 1d6+3 | 50 | 1 | carroña y caza | depredadora en manada, también carroñera |
+| Camello | `u` (arena) | 19 | 13 | mordisco +0, 1d4 | 50 | 1 | pasto | defensivo |
+| Cocodrilo | `:` | 22 | 15 | mordisco +6, 1d8+6 | 20 | 2 | carne | depredador: va por personas heridas |
+| Kobold | `k` | 4 | 15 | lanza +1, 1d6−1 | 30 | 1/4 | — | monstruo hostil: ataca a las personas que ve |
+
+**Cómo se comportan:**
+- **Hambre**: los animales se van poniendo hambrientos con el tiempo. Los herbívoros pastan en la hierba; los carnívoros, con hambre, **cazan** a sus presas (los lobos a ciervos, conejos, jabalíes y ratas; el oso también caza).
+- **Las personas no son su presa normal**: un lobo o un perro con hambre solo va por ti si estás **herido** (menos de la mitad de tus PG), **en el suelo**, o si su **manada** es de 3 o más.
+- **Territorio**: el oso avisa con un gruñido cuando entras en su zona. Si te alejas en unos segundos, no pasa nada; si te quedas, ataca. Más allá de su zona deja de perseguirte.
+- **Defensa**: si atacas a un animal, se defiende o huye según su carácter. Con pocos PG casi todos huyen (el jabalí no). En manada aguantan más.
+- **Comida**: un animal muerto deja su **cadáver** (`%`), que los carnívoros y los carroñeros se comen entero. Tú puedes **despiezarlo** (ver §5, Cazador). Los cadáveres se pudren a los 20 minutos.
+- **Cansancio**: los animales también se cansan al correr y pelear; cansados no corren y dejan de perseguir.
+- Si te pierden de vista, dejan de perseguirte: las columnas, los juncos y los árboles sirven para escapar.
+
+**La caza tiene consecuencias**: cada zona del mundo (unos 64 × 64 m) tiene una cantidad de cada animal. Lo que matas —tú o otro animal— se descuenta: si cazas todos los ciervos de un sitio, dejan de aparecer allí. Con el tiempo se recuperan (en un par de horas vuelven a la mitad) y también llegan desde las zonas vecinas. Los depredadores dependen de sus presas: donde no quedan ciervos ni conejos, los lobos van desapareciendo; donde matas a los lobos, los ciervos crecen más rápido.
+
+**Habilidades especiales de los animales**:
+- **Olfato** (casi todos): te encuentran a 6 casillas o menos aunque estés oculto o detrás de algo.
+- **Derribo** (lobo, hiena): su mordisco puede tirarte al suelo un asalto: no te mueves ni atacas, y te pegan más fácil.
+- **Agarrón** (osos, cocodrilo, león): te sujetan y te hacen daño cada asalto. Muévete para intentar soltarte.
+- **Ataque completo** (osos, león): garra y mordisco en el mismo asalto si no se movieron. El león, además, **se abalanza**: si llega corriendo, ataca con todo.
+- **Estampida** (bisonte): si uno huye, huye la manada, y arrollan a quien se ponga delante.
+- **Emboscada** (cocodrilo, víbora, león): se acercan ocultos cuando tienen hambre. El cocodrilo y la víbora esperan escondidos.
+- **Veneno** (víbora) y **fiebre** (rata): ver "Venenos y enfermedades".
+- **Nadan**: cocodrilo, víbora y osos. **Trepan**: rata y víbora.
+
+**Leer el mapa**: un animal **hostil** (que va por algo) parpadea en **rojo**; uno que **avisa** alterna con `!` amarillo; uno que **huye** parpadea en amarillo claro.
+
+## 9. Comandos (moderadores y administradores) y arena de pruebas
+Los **moderadores** y **administradores** tienen comandos que se escriben en el chat. Casi todos se pueden usar sobre otro jugador conectado agregando `@nombre` (por ejemplo `/heal @Ana` o `/tp 100 200 @Ana`); sin `@`, actúan sobre ti. Un moderador no puede usarlos sobre otro moderador ni sobre un administrador. Los jugadores comunes no tienen comandos.
+
+La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra con columnas, un estanque, juncos, árboles, rocas, un macizo de montaña para picar y un pasillo estrecho. Se reinicia cada vez que se levanta (hay que registrarse de nuevo) y allí **todos son administradores**.
+
+| Comando | Rol | Efecto |
+|---|---|---|
+| `/ayuda`, `/lista` | mod | comandos que puedes usar; criaturas, objetos y biomas |
+| `/pos [@j]` | mod | coordenadas, bioma y chunk |
+| `/quien` | mod | jugadores conectados con su posición y rol |
+| `/tp <x> <y> [@j]` | mod | a esas coordenadas (o la casilla libre más cercana) |
+| `/tp @j` | mod | te lleva junto a ese jugador |
+| `/traer @j` | mod | lo trae a tu lado |
+| `/bioma <nombre> [@j]` | mod | a la zona más cercana de ese bioma (`bosque taiga tundra glaciar pradera sabana desierto pantano paso`; en la arena no hay biomas) |
+| `/inicio [@j]` | mod | al punto de aparición del mundo |
+| `/expulsar @j [motivo]` | mod | lo desconecta (puede volver a entrar) |
+| `/silenciar @j <min>` | mod | no puede chatear esos minutos (0 = quitar) |
+| `/heal [@j]` | mod | PG al máximo |
+| `/revivir [@j]` | mod | de fantasma a vivo |
+| `/fatiga <0-100> [@j]` | mod | fija el agotamiento (50 fatigado, 90 exhausto) |
+| `/give <objeto> [n] [@j]` | mod | objetos al inventario (máx. 10; no mira el peso) |
+| `/cadaver <especie> [n]` | mod | deja cadáveres (1–5) junto a ti, para despiezarlos con `c` |
+| `/xp <n> [@j]` | mod | experiencia general sin habilidad (sube de nivel) |
+| `/set <car> <valor> [@j]` | mod | cambia una característica (`fue des con int sab car`) |
+| `/hab <habilidad> <rango> [@j]` | mod | fija el rango de una habilidad (`cuerpo_a_cuerpo tiro_con_arco lanzar apunalar correr esconderse robar lenador minero supervivencia nadar trepar armadura escudo`, 0 a 20); al subir respeta el tope total. Las competencias de armadura salen de `armadura` (1, 4, 8) y `escudo` (1) |
+| `/ecologia [@j]` | mod | cuántos animales de cada especie quedan en la zona y cuántos caben |
+| `/ecologia avanzar <horas> [@j]` | admin | adelanta el tiempo de esa zona (1–72 h) para ver cómo se recupera |
+| `/spawn <criatura> [n] [distancia]` | admin | criaturas junto a ti (máx. 20); con distancia, a esas casillas en una dirección al azar |
+| `/colocar <tile> [n\|s\|e\|o\|ne\|no\|se\|so]` | admin | pone un tile en la casilla vecina (por defecto al este): `fogata` (encendida), `arbol`, `roca`, `muro_de_piedra`, `columna`, `suelo_de_piedra`… o su letra; sin argumentos, la lista. Queda guardado en el mundo |
+| `/hambre <criatura\|todas> <0-100>` | admin | fija el hambre de las criaturas (desde 50 los depredadores cazan) |
+| `/reset [radio]` | admin | borra criaturas y objetos del suelo a ese radio (30 m por defecto; en la arena, toda) |
+| `/rol <usuario> <jugador\|mod\|admin>` | admin | cambia el rol de una cuenta (conectada o no) |
+
+Si te expulsan, el juego te muestra el motivo; puedes volver a entrar.
 
 ## 10. Glosario
 - **PG** (puntos de golpe): tu vida.

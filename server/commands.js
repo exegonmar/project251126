@@ -1,0 +1,355 @@
+// Comandos de chat (empiezan con `/`) para moderadores y administradores. En la arena (`npm run arena`) todos
+// son admin. Un comando = una entrada en COMMANDS: { role, target?, args, help, run(ctx, args) }.
+//   role    rol mínimo: 'mod' o 'admin' (ROLES). Los jugadores comunes no tienen comandos.
+//   target  acepta `@jugador` (conectado) en cualquier posición: ctx.target es ese jugador; sin `@`, el autor.
+//           Nadie actúa sobre alguien de su mismo rol o superior (salvo sobre sí mismo; en la arena no hay límite).
+//
+// ctx (lo arma game.js): { world, eid (autor), role, arena, target, reply(kind, text), tell(eid, kind, text),
+//   emit(events), despawn(eid), giveItem(base, eid), teleport(eid, x, y), findPlayer(nombre), kick(eid, motivo),
+//   mute(eid, ms), setRole(usuario, rol), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
+//   placeTile(x, y, id) }
+import { query, hasComponent } from 'bitecs';
+import { Position, Actor, Creature, Pile, Ghost, Player } from './ecs/components.js';
+import { spawnCreature, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue } from './ecs/systems.js';
+import { world as gameMap, biomeAt, findBiome, CHUNK } from './world/map.js';
+import { B, BIOME_NAMES } from './world/generate.js';
+import { CREATURES } from './rules/creatures.js';
+import { TILES } from './world/tiles.js';
+import { ITEMS, itemName } from './rules/items.js';
+import { ABILITIES, setAbility, MAX_LEVEL } from './rules/dnd.js';
+import { SKILLS } from './rules/progression.js';
+import { role as ecoRole } from './rules/ecology.js';
+
+export const ROLES = { jugador: 0, mod: 1, admin: 2 };
+
+// /colocar: direcciones (puntos cardinales) y nombre de un tile → su id (el id de 1 carácter o el nombre con _).
+const DIRS = { n: [0, -1], s: [0, 1], e: [1, 0], o: [-1, 0], ne: [1, -1], no: [-1, -1], se: [1, 1], so: [-1, 1] };
+const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replaceAll(' ', '_');
+const tileId = (name) => (!name ? null : Object.hasOwn(TILES, name) ? name : Object.keys(TILES).find((k) => slug(TILES[k].name) === slug(name)) ?? null);
+
+// Nombres de bioma que acepta /bioma → código del macro.
+const BIOMES = {
+  bosque: B.FOREST, taiga: B.TAIGA, tundra: B.TUNDRA, glaciar: B.GLACIER, pradera: B.GRASS,
+  sabana: B.SAVANNA, desierto: B.DESERT, pantano: B.SWAMP, paso: B.PASS,
+};
+
+const int = (v, def, min, max) => {
+  const n = v === undefined ? def : Number(v);
+  return Number.isInteger(n) && n >= min && n <= max ? n : null;
+};
+const nameOf = (eid) => Player.name[eid];
+const isSelf = (ctx) => ctx.target === ctx.eid;
+// "Te curas" / "Curas a Juan": el texto para el autor según el objetivo.
+const whom = (ctx) => (isSelf(ctx) ? '' : ` (${nameOf(ctx.target)})`);
+// Avisa al objetivo si no es el autor.
+const notify = (ctx, text) => { if (!isSelf(ctx)) ctx.tell(ctx.target, 'sys', text); };
+const needOther = (ctx, usage) => (isSelf(ctx) ? (ctx.reply('warn', `Uso: ${usage}`), true) : false);
+
+// Lleva al objetivo a (x, y) (casilla libre más cercana) y lo cuenta.
+function move(ctx, x, y, what) {
+  const pos = ctx.teleport(ctx.target, x, y);
+  if (!pos) return ctx.reply('warn', 'No hay ninguna casilla libre por ahí.');
+  ctx.reply('sys', `${isSelf(ctx) ? 'Vas' : `${nameOf(ctx.target)} va`} a ${what} (${pos.x}, ${pos.y}).`);
+  notify(ctx, `${nameOf(ctx.eid)} te lleva a ${what} (${pos.x}, ${pos.y}).`);
+}
+
+export const COMMANDS = {
+  // ---------- Información ----------
+  ayuda: {
+    role: 'mod', args: '', help: 'lista los comandos que puedes usar (@jugador = sobre otro)',
+    run: (ctx) => {
+      for (const [name, c] of Object.entries(COMMANDS)) {
+        if (ROLES[ctx.role] < ROLES[c.role]) continue;
+        ctx.reply('sys', `/${name}${c.args ? ' ' + c.args : ''}${c.target ? ' [@jugador]' : ''}: ${c.help}${c.role === 'admin' ? ' (admin)' : ''}`);
+      }
+    },
+  },
+  lista: {
+    role: 'mod', args: '', help: 'criaturas y objetos disponibles',
+    run: (ctx) => {
+      ctx.reply('sys', `Criaturas: ${Object.entries(CREATURES).map(([k, c]) => `${k} (${c.diet}, ${c.temper}${c.pack ? ', manada' : ''})`).join(', ')}`);
+      ctx.reply('sys', `Objetos: ${Object.keys(ITEMS).join(', ')}`);
+      ctx.reply('sys', `Biomas (/bioma): ${Object.keys(BIOMES).join(', ')}`);
+    },
+  },
+  pos: {
+    role: 'mod', target: true, args: '', help: 'coordenadas, bioma y chunk',
+    run: (ctx) => {
+      const x = Position.x[ctx.target], y = Position.y[ctx.target], b = biomeAt(x, y);
+      ctx.reply('sys', `${nameOf(ctx.target)}: (${x}, ${y}) · bioma ${b === null ? '—' : BIOME_NAMES[b] ?? '?'} · chunk ${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)} · mundo ${gameMap.width}×${gameMap.height}`);
+    },
+  },
+  quien: {
+    role: 'mod', args: '', help: 'jugadores conectados, con posición y rol',
+    run: (ctx) => {
+      for (const p of query(ctx.world, [Player])) {
+        ctx.reply('sys', `${nameOf(p)} (${Player.role[p]}): (${Position.x[p]}, ${Position.y[p]})${hasComponent(ctx.world, p, Ghost) ? ' · fantasma' : ''}`);
+      }
+    },
+  },
+  ecologia: {
+    role: 'mod', target: true, args: '[avanzar <horas>]', help: 'población de cada especie en el área (chunk) del jugador: n / capacidad y vivas ahora; avanzar adelanta su reloj (admin)',
+    run: (ctx, [sub, h]) => {
+      let hours = 0;
+      if (sub === 'avanzar') {
+        if (ROLES[ctx.role] < ROLES.admin) return ctx.reply('warn', '/ecologia avanzar es solo para administradores.');
+        hours = int(h, undefined, 1, 72);
+        if (hours === null) return ctx.reply('warn', 'Uso: /ecologia avanzar <horas 1-72> [@jugador].');
+      } else if (sub !== undefined) {
+        return ctx.reply('warn', 'Uso: /ecologia [avanzar <horas>] [@jugador].');
+      }
+      const a = ctx.ecologyArea(ctx.target, hours), kinds = Object.keys(a.K);
+      if (!kinds.length) return ctx.reply('sys', 'Aquí no hay ecología (arena, agua o montaña cerrada).');
+      const live = {};
+      for (const c of query(ctx.world, [Creature])) {
+        if (Creature.areaX[c] === a.cx && Creature.areaY[c] === a.cy) live[Creature.kind[c]] = (live[Creature.kind[c]] ?? 0) + 1;
+      }
+      ctx.reply('sys', `Área ${a.cx},${a.cy}${hours ? ` (adelantada ${hours} h)` : ''}: especie n / capacidad (vivas ahora).`);
+      for (const k of kinds.sort((x, y) => a.K[y] - a.K[x])) {
+        ctx.reply('sys', `  ${CREATURES[k].name}: ${a.n[k].toFixed(1)} / ${a.K[k].toFixed(1)} (${live[k] ?? 0}) · ${ecoRole(k)}`);
+      }
+    },
+  },
+
+  // ---------- Moverse ----------
+  tp: {
+    role: 'mod', target: true, args: '[<x> <y>]', help: 'a coordenadas; /tp @jugador te lleva junto a él; /tp x y @jugador lo mueve a él',
+    run: (ctx, [xs, ys]) => {
+      if (xs === undefined && !isSelf(ctx)) { // ir junto al objetivo
+        const t = ctx.target;
+        ctx.target = ctx.eid;
+        return move(ctx, Position.x[t], Position.y[t], `junto a ${nameOf(t)}`);
+      }
+      const x = int(xs, undefined, 0, gameMap.width - 1), y = int(ys, undefined, 0, gameMap.height - 1);
+      if (x === null || y === null) return ctx.reply('warn', `Uso: /tp <x> <y> [@jugador] (0–${gameMap.width - 1}) o /tp @jugador.`);
+      move(ctx, x, y, 'las coordenadas');
+    },
+  },
+  traer: {
+    role: 'mod', target: true, args: '', help: 'trae al jugador a tu lado',
+    run: (ctx) => {
+      if (needOther(ctx, '/traer @jugador')) return;
+      move(ctx, Position.x[ctx.eid], Position.y[ctx.eid], `junto a ${nameOf(ctx.eid)}`);
+    },
+  },
+  bioma: {
+    role: 'mod', target: true, args: '<nombre>', help: `a la zona más cercana de ese bioma (${Object.keys(BIOMES).join(', ')})`,
+    run: (ctx, [name]) => {
+      if (!Object.hasOwn(BIOMES, name ?? '')) return ctx.reply('warn', `Uso: /bioma <${Object.keys(BIOMES).join('|')}> [@jugador].`);
+      const z = findBiome(Position.x[ctx.target], Position.y[ctx.target], BIOMES[name]);
+      if (!z) return ctx.reply('warn', ctx.arena ? 'En la arena no hay biomas.' : `No hay ${name} en este mundo.`);
+      move(ctx, z.x, z.y, `${BIOME_NAMES[BIOMES[name]]}`);
+    },
+  },
+  inicio: {
+    role: 'mod', target: true, args: '', help: 'al punto de aparición del mundo',
+    run: (ctx) => move(ctx, gameMap.spawn.x, gameMap.spawn.y, 'el inicio'),
+  },
+
+  // ---------- Moderar ----------
+  expulsar: {
+    role: 'mod', target: true, args: '[motivo]', help: 'lo desconecta (puede volver a entrar)',
+    run: (ctx, words) => {
+      if (needOther(ctx, '/expulsar @jugador [motivo]')) return;
+      const name = nameOf(ctx.target);
+      ctx.kick(ctx.target, words.join(' ').slice(0, 100) || 'Expulsado por un moderador');
+      ctx.reply('sys', `${name} expulsado.`);
+    },
+  },
+  silenciar: {
+    role: 'mod', target: true, args: '<minutos>', help: 'no puede chatear esos minutos (0 = quitar)',
+    run: (ctx, [m]) => {
+      const min = int(m, undefined, 0, 1440);
+      if (needOther(ctx, '/silenciar @jugador <minutos>')) return;
+      if (min === null) return ctx.reply('warn', 'Uso: /silenciar @jugador <minutos 0-1440>.');
+      ctx.mute(ctx.target, min * 60_000);
+      ctx.reply('sys', min ? `${nameOf(ctx.target)} silenciado ${min} min.` : `${nameOf(ctx.target)} ya puede chatear.`);
+      notify(ctx, min ? `Un moderador te silenció ${min} min.` : 'Ya puedes volver a chatear.');
+    },
+  },
+
+  // ---------- Ayudar y probar ----------
+  heal: {
+    role: 'mod', target: true, args: '', help: 'PG al máximo',
+    run: (ctx) => {
+      if (hasComponent(ctx.world, ctx.target, Ghost)) return ctx.reply('warn', 'Es un fantasma: usa /revivir.');
+      heal(ctx.world, ctx.target);
+      ctx.reply('sys', `PG al máximo${whom(ctx)}.`);
+      notify(ctx, `${nameOf(ctx.eid)} te cura por completo.`);
+    },
+  },
+  revivir: {
+    role: 'mod', target: true, args: '', help: 'de fantasma a vivo',
+    run: (ctx) => {
+      if (!revive(ctx.world, ctx.target)) return ctx.reply('warn', 'No es un fantasma.');
+      ctx.reply('sys', `Vuelve a la vida${whom(ctx)}.`);
+      notify(ctx, `${nameOf(ctx.eid)} te devuelve a la vida.`);
+    },
+  },
+  fatiga: {
+    role: 'mod', target: true, args: '<0-100>', help: 'fija el agotamiento (50 fatigado, 90 exhausto)',
+    run: (ctx, [v]) => {
+      const value = int(v, undefined, 0, 100);
+      if (value === null) return ctx.reply('warn', 'Uso: /fatiga <0-100> [@jugador].');
+      const events = [];
+      setFatigue(ctx.world, ctx.target, value, events);
+      ctx.world.dirtySelf.add(ctx.target);
+      ctx.emit(events);
+      ctx.reply('sys', `Agotamiento = ${value}${whom(ctx)}.`);
+    },
+  },
+  give: {
+    role: 'mod', target: true, args: '<objeto> [n]', help: 'da objetos (máx. 10; la munición viene en pilas de 20). No mira el peso',
+    run: (ctx, [base, n]) => {
+      const count = int(n, 1, 1, 10);
+      if (!Object.hasOwn(ITEMS, base ?? '') || count === null) return ctx.reply('warn', 'Uso: /give <objeto> [n] [@jugador]. Ver /lista.');
+      let made = 0;
+      for (let i = 0; i < count && ctx.giveItem(base, ctx.target); i++) made++;
+      ctx.reply('sys', `${made} × ${itemName(base, ITEMS[base].stack ?? 1)}${whom(ctx)}.`);
+      notify(ctx, `${nameOf(ctx.eid)} te da ${made} × ${itemName(base, ITEMS[base].stack ?? 1)}.`);
+    },
+  },
+  cadaver: {
+    role: 'mod', args: '<especie> [n]', help: 'deja cadáveres (para despiezar con c) en casillas libres junto a ti (máx. 5)',
+    run: (ctx, [kind, n]) => {
+      const count = int(n, 1, 1, 5), base = `cadaver_${kind}`;
+      if (!Object.hasOwn(ITEMS, base) || count === null) {
+        return ctx.reply('warn', `Uso: /cadaver <${Object.keys(ITEMS).filter((k) => k.startsWith('cadaver_')).map((k) => k.slice(8)).join('|')}> [n 1-5].`);
+      }
+      let made = 0;
+      for (let i = 0; i < count; i++) {
+        const pos = freeTileNear(ctx.world, Position.x[ctx.eid] + 1, Position.y[ctx.eid]);
+        if (!pos) break;
+        ctx.dropItem(base, pos.x, pos.y, 1);
+        made++;
+      }
+      ctx.reply('sys', `${made} × ${ITEMS[base].name} junto a ti.`);
+    },
+  },
+  xp: {
+    role: 'mod', target: true, args: '<n>', help: 'suma experiencia general sin habilidad (sube de nivel si corresponde)',
+    run: (ctx, [n]) => {
+      const xp = int(n, undefined, 1, 1_000_000);
+      if (xp === null) return ctx.reply('warn', 'Uso: /xp <n> [@jugador] (1 a 1000000).');
+      const events = [];
+      grantXp(ctx.world, ctx.target, xp, events);
+      ctx.emit(events);
+      ctx.reply('sys', `+${xp} XP${whom(ctx)}.`);
+    },
+  },
+  set: {
+    role: 'mod', target: true, args: '<car> <valor>', help: `cambia una característica (${ABILITIES.join(', ')}; 1 a 40)`,
+    run: (ctx, [ab, v]) => {
+      const value = int(v, undefined, 1, 40);
+      if (!ABILITIES.includes(ab) || value === null) return ctx.reply('warn', `Uso: /set <${ABILITIES.join('|')}> <1-40> [@jugador].`);
+      setAbility(Actor.stats[ctx.target], ab, value);
+      ctx.world.dirtySelf.add(ctx.target);
+      ctx.reply('sys', `${ab.toUpperCase()} = ${value}${whom(ctx)}.`);
+    },
+  },
+  hab: {
+    role: 'mod', target: true, args: '<habilidad> <rango>', help: `fija el rango de una habilidad (${Object.keys(SKILLS).join(', ')}; 0 a ${MAX_LEVEL}). Subir respeta el tope total`,
+    run: (ctx, [key, n]) => {
+      const rank = int(n, undefined, 0, MAX_LEVEL);
+      if (!Object.hasOwn(SKILLS, key ?? '') || rank === null) return ctx.reply('warn', `Uso: /hab <${Object.keys(SKILLS).join('|')}> <0-${MAX_LEVEL}> [@jugador].`);
+      const events = [];
+      setSkillRank(ctx.world, ctx.target, key, rank, events);
+      ctx.emit(events);
+      ctx.reply('sys', `${SKILLS[key].name}: rango ${rank} pedido${whom(ctx)}.`);
+    },
+  },
+
+  // ---------- Solo admin ----------
+  spawn: {
+    role: 'admin', args: '<criatura> [n] [distancia]', help: 'hace aparecer criaturas (máx. 20) junto a ti; con distancia, a esas casillas en una dirección al azar',
+    run: (ctx, [kind, n, d]) => {
+      const count = int(n, 1, 1, 20), far = int(d, 0, 0, 40);
+      if (!Object.hasOwn(CREATURES, kind ?? '') || count === null || far === null) return ctx.reply('warn', 'Uso: /spawn <criatura> [n] [distancia 0-40]. Ver /lista.');
+      const { world, eid } = ctx;
+      const angle = Math.random() * 2 * Math.PI;
+      const cx = Position.x[eid] + Math.round(far * Math.cos(angle)), cy = Position.y[eid] + Math.round(far * Math.sin(angle));
+      let made = 0;
+      for (let i = 0; i < count; i++) {
+        const pos = freeTileNear(world, cx, cy);
+        if (!pos) break;
+        spawnCreature(world, kind, pos.x, pos.y);
+        made++;
+      }
+      ctx.reply('sys', `Aparecen ${made} × ${CREATURES[kind].name}.`);
+    },
+  },
+  colocar: {
+    role: 'admin', args: '<tile> [n|s|e|o|ne|no|se|so]', help: 'pone un tile en la casilla vecina (por defecto al este): fogata, árbol, roca, muro… (sin argumentos, la lista)',
+    run: (ctx, [name, dir]) => {
+      const id = tileId(name);
+      if (!id) return ctx.reply('warn', `Uso: /colocar <tile> [dirección]. Tiles: ${Object.entries(TILES).map(([k, t]) => `${slug(t.name)} (${k})`).join(', ')}.`);
+      const d = DIRS[dir ?? 'e'];
+      if (!d) return ctx.reply('warn', `Dirección: ${Object.keys(DIRS).join(', ')}.`);
+      const x = Position.x[ctx.eid] + d[0], y = Position.y[ctx.eid] + d[1];
+      const r = ctx.placeTile(x, y, id);
+      if (r) return ctx.reply('warn', r);
+      ctx.reply('sys', `${TILES[id].name} en (${x}, ${y}).`);
+    },
+  },
+  hambre: {
+    role: 'admin', args: '<criatura|todas> <0-100>', help: 'fija el hambre de las criaturas (desde 50 los depredadores cazan)',
+    run: (ctx, [kind, v]) => {
+      const value = int(v, undefined, 0, 100);
+      if ((kind !== 'todas' && !Object.hasOwn(CREATURES, kind ?? '')) || value === null) return ctx.reply('warn', 'Uso: /hambre <criatura|todas> <0-100>.');
+      let n = 0;
+      for (const c of query(ctx.world, [Creature])) {
+        if (kind !== 'todas' && Creature.kind[c] !== kind) continue;
+        Creature.hunger[c] = value;
+        Creature.nextThink[c] = 0;
+        n++;
+      }
+      ctx.reply('sys', `Hambre = ${value} para ${n} criatura${n === 1 ? '' : 's'}.`);
+    },
+  },
+  reset: {
+    role: 'admin', args: '[radio]', help: 'borra criaturas y objetos del suelo a ese radio de ti (por defecto 30 m; en la arena, toda)',
+    run: (ctx, [r]) => {
+      const radius = int(r, ctx.arena ? 10_000 : 30, 1, 10_000);
+      if (radius === null) return ctx.reply('warn', 'Uso: /reset [radio 1-10000].');
+      const x = Position.x[ctx.eid], y = Position.y[ctx.eid];
+      const near = (e) => Math.max(Math.abs(Position.x[e] - x), Math.abs(Position.y[e] - y)) <= radius;
+      let n = 0;
+      for (const e of [...query(ctx.world, [Creature]), ...query(ctx.world, [Pile])]) {
+        if (!near(e)) continue;
+        if (hasComponent(ctx.world, e, Pile)) ctx.deleteItems(Pile.items[e].map((i) => i.id));
+        ctx.despawn(e);
+        n++;
+      }
+      ctx.reply('sys', `Borradas ${n} criaturas y montones a ${radius} m.`);
+    },
+  },
+  rol: {
+    role: 'admin', args: '<usuario> <jugador|mod|admin>', help: 'cambia el rol de una cuenta (conectada o no)',
+    run: (ctx, [user, role]) => {
+      if (!user || !Object.hasOwn(ROLES, role ?? '')) return ctx.reply('warn', 'Uso: /rol <usuario> <jugador|mod|admin>.');
+      ctx.reply(...ctx.setRole(user, role));
+    },
+  },
+};
+
+// Ejecuta `/nombre args…` con los permisos del autor (ctx.role). Los `@jugador` eligen el objetivo.
+export function runCommand(ctx, text) {
+  const words = text.slice(1).trim().split(/\s+/).filter(Boolean);
+  const name = (words.shift() ?? '').toLowerCase();
+  const level = ROLES[ctx.role] ?? 0;
+  if (!level) return ctx.reply('warn', 'No tienes permiso para usar comandos.');
+  const cmd = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : null;
+  if (!cmd) return ctx.reply('warn', `Comando desconocido: /${name}. Prueba /ayuda.`);
+  if (level < ROLES[cmd.role]) return ctx.reply('warn', `/${name} es solo para ${cmd.role === 'admin' ? 'administradores' : 'moderadores'}.`);
+  const at = words.filter((w) => w.startsWith('@')), args = words.filter((w) => !w.startsWith('@'));
+  let target = ctx.eid;
+  if (at.length) {
+    if (!cmd.target || at.length > 1) return ctx.reply('warn', `/${name} ${cmd.target ? 'acepta un solo @jugador' : 'no acepta @jugador'}.`);
+    target = ctx.findPlayer(at[0].slice(1));
+    if (target === undefined) return ctx.reply('warn', `${at[0].slice(1)} no está conectado.`);
+    if (target !== ctx.eid && !ctx.arena && ROLES[Player.role[target]] >= level) {
+      return ctx.reply('warn', 'No puedes usar comandos sobre alguien de tu mismo rol o superior.');
+    }
+  }
+  cmd.run({ ...ctx, target }, args);
+}

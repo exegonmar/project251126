@@ -11,3 +11,4 @@ paths:
 - `arena.js` borra `data/arena.db*` y pone `ARENA`, `DB_FILE` y `PORT` **antes** de un `import()` dinámico de `server/index.js` (db.js y map.js leen el entorno al cargarse). Puerto propio (3002) para no mezclar la sesión del navegador.
 - Los scripts que sirven una página la abren con `open`/`xdg-open`/`start` (mismo patrón en `viewer.js` y `arena.js`).
 - `data/` y `backups/` nunca van a git.
+- `db.js role [usuario rol]`: cambia `users.role` (jugador, mod, admin) o lista mods y admins; exige que el servidor ya haya migrado la columna. Vale desde el próximo inicio de sesión.

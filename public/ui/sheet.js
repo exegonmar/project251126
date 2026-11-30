@@ -54,7 +54,7 @@ export function sheetView(ui, name) {
         `Agotamiento ${s.fatigue.value} / 100: ${esc(s.fatigue.name)}${s.fatigue.penalty ? ` (−${s.fatigue.penalty} Fue y Des, no corres${s.fatigue.state === 2 ? ', media velocidad, no trabajas' : ''})` : ''}   fatigado desde 50, exhausto desde 90`,
         `Salvaciones: Fortaleza ${sg(s.saves.fort)}  Reflejos ${sg(s.saves.ref)}  Voluntad ${sg(s.saves.vol)}`,
         `<div class="menu-group">Características</div>${s.abilityPoints ? `<span class="log-level">Tienes ${s.abilityPoints} punto${s.abilityPoints > 1 ? 's' : ''} para repartir: pulsa +</span>` : 'Se ganan puntos en los niveles 4, 8, 12, 16 y 20'}`,
-        ...s.abilities.map((a) => `${pad(a.name, 13)} ${pad(a.score, 3)} (${sg(a.mod)})${a.eff !== a.score ? `  <span class="log-warn">${a.eff} por el agotamiento</span>` : ''}`),
+        ...s.abilities.map((a) => `${pad(a.name, 13)} ${pad(a.score, 3)} (${sg(a.mod)})${a.eff !== a.score ? `  <span class="log-warn">${a.eff} efectiva${a.damage ? ` (−${a.damage} de daño: veneno o enfermedad, se recupera descansando)` : ' (agotamiento)'}</span>` : ''}`),
         `<div class="menu-group">Habilidades</div>Rangos ${s.totalRanks} / ${s.skillCap} en total (al pasarlo baja la menos usada que no esté bloqueada)`,
         ...s.skills.map((k, i) => {
           const bar = k.progress === null ? 'máximo' : k.waiting ? 'esperando: tope total' : `${k.progress} %`;
@@ -65,12 +65,8 @@ export function sheetView(ui, name) {
         ...s.feats.map((f) => (f.has
           ? `${pad(f.name, 14)} <span class="eq">sí</span>${f.key === 'golpe_mortal' ? ` (CD ${s.deathDC})` : ''}`
           : `${pad(f.name, 14)} requiere: ${esc(f.requires)}`)),
-        '<div class="menu-group">Competencias</div>',
-        ...s.competences.map((c) => {
-          const state = c.known ? '<span class="eq">sí</span>' : c.locked ? 'requiere la anterior'
-            : `práctica ${Math.floor((100 * c.practice) / c.need)} %`;
-          return `${pad(c.name, 17)} ${state}`;
-        }),
+        `<div class="menu-group">Competencias</div>Salen de tus rangos de Armadura y Escudo. Entrenamiento: armadura −${s.training.armor} al penalizador y +${s.training.armor} a la Des máx.; escudo −${s.training.shield} (1 cada ${s.training.every} rangos)`,
+        ...s.competences.map((c) => `${pad(c.name, 17)} ${c.known ? '<span class="eq">sí</span>' : `rango ${c.need} de ${c.skill}`}`),
         '<div class="menu-help">Flechas / numpad / Ctrl+j/k: elegir habilidad · L: bloquear/desbloquear · +: subir característica · Esc o @: cerrar</div>',
       ];
       return lines.map((l) => (l.startsWith('<div') ? l : `<div>${l}</div>`)).join('');

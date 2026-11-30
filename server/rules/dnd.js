@@ -3,15 +3,16 @@
 // Personaje (se guarda como JSON en users.stats):
 // { v: 2, race, ab: {fue,des,con,int,sab,car}, level, hdHp, hp, xp,
 //   skillXp: {habilidad: XP}, skillUsed: {habilidad: ms del último uso}, skillLock: [habilidades bloqueadas],
-//   abilityPoints (puntos de característica sin gastar), prof: [competencias de armadura/escudo],
-//   profPractice: {competencia: puntos}, ghost, fatigue (agotamiento 0–100, rules/load.js) }
+//   abilityPoints (puntos de característica sin gastar), ghost, fatigue (agotamiento 0–100, rules/load.js),
+//   abDamage: {car: puntos} (daño temporal de característica: veneno, enfermedad), poison: {at, dc, ab, dmg} | null
+//   (salvación secundaria pendiente), disease: {key, next, streak} | null, abHealAt (ms de la próxima curación) }
 // xp = toda la XP ganada (no baja aunque una habilidad pierda rangos): da el nivel.
 // hdHp = suma de los dados de golpe tirados (sin Con): los PG máximos se recalculan si cambia la Con.
 // Personajes sin `v: 2` (formato anterior) se vuelven a crear (needsCharacter).
 //
 // Criatura (no se guarda): { kind, hp, hpMax } + su entrada de CREATURES.
 import {
-  CLASS, COMPETENCES, STARTING_COMPETENCES, SKILLS, SKILL_CAP, FEATS, ARCHETYPES, MARTIAL_RANKS,
+  CLASS, ARMOR_RANKS, SHIELD_RANKS, TRAINING_EVERY, SKILLS, SKILL_CAP, FEATS, ARCHETYPES, MARTIAL_RANKS,
 } from './progression.js';
 import { UNARMED, rangeIncrement, isImprovised } from './items.js';
 import { titleOf, styleOf, STYLES, TIER_AT } from './titles.js';
@@ -145,14 +146,28 @@ export function featRequires(key) {
 }
 
 // ---------- Personaje ----------
-export const hpMax = (s) => Math.max(level(s), s.hdHp + level(s) * mod(s.ab.con));
+export const hpMax = (s) => Math.max(level(s), s.hdHp + level(s) * mod(eff(s, 'con')));
 
 export function saves(s) {
   const base = CLASS.save(s.level);
   return { fort: base + mod(s.ab.con), ref: base + mod(eff(s, 'des')), vol: base + mod(s.ab.sab) };
 }
 
-const knows = (s, key) => s.prof.includes(key);
+// ¿Competente con ese peso de armadura (o 'escudo')? Sale de los rangos de Armadura / Escudo.
+const knows = (s, key) => (key === 'escudo' ? ranks(s, 'escudo') >= SHIELD_RANKS : ranks(s, 'armadura') >= ARMOR_RANKS[key]);
+// Competencias que da el personaje ahora (para avisar al cruzar un umbral).
+export const competencesOf = (s) => [...Object.keys(ARMOR_RANKS), 'escudo'].filter((k) => knows(s, k));
+// Entrenamiento: cada TRAINING_EVERY rangos, −1 al penalizador y +1 a la Des máxima del equipo.
+const training = (s, key) => Math.floor(ranks(s, key) / TRAINING_EVERY);
+// El equipo ajustado por el entrenamiento en Armadura y Escudo (penalizador hasta 0; Des máxima de la armadura).
+function fitted(s, eq) {
+  const a = training(s, 'armadura'), sh = training(s, 'escudo');
+  return {
+    ...eq,
+    armor: eq.armor && { ...eq.armor, penalty: Math.min(0, eq.armor.penalty + a), maxDex: eq.armor.maxDex + a },
+    shield: eq.shield && { ...eq.shield, penalty: Math.min(0, eq.shield.penalty + sh) },
+  };
+}
 
 // Humano nivel 1 del arquetipo `key` (ARCHETYPES): 6 × 4d6 descartando el menor, de mayor a menor en el
 // orden del arquetipo; PG máximos del dado; rango 1 en sus habilidades. Devuelve { s, rolls }.
@@ -161,10 +176,9 @@ export function newCharacter(key) {
   const rolls = ABILITIES.map(roll4d6).sort((x, y) => y - x);
   const s = {
     v: VERSION, race: 'humano', ab: Object.fromEntries(a.order.map((ab, i) => [ab, rolls[i]])), level: 1,
-    hdHp: CLASS.hd, hp: 0, xp: 0, skillXp: {}, skillUsed: {}, skillLock: [], abilityPoints: 0,
-    prof: [...STARTING_COMPETENCES], profPractice: {}, ghost: false,
+    hdHp: CLASS.hd, hp: 0, xp: 0, skillXp: {}, skillUsed: {}, skillLock: [], abilityPoints: 0, ghost: false,
   };
-  for (const k of a.skills) {
+  for (const k of new Set([...a.skills, 'armadura'])) {
     s.skillXp[k] = rankXp(1);
     s.xp += rankXp(1);
   }
@@ -188,9 +202,23 @@ export function migrateCharacter(s) {
   s.skillUsed ??= {};
   s.skillLock ??= [];
   s.abilityPoints ??= 0;
-  s.prof ??= [...STARTING_COMPETENCES];
-  s.profPractice ??= {};
+  // Competencias viejas (stats.prof) → rangos de Armadura y Escudo; la XP suma al nivel (rango ≤ nivel).
+  if (s.prof) {
+    const want = { armadura: Math.max(0, ...['ligera', 'media', 'pesada'].filter((w) => s.prof.includes(w)).map((w) => ARMOR_RANKS[w])), escudo: s.prof.includes('escudo') ? SHIELD_RANKS : 0 };
+    for (const [k, r] of Object.entries(want)) {
+      const add = rankXp(r) - (s.skillXp[k] ?? 0);
+      if (r && add > 0) {
+        s.skillXp[k] = rankXp(r);
+        gainXp(s, add);
+      }
+    }
+    delete s.prof;
+    delete s.profPractice;
+  }
   s.fatigue ??= 0;
+  s.abDamage ??= {};
+  s.poison ??= null;
+  s.disease ??= null;
   return s;
 }
 
@@ -229,17 +257,6 @@ export function gainXp(s, xp) {
   return ups;
 }
 
-// Práctica de una competencia de armadura/escudo (al ser atacado sin tenerla). true si se acaba de ganar.
-export function practiceCompetence(s, key) {
-  const c = COMPETENCES[key];
-  if (!c || knows(s, key) || (c.requires && !knows(s, c.requires))) return false;
-  s.profPractice[key] = Math.min(c.need, (s.profPractice[key] ?? 0) + 1);
-  if (s.profPractice[key] < c.need) return false;
-  delete s.profPractice[key];
-  s.prof.push(key);
-  return true;
-}
-
 // Ataque furtivo: +1d6 cada 2 rangos de Apuñalar (redondeando hacia arriba, como el pícaro de 3.5).
 export const sneakDice = (s) => Math.ceil(ranks(s, 'apunalar') / 2);
 
@@ -250,7 +267,29 @@ export const runMultiplier = (s, eq) =>
 // Fatigado o exhausto no se puede correr (3.5).
 export const canRun = (s) => fatigueState(s) === 0;
 // Característica efectiva: Fue y Des bajan con el agotamiento (FATIGUE_PENALTY); las demás, no.
-export const eff = (s, a) => s.ab[a] - (a === 'fue' || a === 'des' ? FATIGUE_PENALTY[fatigueState(s)] : 0);
+// Característica efectiva: Fue y Des bajan con el agotamiento (FATIGUE_PENALTY); todas, con el daño temporal
+// de característica (abDamage: veneno, enfermedad).
+export const eff = (s, a) => s.ab[a] - (a === 'fue' || a === 'des' ? FATIGUE_PENALTY[fatigueState(s)] : 0) - (s.abDamage?.[a] ?? 0);
+
+// Daño temporal de característica (3.5): baja el valor efectivo y, si es Con, los PG máximos y los actuales.
+// Fue, Des y las demás no bajan de 1 (para no bloquear al personaje); la Con sí puede llegar a 0: muerte.
+// Devuelve el daño aplicado.
+export function damageAbility(s, a, n) {
+  const before = hpMax(s), floor = a === 'con' ? 0 : 1;
+  const applied = Math.max(0, Math.min(n, eff(s, a) - floor));
+  s.abDamage[a] = (s.abDamage[a] ?? 0) + applied;
+  s.hp -= before - hpMax(s);
+  return applied;
+}
+// Cura `n` puntos de daño de característica (la Con devuelve los PG máximos y los actuales).
+export function healAbility(s, a, n = 1) {
+  if (!s.abDamage?.[a]) return 0;
+  const before = hpMax(s), healed = Math.min(n, s.abDamage[a]);
+  s.abDamage[a] -= healed;
+  if (!s.abDamage[a]) delete s.abDamage[a];
+  s.hp += hpMax(s) - before;
+  return healed;
+}
 // Tirada de Con para seguir corriendo pasados tantos asaltos como la Con: CD 10 + asaltos de más.
 // Aguante (dote, o la del bloque de una criatura) da +4.
 function conCheck(con, endurance, extra) {
@@ -265,9 +304,13 @@ export const deathAttackDC = (s) => 10 + sneakDice(s) + mod(s.ab.int);
 // (si la habilidad lo aplica).
 export function skillBonus(s, eq, key) {
   const sk = SKILLS[key];
-  // Armadura + escudo y carga no se suman: cuenta el peor penalizador.
-  const armor = sk.armor ? Math.min((eq.armor?.penalty ?? 0) + (eq.shield?.penalty ?? 0), LOADS[eq.load ?? 0].penalty ?? 0) : 0;
-  return ranks(s, key) + mod(eff(s, sk.ab)) + armor;
+  eq = fitted(s, eq); // el entrenamiento en Armadura y Escudo reduce sus penalizadores
+  // Armadura + escudo y carga no se suman: cuenta el peor penalizador. Nadar lo dobla (armor: 2) y además resta
+  // 1 por cada 5 lb por encima de la carga ligera (3.5).
+  const worst = Math.min((eq.armor?.penalty ?? 0) + (eq.shield?.penalty ?? 0), LOADS[eq.load ?? 0].penalty ?? 0);
+  const armor = sk.armor ? worst * (sk.armor === 2 ? 2 : 1) : 0;
+  const heavy = sk.armor === 2 ? -Math.floor(Math.max(0, (eq.lb ?? 0) - limits(s.ab.fue).light) / 5) : 0;
+  return ranks(s, key) + mod(eff(s, sk.ab)) + armor + heavy;
 }
 // Oficios: duración de un trabajo (ms) según el rango de su habilidad. Rango 5 = la mitad, 20 = la quinta parte.
 export const workMs = (base, rank) => Math.round(base / (1 + rank / 5));
@@ -288,13 +331,14 @@ const untrained = (s, w, skill) => w.prof === 'marcial' && ranks(s, skill) < MAR
 // Con un arma de proyectiles (arco, ballesta, honda) en la mano, el cuerpo a cuerpo es a puñetazos.
 // Ataque = rangos de Cuerpo a cuerpo (hacen de ataque base) + Fue.
 export function characterProfile(s, eq) {
+  eq = fitted(s, eq);
   const w = eq.weapon && !eq.weapon.ammo ? eq.weapon : UNARMED, { armor, shield } = eq;
   const str = mod(eff(s, 'fue')), dex = mod(eff(s, 'des')), load = LOADS[eq.load ?? 0];
   const dexAc = Math.min(dex, armor?.maxDex ?? Infinity, shield?.maxDex ?? Infinity, load.maxDex ?? Infinity);
   const armorSpeed = armor && armor.weight !== 'ligera' ? armor.speed : BASE_SPEED;
   const speed = Math.min(armorSpeed, load.speed ?? BASE_SPEED) / (fatigueState(s) === 2 ? 2 : 1);
   const ac = 10 + (armor?.ac ?? 0) + (shield?.ac ?? 0) + dexAc;
-  // Competencias de armadura/escudo que le faltan (se practican al ser atacado; ver systems.js).
+  // Competencias de armadura/escudo que le faltan (rangos de Armadura / Escudo; se entrenan al ser atacado).
   const missing = {
     armor: armor && !knows(s, armor.weight) ? armor.weight : null,
     shield: shield && !knows(s, 'escudo') ? 'escudo' : null,
@@ -318,7 +362,8 @@ export function characterProfile(s, eq) {
 // −2 por incremento completo de distancia, −4 con un objeto improvisado (1d4) o un arma marcial sin rangos,
 // penalizadores de armadura sin competencia.
 export function rangedProfile(s, eq, w, mode, tiles) {
-  const base = characterProfile(s, eq);
+  const base = characterProfile(s, eq); // ya ajusta por el entrenamiento: no ajustar dos veces
+  eq = fitted(s, eq);
   const improvised = isImprovised(w, mode);
   const skill = weaponSkill(mode), str = mod(eff(s, 'fue'));
   let atk = ranks(s, skill) + mod(eff(s, 'des')) - 2 * Math.floor((tiles - 1) / rangeIncrement(w, mode));
@@ -337,8 +382,9 @@ export function newCreature(kind, c) {
   return { kind, hp, hpMax: hp };
 }
 
-export function creatureProfile(c) {
-  const a = c.attacks[0];
+// Perfil de combate de una criatura con su ataque `i` (el primero por defecto; el ataque completo usa todos).
+export function creatureProfile(c, i = 0) {
+  const a = c.attacks[i];
   return { ac: c.ac.total, flat: c.ac.flat ?? c.ac.total, atk: a.bonus, dmg: a.dmg, crit: a.crit, weapon: a.name, verb: a.verb, init: c.init, speed: c.speed.land, missing: {} };
 }
 
@@ -371,7 +417,8 @@ export function sheet(s, eq) {
     ranged: eq.weapon?.ammo ? rangedSheet(s, eq) : null,
     ac: p.ac, acParts: p.acParts, atk: p.atk, base: p.base, dmg: p.dmg, crit: p.crit, weapon: p.weapon,
     init: p.init, speed: p.speed, saves: saves(s), perception: perception(s),
-    abilities: ABILITIES.map((a) => ({ key: a, name: ABILITY_NAMES[a], score: s.ab[a], eff: eff(s, a), mod: mod(eff(s, a)) })),
+    abilities: ABILITIES.map((a) => ({ key: a, name: ABILITY_NAMES[a], score: s.ab[a], eff: eff(s, a), mod: mod(eff(s, a)), damage: s.abDamage?.[a] ?? 0 })),
+    poisoned: !!s.poison, sick: !!s.disease,
     load: { lb: eq.lb ?? 0, ...limits(s.ab.fue), tier: eq.load ?? 0, name: LOADS[eq.load ?? 0].name },
     fatigue: { value: Math.floor(s.fatigue ?? 0), state: fatigueState(s), name: FATIGUE_NAMES[fatigueState(s)], penalty: FATIGUE_PENALTY[fatigueState(s)] },
     abilityPoints: s.abilityPoints,
@@ -387,9 +434,9 @@ export function sheet(s, eq) {
     totalRanks: totalRanks(s), skillCap: SKILL_CAP,
     sneak: sneakDice(s), deathDC: deathAttackDC(s),
     feats: Object.entries(FEATS).map(([key, f]) => ({ key, name: f.name, has: hasFeat(s, key), requires: featRequires(key) })),
-    competences: Object.entries(COMPETENCES).map(([key, c]) => ({
-      name: c.name, known: knows(s, key), practice: s.profPractice[key] ?? 0, need: c.need,
-      locked: !!c.requires && !knows(s, c.requires),
-    })),
+    // Competencias que dan los rangos de Armadura y Escudo, y el entrenamiento actual de cada una.
+    competences: [...Object.entries(ARMOR_RANKS).map(([w, r]) => ({ name: `Armadura ${w}`, known: knows(s, w), skill: 'Armadura', need: r })),
+      { name: 'Escudos', known: knows(s, 'escudo'), skill: 'Escudo', need: SHIELD_RANKS }],
+    training: { armor: training(s, 'armadura'), shield: training(s, 'escudo'), every: TRAINING_EVERY },
   };
 }

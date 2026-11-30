@@ -14,7 +14,7 @@ export function craftMenu(ctx, list, pick) {
     const needs = Object.entries(r.needs);
     const ok = needs.every(([base, n]) => have(base) >= n);
     const mats = needs.map(([base, n]) => `${named(base, n)} (tienes ${have(base)})`).join(', ');
-    return { id: r.key, name: `${r.name}: ${mats}${ok ? '' : ' — faltan materiales'}`, group: 'Supervivencia', recipe: r };
+    return { id: r.key, name: `${r.name}: ${mats}${r.fire ? ' (junto a una fogata)' : ''}${ok ? '' : ' — faltan materiales'}`, group: 'Supervivencia', recipe: r };
   };
   return menu({
     title: 'Fabricar',

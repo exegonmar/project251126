@@ -78,6 +78,16 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .st-down { color: #f33 !important; }                                /* en el suelo: alterna con ↓ */
 .st-rest { color: #8af !important; }                                /* descansando: alterna con z */
 .st-hurt { color: #f33 !important; }                                /* tú con pocos PG: parpadea en rojo */
+.st-hostile { color: #f22 !important; font-weight: bold; }           /* criatura hostil: parpadea en rojo */
+.st-alert { color: #fd0 !important; font-weight: bold; }            /* criatura que avisa (territorio): alterna con ! */
+.st-flee { color: #ff8 !important; }                                /* criatura que huye: parpadea en amarillo */
+.st-under { color: #36c !important; font-weight: bold; }           /* bajo el agua: parpadea en azul oscuro */
+.st-grappled { color: #f80 !important; font-weight: bold; }         /* agarrado: parpadea en naranja */
+.st-prone { color: #f84 !important; }                               /* derribado: alterna con _ */
+.st-swim { color: #6af !important; }                                /* nadando: alterna con ~ */
+.st-tree { color: #4c4 !important; }                                /* en un árbol: parpadea en verde */
+.st-sick { color: #8c4 !important; }                                /* envenenado o enfermo: parpadea en verde */
+.fx-poison > span { background: #3a0; color: #000 !important; }    /* recibe veneno */
 .st-fatigued { color: #a96 !important; }                            /* fatigado: parpadea en amarillo apagado */
 .st-exhausted { color: #777 !important; }                           /* exhausto: alterna con ~ gris */
 .running { font-weight: bold; text-decoration: underline; } /* entidad corriendo */

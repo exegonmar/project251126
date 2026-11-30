@@ -4,6 +4,7 @@
 //   restore <archivo>    restaura desde .db o .sql (SERVIDOR DETENIDO; antes respalda la base actual)
 //   revoke-sessions      borra todas las sesiones (todos deben volver a iniciar sesión)
 //   list                 lista los respaldos
+//   role [usuario rol]   cambia el rol de una cuenta (jugador, mod, admin); sin argumentos lista mods y admins
 // No importa server/db.js a propósito: ese módulo abre la base al cargarse y restore necesita reemplazarla.
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, readdirSync, statSync, copyFileSync, rmSync, readFileSync, openSync, writeSync, closeSync } from 'node:fs';
@@ -19,7 +20,9 @@ const HELP = `Uso: npm run db -- <comando>
   dump [archivo.sql]   dump SQL de texto (por defecto en backups/)
   restore <archivo>    restaura desde .db o .sql (con el servidor DETENIDO; respalda antes la base actual)
   revoke-sessions      borra todas las sesiones (todos deben volver a iniciar sesión)
-  list                 lista los respaldos`;
+  list                 lista los respaldos
+  role [usuario rol]   cambia el rol de una cuenta (jugador, mod, admin); sin argumentos lista mods y admins.
+                       Vale desde el próximo inicio de sesión (sirve con el servidor en marcha)`;
 
 const fail = (msg) => { console.error(`${msg}\n\n${HELP}`); process.exit(1); };
 const requireDb = () => { if (!existsSync(DB)) fail(`No existe la base ${DB}.`); };
@@ -122,7 +125,30 @@ function list() {
   }
 }
 
-const [cmd, arg] = process.argv.slice(2);
-const commands = { backup, dump, restore, 'revoke-sessions': revokeSessions, list };
+// Rol de una cuenta. La columna `role` la crea server/db.js al arrancar (migración).
+const ROLES = ['jugador', 'mod', 'admin'];
+function role(user, value) {
+  requireDb();
+  const db = new DatabaseSync(DB);
+  if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'role')) {
+    db.close();
+    fail('La base todavía no tiene roles: arranca el servidor una vez (npm start) para migrarla.');
+  }
+  if (!user) {
+    const rows = db.prepare("SELECT username, role FROM users WHERE role != 'jugador' ORDER BY role, username").all();
+    db.close();
+    if (!rows.length) return console.log('No hay mods ni admins.');
+    for (const r of rows) console.log(`${r.role.padEnd(6)} ${r.username}`);
+    return;
+  }
+  if (!ROLES.includes(value)) { db.close(); fail(`Rol inválido: ${value ?? '(falta)'}. Usa ${ROLES.join(', ')}.`); }
+  const { changes } = db.prepare('UPDATE users SET role = ? WHERE username = ?').run(value, user);
+  db.close();
+  if (!changes) fail(`No existe la cuenta ${user}.`);
+  console.log(`${user} ahora es ${value}. Vale desde su próximo inicio de sesión.`);
+}
+
+const [cmd, arg, arg2] = process.argv.slice(2);
+const commands = { backup, dump, restore, 'revoke-sessions': revokeSessions, list, role };
 if (!commands[cmd]) fail(cmd ? `Comando desconocido: ${cmd}` : 'Falta el comando.');
-commands[cmd](arg);
+commands[cmd](arg, arg2);

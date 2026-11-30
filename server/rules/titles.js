@@ -29,7 +29,7 @@ export const STYLES = {
     titles: ['Ratero', 'Pícaro', 'Sombra', 'Maestro ladrón', 'Príncipe de los ladrones'] },
   asesino: { name: 'asesino', skills: { apunalar: 2, esconderse: 1 },
     titles: ['Matón a sueldo', 'Asesino', 'Daga silenciosa', 'Segador', 'La muerte misma'] },
-  corredor: { name: 'corredor', skills: { correr: 2 },
+  corredor: { name: 'corredor', skills: { correr: 2, nadar: 0.5, trepar: 0.5 },
     titles: ['Andariego', 'Corredor', 'Mensajero veloz', 'Pies alados', 'Viento del camino'] },
   lenador: { name: 'leñador', skills: { lenador: 2 },
     titles: ['Hachero', 'Leñador', 'Talador', 'Señor del bosque', 'Gigante de los bosques'] },
@@ -37,6 +37,12 @@ export const STYLES = {
     titles: ['Picapedrero', 'Minero', 'Cantero', 'Maestro minero', 'Corazón de la montaña'] },
   superviviente: { name: 'superviviente', skills: { supervivencia: 2, lenador: 0.5 },
     titles: ['Acampante', 'Superviviente', 'Guardián del fuego', 'Hijo de la intemperie', 'Señor de lo salvaje'] },
+  cazador: { name: 'cazador', skills: { cazador: 2, tiro_con_arco: 0.5, supervivencia: 0.5 },
+    titles: ['Trampero', 'Cazador', 'Rastreador', 'Montero', 'Señor de la caza'] },
+  nadador: { name: 'nadador', skills: { nadar: 2, correr: 0.5 },
+    titles: ['Chapoteador', 'Nadador', 'Bracista', 'Hijo del río', 'Señor de las mareas'] },
+  explorador: { name: 'explorador', skills: { trepar: 2, nadar: 0.5, correr: 0.5 },
+    titles: ['Caminante', 'Explorador', 'Batidor', 'Pionero', 'Señor de los caminos'] },
 };
 
 const mainSkill = (key) => Object.keys(STYLES[key].skills)[0];

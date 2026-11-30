@@ -13,19 +13,17 @@ export const CLASS = {
   save: (n) => Math.floor(1 + (5 * n) / 12),    // las tres iguales: media entre buena (2 + n/2) y pobre (n/3)
 };
 
-// Competencias de armadura y escudo: se ganan usando el equipo sin tenerla (cada ataque recibido suma 1
-// punto; con `need` se obtiene). `requires`: la previa. Claves = armadura.weight y 'escudo' (stats.prof).
+// Competencias de armadura y escudo: salen de los rangos de las habilidades Armadura y Escudo (se entrenan
+// recibiendo ataques con el equipo puesto). Sin competencia, el penalizador del equipo va al ataque.
+// Cada TRAINING_EVERY rangos, el penalizador baja 1 y la Des máxima sube 1 (entrenamiento en armadura de 3.5).
 // Las armas no tienen competencia: las marciales piden algún rango en la habilidad del arma (MARTIAL_RANKS).
-export const COMPETENCES = {
-  ligera:   { name: 'Armadura ligera', need: 50 },
-  media:    { name: 'Armadura media', need: 150, requires: 'ligera' },
-  pesada:   { name: 'Armadura pesada', need: 200, requires: 'media' },
-  escudo:   { name: 'Escudos', need: 100 },
-};
-export const STARTING_COMPETENCES = ['ligera'];
+export const ARMOR_RANKS = { ligera: 1, media: 4, pesada: 8 }; // rango de Armadura para cada peso (= armadura.weight)
+export const SHIELD_RANKS = 1;                                  // rango de Escudo para usar escudos sin penalizador
+export const TRAINING_EVERY = 4;
+export const COMPETENCE_NAMES = { ligera: 'armadura ligera', media: 'armadura media', pesada: 'armadura pesada', escudo: 'escudos' };
 export const MARTIAL_RANKS = 1; // sin este rango en la habilidad del arma, un arma marcial da −4
 
-// Habilidades. ab: característica que suma a sus tiradas; armor: aplica el penalizador de armadura y escudo.
+// Habilidades. ab: característica que suma a sus tiradas; armor: aplica el penalizador de armadura y escudo (2 = doble).
 // Para agregar una (oficios, magia…) basta una fila y llamar a trainSkill donde se use.
 // Cuerpo a cuerpo, Tiro con arco y Lanzar hacen de ataque base de su tipo de ataque (rango = BAB).
 export const SKILLS = {
@@ -33,13 +31,18 @@ export const SKILLS = {
   tiro_con_arco:   { name: 'Tiro con arco', ab: 'des', group: 'Combate' },
   lanzar:          { name: 'Lanzar', ab: 'des', group: 'Combate' },
   apunalar:        { name: 'Apuñalar', ab: 'des', group: 'Combate' },
+  armadura:        { name: 'Armadura', ab: 'con', group: 'Defensa' },  // rangos: competencia (ARMOR_RANKS) y entrenamiento
+  escudo:          { name: 'Escudo', ab: 'fue', group: 'Defensa' },
   correr:          { name: 'Correr', ab: 'con', group: 'Movimiento' },
+  nadar:           { name: 'Nadar', ab: 'fue', armor: 2, group: 'Movimiento' },  // armor 2: penalizador ×2 (3.5), y la carga
+  trepar:          { name: 'Trepar', ab: 'fue', armor: true, group: 'Movimiento' },
   esconderse:      { name: 'Esconderse', ab: 'des', armor: true, group: 'Sigilo' },
   robar:           { name: 'Robar', ab: 'des', armor: true, group: 'Criminalidad' },
   // Oficios: se usan trabajando el mundo (tecla c) con la herramienta del tile (`work` en world/tiles.js).
   lenador:         { name: 'Leñador', ab: 'fue', group: 'Oficios' },
   minero:          { name: 'Minero', ab: 'fue', group: 'Oficios' },
   supervivencia:   { name: 'Supervivencia', ab: 'sab', group: 'Oficios' }, // fabricar (tecla C, RECIPES)
+  cazador:         { name: 'Cazador', ab: 'sab', group: 'Oficios' },       // despiezar cadáveres (tecla c, con cuchillo)
 };
 // Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
 // lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).
@@ -57,32 +60,38 @@ export const STUDY_ROUNDS = 3;  // asaltos de estudio para el golpe mortal
 export const WINDED_ROUNDS = 10; // sin aliento: asaltos de descanso (15 s; en 3.5 es 1 minuto)
 
 // Arquetipos al crear el personaje: la tirada (6 × 4d6, ordenada de mayor a menor) se reparte en `order`;
-// `kit` se entrega (el primer objeto de cada ranura, equipado; todos traen hachuela y pico ligero para los oficios) y cada habilidad de `skills` empieza en rango 1.
+// `kit` se entrega (el primer objeto de cada ranura, equipado) y cada habilidad de `skills` empieza en rango 1 (además,
+// todos empiezan con Armadura 1: competentes con armadura ligera).
 export const ARCHETYPES = {
   guerrero: {
     name: 'Guerrero', text: 'cuerpo a cuerpo con maza ligera, escudo y armadura de cuero',
-    order: ['fue', 'con', 'des', 'sab', 'int', 'car'], kit: ['maza_ligera', 'escudo_ligero_de_madera', 'cuero', 'hachuela', 'pico_ligero'], skills: ['cuerpo_a_cuerpo'],
+    order: ['fue', 'con', 'des', 'sab', 'int', 'car'], kit: ['maza_ligera', 'escudo_ligero_de_madera', 'cuero'], skills: ['cuerpo_a_cuerpo'],
   },
   arquero: {
     name: 'Arquero', text: 'arco corto, flechas, daga y armadura de cuero',
-    order: ['des', 'sab', 'con', 'fue', 'int', 'car'], kit: ['arco_corto', 'flechas', 'daga', 'cuero', 'hachuela', 'pico_ligero'], skills: ['tiro_con_arco'],
+    order: ['des', 'sab', 'con', 'fue', 'int', 'car'], kit: ['arco_corto', 'flechas', 'daga', 'cuero'], skills: ['tiro_con_arco'],
   },
   picaro: {
     name: 'Pícaro', text: 'daga y armadura de cuero; sabe esconderse y robar',
-    order: ['des', 'int', 'car', 'con', 'sab', 'fue'], kit: ['daga', 'cuero', 'hachuela', 'pico_ligero'], skills: ['robar', 'esconderse'],
+    order: ['des', 'int', 'car', 'con', 'sab', 'fue'], kit: ['daga', 'cuero'], skills: ['robar', 'esconderse'],
   },
   asesino: {
     name: 'Asesino', text: 'daga y armadura de cuero; sabe esconderse y apuñalar',
-    order: ['des', 'fue', 'int', 'con', 'sab', 'car'], kit: ['daga', 'cuero', 'hachuela', 'pico_ligero'], skills: ['apunalar', 'esconderse'],
+    order: ['des', 'fue', 'int', 'con', 'sab', 'car'], kit: ['daga', 'cuero'], skills: ['apunalar', 'esconderse'],
   },
-  // Oficios: la herramienta grande va primero (queda empuñada); es marcial, así que pelea con −4 hasta tener
-  // rango en Cuerpo a cuerpo.
+  // Oficios: cada uno trae solo la herramienta de su oficio. La del leñador y el minero es marcial: pelean con −4
+  // hasta tener rango en Cuerpo a cuerpo.
   lenador: {
     name: 'Leñador', text: 'hacha de batalla y armadura de cuero; sabe talar árboles',
-    order: ['fue', 'con', 'des', 'sab', 'int', 'car'], kit: ['hacha_de_batalla', 'cuero', 'pico_ligero'], skills: ['lenador'],
+    order: ['fue', 'con', 'des', 'sab', 'int', 'car'], kit: ['hacha_de_batalla', 'cuero'], skills: ['lenador'],
   },
   minero: {
     name: 'Minero', text: 'pico pesado y armadura de cuero; sabe picar roca y mineral',
-    order: ['fue', 'con', 'sab', 'des', 'int', 'car'], kit: ['pico_pesado', 'cuero', 'hachuela'], skills: ['minero'],
+    order: ['fue', 'con', 'sab', 'des', 'int', 'car'], kit: ['pico_pesado', 'cuero'], skills: ['minero'],
+  },
+  cazador: {
+    // Armas sencillas (sin −4 por arma marcial): caza de cerca o arrojando jabalinas (Lanzar).
+    name: 'Cazador', text: '3 jabalinas, cuchillo de cazador y armadura de cuero; sabe despiezar presas',
+    order: ['sab', 'des', 'con', 'fue', 'int', 'car'], kit: ['jabalina', 'jabalina', 'jabalina', 'cuchillo_de_cazador', 'cuero'], skills: ['cazador'],
   },
 };

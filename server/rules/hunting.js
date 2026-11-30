@@ -1,0 +1,20 @@
+// Caza (fauna, fase 5): despiece de cadáveres (oficio Cazador) y comida de campamento. Datos puros.
+// BUTCHER[tamaño]: ms = duración del despiece con rango 0 (dnd.workMs), dc = CD de d20 + Cazador, lb = peso del
+// cadáver, hide/bone = cuero y hueso que da (la carne sale de `meat` de cada especie en creatures.js).
+// Si el despiece falla: la mitad de la carne y nada de cuero.
+export const BUTCHER = {
+  diminuto: { ms: 3000, dc: 8, lb: 2, hide: 1, bone: 0 },
+  pequeño: { ms: 6000, dc: 10, lb: 20, hide: 1, bone: 1 },
+  mediano: { ms: 15000, dc: 12, lb: 120, hide: 2, bone: 2 },
+  grande: { ms: 30000, dc: 15, lb: 600, hide: 4, bone: 4 },
+};
+export const CORPSE_ROT_MIN = 20; // un cadáver se pudre a los 20 min
+export const CORPSE_FOOD = 70;    // hambre que quita a una criatura comerse un cadáver entero
+
+// Comida de campamento: descansando junto a la fogata se come sola una ración cada tanto (game.js, camp). Mientras
+// dura (stats.fedUntil), el descanso cura a ritmo de campamento (REST_MULT); sin comida, al ritmo normal.
+// Orden de preferencia: la primera que se lleve. raw = puede contagiar la fiebre (Fortaleza, TRAITS.fiebre).
+export const MEALS = [
+  { base: 'carne_asada', ms: 5 * 60_000 },
+  { base: 'carne', ms: 2 * 60_000, raw: true },
+];

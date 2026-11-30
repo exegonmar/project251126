@@ -33,10 +33,12 @@ export const FATIGUE = {
   attack: 1,         // +1 por ataque hecho
   defend: 0.5,       // +0,5 por ataque recibido (impacte o no): defenderse también cansa
   run: 1,            // +1 por asalto corriendo
+  swim: 0.5,         // +0,5 por paso nadando (o intentándolo)
   carry: [0, 0.05, 0.15, 0.5], // por paso, según la carga
   fire: 0.5,         // −0,5 por segundo descansando junto a la fogata
   idle: 1 / 60,      // −1 por minuto quieto, fuera de combate y con carga ligera
   idleMs: 5000,      // "quieto" = sin moverse durante esto
+  creatureRest: 1,   // criaturas: −1 por segundo descansando (¼ deambulando), fuera de combate
 };
 export const FATIGUED = 50;
 export const EXHAUSTED = 90;

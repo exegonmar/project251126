@@ -3,9 +3,9 @@
 import { menu, letterFor } from './menu.js';
 import { esc } from './keys.js';
 
-const GROUPS = { arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', material: 'Materiales' };
-const ORDER = ['arma', 'armadura', 'escudo', 'municion', 'material'];
-const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña' };
+const GROUPS = { arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', comida: 'Comida', material: 'Materiales', cadaver: 'Cadáveres' };
+const ORDER = ['arma', 'armadura', 'escudo', 'municion', 'comida', 'material', 'cadaver'];
+const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña', cuchillo: 'despiezar cadáveres' };
 
 // Nombre con cantidad ("20 flechas").
 const named = (c, qty) => (qty > 1 ? `${qty} ${c.plural ?? c.name}` : c.name);
@@ -31,7 +31,10 @@ function stats(it) {
       ...(it.tool ? [`Herramienta (${it.tool}): sirve para ${TOOLS[it.tool]} con c, basta con llevarla`] : []),
       `Peso ${it.lb} lb, coste ${it.cost}`];
   }
+  const rot = it.rotMin ? [`Se pudre a los ${it.rotMin >= 60 ? `${it.rotMin / 60} h` : `${it.rotMin} min`} (también encima)`] : [];
   if (it.cat === 'material') return [`Material: se obtiene con los oficios (c) o fabricando (C)`, `Peso ${it.lb} lb`];
+  if (it.cat === 'comida') return ['Comida: se come sola descansando junto a una fogata (z) y te cura más rápido', ...rot, `Peso ${it.lb} lb`];
+  if (it.cat === 'cadaver') return ['Cadáver: despiézalo con un cuchillo (c hacia él) para sacar carne, cuero y hueso', ...rot, `Peso ${it.lb} lb`];
   if (it.cat === 'municion') return [`Munición (${it.ammo}): se dispara con f`, `Peso ${it.lb} lb, coste ${it.cost}`];
   return [
     it.cat === 'armadura' ? `Armadura ${it.weight}` : 'Escudo',

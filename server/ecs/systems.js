@@ -11,17 +11,20 @@
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
-  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting,
+  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater,
 } from './components.js';
-import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt } from '../world/map.js';
+import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, CHUNK } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
 import { computeFov, line } from '../../public/fov.js';
-import { ITEMS, equipped, itemName, hasTool, weightOf } from '../rules/items.js';
-import { loadOf, FATIGUE, fatigueState, conFactor } from '../rules/load.js';
+import { ITEMS, equipped, itemName, bestTool, weightOf } from '../rules/items.js';
+import { BUTCHER, CORPSE_FOOD } from '../rules/hunting.js';
+import { loadOf, FATIGUE, fatigueState, conFactor, FATIGUE_PENALTY } from '../rules/load.js';
 import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
 import { SNEAK_RANGE, STUDY_ROUNDS, WINDED_ROUNDS, RUN_XP } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT } from '../rules/recipes.js';
+import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, TREES, CLIMB_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
+import { FAUNA, FAUNA_MAX, FAUNA_R, SPAWN_MIN, SPAWN_MAX, SPAWN_MS, DESPAWN_R, DESPAWN_MS, SAFE_R } from '../rules/fauna.js';
 
 export const FOV_RADIUS = 20; // metros (tiles)
 
@@ -99,6 +102,18 @@ export function spawnCreature(world, kind, x, y) {
   Creature.kind[eid] = kind;
   Creature.target[eid] = -1;
   Creature.nextWander[eid] = 0;
+  Creature.state[eid] = 'deambular';
+  Creature.mood[eid] = '';
+  Creature.hunger[eid] = Math.random() * 40; // llegan más o menos saciadas
+  Creature.homeX[eid] = x;
+  Creature.homeY[eid] = y;
+  Creature.lastHit[eid] = 0;
+  Creature.lastHitBy[eid] = -1;
+  Creature.warnedAt[eid] = 0;
+  Creature.nextThink[eid] = Creature.lastThink[eid] = Date.now();
+  Creature.awayFrom[eid] = 0;
+  Creature.areaX[eid] = Creature.areaY[eid] = -1;
+  Creature.chargedAt[eid] = 0;
   occupy(world, eid);
   return eid;
 }
@@ -164,11 +179,13 @@ export function takeFromPile(world, eid, ids) {
 }
 
 // ---------- Combate: utilidades ----------
-export function profile(world, eid) {
+export function profile(world, eid, i = 0) {
   const s = Actor.stats[eid];
-  return hasComponent(world, eid, Creature)
-    ? dnd.creatureProfile(CREATURES[s.kind])
-    : dnd.characterProfile(s, gear(world, eid));
+  if (!hasComponent(world, eid, Creature)) return dnd.characterProfile(s, gear(world, eid));
+  // Criatura cansada: −1 / −3 al ataque y a la CA (como −2 / −6 de Fue y Des); exhausta, media velocidad.
+  // i = cuál de sus ataques (el ataque completo los usa todos).
+  const p = dnd.creatureProfile(CREATURES[s.kind], i), st = fatigueState(s), pen = FATIGUE_PENALTY[st] / 2;
+  return st ? { ...p, atk: p.atk - pen, ac: p.ac - pen, flat: p.flat - pen, speed: st === 2 ? p.speed / 2 : p.speed } : p;
 }
 
 // Equipo de un jugador para las reglas: lo equipado ({weapon, armor, shield}) + el peso que lleva (lb) y su
@@ -200,9 +217,12 @@ function setDying(world, eid, now) {
 // Ejecuta fn y avisa si cambió el título del jugador (sus habilidades o su característica más alta) o
 // si ganó o perdió dotes (dependen de rangos, características y nivel).
 function watch(eid, events, fn) {
-  const s = Actor.stats[eid], title = dnd.title(s), feats = dnd.featsOf(s);
+  const s = Actor.stats[eid], title = dnd.title(s), feats = dnd.featsOf(s), comps = dnd.competencesOf(s);
   fn();
-  const after = dnd.featsOf(s);
+  const after = dnd.featsOf(s), compsAfter = dnd.competencesOf(s);
+  // Competencias de armadura y escudo: salen de los rangos de Armadura / Escudo.
+  for (const key of compsAfter) if (!comps.includes(key)) events.push({ type: 'competence', a: eid, key, private: true });
+  for (const key of comps) if (!compsAfter.includes(key)) events.push({ type: 'competence', a: eid, key, lost: true, private: true });
   for (const key of after) if (!feats.includes(key)) events.push({ type: 'feat', a: eid, key, private: true });
   for (const key of feats) if (!after.includes(key)) events.push({ type: 'feat', a: eid, key, lost: true, private: true });
   if (dnd.title(s) !== title) events.push({ type: 'title', a: eid, title: dnd.title(s), private: true });
@@ -222,12 +242,13 @@ export function trainSkill(world, eid, key, xp, events) {
   world.dirtySelf.add(eid);
 }
 
-// Agotamiento de un jugador (la única entrada, como trainSkill): amount > 0 cansa (× factor de Con), < 0
+// Agotamiento de un jugador o una criatura (la única entrada, como trainSkill): amount > 0 cansa (× factor de Con), < 0
 // recupera. Al cambiar de estado avisa (`fatigue`) y aplica sus efectos: fatigado no corre; exhausto no trabaja.
 export function tire(world, eid, amount, events) {
-  if (!isPlayer(world, eid) || hasComponent(world, eid, Ghost) || !amount) return;
+  if (!hasComponent(world, eid, Actor) || hasComponent(world, eid, Ghost) || !amount) return;
   const s = Actor.stats[eid];
-  setFatigue(world, eid, (s.fatigue ?? 0) + (amount > 0 ? amount * conFactor(dnd.mod(s.ab.con)) : amount), events);
+  const con = hasComponent(world, eid, Creature) ? CREATURES[s.kind].abilities.con : s.ab.con;
+  setFatigue(world, eid, (s.fatigue ?? 0) + (amount > 0 ? amount * conFactor(dnd.mod(con)) : amount), events);
 }
 
 // Fija el agotamiento (0–100) y aplica el cambio de estado (también lo usa /fatiga de la arena).
@@ -244,11 +265,6 @@ export function setFatigue(world, eid, value, events) {
 }
 
 // Práctica de una competencia de armadura/escudo que le falta (ser atacado llevándola). Solo jugadores.
-function trainCompetence(world, eid, key, events) {
-  if (!key) return;
-  if (dnd.practiceCompetence(Actor.stats[eid], key)) events.push({ type: 'competence', a: eid, key, private: true });
-  world.dirtySelf.add(eid);
-}
 
 // XP general sin habilidad (solo el comando /xp de la arena): sube el nivel.
 export function grantXp(world, eid, xp, events) {
@@ -292,7 +308,7 @@ function makeGhost(world, eid, ev) {
   addToPile(world, ev.x, ev.y, items.map(({ id, base, qty }) => ({ id, base, qty })));
   vacate(world, eid);
   reveal(world, eid);
-  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting]) removeComponent(world, eid, C);
+  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater]) removeComponent(world, eid, C);
   addComponent(world, eid, Ghost);
   Actor.stats[eid].ghost = true;
   world.dirty.add(eid);
@@ -347,7 +363,8 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   stopWork(world, b, events);
   stopRest(world, a, events);
   stopRest(world, b, events);
-  const atk = p.atk + (unseen ? 2 : 0), ac = flat ? q.flat : q.ac;
+  // Derribado: +4 a los ataques cuerpo a cuerpo contra él (3.5).
+  const atk = p.atk + (unseen ? 2 : 0), ac = (flat ? q.flat : q.ac) - (hasComponent(world, b, Prone) && !extra.ranged ? 4 : 0);
   const roll = dnd.d20(), total = roll + atk;
   const hit = roll === 20 || (roll !== 1 && total >= ac); // 20 natural siempre impacta, 1 siempre falla
   let crit = false, dmg = 0;
@@ -367,7 +384,11 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   Actor.lastFight[a] = Actor.lastFight[b] = now;
   tire(world, a, FATIGUE.attack, events); // pelear cansa: atacar y, la mitad, defenderse
   tire(world, b, FATIGUE.defend, events);
-  if (hasComponent(world, b, Creature) && Creature.target[b] < 0) Creature.target[b] = a; // se defiende
+  if (hasComponent(world, b, Creature)) { // la IA decide si se defiende o huye (BEHAVIOR)
+    Creature.lastHit[b] = now;
+    Creature.lastHitBy[b] = a;
+    Creature.nextThink[b] = 0;
+  }
   const ev = {
     type: 'attack', a, b, aName: label(world, a), bName: label(world, b), weapon: p.weapon, verb: p.verb,
     roll, bonus: atk, total, ac, hit, crit, dmg, unseen, flat, sneak, sneakDmg, ...extra,
@@ -381,10 +402,14 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
     if (sneakOk) trainSkill(world, a, 'apunalar', xp, events);
   }
   if (isPlayer(world, b)) {
-    trainCompetence(world, b, q.missing.armor, events);   // recibir ataques entrena armadura y escudo
-    trainCompetence(world, b, q.missing.shield, events);
+    // Recibir ataques con el equipo puesto entrena Armadura y Escudo: más contra quien cuesta parar (lo que el
+    // defensor "necesitaba" es lo contrario de lo que necesitaba el atacante), nada contra quien nunca acierta.
+    const eq = equipped(Inventory.items[b]), xp = dnd.rollXp(22 - (ac - atk), !hit);
+    if (eq.armor) trainSkill(world, b, 'armadura', xp, events);
+    if (eq.shield) trainSkill(world, b, 'escudo', xp, events);
   }
   if (hit) damage(world, b, dmg, a, now, events, sneak ? 'apunalar' : p.skill);
+  if (hit && !ranged && hasComponent(world, a, Creature) && targetable(world, b)) onHit(world, a, b, now, events); // veneno, derribo, agarrón…
   if (deadly && targetable(world, b)) deathAttack(world, a, b, now, events);
   ev.hp = Actor.stats[b].hp;
   ev.hpMax = hasComponent(world, b, Creature) ? Actor.stats[b].hpMax : dnd.hpMax(Actor.stats[b]);
@@ -447,14 +472,262 @@ function bump(world, a, b, events) {
   if (!hasComponent(world, b, Actor)) return;
   if (hasComponent(world, a, Creature)) {
     if (Creature.target[a] !== b) return;
-  } else if (!hasComponent(world, a, CombatMode) || hasComponent(world, a, Running)) {
-    events.push({ type: 'peaceful', a, running: hasComponent(world, a, Running), private: true }); // corriendo no se ataca
+  } else if (!hasComponent(world, a, CombatMode) || hasComponent(world, a, Running) || inWater(world, a)) {
+    // corriendo o nadando no se ataca
+    events.push({ type: 'peaceful', a, running: hasComponent(world, a, Running), swimming: inWater(world, a), private: true });
     return;
   }
   if (!hasComponent(world, a, AttackIntent)) {
     addComponent(world, a, AttackIntent);
     AttackIntent.target[a] = b;
   }
+}
+
+// ---------- Rasgos (fauna, fase 4; datos en rules/traits.js) ----------
+const traitsOf = (world, e) => (hasComponent(world, e, Creature) ? CREATURES[Creature.kind[e]] : null);
+const inWater = (world, e) => WATER[tileAt(Position.x[e], Position.y[e])] !== undefined;
+export const inTree = (world, e) => TREES.has(tileAt(Position.x[e], Position.y[e]));
+const sizeMod = (world, e) => SIZE_MOD[traitsOf(world, e)?.size ?? 'mediano'] ?? 0;
+const strMod = (world, e) => (hasComponent(world, e, Creature) ? dnd.mod(traitsOf(world, e).abilities.fue) : dnd.mod(dnd.eff(Actor.stats[e], 'fue')));
+const dexMod = (world, e) => (hasComponent(world, e, Creature) ? dnd.mod(traitsOf(world, e).abilities.des) : dnd.mod(dnd.eff(Actor.stats[e], 'des')));
+// Bono de presa: el `grapple` del bloque de la criatura; un jugador, Cuerpo a cuerpo + Fue (sin BAB por nivel).
+const grappleBonus = (world, e) => (hasComponent(world, e, Creature) ? traitsOf(world, e).grapple : dnd.ranks(Actor.stats[e], 'cuerpo_a_cuerpo') + strMod(world, e));
+const fortOf = (world, e) => (hasComponent(world, e, Creature) ? traitsOf(world, e).saves.fort : dnd.saves(Actor.stats[e]).fort);
+const refOf = (world, e) => (hasComponent(world, e, Creature) ? traitsOf(world, e).saves.ref : dnd.saves(Actor.stats[e]).ref);
+
+// ¿Puede eid pisar (x, y)? Lo transitable, todos. El agua: las criaturas que nadan y los jugadores (con tirada).
+// Los árboles: las criaturas que trepan y los jugadores (con tirada). Los fantasmas, solo lo transitable.
+export function canEnter(world, eid, x, y) {
+  if (isWalkable(x, y)) return true;
+  if (hasComponent(world, eid, Ghost)) return false;
+  const t = tileAt(x, y), c = traitsOf(world, eid);
+  if (WATER[t] !== undefined) return c ? hasTrait(c, 'nadar') : isPlayer(world, eid);
+  if (TREES.has(t)) return c ? hasTrait(c, 'trepar') : isPlayer(world, eid);
+  return false;
+}
+
+// Tirada de Nadar (agua: CD del tile; bajo el agua, para salir) o de Trepar (subir a un árbol, CD 15) de un
+// jugador que da un paso. Devuelve el multiplicador del tiempo del paso (1 = normal, SWIM_SLOW nadando o trepando)
+// o 0 si no avanzó: fallar por SINK_BY o más hunde (estando en el agua) o tira del árbol (1d6).
+function moveCheck(world, eid, nx, ny, now, events) {
+  const here = tileAt(Position.x[eid], Position.y[eid]), there = tileAt(nx, ny), under = hasComponent(world, eid, Underwater);
+  const swim = under || WATER[there] !== undefined, climb = !swim && TREES.has(there);
+  if (!swim && !climb) return 1;
+  const key = swim ? 'nadar' : 'trepar', dc = swim ? WATER[there] ?? WATER[here] ?? 10 : CLIMB_DC;
+  const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), key), roll = dnd.d20(), total = roll + bonus;
+  trainSkill(world, eid, key, dnd.rollXp(dc - bonus, total >= dc), events);
+  if (swim) tire(world, eid, FATIGUE.swim, events); // nadar cansa mucho
+  const check = { roll, bonus, dc };
+  if (total >= dc) {
+    if (under) {
+      removeComponent(world, eid, Underwater);
+      world.dirty.add(eid);
+      world.dirtySelf.add(eid);
+      events.push({ type: 'surface', a: eid, aName: label(world, eid), ...check });
+    }
+    return SWIM_SLOW;
+  }
+  Actor.nextMove[eid] = now + msPerStep(world, eid) * SWIM_SLOW; // el intento gasta el tiempo del paso
+  const by = dc - total;
+  if (swim && !under && WATER[here] !== undefined && by >= SINK_BY) {
+    addComponent(world, eid, Underwater);
+    Underwater.air[eid] = Math.max(1, 2 * dnd.eff(Actor.stats[eid], 'con')); // Con × 2 asaltos de aire
+    Underwater.extra[eid] = 0;
+    Underwater.next[eid] = now + dnd.ROUND_MS;
+    world.dirty.add(eid);
+    world.dirtySelf.add(eid);
+    events.push({ type: 'sink', a: eid, aName: label(world, eid), air: Underwater.air[eid], ...check });
+  } else if (climb && by >= SINK_BY) {
+    const dmg = dnd.roll('1d6');
+    events.push({ type: 'fall', a: eid, aName: label(world, eid), dmg, ...check });
+    damage(world, eid, dmg, -1, now, events);
+  } else {
+    events.push({ type: swim ? 'swimFail' : 'climbFail', a: eid, ...check, private: true });
+  }
+  return 0;
+}
+
+// Soltarse de un agarrón: presa enfrentada, una vez por asalto (al intentar moverse).
+function escape(world, eid, now, events) {
+  if (now < Grappled.nextEscape[eid]) return;
+  Grappled.nextEscape[eid] = now + dnd.ROUND_MS;
+  const by = Grappled.by[eid], me = dnd.d20() + grappleBonus(world, eid), them = dnd.d20() + grappleBonus(world, by);
+  if (me > them) release(world, eid, events, 'escape');
+  else events.push({ type: 'escapeFail', a: eid, b: by, bName: label(world, by), private: true });
+}
+function release(world, eid, events, why) {
+  const by = Grappled.by[eid];
+  removeComponent(world, eid, Grappled);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  if (why) events.push({ type: why, a: eid, b: by, aName: label(world, eid), bName: entityExists(world, by) ? label(world, by) : '' });
+}
+
+// Lo que hacen los rasgos de una criatura al impactar cuerpo a cuerpo (a criatura, b objetivo vivo).
+function onHit(world, a, b, now, events) {
+  const c = traitsOf(world, a), aName = label(world, a), bName = label(world, b);
+  if (hasTrait(c, 'veneno')) poison(world, a, b, now, events);
+  if (hasTrait(c, 'fiebre')) infect(world, a, b, now, events);
+  if (hasTrait(c, 'derribo') && !hasComponent(world, b, Prone)) {
+    // Fuerza (+ tamaño) contra la mejor de Fuerza o Destreza del objetivo (+ tamaño).
+    const mine = dnd.d20() + strMod(world, a) + sizeMod(world, a);
+    const theirs = dnd.d20() + Math.max(strMod(world, b), dexMod(world, b)) + sizeMod(world, b);
+    if (mine > theirs) {
+      addComponent(world, b, Prone);
+      Prone.until[b] = now + dnd.ROUND_MS;
+      removeComponent(world, b, MoveIntent);
+      world.dirty.add(b);
+      world.dirtySelf.add(b);
+      events.push({ type: 'trip', a, b, aName, bName });
+    }
+  }
+  if (hasTrait(c, 'agarron') && !hasComponent(world, b, Grappled)) {
+    if (dnd.d20() + grappleBonus(world, a) > dnd.d20() + grappleBonus(world, b)) {
+      addComponent(world, b, Grappled);
+      Grappled.by[b] = a;
+      Grappled.nextCrush[b] = now + dnd.ROUND_MS;
+      Grappled.nextEscape[b] = 0;
+      removeComponent(world, b, MoveIntent);
+      removeComponent(world, b, Running);
+      world.dirty.add(b);
+      world.dirtySelf.add(b);
+      events.push({ type: 'grab', a, b, aName, bName });
+    }
+  }
+}
+
+// Veneno (3.5): Fortaleza o pierde `dmg` de la característica (las criaturas, PG); la salvación secundaria queda
+// pendiente en stats.poison (toxinSystem).
+function poison(world, a, b, now, events) {
+  const t = TRAITS.veneno, roll = dnd.d20(), bonus = fortOf(world, b), saved = roll + bonus >= t.dc;
+  const ev = { type: 'poison', a, b, aName: label(world, a), bName: label(world, b), roll, bonus, dc: t.dc, saved, ab: t.ab, dmg: 0 };
+  events.push(ev);
+  if (!saved) ev.dmg = harmAbility(world, b, t.ab, dnd.roll(t.dmg), a, now, events);
+  if (isPlayer(world, b)) Actor.stats[b].poison = { at: now + t.secondaryMs, dc: t.dc, ab: t.ab, dmg: t.dmg };
+}
+// Fiebre de la mugre (3.5): Fortaleza o se contagia (incuba unos días). Las criaturas solo pierden PG.
+function infect(world, a, b, now, events) {
+  if (isPlayer(world, b)) return catchDisease(world, b, 'fiebre', now, events);
+  if (dnd.d20() + fortOf(world, b) < TRAITS.fiebre.dc) damage(world, b, dnd.roll('1d6'), a, now, events);
+}
+// Contagio de una enfermedad (TRAITS[key]) a un jugador: Fortaleza contra su CD o empieza a incubarla. También
+// la usa la carne cruda del campamento. Devuelve true si se contagió.
+export function catchDisease(world, e, key, now, events) {
+  const t = TRAITS[key], s = Actor.stats[e];
+  if (s.disease || dnd.d20() + fortOf(world, e) >= t.dc) return false;
+  s.disease = { key, next: now + dnd.roll(t.incubation) * DAY_MS, streak: 0 };
+  world.dirtySelf.add(e);
+  events.push({ type: 'infect', b: e, private: true });
+  return true;
+}
+// Daño de característica a un jugador (devuelve el aplicado; Con 0 = muerte) o, a una criatura, PG.
+function harmAbility(world, e, ab, n, killer, now, events) {
+  if (!isPlayer(world, e)) return damage(world, e, n, killer, now, events), n;
+  const s = Actor.stats[e], applied = dnd.damageAbility(s, ab, n);
+  world.dirtySelf.add(e);
+  world.dirty.add(e);
+  if (dnd.eff(s, 'con') <= 0) kill(world, e, killer, events);
+  else if (s.hp <= 0 && !hasComponent(world, e, Dying)) {
+    setDying(world, e, now);
+    events.push({ type: 'down', b: e, bName: label(world, e), hp: s.hp });
+  }
+  return applied;
+}
+
+// Condiciones por asalto: derribado (se levanta), agarrado (quien agarra repite su daño; si muere o se aleja,
+// suelta) y bajo el agua (gasta aire; sin aire, Con contra CD 10 + asaltos o 1d6 de daño).
+export function conditionSystem(world, now) {
+  const events = [];
+  for (const e of [...query(world, [Prone])]) {
+    if (now < Prone.until[e]) continue;
+    removeComponent(world, e, Prone);
+    world.dirty.add(e);
+    world.dirtySelf.add(e);
+  }
+  for (const e of [...query(world, [Grappled])]) {
+    const by = Grappled.by[e];
+    if (!targetable(world, e) || !entityExists(world, by) || !canAct(world, by) || dist(e, by) > 1) {
+      release(world, e, events, entityExists(world, by) ? 'released' : null);
+      continue;
+    }
+    if (now < Grappled.nextCrush[e]) continue;
+    Grappled.nextCrush[e] = now + dnd.ROUND_MS;
+    const dmg = Math.max(1, dnd.roll(profile(world, by).dmg));
+    Actor.lastFight[e] = Actor.lastFight[by] = now;
+    events.push({ type: 'crush', a: by, b: e, aName: label(world, by), bName: label(world, e), dmg });
+    damage(world, e, dmg, by, now, events);
+  }
+  for (const e of [...query(world, [Underwater])]) {
+    if (!inWater(world, e) || !targetable(world, e)) {
+      removeComponent(world, e, Underwater);
+      world.dirty.add(e);
+      world.dirtySelf.add(e);
+      continue;
+    }
+    if (now < Underwater.next[e]) continue;
+    Underwater.next[e] = now + dnd.ROUND_MS;
+    world.dirtySelf.add(e);
+    if (Underwater.air[e] > 0) {
+      Underwater.air[e]--;
+      continue;
+    }
+    const roll = dnd.d20(), bonus = dnd.mod(dnd.eff(Actor.stats[e], 'con')), dc = 10 + Underwater.extra[e]++;
+    if (roll + bonus >= dc) continue;
+    const dmg = dnd.roll('1d6');
+    events.push({ type: 'drown', a: e, aName: label(world, e), dmg, roll, bonus, dc });
+    damage(world, e, dmg, -1, now, events);
+  }
+  return events;
+}
+
+// Venenos y enfermedades de los jugadores (cada segundo): salvación secundaria del veneno, días de la fiebre y
+// curación del daño de característica (1 punto por día de juego, ABILITY_HEAL_FIRE veces más rápido descansando
+// junto a la fogata).
+export function toxinSystem(world, now) {
+  const events = [];
+  if (now < (world.toxinAt ?? 0)) return events;
+  world.toxinAt = now + 1000;
+  for (const e of query(world, [Player, Actor])) {
+    if (hasComponent(world, e, Ghost)) continue;
+    const s = Actor.stats[e];
+    if (s.poison && now >= s.poison.at) {
+      const p = s.poison, roll = dnd.d20(), bonus = fortOf(world, e), saved = roll + bonus >= p.dc;
+      s.poison = null;
+      const ev = { type: 'poison2', b: e, roll, bonus, dc: p.dc, saved, ab: p.ab, dmg: 0, private: true };
+      events.push(ev);
+      if (!saved) ev.dmg = harmAbility(world, e, p.ab, dnd.roll(p.dmg), -1, now, events);
+      world.dirtySelf.add(e);
+      world.dirty.add(e);
+    }
+    if (s.disease && now >= s.disease.next && targetable(world, e)) {
+      const t = TRAITS[s.disease.key], roll = dnd.d20(), bonus = fortOf(world, e), saved = roll + bonus >= t.dc;
+      s.disease.next = now + DAY_MS;
+      const ev = { type: 'disease', b: e, name: t.name, roll, bonus, dc: t.dc, saved, lost: [], private: true };
+      events.push(ev);
+      if (saved && ++s.disease.streak >= t.cure) {
+        s.disease = null;
+        ev.cured = true;
+      } else if (!saved) {
+        s.disease.streak = 0;
+        for (const ab of t.abs) ev.lost.push([ab, harmAbility(world, e, ab, dnd.roll(t.dmg), -1, now, events)]);
+      }
+      world.dirtySelf.add(e);
+      world.dirty.add(e);
+    }
+    const damaged = Object.keys(s.abDamage ?? {});
+    if (!damaged.length) {
+      s.abHealAt = 0;
+      continue;
+    }
+    const every = DAY_MS / (hasComponent(world, e, Resting) ? ABILITY_HEAL_FIRE : 1);
+    if (!s.abHealAt) s.abHealAt = now + every;
+    if (now < s.abHealAt) continue;
+    s.abHealAt = now + every;
+    for (const ab of damaged) dnd.healAbility(s, ab, 1);
+    events.push({ type: 'abilityHeal', b: e, abs: damaged, private: true });
+    world.dirtySelf.add(e);
+  }
+  return events;
 }
 
 // ---------- Movimiento ----------
@@ -485,12 +758,16 @@ function msPerStep(world, eid) {
 function tryStep(world, eid, dx, dy, now, events) {
   const actor = hasComponent(world, eid, Actor);
   const nx = Position.x[eid] + dx, ny = Position.y[eid] + dy;
-  if (hasComponent(world, eid, Dying) || !isWalkable(nx, ny)) return false;
+  if (hasComponent(world, eid, Dying) || hasComponent(world, eid, Prone) || !canEnter(world, eid, nx, ny)) return false;
+  if (hasComponent(world, eid, Grappled)) return escape(world, eid, now, events), false; // moverse = intentar soltarse
   const blocker = world.occupancy.get(key(nx, ny));
   if (!hasComponent(world, eid, Ghost) && blocker !== undefined && blocker !== eid) {
     if (actor) bump(world, eid, blocker, events);
     return false;
   }
+  // Jugadores: entrar o moverse por el agua (o salir de debajo) tira Nadar; subir a un árbol, Trepar.
+  const slow = isPlayer(world, eid) && !hasComponent(world, eid, Ghost) ? moveCheck(world, eid, nx, ny, now, events) : 1;
+  if (!slow) return false;
   const solid = hasComponent(world, eid, Collider);
   if (solid) vacate(world, eid);
   Position.x[eid] = nx;
@@ -501,7 +778,8 @@ function tryStep(world, eid, dx, dy, now, events) {
   if (actor) {
     // nextMove avanza desde su valor anterior para que el ritmo medio sea exacto aunque el paso dure menos que
     // un tick (corriendo); sin acumular crédito si estuvo quieto.
-    const ms = msPerStep(world, eid);
+    const ms = msPerStep(world, eid) * slow;
+    if (hasComponent(world, eid, Creature) && hasComponent(world, eid, Running)) Creature.chargedAt[eid] = now; // abalanzarse
     const base = ms < TICK_MS ? Math.max(Actor.nextMove[eid], now - TICK_MS) : now;
     Actor.nextMove[eid] = base + ms;
     Actor.lastMove[eid] = now;
@@ -543,61 +821,314 @@ export function combatSystem(world, now) {
       removeComponent(world, a, AttackIntent);
       continue;
     }
-    if (now < Actor.nextAttack[a]) continue; // queda en cola hasta el próximo asalto
+    if (now < Actor.nextAttack[a] || hasComponent(world, a, Prone)) continue; // queda en cola (derribado no ataca)
     removeComponent(world, a, AttackIntent);
     ready.push({ a, b, init: dnd.d20() + profile(world, a).init });
   }
   ready.sort((x, y) => y.init - x.init);
   for (const { a, b } of ready) {
-    if (canAct(world, a) && targetable(world, b)) attack(world, a, b, now, events); // pudo caer en este tick
+    if (!canAct(world, a) || !targetable(world, b)) continue; // pudo caer en este tick
+    const c = traitsOf(world, a);
+    if (!c && inWater(world, a)) continue; // nadando no se ataca
+    if (c && inTree(world, b) && !inTree(world, a) && !hasTrait(c, 'trepar')) continue; // no lo alcanza en el árbol
+    // Ataque completo: con varios ataques, si no se movió este asalto o si se abalanzó (llegó corriendo).
+    const pounce = c && hasTrait(c, 'abalanzarse') && now - Creature.chargedAt[a] < dnd.ROUND_MS;
+    const full = c && c.attacks.length > 1 && (pounce || now - Actor.lastMove[a] >= dnd.ROUND_MS);
+    if (pounce) events.push({ type: 'pounce', a, b, aName: label(world, a), bName: label(world, b) });
+    for (let i = 0; i < (full ? c.attacks.length : 1) && targetable(world, b); i++) attack(world, a, b, now, events, profile(world, a, i));
   }
   return events;
 }
 
-// IA de criaturas: persigue al jugador más cercano que la ve (FOV simétrico: si el jugador la ve,
-// ella lo ve), ataca si está adyacente y si no, deambula.
-export function aiSystem(world, now) {
-  const players = query(world, [Player, Actor]);
-  for (const c of query(world, [Creature, Actor, Position])) {
-    if (!canAct(world, c)) continue;
-    const info = CREATURES[Creature.kind[c]];
-    const valid = (p) => isPlayer(world, p) && targetable(world, p) && dist(c, p) <= info.perception && perceives(world, c, p);
-    let t = Creature.target[c];
-    if (t >= 0 && !(entityExists(world, t) && valid(t))) t = -1;
-    if (t < 0 && info.aggressive) {
-      let best = Infinity;
-      for (const p of players) if (dist(c, p) < best && valid(p)) [t, best] = [p, dist(c, p)];
+// ---------- IA de criaturas ----------
+// Cada THINK_MS una criatura mira lo que percibe y la primera regla de BEHAVIOR que decide gana. Nadie ataca
+// "porque sí": solo el hambre del depredador, el territorio, defenderse, la manada o lo moribundo (y los
+// monstruos `hostil`). Datos de cada especie en rules/creatures.js (diet, temper, prey, pack, courage…).
+const THINK_MS = 400;
+const HUNGRY = 50;            // hambre desde la que caza
+const PECKISH = 30;           // hambre desde la que come lo que encuentre (carne, pasto)
+const DEFEND_MS = 15_000;     // recuerda quién la atacó
+const WARN_MS = 3000;         // del gruñido al ataque (territorio)
+const MEAT_FOOD = 35;         // hambre que quita un trozo de carne
+const GRASS_FOOD = 25;        // hambre que quita pastar un rato
+const GRAZE = new Set(['g', 'p', 'y', 'j', 'f']); // tiles donde pastan los herbívoros
+const EATS_MEAT = new Set(['carnivoro', 'omnivoro', 'carronero']);
+const FIGHTERS = new Set(['defensivo', 'territorial', 'depredador', 'hostil']);
+const HOME_R = 8;             // sin territorio, cuánto se aleja de su sitio al deambular
+
+const kindOf = (world, e) => (hasComponent(world, e, Creature) ? Creature.kind[e] : null);
+const hpFrac = (world, e) => {
+  const s = Actor.stats[e];
+  return s.hp / (hasComponent(world, e, Creature) ? s.hpMax : dnd.hpMax(s));
+};
+const nearest = (world, c, list) => {
+  let best = -1, d = Infinity;
+  for (const o of list) if (dist(c, o) < d) [best, d] = [o, dist(c, o)];
+  return best;
+};
+const homeDist = (c, e) => Math.max(Math.abs(Position.x[e] - Creature.homeX[c]), Math.abs(Position.y[e] - Creature.homeY[c]));
+// Quien la atacó hace poco y sigue a la vista (o -1).
+function attacker(k) {
+  const a = Creature.lastHitBy[k.c];
+  return a >= 0 && k.now - Creature.lastHit[k.c] < DEFEND_MS && k.seen.includes(a) ? a : -1;
+}
+// ¿Caza ahora? Con hambre (y come carne) o, si es un monstruo hostil, siempre.
+const hungryHunter = (k) => k.info.temper === 'hostil' || (k.hunger >= HUNGRY && EATS_MEAT.has(k.info.diet));
+// ¿o es presa para la criatura de k? Su especie está en `prey`; una persona, si es hostil o caza personas y está
+// herida (< ½ PG), en el suelo o la manada es de 3 o más.
+function isPrey(k, o) {
+  const { world, info } = k, kind = kindOf(world, o);
+  if (kind) return info.prey.includes(kind);
+  return info.temper === 'hostil' || (!!info.huntsPeople && (hpFrac(world, o) < 0.5 || hasComponent(world, o, Dying) || k.allies.length >= 2));
+}
+// ¿o caza a c? (o es una criatura que tiene a la especie de c entre sus presas)
+const huntsMe = (world, o, c) => !!kindOf(world, o) && CREATURES[kindOf(world, o)].prey.includes(Creature.kind[c]);
+
+// k = { world, c, info, now, seen (actores que percibe), allies (de su especie, a la vista), events }.
+// Cada regla devuelve { state, target?, x?, y?, mood, act } o null. act: attack | flee | go | stay | eat | graze | wander.
+const BEHAVIOR = [
+  { // Huir: de quien la caza, de las personas si es asustadiza, o de quien la hirió si ya no le da el coraje.
+    // En manada aguanta más (el coraje se reparte entre los que están).
+    name: 'huir',
+    decide(k) {
+      const { world, c, info } = k, hurt = hpFrac(world, c) < info.courage / (1 + k.allies.length * 0.5);
+      const a = attacker(k);
+      // Estampida: si alguien de su manada huye de algo, huye también.
+      const herd = (o) => hasTrait(info, 'estampida') && k.allies.some((al) => Creature.state[al] === 'huir' && Creature.target[al] === o);
+      const scary = k.seen.filter((o) => (o === a && (hurt || info.temper === 'asustadizo'))
+        || huntsMe(world, o, c) || herd(o)
+        || (info.temper === 'asustadizo' && isPlayer(world, o) && dist(c, o) <= info.wary));
+      const t = nearest(world, c, scary);
+      return t < 0 ? null : { state: 'huir', target: t, mood: 'huye', act: 'flee' };
+    },
+  },
+  { // Defenderse: a quien la atacó, si su temperamento pelea (las asustadizas ya huyeron).
+    name: 'defender',
+    decide(k) {
+      const a = attacker(k);
+      return a < 0 || !FIGHTERS.has(k.info.temper) ? null : { state: 'defender', target: a, mood: 'hostil', act: 'attack' };
+    },
+  },
+  { // Territorio: avisa (gruñido) al que entra en su zona y, si no se va en WARN_MS, ataca. Lo persigue
+    // hasta 1,5 veces el radio de su sitio.
+    name: 'territorio',
+    decide(k) {
+      const { world, c, info, now } = k;
+      if (info.temper !== 'territorial') return null;
+      const cur = Creature.target[c];
+      const keep = cur >= 0 && k.seen.includes(cur) && homeDist(c, cur) <= info.territory * 1.5
+        && ['avisar', 'territorio'].includes(Creature.state[c]);
+      const t = keep ? cur : nearest(world, c, k.seen.filter((o) => kindOf(world, o) !== info.key && homeDist(c, o) <= info.territory));
+      if (t < 0) return null;
+      if (t !== cur || Creature.state[c] !== 'avisar' && Creature.state[c] !== 'territorio') {
+        Creature.warnedAt[c] = now;
+        k.events.push({ type: 'growl', a: c, b: t, aName: label(world, c) });
+      }
+      return now - Creature.warnedAt[c] < WARN_MS
+        ? { state: 'avisar', target: t, mood: 'alerta', act: 'stay' }
+        : { state: 'territorio', target: t, mood: 'hostil', act: 'attack' };
+    },
+  },
+  { // Acechar (emboscada): con hambre y la presa lejos, se acerca oculta (sigilo) hasta tenerla cerca.
+    name: 'acechar',
+    decide(k) {
+      const { world, c, info } = k;
+      if (!hasTrait(info, 'emboscada') || !hungryHunter(k)) return null;
+      const t = nearest(world, c, k.seen.filter((o) => isPrey(k, o)));
+      return t < 0 || dist(c, t) <= TRAITS.emboscada.range ? null : { state: 'acechar', target: t, mood: '', act: 'attack', sneak: true };
+    },
+  },
+  { // Cazar: con hambre, la presa más cercana de su lista; personas solo si caza personas y están heridas,
+    // en el suelo o la manada es de 3 o más. Los monstruos hostiles atacan a las personas siempre. Quien embosca
+    // sigue oculto hasta el golpe (attack() lo revela).
+    name: 'cazar',
+    decide(k) {
+      const { world, c, info } = k;
+      if (!hungryHunter(k)) return null;
+      const cur = Creature.target[c];
+      const t = ['cazar', 'acechar'].includes(Creature.state[c]) && k.seen.includes(cur) ? cur : nearest(world, c, k.seen.filter((o) => isPrey(k, o)));
+      return t < 0 ? null : { state: 'cazar', target: t, mood: 'hostil', act: 'attack', sneak: hasTrait(info, 'emboscada') && hasComponent(world, c, Hidden) };
+    },
+  },
+  { // Oportunismo: los carroñeros (y los depredadores con algo de hambre) van por lo que está en el suelo.
+    name: 'rematar',
+    decide(k) {
+      const { world, c, info } = k;
+      if (info.diet !== 'carronero' && !(info.temper === 'depredador' && k.hunger >= PECKISH)) return null;
+      const t = nearest(world, c, k.seen.filter((o) => hasComponent(world, o, Dying)));
+      return t < 0 ? null : { state: 'rematar', target: t, mood: 'hostil', act: 'attack' };
+    },
+  },
+  { // Comer: carne del suelo (si come carne) o pasto bajo sus pies (si pasta).
+    name: 'comer',
+    decide(k) {
+      const { world, c, info } = k;
+      if (k.hunger < PECKISH) return null;
+      if (EATS_MEAT.has(info.diet)) {
+        const piles = query(world, [Pile, Position]).filter((p) => dist(c, p) <= info.perception
+          && Pile.items[p].some((i) => i.base === 'carne' || ITEMS[i.base].cat === 'cadaver') && lineOfSight(c, p));
+        const p = nearest(world, c, piles);
+        if (p >= 0) return dist(c, p) === 0
+          ? { state: 'comer', target: p, mood: '', act: 'eat' }
+          : { state: 'comer', x: Position.x[p], y: Position.y[p], mood: '', act: 'go' };
+      }
+      if ((info.diet === 'herbivoro' || info.diet === 'omnivoro') && GRAZE.has(tileAt(Position.x[c], Position.y[c]))) {
+        return { state: 'pastar', mood: '', act: 'graze' };
+      }
+      return null;
+    },
+  },
+  { // Manada: sigue al líder (el de menor eid a la vista) si se aleja.
+    name: 'manada',
+    decide(k) {
+      if (!k.info.pack || !k.allies.length) return null;
+      const lead = Math.min(k.c, ...k.allies);
+      return lead === k.c || dist(k.c, lead) <= 3 ? null
+        : { state: 'manada', x: Position.x[lead], y: Position.y[lead], mood: '', act: 'go' };
+    },
+  },
+  { // Acecho: sin otra cosa que hacer, espera quieta y oculta (cocodrilo, víbora).
+    name: 'esperar',
+    decide: (k) => (hasTrait(k.info, 'acecho') && !fatigueState(Actor.stats[k.c]) ? { state: 'esperar', mood: '', act: 'stay', sneak: true } : null),
+  },
+  { // Descansar si está cansada.
+    name: 'descansar',
+    decide: (k) => (fatigueState(Actor.stats[k.c]) ? { state: 'descansar', mood: '', act: 'stay' } : null),
+  },
+  { // Deambular cerca de su sitio.
+    name: 'deambular',
+    decide(k) {
+      const { c, info } = k;
+      if (homeDist(c, c) > (info.territory ?? HOME_R)) return { state: 'deambular', x: Creature.homeX[c], y: Creature.homeY[c], mood: '', act: 'go' };
+      return { state: 'deambular', mood: '', act: 'wander' };
+    },
+  },
+];
+
+// Come del montón: un cadáver entero (CORPSE_FOOD de hambre) o un trozo de carne (MEAT_FOOD). Baja la cantidad
+// en el mundo y devuelve lo que game.js persiste.
+function eatFromPile(world, pile) {
+  const it = Pile.items[pile].find((i) => ITEMS[i.base].cat === 'cadaver') ?? Pile.items[pile].find((i) => i.base === 'carne');
+  if (!it) return null;
+  const food = ITEMS[it.base].cat === 'cadaver' ? CORPSE_FOOD : MEAT_FOOD, name = ITEMS[it.base].name;
+  it.qty--;
+  if (!it.qty) Pile.items[pile] = Pile.items[pile].filter((i) => i !== it);
+  if (Pile.items[pile].length) updatePileLook(world, pile);
+  else world.dirty.add(pile);
+  return { itemId: it.id, left: it.qty, empty: !Pile.items[pile].length, food, name };
+}
+
+// Estampida: al huir arrolla a quien esté en la casilla hacia la que escapa (1 vez por asalto): Reflejos para
+// la mitad del daño.
+function trample(world, c, from, now, events) {
+  const o = world.occupancy.get(key(Position.x[c] + Math.sign(Position.x[c] - Position.x[from]), Position.y[c] + Math.sign(Position.y[c] - Position.y[from])));
+  if (o === undefined || o === c || kindOf(world, o) === Creature.kind[c] || !targetable(world, o) || now < Actor.nextAttack[c]) return;
+  Actor.nextAttack[c] = now + dnd.ROUND_MS;
+  const t = TRAITS.estampida, roll = dnd.d20(), bonus = refOf(world, o), saved = roll + bonus >= t.dc;
+  const dmg = Math.max(1, Math.floor(dnd.roll(t.dmg) / (saved ? 2 : 1)));
+  events.push({ type: 'trample', a: c, b: o, aName: label(world, c), bName: label(world, o), dmg, saved, roll, bonus, dc: t.dc });
+  Actor.lastFight[o] = now;
+  damage(world, o, dmg, c, now, events);
+}
+
+// Ejecuta la decisión: atacar o perseguir, huir (acorralada, pelea), ir a un sitio, comer, pastar o deambular.
+function act(world, c, d, now, events) {
+  const t = d.target ?? -1, moving = hasComponent(world, c, MoveIntent);
+  if (d.act !== 'attack' && d.act !== 'flee') removeComponent(world, c, AttackIntent);
+  switch (d.act) {
+    case 'attack':
+      if (dist(c, t) <= 1) {
+        addComponent(world, c, AttackIntent);
+        AttackIntent.target[c] = t;
+      } else if (!moving) {
+        removeComponent(world, c, AttackIntent);
+        step(world, c, Math.sign(Position.x[t] - Position.x[c]), Math.sign(Position.y[t] - Position.y[c]));
+      }
+      break;
+    case 'flee':
+      removeComponent(world, c, AttackIntent);
+      if (hasTrait(CREATURES[Creature.kind[c]], 'estampida')) trample(world, c, t, now, events);
+      if (!moving && !step(world, c, Math.sign(Position.x[c] - Position.x[t]), Math.sign(Position.y[c] - Position.y[t])) && dist(c, t) <= 1) {
+        addComponent(world, c, AttackIntent); // acorralada: pelea
+        AttackIntent.target[c] = t;
+      }
+      break;
+    case 'go':
+      if (!moving) step(world, c, Math.sign(d.x - Position.x[c]), Math.sign(d.y - Position.y[c]));
+      break;
+    case 'eat': {
+      const r = eatFromPile(world, t);
+      if (r) {
+        Creature.hunger[c] = Math.max(0, Creature.hunger[c] - r.food);
+        events.push({ type: 'eat', a: c, aName: label(world, c), pile: t, ...r });
+      }
+      break;
     }
-    Creature.target[c] = t;
-    // Corre si su presa corre y está a más de 2 casillas (y le queda aliento); si no, camina.
-    const run = t >= 0 && hasComponent(world, t, Running) && dist(c, t) > 2 && now >= Actor.windedUntil[c];
+    case 'graze':
+      Creature.hunger[c] = Math.max(0, Creature.hunger[c] - GRASS_FOOD * (THINK_MS / 4000)); // pastar es lento
+      break;
+    case 'wander':
+      if (!moving && now >= Creature.nextWander[c]) {
+        Creature.nextWander[c] = now + 1000 + Math.random() * 3000;
+        step(world, c, Math.floor(Math.random() * 3) - 1, Math.floor(Math.random() * 3) - 1);
+      }
+      break;
+  }
+}
+
+export function aiSystem(world, now) {
+  const events = [];
+  const actors = query(world, [Actor, Position]).filter((e) => targetable(world, e));
+  for (const c of query(world, [Creature, Actor, Position])) {
+    if (!canAct(world, c) || now < Creature.nextThink[c]) continue;
+    const info = { ...CREATURES[Creature.kind[c]], key: Creature.kind[c] };
+    // El hambre llega a HUNGRY en hungerMin minutos.
+    Creature.hunger[c] = Math.min(100, Creature.hunger[c] + ((now - Creature.lastThink[c]) * HUNGRY) / (info.hungerMin * 60_000));
+    Creature.lastThink[c] = now;
+    Creature.nextThink[c] = now + THINK_MS;
+    // Percibe lo que ve (FOV + sigilo) y, con olfato, todo lo que esté a TRAITS.olfato.range aunque no lo vea.
+    const nose = hasTrait(info, 'olfato') ? TRAITS.olfato.range : -1;
+    const seen = actors.filter((o) => o !== c && (dist(c, o) <= nose || (dist(c, o) <= info.perception && perceives(world, c, o))));
+    const k = { world, c, info, now, seen, events, hunger: Creature.hunger[c], allies: seen.filter((o) => kindOf(world, o) === info.key) };
+    let d = null;
+    for (const rule of BEHAVIOR) if ((d = rule.decide(k))) break;
+    if (d.state === 'huir' && Creature.state[c] !== 'huir') events.push({ type: 'flee', a: c, aName: label(world, c) });
+    Creature.state[c] = d.state;
+    Creature.target[c] = d.target ?? -1;
+    if (d.mood !== Creature.mood[c]) {
+      Creature.mood[c] = d.mood;
+      world.dirty.add(c); // el cliente anima la intención (mood)
+    }
+    // Corre para huir o alcanzar a su objetivo (si no está sin aliento ni cansada).
+    const urgent = (d.act === 'flee' || d.act === 'attack') && d.target >= 0 && dist(c, d.target) > 2;
+    const run = urgent && now >= Actor.windedUntil[c] && fatigueState(Actor.stats[c]) === 0;
     if (run !== hasComponent(world, c, Running)) {
       (run ? addComponent : removeComponent)(world, c, Running);
       world.dirty.add(c);
     }
-    if (hasComponent(world, c, MoveIntent) || hasComponent(world, c, AttackIntent)) continue;
-    if (t >= 0) {
-      if (dist(c, t) <= 1) {
-        addComponent(world, c, AttackIntent);
-        AttackIntent.target[c] = t;
-      } else {
-        chase(world, c);
-      }
-    } else if (now >= Creature.nextWander[c]) {
-      Creature.nextWander[c] = now + 1000 + Math.random() * 3000;
-      step(world, c, Math.floor(Math.random() * 3) - 1, Math.floor(Math.random() * 3) - 1);
+    // Emboscada y acecho: sigilo mientras la regla lo pida (stealthSystem la oculta); si no, se muestra.
+    if (d.sneak && !hasComponent(world, c, Sneaking)) {
+      addComponent(world, c, Sneaking);
+      Sneaking.nextCheck[c] = 0;
+    } else if (!d.sneak && hasComponent(world, c, Sneaking)) {
+      removeComponent(world, c, Sneaking);
+      reveal(world, c);
     }
+    act(world, c, d, now, events);
   }
+  return events;
 }
 
-// Paso de persecución hacia el objetivo de la criatura (si sigue lejos).
+// Siguiente paso de una criatura que corre (movementSystem): hacia su objetivo, o lejos de él si huye.
 function chase(world, c) {
   const t = Creature.target[c];
-  if (t < 0 || !entityExists(world, t) || dist(c, t) <= 1) return;
-  step(world, c, Math.sign(Position.x[t] - Position.x[c]), Math.sign(Position.y[t] - Position.y[c]));
+  if (t < 0 || !entityExists(world, t) || !hasComponent(world, t, Position)) return;
+  const away = Creature.state[c] === 'huir' ? -1 : 1;
+  if (away > 0 && dist(c, t) <= 1) return;
+  step(world, c, away * Math.sign(Position.x[t] - Position.x[c]), away * Math.sign(Position.y[t] - Position.y[c]));
 }
 
-// Paso codicioso hacia (dx, dy); si está bloqueado prueba las direcciones vecinas.
+// Paso codicioso hacia (dx, dy); si está bloqueado prueba las direcciones vecinas. false si no pudo.
 function step(world, eid, dx, dy) {
   const cands = [[dx, dy], [dx, 0], [0, dy]];
   if (!dx) cands.push([1, dy], [-1, dy]);
@@ -605,11 +1136,62 @@ function step(world, eid, dx, dy) {
   for (const [sx, sy] of cands) {
     if (!sx && !sy) continue;
     const nx = Position.x[eid] + sx, ny = Position.y[eid] + sy;
-    if (isWalkable(nx, ny) && !isOccupied(world, nx, ny)) {
+    if (canEnter(world, eid, nx, ny) && !isOccupied(world, nx, ny)) {
       enqueueMove(world, eid, sx, sy);
-      return;
+      return true;
     }
   }
+  return false;
+}
+
+// ---------- Fauna por bioma (mundo real) ----------
+// Peligrosa = ni asustadiza ni herbívora: no aparece en la zona segura del inicio (SAFE_R).
+const dangerous = (kind) => CREATURES[kind].temper !== 'asustadizo' && CREATURES[kind].diet !== 'herbivoro';
+const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+
+// Puebla alrededor de los jugadores y quita lo que quedó lejos de todos. Cada SPAWN_MS por jugador vivo, si tiene
+// menos de FAUNA_MAX criaturas a FAUNA_R, prueba una casilla del anillo SPAWN_MIN–SPAWN_MAX que nadie vea y hace
+// aparecer un grupo de una especie del bioma de esa casilla (FAUNA), sorteada según cuántas quedan disponibles en
+// la ecología del área: ⌊n⌋ − las que ya andan vivas de esa área. pop(cx, cy) = área de server/ecology.js (la
+// pasa game.js). En la arena biomeAt es null: no aparece nada solo. Devuelve las criaturas a borrar.
+export function faunaSystem(world, now, pop) {
+  const players = query(world, [Player, Position]), creatures = query(world, [Creature, Position]), gone = [];
+  for (const c of creatures) {
+    if (players.some((p) => dist(c, p) <= DESPAWN_R)) Creature.awayFrom[c] = 0;
+    else if (!Creature.awayFrom[c]) Creature.awayFrom[c] = now;
+    else if (now - Creature.awayFrom[c] >= DESPAWN_MS) gone.push(c);
+  }
+  world.faunaAt ??= new Map(); // eid del jugador -> próximo intento
+  for (const p of players) {
+    if (hasComponent(world, p, Ghost) || now < (world.faunaAt.get(p) ?? 0)) continue;
+    world.faunaAt.set(p, now + SPAWN_MS);
+    if (creatures.filter((c) => dist(c, p) <= FAUNA_R).length >= FAUNA_MAX) continue;
+    const ang = Math.random() * 2 * Math.PI, r = SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN);
+    const x = Math.round(Position.x[p] + r * Math.cos(ang)), y = Math.round(Position.y[p] + r * Math.sin(ang));
+    if (!isWalkable(x, y) || isOccupied(world, x, y)) continue;
+    if (players.some((q) => world.vision.get(q)?.has(y * gameMap.width + x))) continue; // que no aparezca a la vista
+    const table = FAUNA[biomeAt(x, y)];
+    if (!table) continue;
+    const safe = Math.max(Math.abs(x - gameMap.spawn.x), Math.abs(y - gameMap.spawn.y)) <= SAFE_R;
+    const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK), area = pop(cx, cy);
+    const live = {};
+    for (const c of creatures) if (Creature.areaX[c] === cx && Creature.areaY[c] === cy) live[Creature.kind[c]] = (live[Creature.kind[c]] ?? 0) + 1;
+    const rows = table
+      .filter((row) => !safe || !dangerous(row.kind))
+      .map((row) => ({ ...row, avail: Math.floor(area.n[row.kind] ?? 0) - (live[row.kind] ?? 0) }))
+      .filter((row) => row.avail > 0);
+    let roll = Math.random() * rows.reduce((t, row) => t + row.avail, 0), pick = null;
+    for (const row of rows) if ((roll -= row.avail) < 0) { pick = row; break; }
+    if (!pick) continue;
+    for (let i = Math.min(randInt(...pick.group), pick.avail); i > 0; i--) {
+      const pos = freeTileNear(world, x, y, 4);
+      if (!pos) break;
+      const c = spawnCreature(world, pick.kind, pos.x, pos.y);
+      Creature.areaX[c] = cx;
+      Creature.areaY[c] = cy;
+    }
+  }
+  return gone;
 }
 
 // Moribundos (PG < 0): pierden 1 PG por asalto salvo que se estabilicen (10 %); a −10 mueren.
@@ -694,7 +1276,8 @@ export function regenSystem(world, now) {
       world.dirtySelf.add(eid);
       events.push({ type: 'restStop', a: eid, fireOut: true, private: true });
     }
-    const every = hasComponent(world, eid, Resting) ? dnd.REGEN_MS / REST_MULT : dnd.REGEN_MS;
+    // Campamento: descansando junto al fuego y con comida en el cuerpo (stats.fedUntil, game.js camp) cura REST_MULT veces más seguido.
+    const every = hasComponent(world, eid, Resting) && (s.fedUntil ?? 0) > now ? dnd.REGEN_MS / REST_MULT : dnd.REGEN_MS;
     if (s.hp >= max || now - Actor.lastFight[eid] < dnd.CALM_MS || now - Actor.lastRegen[eid] < every) continue;
     if (hasComponent(world, eid, Dying) && s.hp < 0 && !Dying.stable[eid]) continue;
     Actor.lastRegen[eid] = now;
@@ -710,6 +1293,11 @@ export function fatigueSystem(world, now) {
   const events = [];
   if (now < (world.fatigueAt ?? 0)) return events;
   world.fatigueAt = now + 1000;
+  for (const eid of query(world, [Creature, Actor])) { // criaturas: descansan fuera de combate (BEHAVIOR)
+    if (Actor.stats[eid].fatigue && now - Actor.lastFight[eid] >= dnd.CALM_MS && !hasComponent(world, eid, Running)) {
+      tire(world, eid, -(Creature.state[eid] === 'descansar' ? FATIGUE.creatureRest : FATIGUE.creatureRest / 4), events);
+    }
+  }
   for (const eid of query(world, [Player, Actor])) {
     if (hasComponent(world, eid, Ghost) || !Actor.stats[eid].fatigue) continue;
     if (hasComponent(world, eid, Resting)) {
@@ -757,7 +1345,18 @@ function skill(world, eid, key) {
 
 // ¿p está en el campo de visión de o? Solo los jugadores tienen FOV calculado: si o es una criatura se usa
 // la simetría (p la ve ⇔ o ve a p).
-const inView = (world, o, p) => (world.vision.has(o) ? sees(world, o, p) : sees(world, p, o));
+const inView = (world, o, p) =>
+  (world.vision.has(o) ? sees(world, o, p) : world.vision.has(p) ? sees(world, p, o) : lineOfSight(o, p));
+
+// Línea de visión entre dos entidades sin visión calculada (criaturas): nada opaco entre ellas, hasta FOV_RADIUS.
+// Se traza siempre desde el mismo extremo (el menor por y, x) para que sea simétrica.
+function lineOfSight(a, b) {
+  const ax = Position.x[a], ay = Position.y[a], bx = Position.x[b], by = Position.y[b];
+  if (Math.max(Math.abs(ax - bx), Math.abs(ay - by)) > FOV_RADIUS) return false;
+  const pts = ay < by || (ay === by && ax <= bx) ? line(ax, ay, bx, by) : line(bx, by, ax, ay);
+  for (let i = 1; i < pts.length - 1; i++) if (isOpaque(pts[i][0], pts[i][1])) return false;
+  return true;
+}
 
 // ¿r percibe a p? Lo tiene a la vista y p no está oculto, o r lo detectó.
 export function perceives(world, r, p) {
@@ -871,26 +1470,35 @@ export function steal(world, a, b, now) {
 
 // ---------- Oficios (trabajar tiles) ----------
 // Lo que se puede hacer en el tile (x, y): su `work` (world/tiles.js) o undefined.
-const workOf = (x, y) => TILES[tileAt(x, y)]?.work;
+// Si hay un cadáver en el montón de (x, y), el trabajo es despiezarlo (Cazador, con cuchillo; fauna, fase 5).
+export function workOf(world, x, y) {
+  const pile = pileAt(world, x, y), corpse = pile === undefined ? null : Pile.items[pile].find((i) => ITEMS[i.base].cat === 'cadaver');
+  if (!corpse) return TILES[tileAt(x, y)]?.work;
+  const c = CREATURES[ITEMS[corpse.base].kind], b = BUTCHER[c.size];
+  return { skill: 'cazador', tool: 'cuchillo', verb: 'despiezar', dc: b.dc, ms: b.ms, corpse, name: ITEMS[corpse.base].name };
+}
+// Nombre de lo que se trabaja en (x, y): el tile, o el cadáver.
+const workName = (w, x, y) => w.name ?? TILES[tileAt(x, y)].name;
 
 // Empieza a trabajar el tile adyacente (x, y): tala, pica… (tecla c). Dura dnd.workMs según el rango del
 // oficio; moverse o pelear lo interrumpe (stopWork). Devuelve el evento `workStart` o un texto de error.
 export function startWork(world, eid, x, y, now) {
-  const w = workOf(x, y);
-  if (!w) return 'Ahí no hay nada que trabajar (árboles, rocas, montaña).';
-  if (!hasTool(Inventory.items[eid], w.tool)) return `Necesitas un ${w.tool} para ${w.verb}.`;
+  const w = workOf(world, x, y);
+  if (!w) return 'Ahí no hay nada que trabajar (árboles, rocas, montaña, cadáveres).';
+  const tool = bestTool(Inventory.items[eid], w.tool);
+  if (!tool) return `Necesitas un ${w.tool} para ${w.verb}.`;
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
   if (fatigueState(Actor.stats[eid]) === 2) return 'Estás exhausto: no puedes trabajar. Descansa junto a una fogata (z).';
   if (hasComponent(world, eid, MoveIntent)) removeComponent(world, eid, MoveIntent);
   removeComponent(world, eid, Resting); // trabajar deja de descansar
-  const ms = dnd.workMs(w.ms, dnd.ranks(Actor.stats[eid], w.skill));
+  const ms = Math.round(dnd.workMs(w.ms, dnd.ranks(Actor.stats[eid], w.skill)) * (tool.toolSlow ?? 1)); // herramienta improvisada: más lento
   addComponent(world, eid, Working);
   Working.x[eid] = x;
   Working.y[eid] = y;
   Working.until[eid] = now + ms;
   world.dirty.add(eid); // los que lo ven reciben `work` (el tile trabajado parpadea)
   world.dirtySelf.add(eid);
-  return { type: 'workStart', a: eid, verb: w.verb, tile: TILES[tileAt(x, y)].name, secs: Math.round(ms / 100) / 10, private: true };
+  return { type: 'workStart', a: eid, verb: w.verb, tile: workName(w, x, y), secs: Math.round(ms / 100) / 10, private: true };
 }
 
 // Interrumpe el trabajo (si trabajaba).
@@ -912,13 +1520,22 @@ export function workSystem(world, now) {
     removeComponent(world, eid, Working);
     world.dirty.add(eid);
     world.dirtySelf.add(eid);
-    const x = Working.x[eid], y = Working.y[eid], w = workOf(x, y);
-    if (!canAct(world, eid) || !w || !hasTool(Inventory.items[eid], w.tool)) continue;
-    const s = Actor.stats[eid], bonus = dnd.skillBonus(s, gear(world, eid), w.skill);
+    const x = Working.x[eid], y = Working.y[eid], w = workOf(world, x, y), tool = w && bestTool(Inventory.items[eid], w.tool);
+    if (!canAct(world, eid) || !w || !tool) continue;
+    const s = Actor.stats[eid], bonus = dnd.skillBonus(s, gear(world, eid), w.skill) + (tool.toolBonus ?? 0);
     const roll = dnd.d20(), ok = roll + bonus >= w.dc;
     trainSkill(world, eid, w.skill, dnd.rollXp(w.dc - bonus, ok), events);
     tire(world, eid, dnd.workMs(w.ms, dnd.ranks(s, w.skill)) / 1000 / FATIGUE.workSecs, events); // trabajar cansa
-    const tile = TILES[tileAt(x, y)].name, check = { roll, bonus, dc: w.dc };
+    const tile = workName(w, x, y), check = { roll, bonus, dc: w.dc };
+    if (w.corpse) { // despiece: siempre consume el cadáver; si falla, la mitad de la carne y nada de cuero
+      const c = CREATURES[ITEMS[w.corpse.base].kind], b = BUTCHER[c.size];
+      events.push({
+        type: 'butcher', a: eid, aName: label(world, eid), tile, ok, ...check, pile: pileAt(world, x, y), corpseId: w.corpse.id,
+        px: Position.x[eid], py: Position.y[eid],
+        yields: { carne: ok ? c.meat : Math.floor(c.meat / 2), cuero: ok ? b.hide : 0, hueso: b.bone },
+      });
+      continue;
+    }
     if (!ok) {
       events.push({ type: 'workFail', a: eid, verb: w.verb, tile, ...check, private: true });
       continue;
@@ -980,6 +1597,7 @@ export function craft(world, eid, key, x, y, now) {
   if (missing.length) return `Te falta: ${missing.map(([base, n]) => itemName(base, n - count(items, base))).join(', ')}.`;
   if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
+  if (r.fire && !nearFire(Position.x[eid], Position.y[eid])) return `Necesitas una fogata encendida a ${REST_R} casillas o menos para ${r.name.toLowerCase()}.`;
   if (r.place) {
     const t = tileAt(x, y);
     const ok = r.on ? r.on.includes(t)

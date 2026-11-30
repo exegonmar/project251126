@@ -83,6 +83,26 @@ export function setTile(x, y, id) {
   saveChunk(cx, cy, c);
 }
 
+// Código del bioma macro (B en generate.js) de la zona de 16 m que contiene (x, y); null en la arena o fuera.
+export const biomeAt = (x, y) => (ctx && inBounds(x, y) ? ctx.macro[Math.floor(y / ZONE) * ctx.mw + Math.floor(x / ZONE)] : null);
+
+// Zona más cercana (anillos de zonas del macro) cuyo bioma es `code`: su centro en tiles, o null (arena o no hay).
+export function findBiome(x, y, code) {
+  if (!ctx) return null;
+  const zx = Math.floor(x / ZONE), zy = Math.floor(y / ZONE);
+  for (let r = 0; r < Math.max(ctx.mw, ctx.mh); r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const mx = zx + dx, my = zy + dy;
+        if (mx < 0 || my < 0 || mx >= ctx.mw || my >= ctx.mh) continue;
+        if (ctx.macro[my * ctx.mw + mx] === code) return { x: mx * ZONE + ZONE / 2, y: my * ZONE + ZONE / 2 };
+      }
+    }
+  }
+  return null;
+}
+
 export const isWalkable = (x, y) => inBounds(x, y) && WALK[tileCode(x, y)] === 1;
 export const isOpaque = (x, y) => !inBounds(x, y) || OPAQUE[tileCode(x, y)] === 1; // fuera del mundo tapa
 

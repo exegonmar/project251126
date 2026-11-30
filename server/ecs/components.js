@@ -1,6 +1,6 @@
 // Componentes bitECS 0.4 (Structure of Arrays). Los arrays pueden guardar objetos (stats, items).
 export const Position = { x: [], y: [] };
-export const Player = { userId: [], name: [] };
+export const Player = { userId: [], name: [], role: [] }; // role: jugador | mod | admin (commands.js)
 export const MoveIntent = { queue: [] }; // pasos pendientes [[dx, dy], …] (1, o 2 corriendo)
 export const Collider = {}; // tag: bloquea el paso (y ocupa world.occupancy)
 
@@ -18,7 +18,16 @@ export const Actor = {
 };
 export const Inventory = { items: [] }; // jugadores: [{id, base, equipped, qty}]
 export const CombatMode = {};           // tag: el jugador ataca al chocar (tecla !)
-export const Creature = { kind: [], target: [], nextWander: [] }; // target: eid o -1
+// Criaturas (IA en aiSystem): target = eid o -1; state = regla de BEHAVIOR que decidió (huir, cazar…); mood = lo que
+// ve el cliente (''/alerta/hostil/huye); hunger 0–100; home = su sitio (territorio y deambular); lastHit/lastHitBy =
+// último ataque recibido; warnedAt = cuándo avisó (gruñido) al intruso target; nextThink = próxima decisión (ms).
+export const Creature = {
+  kind: [], target: [], nextWander: [], state: [], mood: [], hunger: [], homeX: [], homeY: [],
+  lastHit: [], lastHitBy: [], warnedAt: [], nextThink: [], lastThink: [],
+  awayFrom: [], // desde cuándo no hay jugadores a DESPAWN_R (faunaSystem); 0 = hay alguno cerca
+  areaX: [], areaY: [], // chunk de la ecología del que salió (faunaSystem); −1 = sin área (/spawn)
+  chargedAt: [], // último paso dado corriendo (abalanzarse)
+};
 export const AttackIntent = { target: [] };
 export const Dying = { nextBleed: [], stable: [] }; // PG ≤ 0: no se mueve ni ataca
 export const Ghost = {};                            // muerto: sin Collider, no interactúa
@@ -27,4 +36,9 @@ export const Sneaking = { nextCheck: [] };          // modo sigilo (tecla s): mi
 export const Running = {};                          // corriendo (tecla R): ×4 velocidad, sin atacar, desprevenido
 export const Hidden = {};                           // oculto: solo lo ven quienes lo detectaron (world.spotted)
 export const Working = { x: [], y: [], until: [] }; // trabajando el tile (x, y) (tecla c) hasta `until` (ms)
+// Fauna, fase 4 (rasgos): derribado hasta `until`; agarrado por `by` (próximo daño y escape, ms); bajo el agua
+// con `air` asaltos de aire, `extra` asaltos ahogándose y el próximo asalto en `next`.
+export const Prone = { until: [] };
+export const Grappled = { by: [], nextCrush: [], nextEscape: [] };
+export const Underwater = { air: [], extra: [], next: [] };
 export const Resting = {};                          // descansando junto a una fogata (tecla z): cura más rápido

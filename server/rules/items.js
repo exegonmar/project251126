@@ -8,8 +8,15 @@
 // Munición:  ammo (tipo), stack (cantidad de una pila nueva), plural
 // Armaduras: weight (ligera/media/pesada), ac, maxDex, penalty (penalizador de armadura), arcane (%), speed (pies)
 // Escudos:   ac, maxDex (null = sin límite), penalty, arcane
-// Herramientas: tool ('hacha'/'pico') en armas que además sirven para un oficio (ver `work` en world/tiles.js)
+// Herramientas: tool ('hacha'/'pico'/'cuchillo') en armas que además sirven para un oficio (ver `work` en world/tiles.js
+//            y el despiece); toolBonus a la tirada del oficio, toolSlow multiplica su duración (herramienta improvisada)
+// Comida:    cat 'comida' (se come descansando en el campamento: rules/hunting.js). rotMin: se pudre (también encima)
+// Cadáveres: cat 'cadaver', uno por especie con carne (`cadaver_<especie>`, generados de CREATURES); se despiezan
 // Materiales: cat 'material', stack 1 (se juntan en una pila al recogerlos)
+// rotMin: se pudre en el suelo a los N minutos (y no sobrevive a un reinicio del servidor). En el inventario no.
+
+import { CREATURES } from './creatures.js';
+import { BUTCHER, CORPSE_ROT_MIN } from './hunting.js';
 
 const W = (name, prof, hands, dmg, crit, dmgType, cost, lb, light = false, extra = {}) =>
   ({ name, cat: 'arma', glyph: ')', color: '#ccc', prof, hands, light, dmg, crit, dmgType, cost, lb, ...extra });
@@ -23,7 +30,8 @@ const S = (name, ac, maxDex, penalty, arcane, cost, lb) =>
 
 export const ITEMS = {
   garrote:            W('garrote', 'sencilla', 1, '1d6', [20, 2], 'contundente', '0 po', 3),
-  daga:               W('daga', 'sencilla', 1, '1d4', [19, 2], 'perforante o cortante', '2 po', 1, true, { range: 10, thrown: true }),
+  daga:               W('daga', 'sencilla', 1, '1d4', [19, 2], 'perforante o cortante', '2 po', 1, true, { range: 10, thrown: true, tool: 'cuchillo', toolBonus: -2, toolSlow: 1.5 }),
+  cuchillo_de_cazador: W('cuchillo de cazador', 'sencilla', 1, '1d4', [19, 2], 'cortante', '3 po', 1, true, { range: 10, thrown: true, tool: 'cuchillo', toolBonus: 2 }),
   maza_ligera:        W('maza ligera', 'sencilla', 1, '1d6', [20, 2], 'contundente', '5 po', 4, true),
   lanza:              W('lanza', 'sencilla', 2, '1d8', [20, 3], 'perforante', '2 po', 6, false, { range: 20, thrown: true }),
   jabalina:           W('jabalina', 'sencilla', 1, '1d6', [20, 2], 'perforante', '1 po', 2, false, { range: 30, thrown: true }),
@@ -56,7 +64,20 @@ export const ITEMS = {
   tronco:             R('tronco', 'troncos', '=', '#a73', 10),
   piedra:             R('piedra', 'piedras', '*', '#aaa', 5),
   pedernal:           R('pedernal', 'pedernales', '*', '#ddc', 1),
+  carne:              { ...R('trozo de carne cruda', 'trozos de carne cruda', '%', '#c44', 1), cat: 'comida', rotMin: 30 }, // del despiece; se asa en la fogata
+  carne_asada:        { ...R('trozo de carne asada', 'trozos de carne asada', '%', '#c84', 1), cat: 'comida', rotMin: 180 },
+  cuero:              R('cuero', 'cueros', '"', '#a75', 3),
+  hueso:              R('hueso', 'huesos', '/', '#eed', 1),
 };
+
+// Un cadáver por especie con carne (fauna, fase 5): pesa según su tamaño (BUTCHER) y se pudre.
+for (const [kind, c] of Object.entries(CREATURES)) {
+  if (!c.meat) continue;
+  ITEMS[`cadaver_${kind}`] = {
+    name: `cadáver de ${c.name}`, plural: `cadáveres de ${c.name}`, cat: 'cadaver', glyph: '%', color: c.color,
+    stack: 1, cost: '—', lb: BUTCHER[c.size].lb, rotMin: CORPSE_ROT_MIN, kind,
+  };
+}
 
 // Golpe desarmado (no es un objeto: se usa si no hay arma empuñada).
 export const UNARMED = { name: 'puños', prof: 'sencilla', hands: 1, light: true, dmg: '1d3', crit: [20, 2], dmgType: 'contundente' };
@@ -79,11 +100,19 @@ export const weightOf = (items) => items.reduce((t, i) => t + (ITEMS[i.base]?.lb
 // Nombre con cantidad: "flecha", "20 flechas".
 export const itemName = (base, qty = 1) => (qty > 1 ? `${qty} ${ITEMS[base].plural ?? ITEMS[base].name}` : ITEMS[base].name);
 
-export const CATEGORY_ORDER = ['arma', 'armadura', 'escudo', 'municion', 'material'];
+export const CATEGORY_ORDER = ['arma', 'armadura', 'escudo', 'municion', 'comida', 'material', 'cadaver'];
 const SLOT = { arma: 'weapon', armadura: 'armor', escudo: 'shield' };
 export const slotOf = (base) => SLOT[ITEMS[base]?.cat];
-// ¿Lleva en el inventario (equipada o no) una herramienta de tipo `tool`?
-export const hasTool = (items, tool) => items.some((i) => ITEMS[i.base]?.tool === tool);
+// La mejor herramienta de tipo `tool` que lleva (equipada o no; la de mayor toolBonus), del catálogo, o null.
+export function bestTool(items, tool) {
+  let best = null;
+  for (const i of items) {
+    const it = ITEMS[i.base];
+    if (it?.tool === tool && (!best || (it.toolBonus ?? 0) > (best.toolBonus ?? 0))) best = it;
+  }
+  return best;
+}
+export const hasTool = (items, tool) => !!bestTool(items, tool);
 
 // Objetos equipados de un inventario [{id, base, equipped, qty}] → {weapon, armor, shield} (datos del catálogo o null).
 export function equipped(items) {

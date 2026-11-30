@@ -57,6 +57,15 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS items_owner ON items(owner);
   -- Fogatas encendidas (tile 'F'): hasta cuándo arden (ms). Al vencer, game.js las vuelve ceniza ('e').
+  -- Ecología (fauna, fase 3): cuántos animales de cada especie hay en el chunk (cx, cy) y cuándo se calculó (t, ms).
+  CREATE TABLE IF NOT EXISTS fauna (
+    cx   INTEGER NOT NULL,
+    cy   INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    n    REAL NOT NULL,
+    t    INTEGER NOT NULL,
+    PRIMARY KEY (cx, cy, kind)
+  ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS fires (
     x     INTEGER NOT NULL,
     y     INTEGER NOT NULL,
@@ -67,6 +76,14 @@ db.exec(`
 // Migración: personaje D&D (JSON, ver server/rules/dnd.js). NULL = se crea al entrar.
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'stats')) {
   db.exec('ALTER TABLE users ADD COLUMN stats TEXT');
+}
+// Migración: rol de la cuenta (jugador, mod, admin; ver server/commands.js).
+if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'role')) {
+  db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'jugador'");
+}
+// Migración: cuándo se creó cada objeto (ms; lo perecedero se pudre a los `rotMin` minutos, game.js rot).
+if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'born')) {
+  db.exec('ALTER TABLE items ADD COLUMN born INTEGER');
 }
 // Migración: cantidad (pilas de munición).
 if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'qty')) {
@@ -83,9 +100,12 @@ const q = {
   chunk: db.prepare('SELECT data FROM chunks WHERE cx = ? AND cy = ?'),
   saveChunk: db.prepare('INSERT OR REPLACE INTO chunks (cx, cy, data) VALUES (?, ?, ?)'),
   saveStats: db.prepare('UPDATE users SET stats = ? WHERE id = ?'),
-  insertItem: db.prepare('INSERT INTO items (owner, x, y, base, equipped, qty) VALUES (?, ?, ?, ?, ?, ?)'),
-  inventory: db.prepare('SELECT id, base, equipped, qty FROM items WHERE owner = ? ORDER BY id'),
-  ground: db.prepare('SELECT id, x, y, base, qty FROM items WHERE owner IS NULL ORDER BY id'),
+  setRole: db.prepare('UPDATE users SET role = ? WHERE id = ?'),
+  insertItem: db.prepare('INSERT INTO items (owner, x, y, base, equipped, qty, born) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+  inventory: db.prepare('SELECT id, base, equipped, qty, born FROM items WHERE owner = ? ORDER BY id'),
+  ground: db.prepare('SELECT id, x, y, base, qty, born FROM items WHERE owner IS NULL ORDER BY id'),
+  setBorn: db.prepare('UPDATE items SET born = ? WHERE id = ?'),
+  born: db.prepare('SELECT born FROM items WHERE id = ?'),
   setQty: db.prepare('UPDATE items SET qty = ? WHERE id = ?'),
   deleteItem: db.prepare('DELETE FROM items WHERE id = ?'),
   deleteInventory: db.prepare('DELETE FROM items WHERE owner = ?'),
@@ -95,6 +115,8 @@ const q = {
   setFire: db.prepare('INSERT OR REPLACE INTO fires (x, y, until) VALUES (?, ?, ?)'),
   deleteFire: db.prepare('DELETE FROM fires WHERE x = ? AND y = ?'),
   fires: db.prepare('SELECT x, y, until FROM fires'),
+  faunaArea: db.prepare('SELECT kind, n, t FROM fauna WHERE cx = ? AND cy = ?'),
+  saveFauna: db.prepare('INSERT OR REPLACE INTO fauna (cx, cy, kind, n, t) VALUES (?, ?, ?, ?, ?)'),
 };
 
 // Guarda el mundo (meta + mapa macro comprimido), borra los chunks y resetea las posiciones
@@ -110,6 +132,7 @@ export function saveWorld(w) {
     db.exec('UPDATE users SET x = NULL, y = NULL');
     db.exec('DELETE FROM items WHERE owner IS NULL'); // los objetos del suelo quedaban en el mundo viejo
     db.exec('DELETE FROM fires');
+    db.exec('DELETE FROM fauna');
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');
@@ -145,11 +168,15 @@ export const getUserByToken = (token) => q.userByToken.get(token);
 
 // ---------- Personaje e items ----------
 export const saveStats = (id, stats) => q.saveStats.run(JSON.stringify(stats), id);
+export const setRole = (id, role) => q.setRole.run(role, id);
 // Crea un objeto: de un jugador (owner) o en el suelo (owner = null, con x, y). Devuelve el id.
 export const createItem = (owner, base, { x = null, y = null, equipped = false, qty = 1 } = {}) =>
-  Number(q.insertItem.run(owner, x, y, base, equipped ? 1 : 0, qty).lastInsertRowid);
+  Number(q.insertItem.run(owner, x, y, base, equipped ? 1 : 0, qty, Date.now()).lastInsertRowid);
+// Fecha de creación de un objeto viejo (sin `born`): la primera vez que se lo revisa.
+export const setBorn = (id, born) => q.setBorn.run(born, id);
+export const getBorn = (id) => q.born.get(id)?.born ?? null;
 export const loadInventory = (userId) =>
-  q.inventory.all(userId).map((r) => ({ id: r.id, base: r.base, equipped: r.equipped === 1, qty: r.qty }));
+  q.inventory.all(userId).map((r) => ({ id: r.id, base: r.base, equipped: r.equipped === 1, qty: r.qty, born: r.born }));
 export const setQty = (id, qty) => q.setQty.run(qty, id);
 export const deleteItem = (id) => q.deleteItem.run(id);
 export const deleteInventory = (userId) => q.deleteInventory.run(userId);
@@ -168,3 +195,7 @@ export const deleteGroundItems = () => db.exec('DELETE FROM items WHERE owner IS
 export const setFire = (x, y, until) => q.setFire.run(x, y, until);
 export const deleteFire = (x, y) => q.deleteFire.run(x, y);
 export const loadFires = () => q.fires.all();
+
+// ---------- Ecología (fauna por área) ----------
+export const loadArea = (cx, cy) => q.faunaArea.all(cx, cy);
+export const saveArea = (cx, cy, n, t) => tx(() => { for (const [kind, v] of Object.entries(n)) q.saveFauna.run(cx, cy, kind, v, t); });

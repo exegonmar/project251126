@@ -6,10 +6,12 @@
 //   item    objeto que se obtiene (al inventario, o a los pies si está lleno)
 //   place   id de tile que se coloca en una casilla vecina (pide dirección)
 //   on      tiles sobre los que se puede colocar; sin `on`, una casilla transitable, libre y sin objetos
+//   fire    hace falta una fogata encendida a REST_R casillas o menos (cocinar)
 export const RECIPES = {
   pedernal: { name: 'Pedernal', skill: 'supervivencia', dc: 10, needs: { piedra: 2 }, lose: { piedra: 1 }, item: 'pedernal' },
   fogata:   { name: 'Fogata', skill: 'supervivencia', dc: 12, needs: { tronco: 3, pedernal: 1 }, place: 'F' },
   avivar:   { name: 'Avivar una fogata (o la ceniza)', skill: 'supervivencia', dc: 5, needs: { tronco: 1 }, place: 'F', on: ['F', 'e'] },
+  asar:     { name: 'Asar carne', skill: 'supervivencia', dc: 5, needs: { carne: 1 }, lose: { carne: 1 }, item: 'carne_asada', fire: true },
 };
 
 export const FIRE_MS = 30 * 60_000; // lo que arde una fogata (avivarla la renueva)

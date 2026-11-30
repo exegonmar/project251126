@@ -3,13 +3,14 @@
 import { createWorld, addComponent, removeComponent, hasComponent, query, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Net, Look, Actor, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working,
-  Resting,
+  Resting, Collider, Prone, Grappled, Underwater,
 } from './ecs/components.js';
 import {
   movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove,
   isOccupied, updateVision, raiseAbility, toggleLock,
   perceives, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
-  startWork, workSystem, craft, toggleRest, gear, fatigueSystem,
+  startWork, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
+  conditionSystem, toxinSystem, inTree, workOf, catchDisease,
 } from './ecs/systems.js';
 import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, CHUNK, ARENA } from './world/map.js';
 import { TILES } from './world/tiles.js';
@@ -18,9 +19,13 @@ import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, ROUN
 import { limits, fatigueState } from './rules/load.js';
 import { ARCHETYPES, SKILLS } from './rules/progression.js';
 import { RECIPES, FIRE_MS } from './rules/recipes.js';
+import { CREATURES } from './rules/creatures.js';
+import * as ecology from './ecology.js';
+import { WATER } from './rules/traits.js';
+import { MEALS } from './rules/hunting.js';
 import * as db from './db.js';
 import { describe } from './messages.js';
-import { runCommand } from './arena.js';
+import { runCommand, ROLES } from './commands.js';
 
 const TICK_MS = 100;
 const CHAT_MAX = 200;
@@ -37,6 +42,8 @@ const byUser = new Map();  // userId -> eid
 // eid -> {cx, cy, sent: Set<"cx,cy">, ents: Set<eid>}: chunks y entidades que tiene dibujados ese cliente.
 const views = new Map();
 const hintAt = new Map();  // eid -> último aviso de modo combate
+const muted = new Map();   // userId -> hasta cuándo no puede chatear (ms; /silenciar)
+const rotting = new Map(); // id de objeto perecedero (suelo o inventario) -> cuándo se creó (items.born, ms)
 const fires = new Map();   // "x,y" -> hasta cuándo arde la fogata (copia en memoria de la tabla `fires`)
 
 function send(ws, msg) {
@@ -61,8 +68,18 @@ function entView(eid) {
   if (hasComponent(world, eid, Hidden)) v.hidden = true; // solo lo reciben quienes lo perciben
   if (hasComponent(world, eid, Running)) v.running = true;
   if (hasComponent(world, eid, Resting)) v.resting = true;
-  if (hasComponent(world, eid, Player) && fatigueState(Actor.stats[eid])) v.tired = fatigueState(Actor.stats[eid]); // 1 fatigado, 2 exhausto
+  if (hasComponent(world, eid, Actor) && fatigueState(Actor.stats[eid])) v.tired = fatigueState(Actor.stats[eid]); // 1 fatigado, 2 exhausto
   if (hasComponent(world, eid, Working)) v.work = [Working.x[eid], Working.y[eid]]; // el cliente hace parpadear ese tile
+  if (hasComponent(world, eid, Creature) && Creature.mood[eid]) v.mood = Creature.mood[eid]; // alerta / hostil / huye
+  // Rasgos y condiciones (fase 4 de fauna): el cliente los anima (STATUS).
+  if (hasComponent(world, eid, Actor)) {
+    if (WATER[tileAt(v.x, v.y)] !== undefined) v.swim = true;
+    if (inTree(world, eid)) v.tree = true;
+    if (hasComponent(world, eid, Underwater)) v.under = true;
+    if (hasComponent(world, eid, Prone)) v.prone = true;
+    if (hasComponent(world, eid, Grappled)) v.grappled = true;
+    if (Actor.stats[eid].poison || Actor.stats[eid].disease) v.sick = true;
+  }
   if (hasComponent(world, eid, Pile)) v.items = Pile.items[eid];
   return v;
 }
@@ -77,10 +94,14 @@ function sendSelf(eid) {
     seenBy: world.spotted.get(eid)?.size ?? 0, // cuántos lo detectaron estando oculto
     running: hasComponent(world, eid, Running),
     resting: hasComponent(world, eid, Resting),
+    swim: WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined, tree: inTree(world, eid),
+    air: hasComponent(world, eid, Underwater) ? Underwater.air[eid] : null, // asaltos de aire bajo el agua
+    prone: hasComponent(world, eid, Prone), grappled: hasComponent(world, eid, Grappled),
     breath: { used: Actor.breath[eid], max: breathMax(world, eid) },
     winded: Math.max(0, Actor.windedUntil[eid] - Date.now()), // ms que faltan para poder volver a correr
     work: hasComponent(world, eid, Working) // trabajo en curso (oficios): verbo y ms que faltan
-      ? { verb: TILES[tileAt(Working.x[eid], Working.y[eid])]?.work?.verb ?? 'trabajar', ms: Math.max(0, Working.until[eid] - Date.now()) } : null,
+      ? { verb: workOf(world, Working.x[eid], Working.y[eid])?.verb ?? 'trabajar', ms: Math.max(0, Working.until[eid] - Date.now()) } : null,
+    fed: Math.max(0, (s.fedUntil ?? 0) - Date.now()), // ms de comida de campamento que quedan
   });
 }
 
@@ -157,6 +178,29 @@ function changeTile(x, y, id) {
   }
 }
 
+// Un animal muerto deja carne (`meat` de su especie) donde cayó: comida de carnívoros y carroñeros.
+// Un animal muerto deja su cadáver (`cadaver_<especie>`, si tiene carne): se despieza con un cuchillo (Cazador) y
+// lo comen carnívoros y carroñeros.
+function dropCorpse(eid) {
+  const base = `cadaver_${Actor.stats[eid].kind}`;
+  if (!ITEMS[base]) return;
+  const x = Position.x[eid], y = Position.y[eid];
+  addToPile(world, x, y, [{ id: db.createItem(null, base, { x, y }), base, qty: 1 }]);
+}
+
+// Despiece terminado (workSystem): el cadáver desaparece y lo obtenido cae a los pies del cazador.
+function butcher(ev) {
+  if (ev.pile !== undefined && entityExists(world, ev.pile) && hasComponent(world, ev.pile, Pile)) {
+    takeFromPile(world, ev.pile, [ev.corpseId]);
+    if (!Pile.items[ev.pile].length) despawn(ev.pile);
+  }
+  db.deleteItem(ev.corpseId);
+  const { px: x, py: y } = ev;
+  const got = Object.entries(ev.yields).filter(([, n]) => n > 0)
+    .map(([base, qty]) => ({ id: db.createItem(null, base, { x, y, qty }), base, qty }));
+  if (got.length) addToPile(world, x, y, got);
+}
+
 // Un trabajo terminado (workSystem): el tile cambia y lo obtenido cae a los pies del jugador.
 function harvest(ev) {
   if (ev.into) changeTile(ev.x, ev.y, ev.into);
@@ -187,6 +231,15 @@ const FLASH = {
   bleed: () => 'hit',
   down: () => 'down',
   death: () => 'death',
+  // Rasgos (fase 4 de fauna). Si el evento no tiene `b`, el destello va en `a` (quien se ahoga, cae…).
+  poison: (ev) => (ev.saved ? null : 'poison'),
+  trip: () => 'down',
+  grab: () => 'hit',
+  crush: () => 'hit',
+  trample: () => 'hit',
+  drown: () => 'hit',
+  fall: () => 'hit',
+  sink: () => 'miss',
 };
 
 function handleEvents(events) {
@@ -196,7 +249,7 @@ function handleEvents(events) {
       if (now - (hintAt.get(ev.a) ?? 0) < HINT_MS) continue;
       hintAt.set(ev.a, now);
     }
-    const b = ev.b ?? -1, kind = FLASH[ev.type]?.(ev);
+    const b = ev.b ?? ev.a ?? -1, kind = FLASH[ev.type]?.(ev);
     const flash = kind && b >= 0 && entityExists(world, b) ? { x: Position.x[b], y: Position.y[b], kind } : null;
     for (const r of witnesses(ev)) {
       const m = describe(ev, r);
@@ -204,10 +257,21 @@ function handleEvents(events) {
       if (ev.path?.length) send(sockets.get(r), { t: 'fx', path: ev.path, glyph: ev.glyph, color: ev.color });
       if (flash) send(sockets.get(r), { t: 'fx', flash });
     }
-    if (ev.type === 'death' && ev.creature) despawn(ev.b);
+    if (ev.type === 'death' && ev.creature) {
+      // Un animal del mundo que muere (lo mate quien lo mate) es uno menos en la ecología de su área.
+      if (Creature.areaX[ev.b] >= 0) ecology.kill(Creature.areaX[ev.b], Creature.areaY[ev.b], Creature.kind[ev.b], now);
+      dropCorpse(ev.b);
+      despawn(ev.b);
+    }
+    else if (ev.type === 'eat') { // una criatura comió carne del montón (aiSystem ya lo quitó del mundo)
+      if (ev.left > 0) db.setQty(ev.itemId, ev.left);
+      else db.deleteItem(ev.itemId);
+      if (ev.empty) despawn(ev.pile);
+    }
     else if (ev.type === 'death') db.groundItems(ev.dropped, ev.x, ev.y);
     else if (ev.type === 'harvest') harvest(ev);
-    if (['death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'harvest', 'craft', 'craftFail', 'fatigue'].includes(ev.type)) {
+    else if (ev.type === 'butcher') butcher(ev);
+    if (['death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'harvest', 'butcher', 'meal', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
       for (const e of [ev.a, ev.b]) {
         if (e >= 0 && entityExists(world, e) && hasComponent(world, e, Player)) db.saveStats(Player.userId[e], Actor.stats[e]);
       }
@@ -258,6 +322,7 @@ export function joinPlayer(ws, user) {
   }
 
   const eid = spawnPlayer(world, user, pos.x, pos.y, stats, items);
+  Player.role[eid] = ARENA ? 'admin' : Object.hasOwn(ROLES, user.role) ? user.role : 'jugador'; // en la arena todos son admin
   sockets.set(eid, ws);
   byUser.set(user.id, eid);
   views.set(eid, { cx: 0, cy: 0, sent: new Set(), ents: new Set() });
@@ -265,7 +330,7 @@ export function joinPlayer(ws, user) {
   send(ws, {
     t: 'init', selfId: Net.id[eid], width: gameMap.width, height: gameMap.height,
     chunk: CHUNK, keep: KEEP_R, fov: FOV_RADIUS, tileset: TILES, items: ITEMS, arena: ARENA,
-    recipes: Object.entries(RECIPES).map(([key, r]) => ({ key, name: r.name, needs: r.needs, place: !!r.place })),
+    recipes: Object.entries(RECIPES).map(([key, r]) => ({ key, name: r.name, needs: r.needs, place: !!r.place, fire: !!r.fire })),
     ents: [entView(eid)],
   });
   sendSelf(eid);
@@ -314,7 +379,7 @@ const fits = (eid, extra) => weightOf(Inventory.items[eid]) + extra <= limits(Ac
 function addToInventory(eid, items) {
   const inv = Inventory.items[eid], fresh = [];
   for (const it of items) {
-    const same = ITEMS[it.base].stack && inv.find((i) => i.base === it.base);
+    const same = ITEMS[it.base].stack && !ITEMS[it.base].rotMin && inv.find((i) => i.base === it.base); // lo perecedero no se junta (cada pila tiene su edad)
     if (same) {
       same.qty += it.qty;
       db.setQty(same.id, same.qty);
@@ -376,6 +441,70 @@ function lightFire(x, y) {
   db.setFire(x, y, until);
 }
 
+// Lo perecedero (`rotMin` en ITEMS: carne, cadáveres) se pudre a los rotMin minutos de creado (`items.born`), en el
+// suelo y en el inventario: cada 10 s se revisan montones e inventarios. `rotting` cachea la edad (id → born).
+let rotAt = 0;
+function bornOf(id, now) {
+  if (!rotting.has(id)) {
+    let born = db.getBorn(id);
+    if (born === null) db.setBorn(id, (born = now)); // objeto viejo sin fecha: cuenta desde ahora
+    rotting.set(id, born);
+  }
+  return rotting.get(id);
+}
+const rotten = (it, now) => ITEMS[it.base]?.rotMin && now - bornOf(it.id, now) >= ITEMS[it.base].rotMin * 60_000;
+function rot(now) {
+  if (now < rotAt) return;
+  rotAt = now + 10_000;
+  const seen = new Set();
+  for (const pile of query(world, [Pile])) {
+    for (const it of Pile.items[pile]) if (ITEMS[it.base]?.rotMin) seen.add(it.id);
+    const gone = Pile.items[pile].filter((it) => rotten(it, now)).map((it) => it.id);
+    if (!gone.length) continue;
+    takeFromPile(world, pile, gone);
+    for (const id of gone) db.deleteItem(id);
+    if (!Pile.items[pile].length) despawn(pile);
+  }
+  for (const eid of query(world, [Player, Inventory])) {
+    for (const it of Inventory.items[eid]) if (ITEMS[it.base]?.rotMin) seen.add(it.id);
+    const gone = Inventory.items[eid].filter((it) => rotten(it, now));
+    if (!gone.length) continue;
+    Inventory.items[eid] = Inventory.items[eid].filter((it) => !gone.includes(it));
+    for (const it of gone) db.deleteItem(it.id);
+    log(eid, 'warn', `Se te pudre: ${names(gone)}.`);
+    world.dirtySelf.add(eid);
+  }
+  for (const id of rotting.keys()) if (!seen.has(id)) rotting.delete(id); // comido, gastado o borrado
+}
+
+// Campamento (fauna, fase 5): descansando junto a la fogata, cuando se acaba la comida anterior (stats.fedUntil)
+// el personaje come solo una ración (MEALS: primero la asada; la cruda puede contagiar la fiebre). Con comida,
+// regenSystem cura a ritmo de campamento; sin comida, al normal.
+let campAt = 0;
+function camp(now) {
+  if (now < campAt) return;
+  campAt = now + 1000;
+  const events = [];
+  for (const eid of query(world, [Player, Resting])) {
+    const s = Actor.stats[eid];
+    if ((s.fedUntil ?? 0) > now) continue;
+    const meal = MEALS.find((m) => Inventory.items[eid].some((i) => i.base === m.base));
+    if (!meal) {
+      if (!s.hungryWarned) log(eid, 'warn', 'No tienes comida: el descanso cura poco. Asa carne en la fogata (C) y llévala.');
+      s.hungryWarned = true;
+      continue;
+    }
+    s.hungryWarned = false;
+    consume(eid, { [meal.base]: 1 });
+    s.fedUntil = now + meal.ms;
+    const ev = { type: 'meal', a: eid, base: meal.base, mins: Math.round(meal.ms / 60_000), raw: !!meal.raw, private: true };
+    events.push(ev);
+    if (meal.raw) ev.sick = catchDisease(world, eid, 'fiebre', now, events);
+    world.dirtySelf.add(eid);
+  }
+  handleEvents(events);
+}
+
 // Fogatas vencidas → ceniza (quien descansaba deja de hacerlo en regenSystem).
 function burnOut(now) {
   for (const [k, until] of fires) {
@@ -407,6 +536,8 @@ function launch(eid, msg, mode, weapon, it) {
 function canHandle(eid) {
   if (hasComponent(world, eid, Ghost)) return log(eid, 'warn', 'Eres un fantasma: no puedes tocar nada.'), false;
   if (hasComponent(world, eid, Dying)) return log(eid, 'warn', 'Estás en el suelo: no puedes hacer eso.'), false;
+  if (WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined) return log(eid, 'warn', 'Estás nadando: no puedes hacer eso.'), false;
+  if (hasComponent(world, eid, Grappled)) return log(eid, 'warn', 'Te tienen agarrado: muévete para intentar soltarte.'), false;
   return true;
 }
 
@@ -415,6 +546,79 @@ function notRunning(eid) {
   if (!hasComponent(world, eid, Running)) return true;
   log(eid, 'warn', 'Estás corriendo: pulsa R para parar.');
   return false;
+}
+
+// ---------- Comandos (server/commands.js) ----------
+// Lleva a un jugador a (x, y), o a la casilla libre más cercana: corta lo que hacía, le manda los chunks y
+// recalcula su visión. Devuelve la posición final o null.
+function teleport(eid, x, y) {
+  if (!inBounds(x, y)) return null;
+  const ghost = hasComponent(world, eid, Ghost);
+  const pos = isWalkable(x, y) && (ghost || !isOccupied(world, x, y)) ? { x, y } : freeTileNear(world, x, y, 24);
+  if (!pos) return null;
+  for (const C of [MoveIntent, Working, Resting, Running]) removeComponent(world, eid, C);
+  const solid = hasComponent(world, eid, Collider);
+  if (solid) vacate(world, eid);
+  Position.x[eid] = pos.x;
+  Position.y[eid] = pos.y;
+  if (solid) occupy(world, eid);
+  updateVision(world, eid);
+  syncChunks(eid);
+  notePile(eid);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  db.savePosition(Player.userId[eid], pos.x, pos.y);
+  return pos;
+}
+
+// Lo que un comando puede hacer (ver la cabecera de commands.js). eid = autor.
+function commandCtx(eid) {
+  return {
+    world, eid, role: Player.role[eid], arena: ARENA,
+    reply: (kind, t) => log(eid, kind, t),
+    tell: (to, kind, t) => log(to, kind, t),
+    emit: handleEvents,
+    despawn,
+    teleport,
+    giveItem: (base, to) => {
+      const stacks = ITEMS[base].stack && Inventory.items[to].some((i) => i.base === base);
+      if (!stacks && Inventory.items[to].length >= INVENTORY_MAX) return false;
+      const qty = ITEMS[base].stack ?? 1;
+      addToInventory(to, [{ id: db.createItem(Player.userId[to], base, { qty }), base, qty }]);
+      return true;
+    },
+    findPlayer: (name) => query(world, [Player]).find((p) => Player.name[p].toLowerCase() === name.toLowerCase()),
+    kick: (to, reason) => sockets.get(to)?.close(4002, reason),
+    mute: (to, ms) => (ms ? muted.set(Player.userId[to], Date.now() + ms) : muted.delete(Player.userId[to])),
+    deleteItems: (ids) => ids.forEach((id) => db.deleteItem(id)),
+    // Cambia el tile de (x, y) (comando /colocar). La fogata se enciende (tabla fires). Devuelve un error o null.
+    placeTile: (x, y, id) => {
+      if (!inBounds(x, y)) return 'Fuera del mundo.';
+      if (isOccupied(world, x, y) && !TILES[id].walkable) return 'Hay alguien en esa casilla.';
+      if (id === 'F') lightFire(x, y);
+      else changeTile(x, y, id);
+      return null;
+    },
+    // Crea un objeto en el suelo en (x, y) (comando /cadaver).
+    dropItem: (base, x, y, qty) => addToPile(world, x, y, [{ id: db.createItem(null, base, { x, y, qty }), base, qty }]),
+    // Ecología del área (chunk) donde está `to`; con hours, antes adelanta su reloj (/ecologia avanzar).
+    ecologyArea: (to, hours = 0) => {
+      const cx = Math.floor(Position.x[to] / CHUNK), cy = Math.floor(Position.y[to] / CHUNK), now = Date.now();
+      return hours ? ecology.skip(cx, cy, hours, now) : ecology.area(cx, cy, now);
+    },
+    // Cambia el rol en la DB y, si está conectado, al momento. Devuelve [kind, texto] para el autor.
+    setRole: (name, role) => {
+      const user = db.getUserByName(name);
+      if (!user) return ['warn', `No existe la cuenta ${name}.`];
+      db.setRole(user.id, role);
+      const p = byUser.get(user.id);
+      if (p !== undefined) {
+        Player.role[p] = role;
+        log(p, 'sys', `Ahora eres ${role}.`);
+      }
+      return ['sys', `${user.username} ahora es ${role}.`];
+    },
+  };
 }
 
 // Un handler por tipo de mensaje. Cada uno valida lo suyo (el servidor es autoritativo).
@@ -428,21 +632,13 @@ const HANDLERS = {
   chat(eid, msg) {
     const text = String(msg.text ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, CHAT_MAX);
     if (!text) return;
-    if (!text.startsWith('/')) return broadcast({ t: 'chat', from: Player.name[eid], text, ts: Date.now() });
-    if (!ARENA) return log(eid, 'warn', 'Los comandos solo existen en la arena (npm run arena).');
-    runCommand({
-      world, eid,
-      reply: (kind, t) => log(eid, kind, t),
-      emit: handleEvents,
-      despawn,
-      giveItem: (base) => {
-        const stacks = ITEMS[base].stack && Inventory.items[eid].some((i) => i.base === base);
-        if (!stacks && Inventory.items[eid].length >= INVENTORY_MAX) return false;
-        const qty = ITEMS[base].stack ?? 1;
-        addToInventory(eid, [{ id: db.createItem(Player.userId[eid], base, { qty }), base, qty }]);
-        return true;
-      },
-    }, text);
+    if (text.startsWith('/')) {
+      if (!ARENA && Player.role[eid] !== 'jugador') console.log(`[cmd] ${Player.name[eid]} (${Player.role[eid]}) → ${text}`);
+      return runCommand(commandCtx(eid), text);
+    }
+    const until = muted.get(Player.userId[eid]) ?? 0;
+    if (until > Date.now()) return log(eid, 'warn', `Estás silenciado (${Math.ceil((until - Date.now()) / 60_000)} min).`);
+    broadcast({ t: 'chat', from: Player.name[eid], text, ts: Date.now() });
   },
 
   combat(eid) {
@@ -662,12 +858,16 @@ function notePile(eid) {
 
 function tick() {
   const now = Date.now();
-  aiSystem(world, now);
+  for (const c of faunaSystem(world, now, (cx, cy) => ecology.area(cx, cy, now))) despawn(c); // fauna por bioma: aparece y desaparece cerca de los jugadores
+  const aiEvents = aiSystem(world, now);
   const { moved, events } = movementSystem(world, now);
+  events.unshift(...aiEvents);
   events.push(...combatSystem(world, now), ...dyingSystem(world, now), ...stealthSystem(world, now), ...runSystem(world, now),
     ...workSystem(world, now));
-  events.push(...regenSystem(world, now), ...fatigueSystem(world, now));
+  events.push(...regenSystem(world, now), ...fatigueSystem(world, now), ...conditionSystem(world, now), ...toxinSystem(world, now));
   burnOut(now);
+  rot(now);
+  camp(now);
 
   const movedPlayers = moved.filter((e) => hasComponent(world, e, Player));
   for (const eid of movedPlayers) updateVision(world, eid);
@@ -686,7 +886,11 @@ function tick() {
 
 export function startLoop() {
   // Objetos del suelo guardados → montones.
-  for (const r of db.loadGroundItems()) if (ITEMS[r.base]) addToPile(world, r.x, r.y, [{ id: r.id, base: r.base, qty: r.qty }]);
+  for (const r of db.loadGroundItems()) {
+    if (!ITEMS[r.base]) continue;
+    addToPile(world, r.x, r.y, [{ id: r.id, base: r.base, qty: r.qty }]);
+    if (r.born !== null) rotting.set(r.id, r.born); // lo perecedero sigue envejeciendo (rot)
+  }
   for (const f of db.loadFires()) fires.set(`${f.x},${f.y}`, f.until); // las vencidas se apagan en el primer tick
   world.dirty.clear();
   setInterval(tick, TICK_MS);

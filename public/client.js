@@ -41,6 +41,7 @@ const missiles = new Set(); // proyectiles en vuelo (animación de `fx`): {x, y,
 const lastTarget = { id: null }; // objetivo recordado entre disparos
 let windedEnd = 0;   // hasta cuándo estás sin aliento (reloj local)
 let work = null;     // trabajo en curso (oficios): {verb, end} (reloj local)
+let fedEnd = 0;      // hasta cuándo dura la comida de campamento (reloj local)
 let recipes = [];    // recetas de fabricación (init): [{key, name, needs, place}]
 
 // ---------- Animaciones ----------
@@ -52,12 +53,23 @@ const phase = () => Math.floor(Date.now() / FRAME_MS);
 const blink = () => phase() % 2 === 1;
 // Destellos en una casilla (golpe, fallo, caída, muerte; mensaje fx.flash): "x,y" -> {cls, until}.
 const flashes = new Map();
-const FLASH_MS = { hit: 300, miss: 250, down: 700, death: 900 };
+const FLASH_MS = { hit: 300, miss: 250, down: 700, death: 900, poison: 600 };
 // Estados que alternan el glifo de una entidad (orden = prioridad; agregar un estado = una fila).
 // when(p, mine): p = entidad, mine = es el propio jugador. glyph: el que alterna (null = el mismo); cls: clase CSS.
 const STATUS = [
   { when: (p) => p.down, glyph: '↓', cls: 'st-down' },
+  // Condiciones (fase 4 de fauna): bajo el agua, agarrado, derribado, nadando, en un árbol, envenenado o enfermo.
+  { when: (p) => p.under, glyph: null, cls: 'st-under' },
+  { when: (p) => p.grappled, glyph: null, cls: 'st-grappled' },
+  { when: (p) => p.prone, glyph: '_', cls: 'st-prone' },
+  // Intención de las criaturas (mood, aiSystem): así se sabe de lejos si un animal es peligroso.
+  { when: (p) => p.mood === 'hostil', glyph: null, cls: 'st-hostile' },
+  { when: (p) => p.mood === 'alerta', glyph: '!', cls: 'st-alert' },
+  { when: (p) => p.mood === 'huye', glyph: null, cls: 'st-flee' },
   { when: (p) => p.resting, glyph: 'z', cls: 'st-rest' },
+  { when: (p) => p.swim, glyph: '~', cls: 'st-swim' },
+  { when: (p) => p.tree, glyph: null, cls: 'st-tree' },
+  { when: (p) => p.sick, glyph: null, cls: 'st-sick' },
   { when: (p, mine) => (mine ? self?.sheet?.fatigue?.state : p.tired) === 2, glyph: '~', cls: 'st-exhausted' },
   { when: (p, mine) => mine && self?.sheet && !self.sheet.ghost && self.sheet.hp < self.sheet.hpMax / 3, glyph: null, cls: 'st-hurt' },
   { when: (p, mine) => (mine ? self?.sheet?.fatigue?.state : p.tired) === 1, glyph: null, cls: 'st-fatigued' },
@@ -111,6 +123,7 @@ const ON = {
     self = msg;
     windedEnd = Date.now() + (msg.winded ?? 0);
     work = msg.work ? { verb: msg.work.verb, end: Date.now() + msg.work.ms } : null;
+    fedEnd = Date.now() + (msg.fed ?? 0); // comida de campamento
   },
   online(msg) { online = msg.names; },
   chunks(msg) { msg.list.forEach((c) => chunks.set(`${c.cx},${c.cy}`, c.data)); },
@@ -302,14 +315,19 @@ function render() {
     : winded > 0 ? `<span class="log-warn">[SIN ALIENTO ${winded} s]</span> ` : '';
   // Verbo en -ar → gerundio: talar → TALANDO, picar → PICANDO.
   const working = work ? `<span class="work-on">[${work.verb.slice(0, -2).toUpperCase()}ANDO ${Math.max(0, Math.ceil((work.end - Date.now()) / 1000))} s]</span> ` : '';
-  const resting = self?.resting ? '<span class="rest-on">[DESCANSANDO]</span> ' : '';
+  const fedMin = Math.ceil((fedEnd - Date.now()) / 60_000);
+  const resting = !self?.resting ? '' : fedMin > 0 ? `<span class="rest-on">[CAMPAMENTO · comida ${fedMin} min]</span> ` : '<span class="log-warn">[DESCANSANDO · SIN COMIDA]</span> ';
   const fat = s?.fatigue, load = s?.load;
   const tired = fat?.state ? `<span class="${fat.state === 2 ? 'log-death' : 'log-warn'}">[${fat.state === 2 ? 'EXHAUSTO' : 'FATIGADO'} ${fat.value}]</span> ` : '';
   const carry = load?.tier ? `<span class="${load.tier >= 2 ? 'log-warn' : 'work-on'}">[CARGA ${load.name.toUpperCase()} ${Math.round(load.lb)}/${load.heavy} lb]</span> ` : '';
-  const flags = working + resting + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
+  const cond = (self?.air !== null && self?.air !== undefined ? `<span class="log-death">[BAJO EL AGUA aire ${self.air}]</span> ` : self?.swim ? '<span class="sneak-on">[NADANDO]</span> ' : '')
+    + (self?.tree ? '<span class="work-on">[EN UN ÁRBOL]</span> ' : '')
+    + (self?.prone ? '<span class="log-warn">[DERRIBADO]</span> ' : '') + (self?.grappled ? '<span class="log-death">[AGARRADO]</span> ' : '')
+    + (s?.poisoned ? '<span class="st-sick">[ENVENENADO]</span> ' : '') + (s?.sick ? '<span class="st-sick">[ENFERMO]</span> ' : '');
+  const flags = cond + working + resting + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
     + (s?.ghost ? '<span class="log-death">[FANTASMA]</span> ' : self?.down ? '<span class="log-death">[EN EL SUELO]</span> ' : '');
   $('status').innerHTML = `${esc(me.name)}  ${hp}${flags} (${me.x},${me.y})   `
-    + esc(overlay?.hint?.() ?? 'mover: hjkl yubn (mantener) · c: talar/picar · C: fabricar · z: descansar · R: correr · !: combate · s: sigilo · r: robar · f/F: disparar/arrojar · g: recoger · d: soltar · w/W: empuñar/ponerse · i: inventario · @: hoja · t: chat');
+    + esc(overlay?.hint?.() ?? 'mover: hjkl yubn (mantener) · c: talar/picar/despiezar · C: fabricar · z: descansar · R: correr · !: combate · s: sigilo · r: robar · f/F: disparar/arrojar · g: recoger · d: soltar · w/W: empuñar/ponerse · i: inventario · @: hoja · t: chat');
   $('players').innerHTML = online
     .map((name) => `<li class="${name === me.name ? 'me' : ''}">@ ${esc(name)}</li>`).join('');
 
@@ -400,7 +418,7 @@ const MAP_KEYS = {
   s: () => send({ t: 'sneak' }),
   R: () => send({ t: 'run' }),
   r: () => ui.open(directionPrompt('¿Robar en qué dirección?', (dx, dy) => send({ t: 'steal', dx, dy }))),
-  c: () => ui.open(directionPrompt('¿Talar o picar en qué dirección? (hacha: árboles · pico: rocas y montaña)', (dx, dy) => send({ t: 'work', dx, dy }))),
+  c: () => ui.open(directionPrompt('¿Trabajar en qué dirección? (hacha: árboles · pico: rocas y montaña · cuchillo: cadáveres)', (dx, dy) => send({ t: 'work', dx, dy }))),
   // Fabricar: las recetas que colocan algo (fogata) piden después la dirección.
   C: () => ui.open(craftMenu(ui, () => recipes, (r) => (r.place
     ? directionPrompt(`¿Dónde: ${r.name.toLowerCase()}?`, (dx, dy) => send({ t: 'craft', key: r.key, dx, dy }))

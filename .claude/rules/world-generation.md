@@ -19,3 +19,4 @@ paths:
 - **Arena** (`arena.js`): mundo fijo de `ARENA_SIZE` (múltiplo de `CHUNK`) para `npm run arena`. `arenaChunk(cx, cy)` es función pura como `chunk.js`; no usa el macro ni `world_meta`. `map.js` lo elige con `ARENA=1` (variable leída al cargar el módulo).
 - Tiles **mutables**: los oficios cambian tiles en caliente (`setTile` en `map.js`, solo desde `changeTile` de `game.js`) y se guardan en el chunk de la DB. El campo `work` de `tiles.js` dice qué se puede talar/picar y en qué tile se convierte (`into`, la base del bioma de `LOOK` o `S` en la montaña). Si se agrega un tile decorativo de árbol o roca, darle su `work`.
 - Tiles construidos (`S` suelo de piedra, `M` muro, `C` columna): hoy solo en la arena; no meterlos en `LOOK` de `chunk.js` sin decidirlo.
+- `biomeAt(x, y)` (map.js) devuelve el código macro de la zona (lo usa la fauna por bioma). Cambiar los códigos de `B` en generate.js obliga a revisar `FAUNA` (`server/rules/fauna.js`).

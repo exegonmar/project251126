@@ -17,7 +17,7 @@ paths:
 - Apuntado (`ui/target.js`, teclas `f`/`F`): ventana con `marks()`/`hint()` en vez de panel; la línea usa `line()` de `fov.js` (la misma que el servidor). El cliente solo propone la casilla; el servidor valida alcance y visión. `fx` es solo animación.
 - Oficios: `c` pide dirección y manda `work`; `ON.tile` reemplaza el carácter en el chunk (el FOV del cliente se recalcula solo en el render). Barra: `[TALANDO n s]`/`[PICANDO n s]` (gerundio del `verb` del tile) con cuenta atrás.
 - Peticiones de dirección (robar con `r`, trabajar con `c`) con `directionPrompt` en `client.js`: misma forma que el apuntado (`marks`/`hint`), no tapa el mapa.
-- La hoja (`@`, `ui/sheet.js`, recibe `ui`) muestra título, estilo, nivel, características, habilidades (rango, bono, % y bloqueo, total/tope), dotes y competencias, nunca nombres de clase. Cursor de habilidades con `menuDir`; `L` bloquea (`lock`), `+` abre el menú de característica (`raise`) y al cerrarlo vuelve a la hoja.
+- La hoja (`@`, `ui/sheet.js`, recibe `ui`) muestra título, estilo, nivel, características, habilidades (rango, bono, % y bloqueo, total/tope), dotes y competencias (las que dan los rangos de Armadura y Escudo, y su entrenamiento), nunca nombres de clase. Cursor de habilidades con `menuDir`; `L` bloquea (`lock`), `+` abre el menú de característica (`raise`) y al cerrarlo vuelve a la hoja.
 - Creación (`ON.create`): menú de arquetipo que ignora `Esc`; antes de `init` no hay jugador y `render()` solo dibuja `#overlay`.
 - Supervivencia: `C` abre `ui/craft.js` (recetas de `init.recipes`); las que tienen `place` piden dirección con `directionPrompt` y mandan `craft {key, dx, dy}`. `z` manda `rest`. Barra: `[DESCANSANDO]`.
 
@@ -26,7 +26,8 @@ Pedido del usuario: el jugador tiene que **ver dónde está su foco y qué le pa
 - Un reloj: `FRAME_MS` (250 ms), `phase()` y `blink()`; un `setInterval` vuelve a dibujar en cada fase. Todo se deriva de estado + reloj; **no usar animaciones/transiciones CSS** (render() regenera el HTML y las reiniciaría).
 - **Foco**: el servidor manda en la entidad dónde actúa (`work: [x, y]`); el cliente hace parpadear esa casilla (`.anim-work`). Una acción nueva sobre una casilla → mismo patrón (campo en `entView` + `world.dirty` al empezar/terminar).
 - **Destellos** (algo pasó en una casilla): `fx {flash: {x, y, kind}}` desde la tabla `FLASH` de `handleEvents` (game.js) → `flashes` con duración `FLASH_MS[kind]` y clase `.fx-<kind>` en `style.css`. Un evento nuevo que deba destellar = una fila en `FLASH` + `FLASH_MS` + clase.
-- Estados actuales en `STATUS`: en el suelo (`↓`), descansando (`z`), exhausto (`~`), pocos PG propios (rojo), fatigado (amarillo apagado; `p.tired` o `self.sheet.fatigue`).
+- Estados actuales en `STATUS`: en el suelo (`↓`), bajo el agua, agarrado, derribado (`_`), nadando (`~`), en un árbol, envenenado/enfermo, criatura hostil (rojo), que avisa (`!`), que huye (amarillo claro) por `p.mood`, descansando (`z`), exhausto (`~`), pocos PG propios (rojo), fatigado (amarillo apagado; `p.tired` o `self.sheet.fatigue`).
 - **Estados en el glifo**: tabla `STATUS` (`when(p, mine)`, `glyph` alterno, `cls`), el primero que aplica gana; se ve en las fases impares. Un estado nuevo = una fila (y el flag en `entView` si es de otra entidad).
 - **Tiles animados**: campo `anim` (lista de colores) en `server/world/tiles.js`; `tileColor()` lo cicla con `phase()`.
 - Las clases de animación van en el bloque "Animaciones" de `style.css` (con `!important` para ganarle al color en línea de la entidad).
+- Caza: inventario con grupos Comida y Cadáveres (y su vida útil en la ficha); barra `[CAMPAMENTO · comida n min]` / `[DESCANSANDO · SIN COMIDA]` (`fed` de `self`); recetas con `fire` dicen "junto a una fogata".

@@ -4,10 +4,11 @@
 //
 // Tipos de log: sys, info, warn, combat, hit, miss, hurt, dodge, kill, death, xp, level.
 import { signed, ABILITY_NAMES } from './rules/dnd.js';
-import { COMPETENCES, SKILLS, FEATS, STUDY_ROUNDS, SKILL_CAP } from './rules/progression.js';
+import { COMPETENCE_NAMES, SKILLS, FEATS, STUDY_ROUNDS, SKILL_CAP } from './rules/progression.js';
 import { itemName } from './rules/items.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const tirada = (e) => `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
 const toA = (name) => (name.startsWith('el ') ? `al ${name.slice(3)}` : `a ${name}`); // "a el" → "al"
 
 const FORMAT = {
@@ -56,7 +57,9 @@ const FORMAT = {
     text: `¡Subes a nivel ${e.level}! +${e.hpGain} PG máximos${e.abilityPoint ? ' y 1 punto de característica (pulsa @ y luego +)' : ''}.`,
   }),
   raise: (e) => ({ kind: 'level', text: `Tu ${ABILITY_NAMES[e.ab]} sube a ${e.value}.` }),
-  competence: (e) => ({ kind: 'level', text: `Ganas la competencia: ${COMPETENCES[e.key].name.toLowerCase()} Ya no tienes penalizador.` }),
+  competence: (e) => (e.lost
+    ? { kind: 'warn', text: `Ya no eres competente con ${COMPETENCE_NAMES[e.key]}: su penalizador vuelve a restar a tu ataque.` }
+    : { kind: 'level', text: `Ahora eres competente con ${COMPETENCE_NAMES[e.key]}: su penalizador ya no resta a tu ataque.` }),
   skill: (e) => ({ kind: 'level', text: `Tu habilidad ${SKILLS[e.key].name} sube a ${e.value} ${e.value === 1 ? 'rango' : 'rangos'}.` }),
   skillDown: (e) => ({ kind: 'warn', text: `Tu habilidad ${SKILLS[e.key].name} baja a ${e.value} ${e.value === 1 ? 'rango' : 'rangos'} (tope total de ${SKILL_CAP} rangos; bloquéala en la hoja con L para conservarla).` }),
   skillCap: (e) => ({ kind: 'warn', text: `${SKILLS[e.key].name} no puede subir: llegaste al tope total de ${SKILL_CAP} rangos y las demás están bloqueadas. Desbloquea alguna en la hoja (@, L).` }),
@@ -98,7 +101,7 @@ const FORMAT = {
     return e.saved ? null : { kind: 'kill', text: `${cap(e.aName)} asesta un golpe mortal ${toA(e.bName)}.` };
   },
   title: (e) => ({ kind: 'level', text: `Ahora te conocen como «${e.title}».` }),
-  peaceful: (e) => ({ kind: 'warn', text: e.running ? 'Corriendo no puedes atacar: pulsa R para parar.' : 'Modo combate desactivado: pulsa ! para atacar.' }),
+  peaceful: (e) => ({ kind: 'warn', text: e.swimming ? 'Nadando no puedes atacar.' : e.running ? 'Corriendo no puedes atacar: pulsa R para parar.' : 'Modo combate desactivado: pulsa ! para atacar.' }),
   winded: (e, v) => (v === e.b
     ? { kind: 'warn', text: `Te quedas sin aliento (Con ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}): descansa ${e.secs} s antes de volver a correr.` }
     : { kind: 'info', text: `${cap(e.bName)} se detiene, jadeando.` }),
@@ -130,6 +133,73 @@ const FORMAT = {
   restStart: (e, v) => (v === e.a
     ? { kind: 'info', text: 'Te sientas junto al fuego a descansar: te curas más rápido. Moverte o pelear lo interrumpe.' }
     : { kind: 'info', text: `${cap(e.aName)} se sienta junto al fuego.` }),
+  // Rasgos (fauna, fase 4): agua, árboles, ataques especiales, veneno y enfermedad.
+  sink: (e, v) => (v === e.a
+    ? { kind: 'death', text: `¡Te hundes! (Nadar ${tirada(e)}). Te queda aire para ${e.air} asaltos: muévete para intentar salir.` }
+    : { kind: 'info', text: `${cap(e.aName)} se hunde en el agua.` }),
+  surface: (e, v) => (v === e.a ? { kind: 'hit', text: `Sales a la superficie (Nadar ${tirada(e)}).` } : { kind: 'info', text: `${cap(e.aName)} sale a la superficie.` }),
+  swimFail: (e) => ({ kind: 'miss', text: `No consigues avanzar nadando (${tirada(e)}).` }),
+  climbFail: (e) => ({ kind: 'miss', text: `No consigues trepar (${tirada(e)}).` }),
+  fall: (e, v) => (v === e.a
+    ? { kind: 'hurt', text: `Te caes al trepar (${tirada(e)}): ${e.dmg} de daño.` }
+    : { kind: 'info', text: `${cap(e.aName)} se cae de un árbol.` }),
+  drown: (e, v) => (v === e.a
+    ? { kind: 'hurt', text: `¡Te ahogas! (Con ${tirada(e)}): ${e.dmg} de daño. Muévete para salir.` }
+    : { kind: 'info', text: `${cap(e.aName)} se está ahogando.` }),
+  trip: (e, v) => (v === e.b
+    ? { kind: 'hurt', text: `${cap(e.aName)} te derriba: no puedes moverte ni atacar este asalto.` }
+    : { kind: 'info', text: `${cap(e.aName)} derriba ${toA(e.bName)}.` }),
+  grab: (e, v) => (v === e.b
+    ? { kind: 'hurt', text: `¡${cap(e.aName)} te agarra! Muévete para intentar soltarte.` }
+    : { kind: 'info', text: `${cap(e.aName)} agarra ${toA(e.bName)}.` }),
+  crush: (e, v) => (v === e.b
+    ? { kind: 'hurt', text: `${cap(e.aName)} te sigue apresando: ${e.dmg} de daño.` }
+    : { kind: 'info', text: `${cap(e.aName)} apresa ${toA(e.bName)} (${e.dmg}).` }),
+  escape: (e, v) => (v === e.a ? { kind: 'hit', text: `Te sueltas de ${e.bName}.` } : { kind: 'info', text: `${cap(e.aName)} se suelta.` }),
+  escapeFail: (e) => ({ kind: 'miss', text: `No consigues soltarte de ${e.bName}.` }),
+  released: (e, v) => (v === e.a ? { kind: 'info', text: 'Ya nadie te sujeta.' } : null),
+  pounce: (e, v) => (v === e.b
+    ? { kind: 'hurt', text: `¡${cap(e.aName)} se abalanza sobre ti!` }
+    : { kind: 'info', text: `${cap(e.aName)} se abalanza sobre ${e.bName}.` }),
+  trample: (e, v) => (v === e.b
+    ? { kind: 'hurt', text: `¡${cap(e.aName)} te arrolla en su estampida! ${e.dmg} de daño${e.saved ? ' (te apartas a medias)' : ''}.` }
+    : { kind: 'info', text: `${cap(e.aName)} arrolla ${toA(e.bName)}.` }),
+  poison(e, v) {
+    const what = `${ABILITY_NAMES[e.ab]}`;
+    if (v !== e.b) return e.saved ? null : { kind: 'info', text: `${cap(e.bName)} queda envenenado.` };
+    return e.saved
+      ? { kind: 'dodge', text: `${cap(e.aName)} te inyecta veneno, pero resistes (Fortaleza ${tirada(e)}). Puede volver a afectarte en un minuto.` }
+      : { kind: 'hurt', text: `¡Veneno! (Fortaleza ${tirada(e)}): pierdes ${e.dmg} de ${what}. En un minuto tendrás que resistir otra vez.` };
+  },
+  poison2: (e) => (e.saved
+    ? { kind: 'dodge', text: `El veneno remite (Fortaleza ${tirada(e)}).` }
+    : { kind: 'hurt', text: `El veneno sigue actuando (Fortaleza ${tirada(e)}): pierdes ${e.dmg} de ${ABILITY_NAMES[e.ab]}.` }),
+  infect: () => ({ kind: 'warn', text: 'La mordedura tiene mal aspecto.' }),
+  disease(e) {
+    if (e.cured) return { kind: 'hit', text: `Te recuperas de la ${e.name} (Fortaleza ${tirada(e)}).` };
+    if (e.saved) return { kind: 'dodge', text: `Resistes la ${e.name} hoy (Fortaleza ${tirada(e)}). Una vez más y te curas.` };
+    return { kind: 'hurt', text: `La ${e.name} te debilita (Fortaleza ${tirada(e)}): pierdes ${e.lost.map(([ab, n]) => `${n} de ${ABILITY_NAMES[ab]}`).join(' y ')}.` };
+  },
+  abilityHeal: (e) => ({ kind: 'info', text: `Te recuperas un poco: +1 a ${e.abs.map((ab) => ABILITY_NAMES[ab]).join(', ')}.` }),
+  // Fauna (aiSystem): avisos de intención y comida.
+  growl: (e, v) => (v === e.b
+    ? { kind: 'warn', text: `${cap(e.aName)} gruñe: te estás metiendo en su territorio. Aléjate o te atacará.` }
+    : { kind: 'info', text: `${cap(e.aName)} gruñe.` }),
+  flee: (e) => ({ kind: 'info', text: `${cap(e.aName)} huye.` }),
+  eat: (e) => ({ kind: 'info', text: `${cap(e.aName)} devora ${e.name.startsWith('cadáver') ? 'el' : 'un'} ${e.name}.` }),
+  // Caza (fauna, fase 5): despiece y comida de campamento.
+  butcher(e, v) {
+    const got = Object.entries(e.yields).filter(([, n]) => n > 0).map(([b, n]) => itemName(b, n)).join(', ') || 'nada';
+    if (v !== e.a) return { kind: 'info', text: `${cap(e.aName)} despieza un ${e.tile}.` };
+    const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
+    return e.ok
+      ? { kind: 'hit', text: `Despiezas el ${e.tile} (${tirada}): ${got}, a tus pies.` }
+      : { kind: 'miss', text: `Despiezas mal el ${e.tile} (${tirada}): solo sacas ${got}; el cuero se arruina.` };
+  },
+  meal: (e) => ({
+    kind: 'info',
+    text: `Comes ${itemName(e.base)} junto al fuego: ${e.mins} min de descanso de campamento (curas más rápido).${e.raw ? ' Estaba cruda…' : ''}`,
+  }),
   // Agotamiento (rules/load.js): cambios de estado. Los demás solo ven cuando alguien queda exhausto.
   fatigue(e, v) {
     if (v !== e.a) return e.state === 2 ? { kind: 'info', text: `${cap(e.aName)} se tambalea, exhausto.` } : null;
