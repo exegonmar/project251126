@@ -12,7 +12,7 @@
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
-  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing,
+  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled,
 } from './components.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, CHUNK } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
@@ -27,7 +27,7 @@ import { RECIPES, REST_R, REST_MULT } from '../rules/recipes.js';
 import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, FAUNA_R, SPAWN_MIN, SPAWN_MAX, SPAWN_MS, DESPAWN_R, DESPAWN_MS, SAFE_R, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
-  BAIT, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, abundance, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
+  BAIT, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
 } from '../rules/fishing.js';
 import { BIOME_NAMES } from '../world/generate.js';
 
@@ -325,7 +325,7 @@ function makeGhost(world, eid, ev) {
   addToPile(world, ev.x, ev.y, items.map(({ id, base, qty }) => ({ id, base, qty })));
   vacate(world, eid);
   reveal(world, eid);
-  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater, Fishing]) removeComponent(world, eid, C);
+  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled]) removeComponent(world, eid, C);
   addComponent(world, eid, Ghost);
   Actor.stats[eid].ghost = true;
   world.dirty.add(eid);
@@ -380,12 +380,16 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   stopWork(world, b, events);
   stopRest(world, a, events);
   stopRest(world, b, events);
-  // Derribado: +4 a los ataques cuerpo a cuerpo contra él (3.5).
-  const atk = p.atk + (unseen ? 2 : 0), ac = (flat ? q.flat : q.ac) - (hasComponent(world, b, Prone) && !extra.ranged ? 4 : 0);
+  // Derribado: +4 a los ataques cuerpo a cuerpo contra él (3.5). Enredado (red): −2 al ataque y a la CA.
+  // La red arrojada (extra.net) es un ataque de toque: contra la CA sin armadura ni escudo, y no hace daño.
+  const net = !!extra.net;
+  const atk = p.atk + (unseen ? 2 : 0) + (hasComponent(world, a, Entangled) ? NET.atk : 0);
+  const ac = (net ? touchAc(world, b, q) : flat ? q.flat : q.ac) - (hasComponent(world, b, Prone) && !extra.ranged ? 4 : 0)
+    + (hasComponent(world, b, Entangled) ? NET.ac : 0);
   const roll = dnd.d20(), total = roll + atk;
   const hit = roll === 20 || (roll !== 1 && total >= ac); // 20 natural siempre impacta, 1 siempre falla
   let crit = false, dmg = 0;
-  if (hit) {
+  if (hit && !net) {
     crit = roll >= p.crit[0] && dnd.d20() + atk >= ac; // amenaza + tirada de confirmación
     for (let i = 0; i < (crit ? p.crit[1] : 1); i++) dmg += Math.max(1, dnd.roll(p.dmg));
   }
@@ -393,7 +397,7 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   // Los dados extra no se multiplican por crítico (D&D 3.5).
   const ranged = !!extra.ranged, sa = Actor.stats[a];
   const sneakOk = isPlayer(world, a) && (flat || (!ranged && flanked(world, a, b))) && (!ranged || dist(a, b) <= SNEAK_RANGE);
-  const sneak = hit && sneakOk ? dnd.sneakDice(sa) : 0;
+  const sneak = hit && sneakOk && !net ? dnd.sneakDice(sa) : 0;
   const sneakDmg = sneak ? dnd.roll(`${sneak}d6`) : 0;
   dmg += sneakDmg;
   const deadly = hit && !ranged && unseen && studied && isPlayer(world, a) && dnd.hasFeat(sa, 'golpe_mortal');
@@ -425,7 +429,8 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
     if (eq.armor) trainSkill(world, b, 'armadura', xp, events);
     if (eq.shield) trainSkill(world, b, 'escudo', xp, events);
   }
-  if (hit) damage(world, b, dmg, a, now, events, sneak ? 'apunalar' : p.skill);
+  if (hit && net) entangle(world, b, now, events);
+  else if (hit) damage(world, b, dmg, a, now, events, sneak ? 'apunalar' : p.skill);
   if (hit && !ranged && hasComponent(world, a, Creature) && targetable(world, b)) onHit(world, a, b, now, events); // veneno, derribo, agarrón…
   if (deadly && targetable(world, b)) deathAttack(world, a, b, now, events);
   ev.hp = Actor.stats[b].hp;
@@ -469,7 +474,7 @@ export function rangedAttack(world, a, tx, ty, shot, now) {
     if (o !== undefined && targetable(world, o)) { b = o; break; }
   }
   const look = ITEMS[shot.base];
-  const fx = { ranged: shot.mode, path, glyph: look.glyph, color: look.color };
+  const fx = { ranged: shot.mode, path, glyph: look.glyph, color: look.color, ...(shot.weapon.entangle ? { net: true } : {}) };
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
   if (b < 0) {
     events.push({ type: 'missile', a, weapon: shot.weapon.name, ...fx });
@@ -588,6 +593,39 @@ function release(world, eid, events, why) {
   world.dirty.add(eid);
   world.dirtySelf.add(eid);
   if (why) events.push({ type: why, a: eid, b: by, aName: label(world, eid), bName: entityExists(world, by) ? label(world, by) : '' });
+}
+
+// Red (pesca, fase 3): b queda enredado (no se mueve, −2 al ataque y a la CA) hasta que se suelte (escapeNet).
+function entangle(world, b, now, events) {
+  if (hasComponent(world, b, Entangled)) return;
+  addComponent(world, b, Entangled);
+  Entangled.nextEscape[b] = now + dnd.ROUND_MS;
+  if (hasComponent(world, b, Running)) removeComponent(world, b, Running);
+  if (hasComponent(world, b, MoveIntent)) removeComponent(world, b, MoveIntent);
+  stopWork(world, b, events);
+  world.dirty.add(b);
+  world.dirtySelf.add(b);
+}
+// Soltarse de la red al intentar moverse, una vez por asalto: Escapismo (d20 + Des) contra NET.escapeDc o romperla
+// (d20 + Fue + tamaño) contra NET.burstDc, la que le convenga más.
+function escapeNet(world, eid, now, events) {
+  if (now < Entangled.nextEscape[eid]) return;
+  Entangled.nextEscape[eid] = now + dnd.ROUND_MS;
+  const des = dexMod(world, eid), fue = strMod(world, eid) + sizeMod(world, eid);
+  const burst = fue - NET.burstDc > des - NET.escapeDc, bonus = burst ? fue : des, dc = burst ? NET.burstDc : NET.escapeDc;
+  const roll = dnd.d20(), ok = roll + bonus >= dc;
+  if (ok) {
+    removeComponent(world, eid, Entangled);
+    world.dirty.add(eid);
+    world.dirtySelf.add(eid);
+  }
+  events.push({ type: ok ? 'netFree' : 'netFail', a: eid, aName: label(world, eid), burst, roll, bonus, dc, private: !ok });
+}
+// CA de toque (red): las criaturas, la de su bloque; un jugador, su CA sin armadura ni escudo.
+function touchAc(world, b, q) {
+  if (hasComponent(world, b, Creature)) return CREATURES[Creature.kind[b]].ac.touch;
+  const eq = equipped(Inventory.items[b]);
+  return q.ac - (eq.armor?.ac ?? 0) - (eq.shield?.ac ?? 0);
 }
 
 // Lo que hacen los rasgos de una criatura al impactar cuerpo a cuerpo (a criatura, b objetivo vivo).
@@ -787,6 +825,7 @@ function tryStep(world, eid, dx, dy, now, events) {
   const nx = Position.x[eid] + dx, ny = Position.y[eid] + dy;
   if (hasComponent(world, eid, Dying) || hasComponent(world, eid, Prone) || !canEnter(world, eid, nx, ny)) return false;
   if (hasComponent(world, eid, Grappled)) return escape(world, eid, now, events), false; // moverse = intentar soltarse
+  if (hasComponent(world, eid, Entangled)) return escapeNet(world, eid, now, events), false; // enredado: intentar soltarse de la red
   const blocker = world.occupancy.get(key(nx, ny));
   if (!hasComponent(world, eid, Ghost) && blocker !== undefined && blocker !== eid) {
     if (actor) bump(world, eid, blocker, now, events);
@@ -1624,6 +1663,10 @@ export function workSystem(world, now) {
       events.push({ type: 'workFail', a: eid, verb: w.verb, tile, ...check, private: true });
       continue;
     }
+    if (w.trap) { // revisar una trampa (pesca, fase 3): game.js calcula lo atrapado (trapHaul) y la levanta
+      events.push({ type: 'trapCheck', a: eid, aName: label(world, eid), tile, x, y, at: [x, y], ...check });
+      continue;
+    }
     const spent = !w.left || Math.random() < 1 / w.left;
     events.push({
       type: 'harvest', a: eid, aName: label(world, eid), verb: w.verb, tile, x, y, ...check,
@@ -1860,6 +1903,33 @@ export function fishingSystem(world, now, pop) {
   return events;
 }
 
+// Lo que atrapó la trampa `kind` (tile N/H, TRAPS) tendida `minutes` minutos en (x, y) sobre el agua `under`: cada
+// `everyMin` minutos (hasta `max`) cae algo con `chance`. La nasa, bichos de su agua; la red, peces del bioma que viven
+// en esa agua, sacados de la ecología del área (pop, como faunaSystem): no más de los que hay. No toca la DB: devuelve
+// { got: {objeto: cantidad}, kills: [especies], cx, cy } y game.js da los objetos y descuenta los peces.
+export function trapHaul(kind, under, x, y, minutes, pop) {
+  const t = TRAPS[kind], cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK), got = {}, kills = [];
+  let rows = SEA.has(under) ? t.sea : t.fresh, left = null;
+  if (t.fish) {
+    const area = pop(cx, cy);
+    left = Object.fromEntries((FISH[biomeAt(x, y)] ?? []).filter((r) => CREATURES[r.kind].waters.includes(under))
+      .map((r) => [r.kind, Math.floor(area.n[r.kind] ?? 0)]));
+  }
+  for (let i = Math.min(t.max, Math.floor(minutes / t.everyMin)); i > 0; i--) {
+    if (Math.random() >= t.chance) continue;
+    if (left) rows = Object.entries(left).filter(([, n]) => n > 0); // sorteo por cuántos quedan de cada especie
+    const k = rows?.length ? weighted(rows) : null;
+    if (!k) continue;
+    const base = left ? `cadaver_${k}` : k;
+    if (left) {
+      left[k]--;
+      kills.push(k);
+    }
+    got[base] = (got[base] ?? 0) + 1;
+  }
+  return { got, kills, cx, cy };
+}
+
 // ---------- Supervivencia: fabricar y descansar ----------
 // ¿Hay una fogata encendida (tile F) a ≤ REST_R casillas de (x, y)?
 export function nearFire(x, y) {
@@ -1911,7 +1981,7 @@ export function craft(world, eid, key, x, y, now) {
   if (r.fire && !nearFire(Position.x[eid], Position.y[eid])) return `Necesitas una fogata encendida a ${REST_R} casillas o menos para ${r.name.toLowerCase()}.`;
   if (r.place) {
     const t = tileAt(x, y);
-    const ok = r.on ? r.on.includes(t)
+    const ok = r.on ? r.on.includes(t) && !isOccupied(world, x, y)
       : (isWalkable(x, y) || t === 'e') && !isOccupied(world, x, y) && pileAt(world, x, y) === undefined;
     if (!ok) return r.on ? `Ahí no hay nada que ${r.name.toLowerCase()}.` : 'Ahí no cabe: elige una casilla libre, sin objetos.';
   }
@@ -1924,7 +1994,7 @@ export function craft(world, eid, key, x, y, now) {
     events.unshift({ type: 'craftFail', a: eid, ...check, lost: r.lose ?? null, private: true });
     return { events, spend: r.lose ?? {} };
   }
-  events.unshift({ type: 'craft', a: eid, aName: label(world, eid), ...check, item: r.item ?? null, placed: r.place ? TILES[r.place].name : null });
+  events.unshift({ type: 'craft', a: eid, aName: label(world, eid), ...check, item: r.item ?? null, placed: r.place ? TILES[r.place].name : null, trap: !!TILES[r.place]?.trap });
   return { events, spend: r.needs, item: r.item, place: r.place ? { x, y, id: r.place } : null };
 }
 

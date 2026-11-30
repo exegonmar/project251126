@@ -72,6 +72,16 @@ db.exec(`
     until INTEGER NOT NULL,
     PRIMARY KEY (x, y)
   ) WITHOUT ROWID;
+  -- Pesca, fase 3: trampas tendidas en el agua. kind = tile de la trampa (N nasa, H red), under = tile de agua que
+  -- tapan (vuelve al revisarla), since = desde cuándo está tendida (ms).
+  CREATE TABLE IF NOT EXISTS traps (
+    x     INTEGER NOT NULL,
+    y     INTEGER NOT NULL,
+    kind  TEXT NOT NULL,
+    under TEXT NOT NULL,
+    since INTEGER NOT NULL,
+    PRIMARY KEY (x, y)
+  ) WITHOUT ROWID;
 `);
 // Migración: personaje D&D (JSON, ver server/rules/dnd.js). NULL = se crea al entrar.
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'stats')) {
@@ -115,6 +125,9 @@ const q = {
   setFire: db.prepare('INSERT OR REPLACE INTO fires (x, y, until) VALUES (?, ?, ?)'),
   deleteFire: db.prepare('DELETE FROM fires WHERE x = ? AND y = ?'),
   fires: db.prepare('SELECT x, y, until FROM fires'),
+  setTrap: db.prepare('INSERT OR REPLACE INTO traps (x, y, kind, under, since) VALUES (?, ?, ?, ?, ?)'),
+  deleteTrap: db.prepare('DELETE FROM traps WHERE x = ? AND y = ?'),
+  traps: db.prepare('SELECT x, y, kind, under, since FROM traps'),
   faunaArea: db.prepare('SELECT kind, n, t FROM fauna WHERE cx = ? AND cy = ?'),
   saveFauna: db.prepare('INSERT OR REPLACE INTO fauna (cx, cy, kind, n, t) VALUES (?, ?, ?, ?, ?)'),
 };
@@ -132,6 +145,7 @@ export function saveWorld(w) {
     db.exec('UPDATE users SET x = NULL, y = NULL');
     db.exec('DELETE FROM items WHERE owner IS NULL'); // los objetos del suelo quedaban en el mundo viejo
     db.exec('DELETE FROM fires');
+    db.exec('DELETE FROM traps');
     db.exec('DELETE FROM fauna');
     db.exec('COMMIT');
   } catch (err) {
@@ -195,6 +209,11 @@ export const deleteGroundItems = () => db.exec('DELETE FROM items WHERE owner IS
 export const setFire = (x, y, until) => q.setFire.run(x, y, until);
 export const deleteFire = (x, y) => q.deleteFire.run(x, y);
 export const loadFires = () => q.fires.all();
+
+// ---------- Trampas (pesca, fase 3) ----------
+export const setTrap = (x, y, kind, under, since) => q.setTrap.run(x, y, kind, under, since);
+export const deleteTrap = (x, y) => q.deleteTrap.run(x, y);
+export const loadTraps = () => q.traps.all();
 
 // ---------- Ecología (fauna por área) ----------
 export const loadArea = (cx, cy) => q.faunaArea.all(cx, cy);

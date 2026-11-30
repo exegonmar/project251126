@@ -44,4 +44,6 @@ export const Underwater = { air: [], extra: [], next: [] };
 export const Resting = {};                          // descansando junto a una fogata (tecla z): cura más rápido
 // Pesca (fase 2, tecla p): anzuelo en (x, y) con la carnada `bait` (clave de objeto) desde `since` (ms); `fish` = eid del
 // pez que viene al anzuelo o −1 (world.hooks: pez → pescador); `next` = próxima búsqueda de pez; `lured` = desde cuándo viene.
+// Enredado por una red (pesca, fase 3): no se mueve; al intentarlo, una vez por asalto (nextEscape), prueba soltarse.
+export const Entangled = { nextEscape: [] };
 export const Fishing = { x: [], y: [], bait: [], since: [], fish: [], next: [], lured: [] };

@@ -4,7 +4,8 @@
 // (marks()) en lugar de tapar el mapa; `side` pide que el panel de la lista vaya a la derecha.
 //
 // ctx: { me() → {x, y}, things() → entidades visibles (sin uno mismo), tile(x, y) → tile del catálogo o undefined,
-//        seen(x, y), known(x, y) (visible ahora / visto alguna vez), catalog() }
+//        seen(x, y), known(x, y) (visible ahora / visto alguna vez), catalog(), act(x, y) (menú de acciones de esa casilla) }
+// Enter: lo que se puede hacer en la casilla del cursor (recoger, talar, revisar una trampa, pescar…).
 import { dirOf, esc } from './keys.js';
 
 const dist = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -12,7 +13,7 @@ const COMPASS = { '0,-1': 'N', '1,-1': 'NE', '1,0': 'E', '1,1': 'SE', '0,1': 'S'
 const towards = (me, p) => COMPASS[`${Math.sign(p.x - me.x)},${Math.sign(p.y - me.y)}`] ?? 'aquí';
 // Estados de una entidad que se nombran (los mismos que anima STATUS en client.js).
 const STATES = [
-  ['down', 'en el suelo'], ['hidden', 'oculto'], ['under', 'bajo el agua'], ['grappled', 'agarrado'], ['prone', 'derribado'],
+  ['down', 'en el suelo'], ['hidden', 'oculto'], ['under', 'bajo el agua'], ['grappled', 'agarrado'], ['net', 'enredado'], ['prone', 'derribado'],
   ['swim', 'nadando'], ['tree', 'en un árbol'], ['sick', 'enfermo'], ['resting', 'descansando'], ['running', 'corriendo'],
 ];
 const MOODS = { hostil: 'hostil', alerta: 'avisa', huye: 'huye' };
@@ -60,6 +61,7 @@ export function lookView(ctx) {
     side: true,
     onKey(e) {
       if (e.key === 'Escape' || e.key === 'x') return 'close';
+      if (e.key === 'Enter') return void ctx.act(cur.x, cur.y);
       if ((e.key === 'Tab' || e.key === ' ') && list.length) {
         idx = (idx + (e.shiftKey ? list.length - 1 : 1)) % list.length;
         [cur.x, cur.y] = [list[idx].x, list[idx].y];
@@ -69,7 +71,7 @@ export function lookView(ctx) {
       if (d) [cur.x, cur.y] = [cur.x + d[0], cur.y + d[1]];
     },
     marks: () => new Map([[`${cur.x},${cur.y}`, 'look-cur']]),
-    hint: () => `Mirar (${cur.x},${cur.y}): ${describe(cur.x, cur.y)} — Tab/Espacio: siguiente · hjkl yubn / flechas / numpad: mover · Esc/x: salir`,
+    hint: () => `Mirar (${cur.x},${cur.y}): ${describe(cur.x, cur.y)} — Enter: acciones · Tab/Espacio: siguiente · hjkl yubn / flechas / numpad: mover · Esc/x: salir`,
     render() {
       const rows = list.map((p, i) => {
         const sel = p.x === cur.x && p.y === cur.y;

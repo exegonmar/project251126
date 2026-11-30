@@ -13,6 +13,9 @@ const TREE = { skill: 'lenador', tool: 'hacha', verb: 'talar', dc: 10, ms: 12000
 const ROCK = { skill: 'minero', tool: 'pico', verb: 'picar', dc: 15, ms: 15000, item: 'piedra', qty: 2, into: 'S' };
 // Juncos: se cortan con cuchillo para sacar fibra (cañas de pescar, pesca fase 2).
 const REEDS = { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 8, ms: 4000, item: 'fibra', qty: 2, into: 'b' };
+// Trampas tendidas (pesca, fase 3): se revisan con c (sin herramienta); lo atrapado y la trampa vuelven al jugador y el
+// agua de debajo (tabla `traps`) reaparece. trap: es una trampa de TRAPS (rules/fishing.js).
+const CHECK = { skill: 'pescador', verb: 'revisar', dc: 8, ms: 3000, trap: true };
 
 export const TILES = {
   w: { name: 'océano',         glyph: '~', color: '#36f', walkable: false, fish: true },
@@ -48,4 +51,7 @@ export const TILES = {
   // Supervivencia (rules/recipes.js): la fogata encendida se apaga a ceniza (tabla `fires` de la DB).
   F: { name: 'fogata',          glyph: '&', color: '#f80', walkable: false, anim: ['#f40', '#f80', '#fc0', '#f80'] },
   e: { name: 'ceniza',          glyph: ',', color: '#666', walkable: true },
+  // Pesca, fase 3: trampas tendidas en el agua (tabla `traps`); solo con setTrap/takeTrap de game.js.
+  N: { name: 'nasa',            glyph: '0', color: '#c96', walkable: false, trap: true, work: CHECK },
+  H: { name: 'red tendida',     glyph: '#', color: '#9bd', walkable: false, trap: true, work: CHECK },
 };

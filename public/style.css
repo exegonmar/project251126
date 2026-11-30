@@ -83,6 +83,7 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .st-flee { color: #ff8 !important; }                                /* criatura que huye: parpadea en amarillo */
 .st-under { color: #36c !important; font-weight: bold; }           /* bajo el agua: parpadea en azul oscuro */
 .st-grappled { color: #f80 !important; font-weight: bold; }         /* agarrado: parpadea en naranja */
+.st-net { color: #9bd !important; font-weight: bold; }              /* enredado en una red: alterna con # */
 .st-prone { color: #f84 !important; }                               /* derribado: alterna con _ */
 .st-swim { color: #6af !important; }                                /* nadando: alterna con ~ */
 .st-tree { color: #4c4 !important; }                                /* en un árbol: parpadea en verde */

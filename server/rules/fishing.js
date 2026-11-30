@@ -1,6 +1,6 @@
 // Pesca y lo que la rodea (hoja de ruta de pesca). Datos puros: los usan server/ecs/systems.js y items.js.
 // Fase 1: carnada (critters), inspeccionar casillas (tecla e, habilidad Buscar), atrapar critters (chocando contra ellos,
-// habilidad Pesca) y leer la zona (tecla X, Supervivencia).
+// habilidad Pesca) y leer la zona (tecla X, Supervivencia). Fase 2: pescar con caña. Fase 3: trampas y red arrojadiza.
 
 // Carnada: cada critter es un objeto (cat 'carnada', generado en items.js) con la CD de Buscar para encontrarlo
 // inspeccionando. Algunos además andan a la vista como criaturas diminutas (`bait` en creatures.js) y se atrapan.
@@ -62,6 +62,21 @@ export const BITE_CHANCE = 0.35;
 export const SPAWN_R = [4, 8];
 export const FISH_WAIT = 60_000;
 export const SWIM_WAIT = 20_000; // un pez que no llega al anzuelo en este tiempo se suelta
+
+// Trampas (fase 3): nasa (tile N) y red tendida (tile H) en el agua, guardadas en la tabla `traps` con el tile que
+// tapan (`under`). Cada `everyMin` minutos tendida hay `chance` de que caiga algo, hasta `max` (revisar con c las
+// recoge y devuelve la trampa). La nasa atrapa bichos de su agua (sea/fresh); la red, peces de la ecología del área.
+export const TRAPS = {
+  N: { item: 'nasa', everyMin: 5, chance: 0.6, max: 6,
+    sea: [['mejillon', 3], ['cangrejo', 3], ['camaron', 2]], fresh: [['camaron', 3], ['caracol', 2], ['rana', 1]] },
+  H: { item: 'red', everyMin: 8, chance: 0.5, max: 4, fish: true },
+};
+export const TRAP_WATERS = ['w', 'l', 'r', 'a', 'z']; // donde se tienden (los vados no: son el único paso del río)
+
+// Red arrojadiza (fase 3, D&D 3.5): ataque de toque a distancia (máx. 10 pies), sin daño; si impacta, el blanco queda
+// enredado: no se mueve, −2 al ataque y −2 a la CA (−4 Des). Al intentar moverse, una vez por asalto: Escapismo
+// (d20 + Des) CD 20 o romperla (d20 + Fue) CD 25, lo que le convenga.
+export const NET = { escapeDc: 20, burstDc: 25, atk: -2, ac: -2 };
 
 export const SEARCH_MS = 6000;  // inspeccionar una casilla, con rango 0 de Buscar (dnd.workMs lo acorta)
 export const SURVEY_R = 8;      // leer la zona: casillas alrededor en las que mira el agua y la fauna "cercana"

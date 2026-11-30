@@ -18,6 +18,11 @@ const FORMAT = {
     // A distancia: "Disparas con tu arco corto al lobo", "Arrojas tu daga al lobo" (posesivo: sin género).
     const mine = e.ranged === 'fire' ? `Disparas con tu ${e.weapon} ${toA(e.bName)}`
       : e.ranged === 'throw' ? `Arrojas tu ${e.weapon} ${toA(e.bName)}` : `Atacas ${toA(e.bName)} con ${e.weapon}`;
+    if (e.net) { // red arrojada (pesca, fase 3): ataque de toque que enreda en vez de dañar
+      if (v === e.a) return e.hit ? { kind: 'hit', text: `Arrojas tu red ${toA(e.bName)}: ${tirada}. ¡Queda enredado!` } : { kind: 'miss', text: `Arrojas tu red ${toA(e.bName)}: ${tirada}. Fallas.` };
+      if (v === e.b) return e.hit ? { kind: 'hurt', text: `${cap(e.aName)} te arroja una red: ${tirada}. ¡Quedas enredado! Muévete para intentar soltarte.` } : { kind: 'dodge', text: `${cap(e.aName)} te arroja una red: ${tirada}. La esquivas.` };
+      return { kind: 'info', text: `${cap(e.aName)} arroja una red ${toA(e.bName)}: ${e.hit ? 'lo enreda' : 'falla'}.` };
+    }
     if (v === e.a) {
       return e.hit
         ? { kind: 'hit', text: `${mine}: ${tirada}. Impactas: ${dmg}.` }
@@ -120,11 +125,12 @@ const FORMAT = {
   // Supervivencia: fabricar (tecla C, rules/recipes.js) y descansar junto a la fogata (tecla z).
   craft(e, v) {
     const what = e.item ? itemName(e.item) : e.placed;
-    if (v !== e.a) return e.placed ? { kind: 'info', text: `${cap(e.aName)} enciende una ${e.placed}.` } : null;
+    if (v !== e.a) return e.placed ? { kind: 'info', text: `${cap(e.aName)} ${e.trap ? 'tiende' : 'enciende'} una ${e.placed}.` } : null;
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
     return { kind: 'hit', text: e.key === 'avivar'
       ? `Avivas el fuego (${tirada}): arderá un buen rato más.`
-      : `Fabricas ${what} (${tirada}).${e.placed ? ' Pulsa z a su lado para descansar.' : ''}` };
+      : e.trap ? `Tiendes la ${e.placed} (${tirada}). Vuelve en un rato y revísala con c.`
+        : `Fabricas ${what} (${tirada}).${e.placed ? ' Pulsa z a su lado para descansar.' : ''}` };
   },
   craftFail(e) {
     const lost = e.lost ? ` Pierdes ${Object.entries(e.lost).map(([b, n]) => itemName(b, n)).join(', ')}.` : ' No pierdes nada.';
@@ -234,6 +240,18 @@ const FORMAT = {
   fishLost: (e, v) => (v === e.a
     ? { kind: 'miss', text: `¡Pica! Pero ${e.bName} se suelta y se lleva la carnada (Pesca ${tirada(e)}).` }
     : null),
+  // Pesca, fase 3: trampas tendidas (revisar con c) y red arrojadiza (enredado).
+  trapCheck: (e, v) => (v === e.a ? null : { kind: 'info', text: `${cap(e.aName)} recoge una ${e.tile}.` }),
+  trapHaul(e) {
+    const got = Object.entries(e.got).map(([b, n]) => itemName(b, n)).join(', ');
+    return got
+      ? { kind: 'hit', text: `Recoges la ${e.trap} (${e.mins} min tendida): ${got}.` }
+      : { kind: 'miss', text: `Recoges la ${e.trap} (${e.mins} min tendida): no cayó nada. Déjala más tiempo.` };
+  },
+  netFree: (e, v) => (v === e.a
+    ? { kind: 'hit', text: `${e.burst ? 'Rompes la red' : 'Te zafas de la red'} (${e.burst ? 'Fue' : 'Des'} ${tirada(e)}).` }
+    : { kind: 'info', text: `${cap(e.aName)} se suelta de la red.` }),
+  netFail: (e) => ({ kind: 'miss', text: `No consigues soltarte de la red (${e.burst ? 'Fue' : 'Des'} ${tirada(e)}).` }),
   // Agotamiento (rules/load.js): cambios de estado. Los demás solo ven cuando alguien queda exhausto.
   fatigue(e, v) {
     if (v !== e.a) return e.state === 2 ? { kind: 'info', text: `${cap(e.aName)} se tambalea, exhausto.` } : null;

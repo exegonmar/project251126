@@ -13,7 +13,8 @@
 // Comida:    cat 'comida' (se come descansando en el campamento: rules/hunting.js). rotMin: se pudre (también encima)
 // Cadáveres: cat 'cadaver', uno por especie con carne (`cadaver_<especie>`, generados de CREATURES); se despiezan
 // Materiales: cat 'material', stack 1 (se juntan en una pila al recogerlos)
-// Herramientas que no son armas: cat 'herramienta' con `tool` (caña de pescar: tool 'cana', cast = alcance del anzuelo)
+// Red: arma con `entangle` (enreda en vez de dañar) y alcance de un solo incremento; también se tiende (trampa H).
+// Herramientas que no son armas: cat 'herramienta' con `tool`, o `trap` (nasa: el tile de su trampa) (caña de pescar: tool 'cana', cast = alcance del anzuelo)
 // Carnada:   cat 'carnada', una por critter (gusano, rana, cangrejo…), generadas de BAIT (rules/fishing.js); no se pudre
 // rotMin: se pudre en el suelo a los N minutos (y no sobrevive a un reinicio del servidor). En el inventario no.
 
@@ -43,6 +44,9 @@ export const ITEMS = {
   espada_corta:       W('espada corta', 'marcial', 1, '1d6', [19, 2], 'perforante', '10 po', 2, true),
   espada_larga:       W('espada larga', 'marcial', 1, '1d8', [19, 2], 'cortante', '15 po', 4),
   hacha_de_batalla:   W('hacha de batalla', 'marcial', 1, '1d8', [20, 3], 'cortante', '10 po', 6, false, { tool: 'hacha' }),
+  tridente:           W('tridente', 'marcial', 1, '1d8', [20, 2], 'perforante', '15 po', 4, false, { range: 10, thrown: true }),
+  // Red (3.5: exótica; aquí marcial): ataque de toque arrojado, sin daño, enreda (NET en rules/fishing.js). También se tiende.
+  red:                W('red', 'marcial', 1, '0', [20, 1], '—', '20 po', 6, false, { range: 10, thrown: true, entangle: true, glyph: '#', color: '#9bd' }),
   hachuela:           W('hachuela', 'marcial', 1, '1d6', [20, 3], 'cortante', '6 po', 3, true, { tool: 'hacha' }),
   pico_ligero:        W('pico ligero', 'marcial', 1, '1d4', [20, 4], 'perforante', '4 po', 3, true, { tool: 'pico' }),
   pico_pesado:        W('pico pesado', 'marcial', 1, '1d6', [20, 4], 'perforante', '8 po', 6, false, { tool: 'pico' }),
@@ -73,6 +77,7 @@ export const ITEMS = {
   hueso:              R('hueso', 'huesos', '/', '#eed', 1),
   // Pesca (fase 2)
   fibra:              R('fibra', 'fibras', '~', '#9b6', 0.5),  // cortando juncos con cuchillo
+  nasa:               { name: 'nasa', plural: 'nasas', cat: 'herramienta', glyph: '0', color: '#c96', trap: 'N', cost: '1 po', lb: 5 },
   cana_de_pescar:     { name: 'caña de pescar', cat: 'herramienta', glyph: '/', color: '#c96', tool: 'cana', cast: 6, cost: '1 po', lb: 4 },
   pescado:            { ...R('trozo de pescado crudo', 'trozos de pescado crudo', '%', '#f99', 0.5), cat: 'comida', rotMin: 20 },
   pescado_asado:      { ...R('trozo de pescado asado', 'trozos de pescado asado', '%', '#fb7', 0.5), cat: 'comida', rotMin: 120 },
@@ -102,7 +107,7 @@ export const UNARMED = { name: 'puños', prof: 'sencilla', hands: 1, light: true
 const IMPROVISED_RANGE = 10;
 for (const it of Object.values(ITEMS)) {
   it.fireTiles = it.ammo && it.cat === 'arma' ? (it.range / 5) * 10 : 0;
-  it.throwTiles = ((it.thrown ? it.range : IMPROVISED_RANGE) / 5) * 5;
+  it.throwTiles = it.entangle ? it.range / 5 : ((it.thrown ? it.range : IMPROVISED_RANGE) / 5) * 5; // la red: 1 incremento (3.5)
 }
 export const rangeIncrement = (it, mode) => (mode === 'fire' || it.thrown ? it.range : IMPROVISED_RANGE) / 5; // casillas
 export const isImprovised = (it, mode) => mode === 'throw' && !it.thrown;

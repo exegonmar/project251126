@@ -6,7 +6,7 @@ Un mundo enorme en ASCII que se juega en el navegador, con otros jugadores, en t
 
 ## 1. Primeros pasos
 - **Cuenta**: al entrar por primera vez te registras con un usuario y una contraseña. Una cuenta solo puede estar conectada en un lugar a la vez.
-- **Personaje**: la primera vez que entras eliges **cómo quieres empezar** (guerrero, arquero, pícaro, asesino, leñador, minero, cazador o pescador) y se tiran tus características (ver §3). Recibes el equipo de ese comienzo ya puesto. No es una clase: después entrenas lo que quieras.
+- **Personaje**: la primera vez que entras eliges **cómo quieres empezar** (guerrero, arquero, pícaro, asesino, leñador, minero, cazador, pescador o reciario) y se tiran tus características (ver §3). Recibes el equipo de ese comienzo ya puesto. No es una clase: después entrenas lo que quieras.
 - **Pantalla**: el mapa ocupa casi todo; a la derecha está el **chat y registro**, donde también aparece todo lo que pasa en combate, con colores según el tipo de mensaje.
 - **Lo que ves**: solo ves lo que está en tu campo de visión (unos 20 m). Lo que ya viste y ahora no ves queda dibujado en gris. Montañas, árboles, rocas, juncos y muros tapan la vista. Tú eres `@`.
 - **Barra de estado**: tu nombre, PG (verde, amarillo o rojo según cuánto te queda), nivel, y avisos: `[COMBATE]` si el modo combate está activo, `[EN EL SUELO]` si caíste, `[FANTASMA]` si moriste, `[FATIGADO n]`/`[EXHAUSTO n]` según tu agotamiento y `[CARGA MEDIA]`/`[CARGA PESADA]` con el peso que llevas; mientras trabajas, `[TALANDO n s]`, `[PICANDO n s]`, `[INSPECCIONANDO n s]`… con la cuenta atrás.
@@ -31,7 +31,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `R` | **correr** / dejar de correr (no se puede fatigado) |
 | `s` | activar o desactivar el **sigilo** |
 | `r` | robar a quien tengas al lado (pide la dirección) |
-| `x` | **mirar**: a la derecha, la lista de lo que ves (animales, gente, cosas en el suelo); un cursor que mueves con las direcciones te describe cada casilla (§5, Mirar) |
+| `x` | **mirar**: a la derecha, la lista de lo que ves (animales, gente, cosas en el suelo); un cursor que mueves con las direcciones te describe cada casilla, y **`Enter` te ofrece lo que puedes hacer ahí** (§5, Mirar) |
 | `X` | **leer la zona**: en qué bioma estás, qué agua hay cerca y, si sabes leerla, qué animales abundan y qué carnada hay aquí |
 | `p` | **pescar**: con una caña, eliges la carnada y apuntas el anzuelo al agua (§5, Pesca) |
 | `e` | **inspeccionar** una casilla al lado (o la tuya con `.` o `5`): buscas carnada y lo que esté escondido ahí |
@@ -42,7 +42,8 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `i` | inventario (cada objeto, con sus acciones) |
 | `w` | empuñar un arma (o guardarla si eliges la que ya tienes en la mano) |
 | `W` | ponerse o quitarse una armadura o un escudo |
-| `g` o `,` | recoger lo que hay en el suelo |
+| `g` | **recoger**: elige la dirección (`.` o `5` = tu casilla); también **levanta una trampa** tendida (la revisa) |
+| `,` | recoger lo que hay a tus pies, sin preguntar |
 | `d` | soltar objetos |
 | `t` | escribir en el chat (`Enter` envía, `Esc` cancela) |
 | `Esc` | cerrar la ventana abierta |
@@ -53,7 +54,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 - **Encontrar carnada destella en ámbar**: la casilla inspeccionada (o el bicho atrapado) se ilumina al encontrar algo; en gris si no hay nada o se escapa.
 - **Mirando** (`x`), la casilla del cursor se marca en azul.
 - **Destellos**: la casilla de quien recibe un golpe destella en **rojo**; un ataque fallado, en **gris**; quien cae al suelo, en **naranja**; quien muere, en **blanco**.
-- **Estados**: el símbolo de alguien **en el suelo** alterna con `↓`; **nadando**, con `~` azul; **bajo el agua** parpadea en azul oscuro; **derribado** alterna con `_`; **agarrado** parpadea en naranja; **en un árbol**, en verde; **envenenado o enfermo**, en verde claro (la casilla destella en verde al recibir veneno); el de alguien **descansando**, con `z` azul; el de alguien **exhausto**, con `~` gris; el de alguien **fatigado** parpadea en amarillo apagado. **Tu `@` parpadea en rojo** cuando te queda menos de un tercio de tus PG.
+- **Estados**: el símbolo de alguien **en el suelo** alterna con `↓`; **nadando**, con `~` azul; **bajo el agua** parpadea en azul oscuro; **derribado** alterna con `_`; **agarrado** parpadea en naranja; **enredado** en una red alterna con `#` celeste; **en un árbol**, en verde; **envenenado o enfermo**, en verde claro (la casilla destella en verde al recibir veneno); el de alguien **descansando**, con `z` azul; el de alguien **exhausto**, con `~` gris; el de alguien **fatigado** parpadea en amarillo apagado. **Tu `@` parpadea en rojo** cuando te queda menos de un tercio de tus PG.
 - **El fuego titila**: una fogata encendida (`&`) cambia entre rojo, naranja y amarillo. Apagada queda **ceniza** (`,` gris).
 
 ### Menús
@@ -94,6 +95,7 @@ Al crear el personaje eliges un punto de partida. Se tiran 6 veces 4 dados de 6 
 | Minero | Fuerza, Constitución, Sabiduría, Destreza, Inteligencia, Carisma | pico pesado, armadura de cuero | Minero |
 | Cazador | Sabiduría, Destreza, Constitución, Fuerza, Inteligencia, Carisma | 3 jabalinas (empuñada una), cuchillo de cazador, armadura de cuero | Cazador |
 | Pescador | Sabiduría, Destreza, Constitución, Inteligencia, Fuerza, Carisma | caña de pescar, 6 gusanos, daga, armadura acolchada | Pesca |
+| Reciario | Destreza, Fuerza, Constitución, Sabiduría, Inteligencia, Carisma | tridente (empuñado), red, daga, armadura acolchada | Cuerpo a cuerpo y Lanzar |
 
 Todos empiezan además con **Armadura 1**. El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero, el cuchillo de cazador con el cazador y la caña con el pescador (la daga del pícaro, el asesino y el arquero también despieza, peor). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
 
@@ -180,7 +182,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - Los cadáveres grandes pesan mucho (un oso, 600 lb): despiézalos donde caen.
 
 ### Mirar, leer la zona e inspeccionar
-- **Mirar** (`x`): a la derecha aparece la lista de lo que ves, del más cercano al más lejano, con su distancia y dirección. Mueve el cursor con las teclas de dirección, o salta de uno a otro con `Tab`/`Espacio`: la barra de abajo te dice qué hay en esa casilla (el terreno y qué se puede hacer en él, quién está y cómo —huye, avisa, hostil, herido en el suelo, nadando…— y qué hay en el suelo). `Esc` o `x` para salir. Mirar no gasta tiempo.
+- **Mirar** (`x`): a la derecha aparece la lista de lo que ves, del más cercano al más lejano, con su distancia y dirección. Mueve el cursor con las teclas de dirección, o salta de uno a otro con `Tab`/`Espacio`: la barra de abajo te dice qué hay en esa casilla (el terreno y qué se puede hacer en él, quién está y cómo —huye, avisa, hostil, herido en el suelo, nadando…— y qué hay en el suelo). **`Enter` sobre una casilla abre lo que puedes hacer ahí** según lo que haya: recoger, talar, picar o cortar juncos, despiezar, revisar una trampa, avivar una fogata, tender una nasa o la red, inspeccionar, pescar en esa agua, robar a alguien o moverte contra un animal (atrapa un bicho; con modo combate, ataca). Lo que pide estar al lado solo aparece si estás al lado. `Esc` o `x` para salir. Mirar no gasta tiempo.
 - **Leer la zona** (`X`): siempre te dice el **bioma** y el **agua cercana** (mar, lago, río, arroyo, charco). Además tiras d20 + Supervivencia + Sabiduría contra 10: si sale, sabes qué animales y bichos viven aquí y si **abundan**, **hay**, **escasean** o **casi no queda** ninguno (lo que se ha cazado se nota), y qué **carnada** se encuentra en tu casilla. Gasta un asalto y cansa un poco.
 - **Inspeccionar** (`e` y una dirección, o `.`/`5` para tu casilla): pasas unos segundos (6 s sin práctica, menos con rangos de Buscar) revisando la casilla. Moverte o pelear lo interrumpe. Si alguien estaba **escondido** ahí, lo descubres. Y quizá encuentras **carnada**: tiras d20 + Buscar + Inteligencia contra la dificultad de lo que haya.
 
@@ -236,6 +238,13 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - **Sobrepescar se nota**: cada zona tiene sus peces. Si sacas muchos, pican menos hasta que se recuperan.
 - **Fibra**: corta **juncos** (`|`) con un cuchillo (`c` hacia ellos): 2 fibras, 4 s, dificultad 8 con Supervivencia. Queda barro.
 
+### Trampas: nasa y red
+- Fabrica una **nasa** (2 troncos + 2 fibras) o una **red** (6 fibras) con `C`. Después, con `C` → **Tender una nasa / Tender la red** (o desde su ficha del inventario, `C`), elige una casilla de **agua al lado tuyo** (mar, lago, río, arroyo o charco; no un vado, que es el paso del río). Tiendes con d20 + Pesca contra 5.
+- La trampa queda en el agua (`0` la nasa, `#` celeste la red) y **sigue pescando mientras no estás**. Vuelve cuando quieras y **revísala** con `c` (3 s, Pesca contra 8): recoges lo atrapado y la trampa, y el agua queda libre.
+- **Nasa**: cada 5 minutos tendida puede caer algo (60 %), hasta 6: en el mar, mejillones, cangrejos y camarones; en agua dulce, camarones, caracoles y ranas. Es la forma de juntar **carnada** sin buscarla.
+- **Red tendida**: cada 8 minutos puede caer un **pez** (50 %), hasta 4: los que viven en esa agua y en ese bioma. Saca peces de la zona igual que pescar: si se pescó mucho, cae menos.
+- Cualquiera puede revisar una trampa ajena… y quedarse lo que haya.
+
 ### Supervivencia: fabricar, fogata y descanso
 - Pulsa **`C`** para abrir el menú de fabricación: cada receta dice qué materiales pide y cuántos llevas. Fabricar tira d20 + Supervivencia + Sabiduría contra la dificultad y gasta un asalto.
 
@@ -247,6 +256,9 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Asar carne | 1 carne cruda, junto a una fogata | 5 | 1 carne asada | se quema la carne |
 | Caña de pescar | 1 tronco + 2 fibras | 10 | 1 caña al inventario | pierdes 1 fibra |
 | Asar pescado | 1 pescado crudo, junto a una fogata | 5 | 1 pescado asado | se quema el pescado |
+| Nasa | 2 troncos + 2 fibras | 12 | 1 nasa al inventario | pierdes 1 fibra |
+| Red | 6 fibras | 14 | 1 red al inventario | pierdes 2 fibras |
+| Tender una nasa / la red (Pesca) | 1 nasa / 1 red, junto al agua | 5 | queda tendida en el agua (§5, Trampas) | no pierdes nada |
 
 - Una fogata **arde 30 minutos** y queda en ceniza; avívala con un tronco para que siga. No se puede pisar.
 - **Descansar** (`z`): a **2 casillas o menos** de una fogata encendida, te sientas junto al fuego y **se te pasa el agotamiento** (unos 3 minutos de 100 a 0). **Moverte, pelear o trabajar lo interrumpe**, y si el fuego se apaga dejas de descansar.
@@ -386,8 +398,11 @@ Ya no son competencias aparte: son dos **habilidades**, **Armadura** y **Escudo*
 | Hachuela | marcial | 1 | 1d6 | 20/×3 |
 | Pico ligero | marcial | 1 | 1d4 | 20/×4 |
 | Pico pesado | marcial | 1 | 1d6 | 20/×4 |
+| Tridente | marcial | 1 | 1d8 | 20/×2 |
 
 Las hachas (hachuela, hacha de batalla), los picos y los cuchillos (cuchillo de cazador; la daga también, peor) también son **herramientas** para los oficios: basta con llevarlas.
+
+**La red** (del reciario): arrójala (`F`, con Lanzar) a alguien a 2 casillas o menos. Es un ataque **de toque** (no cuenta la armadura ni el escudo del blanco) y **no hace daño**: si impacta, el blanco queda **enredado**. No puede moverse, tiene −2 al ataque y −2 a la CA. Cada vez que intenta moverse (una vez por asalto) prueba soltarse: Destreza contra 20 o romperla con Fuerza contra 25. La red cae a sus pies: recógela para volver a usarla. Con el tridente lo rematas. También sirve para tenderla en el agua (§5, Trampas). Si te enredan a ti, la barra muestra `[ENREDADO]`: muévete para intentar soltarte.
 
 ### Armas a distancia y arrojadizas
 | Arma | Tipo | Manos | Daño | Crítico | Incremento | Munición |
@@ -395,6 +410,8 @@ Las hachas (hachuela, hacha de batalla), los picos y los cuchillos (cuchillo de 
 | Daga | sencilla | 1 | 1d4 | 19–20/×2 | 10 pies | se arroja |
 | Lanza | sencilla | 2 | 1d8 | 20/×3 | 20 pies | se arroja |
 | Jabalina | sencilla | 1 | 1d6 | 20/×2 | 30 pies | se arroja |
+| Tridente | marcial | 1 | 1d8 | 20/×2 | 10 pies | se arroja |
+| Red | marcial | 1 | — (enreda) | — | 10 pies (como mucho 2 casillas) | se arroja |
 | Honda | sencilla | 1 | 1d4 | 20/×2 | 50 pies | balas de honda |
 | Ballesta ligera | sencilla | 2 | 1d8 | 19–20/×2 | 80 pies | virotes |
 | Arco corto | marcial | 2 | 1d6 | 20/×3 | 60 pies | flechas |
@@ -525,7 +542,7 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 ## 9. Comandos (moderadores y administradores) y arena de pruebas
 Los **moderadores** y **administradores** tienen comandos que se escriben en el chat. Casi todos se pueden usar sobre otro jugador conectado agregando `@nombre` (por ejemplo `/heal @Ana` o `/tp 100 200 @Ana`); sin `@`, actúan sobre ti. Un moderador no puede usarlos sobre otro moderador ni sobre un administrador. Los jugadores comunes no tienen comandos.
 
-La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra con columnas, un estanque, juncos, árboles, rocas, un macizo de montaña para picar, hierba, barro, un arroyo y una poza de agua salada (para inspeccionar, buscar carnada y pescar) y un pasillo estrecho. Los bichos y los peces no aparecen solos en la arena: tráelos con `/spawn rana` (o `cangrejo`, `mariposa`, `mosca`) y `/spawn trucha` (o `perca`, `carpa`, `caballa`…: aparecen en el agua más cercana donde vive su especie: el estanque es lago, el arroyo del norte es río, la poza es mar). En la arena solo pican los peces que haya cerca del anzuelo. Se reinicia cada vez que se levanta (hay que registrarse de nuevo) y allí **todos son administradores**.
+La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra con columnas, un estanque, juncos, árboles, rocas, un macizo de montaña para picar, hierba, barro, un **río** que la cruza por el norte con **dos vados** para pasarlo a pie (o se cruza nadando), **mar** con playa al sur, un charco de **lava** junto a la montaña (no se pisa) y un pasillo estrecho. Los bichos y los peces no aparecen solos en la arena: tráelos con `/spawn rana` (o `cangrejo`, `mariposa`, `mosca`) y `/spawn trucha` (o `perca`, `carpa`, `caballa`…: aparecen en el agua más cercana donde vive su especie: el estanque es lago, el río del norte y sus vados son río, el sur es mar). En la arena solo pican los peces que haya cerca del anzuelo. Se reinicia cada vez que se levanta (hay que registrarse de nuevo) y allí **todos son administradores**.
 
 | Comando | Rol | Efecto |
 |---|---|---|
@@ -550,7 +567,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/ecologia [@j]` | mod | cuántos animales de cada especie quedan en la zona y cuántos caben |
 | `/ecologia avanzar <horas> [@j]` | admin | adelanta el tiempo de esa zona (1–72 h) para ver cómo se recupera |
 | `/spawn <criatura> [n] [distancia]` | admin | criaturas junto a ti (máx. 20); con distancia, a esas casillas en una dirección al azar |
-| `/colocar <tile> [n\|s\|e\|o\|ne\|no\|se\|so]` | admin | pone un tile en la casilla vecina (por defecto al este): `fogata` (encendida), `arbol`, `roca`, `muro_de_piedra`, `columna`, `suelo_de_piedra`… o su letra; sin argumentos, la lista. Queda guardado en el mundo |
+| `/colocar <tile> [n\|s\|e\|o\|ne\|no\|se\|so]` | admin | pone un tile en la casilla vecina (por defecto al este): `fogata` (encendida), `nasa` y `red_tendida` (tendidas sobre el agua que haya), `arbol`, `roca`, `muro_de_piedra`, `columna`, `suelo_de_piedra`… o su letra; sin argumentos, la lista. Queda guardado en el mundo |
 | `/hambre <criatura\|todas> <0-100>` | admin | fija el hambre de las criaturas (desde 50 los depredadores cazan) |
 | `/reset [radio]` | admin | borra criaturas y objetos del suelo a ese radio (30 m por defecto; en la arena, toda) |
 | `/rol <usuario> <jugador\|mod\|admin>` | admin | cambia el rol de una cuenta (conectada o no) |

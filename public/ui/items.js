@@ -29,10 +29,12 @@ function stats(it) {
     return [`Arma ${it.prof}, ${it.hands === 2 ? 'a dos manos' : it.light ? 'ligera' : 'a una mano'}`,
       `Daño ${it.dmg} (${it.dmgType}), crítico ${crit(it.crit)}`, ...reach,
       ...(it.tool ? [`Herramienta (${it.tool}): sirve para ${TOOLS[it.tool]} con c, basta con llevarla`] : []),
+      ...(it.entangle ? ['Red: ataque de toque arrojado, sin daño; si impacta, el blanco queda enredado (no se mueve, −2 al ataque y a la CA). También se tiende en el agua (C) para pescar'] : []),
       `Peso ${it.lb} lb, coste ${it.cost}`];
   }
   const rot = it.rotMin ? [`Se pudre a los ${it.rotMin >= 60 ? `${it.rotMin / 60} h` : `${it.rotMin} min`} (también encima)`] : [];
   if (it.cat === 'material') return [`Material: se obtiene con los oficios (c) o fabricando (C)`, `Peso ${it.lb} lb`];
+  if (it.trap) return ['Trampa: tiéndela en el agua vecina (C, tender) y vuelve a revisarla con c: cuanto más tiempo, más atrapa', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'herramienta') return [`Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`, ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'carnada') return ['Carnada para pescar (p): se encuentra inspeccionando (e) o atrapando bichos (chocando contra ellos). No se pudre', `Peso ${it.lb} lb`];
   if (it.cat === 'comida') return ['Comida: se come sola descansando junto a una fogata (z) y te cura más rápido', ...rot, `Peso ${it.lb} lb`];
@@ -73,7 +75,7 @@ const ACTIONS = [
   { key: 'e', label: () => 'comer (si descansas junto a una fogata, mientras dure curas más rápido)', when: (c) => c.cat === 'comida',
     run: (ctx, it) => void ctx.send({ t: 'eat', id: it.id }) },
   // Cocinar o fabricar: las recetas que lo usan (asar carne o pescado junto a una fogata, pedernal, fogata, caña…).
-  { key: 'C', label: (c, it, ctx) => `${usedIn(ctx, it).some((r) => r.fire) ? 'cocinar / fabricar' : 'fabricar'}: ${usedIn(ctx, it).map((r) => r.name.toLowerCase()).join(', ')}`,
+  { key: 'C', label: (c, it, ctx) => `${usedIn(ctx, it).some((r) => r.fire) ? 'cocinar / fabricar' : 'fabricar o usar'}: ${usedIn(ctx, it).map((r) => r.name.toLowerCase()).join(', ')}`,
     when: (c, it, ctx) => usedIn(ctx, it).length > 0, run: (ctx, it) => ctx.craft((r) => !!r.needs[it.base]) },
   { key: 'p', label: () => 'pescar con esta carnada', when: (c) => c.cat === 'carnada', run: (ctx, it) => ctx.cast(it.id) },
   { key: 'p', label: () => 'pescar (elige la carnada)', when: (c) => c.tool === 'cana', run: (ctx) => ctx.fish() },
@@ -142,14 +144,15 @@ export function throwMenu(ctx) {
 }
 
 // Pescar (p): elegir la carnada (con su letra del inventario); elegirla pasa a apuntar el anzuelo.
-export function baitMenu(ctx) {
+// pick(id): qué hacer con la carnada elegida (por defecto, apuntar el anzuelo; desde mirar, lanzarlo a esa casilla).
+export function baitMenu(ctx, pick = (id) => ctx.cast(id)) {
   return menu({
     title: 'Pescar: ¿con qué carnada? (cada pez tiene sus gustos)',
     items: () => rows(ctx.self()?.items ?? [], ctx.catalog())
       .map((r, i) => ({ ...r, letter: letterFor(i) }))
       .filter((r) => r.cat === 'carnada'),
-    help: 'letra o Enter: elegir y apuntar el anzuelo · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cancelar',
-    onPick: (row) => ctx.cast(row.id),
+    help: 'letra o Enter: elegir · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cancelar',
+    onPick: (row) => pick(row.id),
   });
 }
 
@@ -163,13 +166,13 @@ export function dropMenu(ctx) {
   });
 }
 
-// pile(): items [{id, base, qty}] del montón donde está el jugador (o []).
-export function pickupMenu(ctx, pile) {
+// pile(): items [{id, base, qty}] del montón de la casilla (dx, dy) respecto del jugador (o []).
+export function pickupMenu(ctx, pile, dx = 0, dy = 0) {
   return menu({
-    title: 'Recoger',
+    title: dx || dy ? 'Recoger (de la casilla de al lado)' : 'Recoger',
     multi: true,
     items: () => rows(pile(), ctx.catalog()),
     help: 'letra / Espacio: marcar · , : todos · Enter: recoger · Esc: cancelar',
-    onConfirm: (ids) => ctx.send({ t: 'pickup', ids }),
+    onConfirm: (ids) => ctx.send({ t: 'pickup', ids, dx, dy }),
   });
 }

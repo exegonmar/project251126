@@ -101,4 +101,9 @@ export const ARCHETYPES = {
     name: 'Pescador', text: 'caña de pescar, 6 gusanos, daga y armadura acolchada; sabe pescar y atrapar carnada',
     order: ['sab', 'des', 'con', 'int', 'fue', 'car'], kit: ['cana_de_pescar', ['gusano', 6], 'daga', 'acolchada'], skills: ['pescador'],
   },
+  reciario: {
+    // Pesca, fase 3: el gladiador romano de la red y el tridente. Empuña el tridente; arroja la red (Lanzar) para enredar.
+    name: 'Reciario', text: 'tridente, red, daga y armadura acolchada; enreda con la red y remata con el tridente',
+    order: ['des', 'fue', 'con', 'sab', 'int', 'car'], kit: ['tridente', 'red', 'daga', 'acolchada'], skills: ['cuerpo_a_cuerpo', 'lanzar'],
+  },
 };
