@@ -3,9 +3,9 @@
 import { menu, letterFor } from './menu.js';
 import { esc } from './keys.js';
 
-const GROUPS = { arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', comida: 'Comida', material: 'Materiales', cadaver: 'Cadáveres' };
-const ORDER = ['arma', 'armadura', 'escudo', 'municion', 'comida', 'material', 'cadaver'];
-const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña', cuchillo: 'despiezar cadáveres' };
+const GROUPS = { arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', herramienta: 'Herramientas', comida: 'Comida', carnada: 'Carnada', material: 'Materiales', cadaver: 'Cadáveres' };
+const ORDER = ['arma', 'armadura', 'escudo', 'municion', 'herramienta', 'comida', 'carnada', 'material', 'cadaver'];
+const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña', cuchillo: 'despiezar cadáveres y peces y cortar juncos', cana: 'pescar (p) con carnada' };
 
 // Nombre con cantidad ("20 flechas").
 const named = (c, qty) => (qty > 1 ? `${qty} ${c.plural ?? c.name}` : c.name);
@@ -29,12 +29,16 @@ function stats(it) {
     return [`Arma ${it.prof}, ${it.hands === 2 ? 'a dos manos' : it.light ? 'ligera' : 'a una mano'}`,
       `Daño ${it.dmg} (${it.dmgType}), crítico ${crit(it.crit)}`, ...reach,
       ...(it.tool ? [`Herramienta (${it.tool}): sirve para ${TOOLS[it.tool]} con c, basta con llevarla`] : []),
+      ...(it.entangle ? ['Red: ataque de toque arrojado, sin daño; si impacta, el blanco queda enredado (no se mueve, −2 al ataque y a la CA). También se tiende en el agua (C) para pescar'] : []),
       `Peso ${it.lb} lb, coste ${it.cost}`];
   }
   const rot = it.rotMin ? [`Se pudre a los ${it.rotMin >= 60 ? `${it.rotMin / 60} h` : `${it.rotMin} min`} (también encima)`] : [];
   if (it.cat === 'material') return [`Material: se obtiene con los oficios (c) o fabricando (C)`, `Peso ${it.lb} lb`];
+  if (it.trap) return ['Trampa: tiéndela en el agua vecina (C, tender) y vuelve a revisarla con c: cuanto más tiempo, más atrapa', `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.cat === 'herramienta') return [`Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`, ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.cat === 'carnada') return ['Carnada para pescar (p): se encuentra inspeccionando (e) o atrapando bichos (chocando contra ellos). No se pudre', `Peso ${it.lb} lb`];
   if (it.cat === 'comida') return ['Comida: se come sola descansando junto a una fogata (z) y te cura más rápido', ...rot, `Peso ${it.lb} lb`];
-  if (it.cat === 'cadaver') return ['Cadáver: despiézalo con un cuchillo (c hacia él) para sacar carne, cuero y hueso', ...rot, `Peso ${it.lb} lb`];
+  if (it.cat === 'cadaver') return ['Cadáver: despiézalo con un cuchillo (c hacia él) para sacar carne, piel y hueso', ...rot, `Peso ${it.lb} lb`];
   if (it.cat === 'municion') return [`Munición (${it.ammo}): se dispara con f`, `Peso ${it.lb} lb, coste ${it.cost}`];
   return [
     it.cat === 'armadura' ? `Armadura ${it.weight}` : 'Escudo',
@@ -56,8 +60,36 @@ export function inventoryMenu(ctx) {
   return inv;
 }
 
-// Tecla para equipar/quitar según la categoría (como DCSS): w empuña armas, W se pone armaduras y escudos.
-const equipKey = (cat) => (cat === 'arma' ? 'w' : 'W');
+// Acciones de la ficha de un objeto. MÁXIMA: toda acción que se pueda hacer sobre un objeto del inventario (con su
+// tecla del mapa o de cualquier otra forma) tiene que poder hacerse también desde su ficha. Cada objeto ofrece lo que
+// se puede hacer con él según sus características (categoría, herramienta, recetas que lo usan…). Una acción nueva = una fila: key (tecla en la ficha; Enter hace la
+// primera), label(c, it, ctx), when(c, it, ctx) con el objeto del catálogo y la fila del inventario, run(ctx, it) → 'close' (cierra), 'back' (vuelve al inventario) o nada (la
+// acción abrió otra ventana, como el apuntado). La ficha muestra solo las que aplican.
+const ACTIONS = [
+  { key: 'w', label: (c, it) => (it.equipped ? 'guardar' : 'empuñar'), when: (c) => c.cat === 'arma',
+    run: (ctx, it) => void ctx.send({ t: 'equip', id: it.id }) },
+  { key: 'W', label: (c, it) => (it.equipped ? 'quitarse' : 'ponerse'), when: (c) => c.cat === 'armadura' || c.cat === 'escudo',
+    run: (ctx, it) => void ctx.send({ t: 'equip', id: it.id }) },
+  { key: 'c', label: () => 'despiezar (lo dejas a tus pies; hace falta un cuchillo)', when: (c) => c.cat === 'cadaver',
+    run: (ctx, it) => (ctx.send({ t: 'butcher', id: it.id }), 'close') },
+  { key: 'e', label: () => 'comer (si descansas junto a una fogata, mientras dure curas más rápido)', when: (c) => c.cat === 'comida',
+    run: (ctx, it) => void ctx.send({ t: 'eat', id: it.id }) },
+  // Cocinar o fabricar: las recetas que lo usan (asar carne o pescado junto a una fogata, pedernal, fogata, caña…).
+  { key: 'C', label: (c, it, ctx) => `${usedIn(ctx, it).some((r) => r.fire) ? 'cocinar / fabricar' : 'fabricar o usar'}: ${usedIn(ctx, it).map((r) => r.name.toLowerCase()).join(', ')}`,
+    when: (c, it, ctx) => usedIn(ctx, it).length > 0, run: (ctx, it) => ctx.craft((r) => !!r.needs[it.base]) },
+  { key: 'p', label: () => 'pescar con esta carnada', when: (c) => c.cat === 'carnada', run: (ctx, it) => ctx.cast(it.id) },
+  { key: 'p', label: () => 'pescar (elige la carnada)', when: (c) => c.tool === 'cana', run: (ctx) => ctx.fish() },
+  // Disparar: el arma a distancia empuñada, o su munición.
+  { key: 'f', label: () => 'disparar', when: (c, it, ctx) => (c.fireTiles > 0 && it.equipped) || (c.cat === 'municion' && wielded(ctx)?.ammo === c.ammo),
+    run: (ctx) => ctx.aim('fire') },
+  // Trabajar con la herramienta (talar, picar, despiezar o cortar juncos): pide la dirección como la tecla c.
+  { key: 'c', label: (c) => `trabajar: ${TOOLS[c.tool]} (pide la dirección)`, when: (c) => !!c.tool && c.tool !== 'cana', run: (ctx) => ctx.work() },
+  { key: 'F', label: () => 'arrojar', when: () => true, run: (ctx, it) => ctx.aim('throw', it.id) },
+  { key: 'd', label: () => 'soltar', when: () => true, run: (ctx, it) => (ctx.send({ t: 'drop', ids: [it.id] }), 'back') },
+];
+const usedIn = (ctx, it) => ctx.recipes().filter((r) => r.needs[it.base]);
+const wielded = (ctx) => ctx.catalog()[(ctx.self()?.items ?? []).find((i) => i.equipped && ctx.catalog()[i.base].cat === 'arma')?.base];
+const actionsFor = (ctx, it) => ACTIONS.filter((a) => a.when(ctx.catalog()[it.base], it, ctx));
 
 // Menú de lo que se puede empuñar (w) o poner (W). Cada objeto conserva su letra del inventario
 // (como DCSS). Elegir algo equipado lo quita.
@@ -75,18 +107,19 @@ export function equipMenu(ctx, cats, title) {
   });
 }
 
-// Ficha de un objeto del inventario con sus acciones.
+// Ficha de un objeto del inventario con sus acciones (ACTIONS).
 function itemView(ctx, id, back) {
-  const cat = () => ctx.catalog()[(ctx.self()?.items ?? []).find((i) => i.id === id)?.base]?.cat;
+  const item = () => (ctx.self()?.items ?? []).find((i) => i.id === id);
   return {
     onKey: (e) => {
       if (e.key === 'Escape') return void ctx.open(back);
-      if (e.key === equipKey(cat()) || e.key === 'Enter') ctx.send({ t: 'equip', id });
-      if (e.key === 'd') {
-        ctx.send({ t: 'drop', ids: [id] });
-        ctx.open(back);
-      }
-      if (e.key === 'F') ctx.aim('throw', id);
+      const it = item();
+      if (!it) return;
+      const list = actionsFor(ctx, it);
+      const act = e.key === 'Enter' ? list[0] : list.find((a) => a.key === e.key);
+      const r = act?.run(ctx, it);
+      if (r === 'back') ctx.open(back);
+      return r === 'close' ? 'close' : undefined;
     },
     render: () => {
       const it = (ctx.self()?.items ?? []).find((i) => i.id === id);
@@ -94,7 +127,8 @@ function itemView(ctx, id, back) {
       const c = ctx.catalog()[it.base];
       return `<div class="menu-title ${it.equipped ? 'eq' : ''}">${esc(c.name)}${it.equipped ? ' (equipado)' : ''}</div>`
         + stats(c).map((l) => `<div>${esc(l)}</div>`).join('')
-        + `<div class="menu-help">${c.cat === 'municion' || c.cat === 'material' ? '' : `${equipKey(c.cat)} / Enter: ${it.equipped ? 'quitar' : c.cat === 'arma' ? 'empuñar' : 'ponerse'} · `}F: arrojar · d: soltar · Esc: volver</div>`;
+        + actionsFor(ctx, it).map((a) => `<div>${esc(a.key)}: ${esc(a.label(c, it, ctx))}</div>`).join('')
+        + '<div class="menu-help">tecla de la acción (Enter: la primera) · Esc: volver</div>';
     },
   };
 }
@@ -109,6 +143,19 @@ export function throwMenu(ctx) {
   });
 }
 
+// Pescar (p): elegir la carnada (con su letra del inventario); elegirla pasa a apuntar el anzuelo.
+// pick(id): qué hacer con la carnada elegida (por defecto, apuntar el anzuelo; desde mirar, lanzarlo a esa casilla).
+export function baitMenu(ctx, pick = (id) => ctx.cast(id)) {
+  return menu({
+    title: 'Pescar: ¿con qué carnada? (cada pez tiene sus gustos)',
+    items: () => rows(ctx.self()?.items ?? [], ctx.catalog())
+      .map((r, i) => ({ ...r, letter: letterFor(i) }))
+      .filter((r) => r.cat === 'carnada'),
+    help: 'letra o Enter: elegir · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cancelar',
+    onPick: (row) => pick(row.id),
+  });
+}
+
 export function dropMenu(ctx) {
   return menu({
     title: 'Soltar',
@@ -119,13 +166,13 @@ export function dropMenu(ctx) {
   });
 }
 
-// pile(): items [{id, base, qty}] del montón donde está el jugador (o []).
-export function pickupMenu(ctx, pile) {
+// pile(): items [{id, base, qty}] del montón de la casilla (dx, dy) respecto del jugador (o []).
+export function pickupMenu(ctx, pile, dx = 0, dy = 0) {
   return menu({
-    title: 'Recoger',
+    title: dx || dy ? 'Recoger (de la casilla de al lado)' : 'Recoger',
     multi: true,
     items: () => rows(pile(), ctx.catalog()),
     help: 'letra / Espacio: marcar · , : todos · Enter: recoger · Esc: cancelar',
-    onConfirm: (ids) => ctx.send({ t: 'pickup', ids }),
+    onConfirm: (ids) => ctx.send({ t: 'pickup', ids, dx, dy }),
   });
 }

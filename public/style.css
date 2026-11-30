@@ -83,11 +83,16 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .st-flee { color: #ff8 !important; }                                /* criatura que huye: parpadea en amarillo */
 .st-under { color: #36c !important; font-weight: bold; }           /* bajo el agua: parpadea en azul oscuro */
 .st-grappled { color: #f80 !important; font-weight: bold; }         /* agarrado: parpadea en naranja */
+.st-net { color: #9bd !important; font-weight: bold; }              /* enredado en una red: alterna con # */
 .st-prone { color: #f84 !important; }                               /* derribado: alterna con _ */
 .st-swim { color: #6af !important; }                                /* nadando: alterna con ~ */
 .st-tree { color: #4c4 !important; }                                /* en un árbol: parpadea en verde */
 .st-sick { color: #8c4 !important; }                                /* envenenado o enfermo: parpadea en verde */
 .fx-poison > span { background: #3a0; color: #000 !important; }    /* recibe veneno */
+.fx-found > span { background: #c90; color: #000 !important; }     /* encuentra o atrapa carnada, o saca un pez (pesca) */
+.fx-splash > span { background: #28c; color: #fff !important; }    /* el anzuelo cae al agua */
+.anim-hook > span { background: #fff; color: #06c !important; }    /* anzuelo en el agua (parpadea) */
+.look-cur { background: #246; outline: 1px solid #8cf; }            /* mirar (x): casilla del cursor */
 .st-fatigued { color: #a96 !important; }                            /* fatigado: parpadea en amarillo apagado */
 .st-exhausted { color: #777 !important; }                           /* exhausto: alterna con ~ gris */
 .running { font-weight: bold; text-decoration: underline; } /* entidad corriendo */
@@ -104,6 +109,8 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
   white-space: pre; line-height: 1.3;
 }
 #overlay[hidden] { display: none; }
+#overlay.side { left: auto; right: 16px; max-width: 40%; } /* mirar (x): lista a la derecha, el mapa sigue a la vista */
+#overlay .look-sel { background: #246; }
 #overlay .menu-title { color: #ff0; margin-bottom: 6px; }
 #overlay .menu-group { color: #88f; margin-top: 6px; }
 #overlay .menu-help, #overlay .menu-empty { color: #777; margin-top: 8px; }

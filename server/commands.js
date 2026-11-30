@@ -10,7 +10,7 @@
 //   placeTile(x, y, id) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player } from './ecs/components.js';
-import { spawnCreature, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue } from './ecs/systems.js';
+import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue } from './ecs/systems.js';
 import { world as gameMap, biomeAt, findBiome, CHUNK } from './world/map.js';
 import { B, BIOME_NAMES } from './world/generate.js';
 import { CREATURES } from './rules/creatures.js';
@@ -270,7 +270,7 @@ export const COMMANDS = {
       const cx = Position.x[eid] + Math.round(far * Math.cos(angle)), cy = Position.y[eid] + Math.round(far * Math.sin(angle));
       let made = 0;
       for (let i = 0; i < count; i++) {
-        const pos = freeTileNear(world, cx, cy);
+        const pos = spawnSpot(world, kind, cx, cy, 24); // los peces, en el agua de su especie más cercana
         if (!pos) break;
         spawnCreature(world, kind, pos.x, pos.y);
         made++;

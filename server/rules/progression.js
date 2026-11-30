@@ -38,11 +38,13 @@ export const SKILLS = {
   trepar:          { name: 'Trepar', ab: 'fue', armor: true, group: 'Movimiento' },
   esconderse:      { name: 'Esconderse', ab: 'des', armor: true, group: 'Sigilo' },
   robar:           { name: 'Robar', ab: 'des', armor: true, group: 'Criminalidad' },
+  buscar:          { name: 'Buscar', ab: 'int', group: 'Percepción' },     // inspeccionar casillas (tecla e): carnada y ocultos
   // Oficios: se usan trabajando el mundo (tecla c) con la herramienta del tile (`work` en world/tiles.js).
   lenador:         { name: 'Leñador', ab: 'fue', group: 'Oficios' },
   minero:          { name: 'Minero', ab: 'fue', group: 'Oficios' },
   supervivencia:   { name: 'Supervivencia', ab: 'sab', group: 'Oficios' }, // fabricar (tecla C, RECIPES)
   cazador:         { name: 'Cazador', ab: 'sab', group: 'Oficios' },       // despiezar cadáveres (tecla c, con cuchillo)
+  pescador:        { name: 'Pesca', ab: 'sab', group: 'Oficios' },         // atrapar critters (chocando); pescar (fase 2)
 };
 // Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
 // lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).
@@ -60,7 +62,7 @@ export const STUDY_ROUNDS = 3;  // asaltos de estudio para el golpe mortal
 export const WINDED_ROUNDS = 10; // sin aliento: asaltos de descanso (15 s; en 3.5 es 1 minuto)
 
 // Arquetipos al crear el personaje: la tirada (6 × 4d6, ordenada de mayor a menor) se reparte en `order`;
-// `kit` se entrega (el primer objeto de cada ranura, equipado) y cada habilidad de `skills` empieza en rango 1 (además,
+// `kit` se entrega (el primer objeto de cada ranura, equipado; [objeto, cantidad] para varios de un apilable) y cada habilidad de `skills` empieza en rango 1 (además,
 // todos empiezan con Armadura 1: competentes con armadura ligera).
 export const ARCHETYPES = {
   guerrero: {
@@ -93,5 +95,15 @@ export const ARCHETYPES = {
     // Armas sencillas (sin −4 por arma marcial): caza de cerca o arrojando jabalinas (Lanzar).
     name: 'Cazador', text: '3 jabalinas, cuchillo de cazador y armadura de cuero; sabe despiezar presas',
     order: ['sab', 'des', 'con', 'fue', 'int', 'car'], kit: ['jabalina', 'jabalina', 'jabalina', 'cuchillo_de_cazador', 'cuero'], skills: ['cazador'],
+  },
+  pescador: {
+    // Pesca (fase 2): caña, carnada para empezar y daga para limpiar el pescado (y cortar juncos).
+    name: 'Pescador', text: 'caña de pescar, 6 gusanos, daga y armadura acolchada; sabe pescar y atrapar carnada',
+    order: ['sab', 'des', 'con', 'int', 'fue', 'car'], kit: ['cana_de_pescar', ['gusano', 6], 'daga', 'acolchada'], skills: ['pescador'],
+  },
+  reciario: {
+    // Pesca, fase 3: el gladiador romano de la red y el tridente. Empuña el tridente; arroja la red (Lanzar) para enredar.
+    name: 'Reciario', text: 'tridente, red, daga y armadura acolchada; enreda con la red y remata con el tridente',
+    order: ['des', 'fue', 'con', 'sab', 'int', 'car'], kit: ['tridente', 'red', 'daga', 'acolchada'], skills: ['cuerpo_a_cuerpo', 'lanzar'],
   },
 };

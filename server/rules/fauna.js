@@ -1,10 +1,11 @@
 // Fauna por bioma (fase 2): qué animales aparecen alrededor de los jugadores en el mundo real (faunaSystem en
 // server/ecs/systems.js). Datos puros. Editar el balance = editar esta tabla.
-// FAUNA[código de bioma] = [{ kind (clave de CREATURES), weight (peso relativo), group: [mín, máx] juntos }].
-// Sin fila = sin fauna (océano, lagos, montaña cerrada: la acuática llegará con nadar).
+// FAUNA[código de bioma] = [{ kind (clave de CREATURES), weight (peso relativo), group: [mín, máx] juntos, near? }].
+// near: ids de tile que tiene que haber a ≤ NEAR_R casillas del punto de aparición (cangrejos junto al mar…).
+// Sin fila = sin fauna (océano, lagos, montaña cerrada: la acuática llegará con la pesca, fase 2).
 import { B } from '../world/generate.js';
 
-const f = (kind, weight, group = [1, 1]) => ({ kind, weight, group });
+const f = (kind, weight, group = [1, 1], near) => ({ kind, weight, group, ...(near ? { near } : {}) });
 
 export const FAUNA = {
   [B.FOREST]: [f('ciervo', 4, [2, 4]), f('conejo', 4, [1, 3]), f('jabali', 2), f('lobo', 1, [2, 4]), f('oso', 1), f('serpiente', 1), f('rata', 1, [2, 4])],
@@ -17,6 +18,38 @@ export const FAUNA = {
   [B.SWAMP]: [f('cocodrilo', 2), f('serpiente', 3), f('rata', 2, [2, 5]), f('jabali', 1)],
   [B.PASS]: [f('lobo', 1, [2, 3]), f('oso', 1), f('conejo', 2)],
 };
+
+// Critters (pesca, fase 1): bichos diminutos que se atrapan para carnada. Tabla aparte con su propio cupo, en la
+// ecología (ZONE_CRITTERS) y cerca de cada jugador (CRITTER_MAX): no le quitan sitio a la fauna de FAUNA.
+const SEA = 'w', FRESH = 'lravz';
+export const CRITTERS = {
+  [B.FOREST]: [f('mariposa', 2, [1, 3]), f('mosca', 1, [2, 4]), f('rana', 2, [1, 3], FRESH), f('cangrejo', 2, [1, 3], SEA)],
+  [B.TAIGA]: [f('mosca', 2, [2, 4]), f('rana', 1, [1, 2], FRESH), f('cangrejo', 1, [1, 2], SEA)],
+  [B.TUNDRA]: [f('mosca', 1, [2, 4]), f('cangrejo', 1, [1, 2], SEA)],
+  [B.GRASS]: [f('mariposa', 4, [2, 4]), f('mosca', 1, [2, 3]), f('rana', 1, [1, 2], FRESH), f('cangrejo', 2, [1, 3], SEA)],
+  [B.SAVANNA]: [f('mosca', 3, [2, 5]), f('mariposa', 1, [1, 2]), f('cangrejo', 2, [1, 3], SEA)],
+  [B.DESERT]: [f('mosca', 1, [1, 3]), f('cangrejo', 2, [1, 3], SEA)],
+  [B.SWAMP]: [f('rana', 4, [2, 4]), f('mosca', 4, [3, 6]), f('cangrejo', 1, [1, 2], SEA)],
+};
+// Peces (pesca, fase 2): tabla aparte con su propio cupo (ZONE_FISH en la ecología, FISH_MAX cerca del jugador). Solo
+// aparecen en agua de su `waters` (creatures.js): los de río en los biomas de tierra que cruza, los de lago en LAKE,
+// los de mar en OCEAN. El clima elige la especie (salmón en el frío, bagre en lo cálido).
+export const FISH = {
+  [B.OCEAN]: [f('caballa', 4, [2, 4]), f('lubina', 3, [1, 2]), f('bacalao', 2, [1, 3])],
+  [B.LAKE]: [f('carpa', 3, [1, 3]), f('perca', 3, [2, 4]), f('lucio', 2), f('bagre', 2), f('anguila', 1)],
+  [B.FOREST]: [f('trucha', 3, [1, 3]), f('perca', 2, [1, 3]), f('carpa', 1), f('anguila', 1)],
+  [B.TAIGA]: [f('salmon', 3, [1, 3]), f('trucha', 3, [1, 3]), f('lucio', 2)],
+  [B.TUNDRA]: [f('salmon', 3, [1, 3]), f('trucha', 1)],
+  [B.GLACIER]: [f('salmon', 1)],
+  [B.GRASS]: [f('carpa', 3, [1, 3]), f('trucha', 2), f('perca', 2, [1, 3]), f('bagre', 1)],
+  [B.SAVANNA]: [f('bagre', 3), f('carpa', 2)],
+  [B.DESERT]: [f('bagre', 2)],
+  [B.SWAMP]: [f('bagre', 3), f('anguila', 3), f('carpa', 2), f('lucio', 1)],
+  [B.PASS]: [f('trucha', 2), f('salmon', 1)],
+};
+export const FISH_MAX = 6;       // peces como mucho a FAUNA_R de un jugador (aparte)
+export const CRITTER_MAX = 6;    // critters como mucho a FAUNA_R de un jugador (aparte de FAUNA_MAX)
+export const NEAR_R = 2;         // casillas en las que se busca el tile de `near`
 
 export const FAUNA_MAX = 10;     // animales como mucho a FAUNA_R de un jugador
 export const FAUNA_R = 50;       // m

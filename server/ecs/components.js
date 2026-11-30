@@ -35,10 +35,15 @@ export const Pile = { items: [] };                  // objetos en el suelo: [{id
 export const Sneaking = { nextCheck: [] };          // modo sigilo (tecla s): mitad de velocidad, intenta ocultarse
 export const Running = {};                          // corriendo (tecla R): ×4 velocidad, sin atacar, desprevenido
 export const Hidden = {};                           // oculto: solo lo ven quienes lo detectaron (world.spotted)
-export const Working = { x: [], y: [], until: [] }; // trabajando el tile (x, y) (tecla c) hasta `until` (ms)
+export const Working = { x: [], y: [], until: [], search: [] }; // trabajando el tile (x, y) (tecla c) hasta `until` (ms); search: inspeccionándolo (tecla e)
 // Fauna, fase 4 (rasgos): derribado hasta `until`; agarrado por `by` (próximo daño y escape, ms); bajo el agua
 // con `air` asaltos de aire, `extra` asaltos ahogándose y el próximo asalto en `next`.
 export const Prone = { until: [] };
 export const Grappled = { by: [], nextCrush: [], nextEscape: [] };
 export const Underwater = { air: [], extra: [], next: [] };
 export const Resting = {};                          // descansando junto a una fogata (tecla z): cura más rápido
+// Pesca (fase 2, tecla p): anzuelo en (x, y) con la carnada `bait` (clave de objeto) desde `since` (ms); `fish` = eid del
+// pez que viene al anzuelo o −1 (world.hooks: pez → pescador); `next` = próxima búsqueda de pez; `lured` = desde cuándo viene.
+// Enredado por una red (pesca, fase 3): no se mueve; al intentarlo, una vez por asalto (nextEscape), prueba soltarse.
+export const Entangled = { nextEscape: [] };
+export const Fishing = { x: [], y: [], bait: [], since: [], fish: [], next: [], lured: [] };

@@ -1,12 +1,15 @@
 // Ecología por área (fauna, fase 3): cuántos animales de cada especie hay en cada chunk de 64 m y cómo cambian
 // con el tiempo. Datos y funciones puras; el estado y la DB los lleva server/ecology.js.
-// - Capacidad (K): cada zona de 16 m reparte ZONE_ANIMALS animales según los pesos de FAUNA de su bioma.
+// - Capacidad (K): cada zona de 16 m reparte ZONE_ANIMALS animales según los pesos de FAUNA de su bioma, y aparte
+//   ZONE_CRITTERS critters según CRITTERS y ZONE_FISH peces según FISH (cupos propios: no le quitan sitio a la fauna).
 // - Presas y omnívoros crecen de forma logística; los depredadores comen presas (EAT por hora) y tienden a
 //   K × comida disponible; todas migran despacio desde las áreas vecinas (las nunca visitadas cuentan intactas).
-import { FAUNA } from './fauna.js';
+import { FAUNA, CRITTERS, FISH } from './fauna.js';
 import { CREATURES } from './creatures.js';
 
 export const ZONE_ANIMALS = 1.25; // animales que admite una zona de 16 m (un chunk entero de bosque: ~20)
+export const ZONE_CRITTERS = 2;   // critters que admite una zona de 16 m, aparte (un chunk de pantano: ~32)
+export const ZONE_FISH = 3;       // peces que admite una zona de 16 m, aparte (un chunk de lago: ~48)
 export const R_PREY = 1.1;        // crecimiento por hora de los herbívoros (del 10 % a la mitad de K en ~2 h)
 export const R_OMNI = 0.5;        // omnívoros y carroñeros sin presas (jabalí, oso pardo, rata)
 export const EAT = 0.3;           // animales que come un depredador por hora
@@ -24,11 +27,13 @@ export const role = (kind) => (isPredator(kind) ? 'depredador' : CREATURES[kind]
 // Capacidad {especie: K} de un área a partir de los biomas de sus zonas (códigos de B; los sin fauna no suman).
 export function capacity(biomes) {
   const K = {};
-  for (const b of biomes) {
-    const rows = FAUNA[b];
-    if (!rows) continue;
-    const total = rows.reduce((t, r) => t + r.weight, 0);
-    for (const r of rows) K[r.kind] = (K[r.kind] ?? 0) + (ZONE_ANIMALS * r.weight) / total;
+  for (const [table, per] of [[FAUNA, ZONE_ANIMALS], [CRITTERS, ZONE_CRITTERS], [FISH, ZONE_FISH]]) {
+    for (const b of biomes) {
+      const rows = table[b];
+      if (!rows) continue;
+      const total = rows.reduce((t, r) => t + r.weight, 0);
+      for (const r of rows) K[r.kind] = (K[r.kind] ?? 0) + (per * r.weight) / total;
+    }
   }
   return K;
 }

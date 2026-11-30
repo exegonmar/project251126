@@ -18,6 +18,11 @@ const FORMAT = {
     // A distancia: "Disparas con tu arco corto al lobo", "Arrojas tu daga al lobo" (posesivo: sin género).
     const mine = e.ranged === 'fire' ? `Disparas con tu ${e.weapon} ${toA(e.bName)}`
       : e.ranged === 'throw' ? `Arrojas tu ${e.weapon} ${toA(e.bName)}` : `Atacas ${toA(e.bName)} con ${e.weapon}`;
+    if (e.net) { // red arrojada (pesca, fase 3): ataque de toque que enreda en vez de dañar
+      if (v === e.a) return e.hit ? { kind: 'hit', text: `Arrojas tu red ${toA(e.bName)}: ${tirada}. ¡Queda enredado!` } : { kind: 'miss', text: `Arrojas tu red ${toA(e.bName)}: ${tirada}. Fallas.` };
+      if (v === e.b) return e.hit ? { kind: 'hurt', text: `${cap(e.aName)} te arroja una red: ${tirada}. ¡Quedas enredado! Muévete para intentar soltarte.` } : { kind: 'dodge', text: `${cap(e.aName)} te arroja una red: ${tirada}. La esquivas.` };
+      return { kind: 'info', text: `${cap(e.aName)} arroja una red ${toA(e.bName)}: ${e.hit ? 'lo enreda' : 'falla'}.` };
+    }
     if (v === e.a) {
       return e.hit
         ? { kind: 'hit', text: `${mine}: ${tirada}. Impactas: ${dmg}.` }
@@ -111,20 +116,21 @@ const FORMAT = {
   workFail: (e) => ({ kind: 'miss', text: `No logras ${e.verb} (${e.tile}): ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}. Puedes volver a intentarlo.` }),
   harvest(e, v) {
     const got = itemName(e.item, e.qty);
-    const did = e.verb === 'talar' ? 'tala' : 'pica';
+    const did = e.verb.slice(0, -1); // talar → tala, picar → pica, cortar → corta
     if (v !== e.a) return { kind: 'info', text: `${cap(e.aName)} ${did} (${e.tile}) y obtiene ${got}.` };
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
-    const left = e.into ? '' : ' La roca todavía da más.';
+    const left = e.into ? '' : ' Todavía da más.';
     return { kind: 'hit', text: `${cap(did)}s (${e.tile}, ${tirada}): obtienes ${got}, a tus pies.${left}` };
   },
   // Supervivencia: fabricar (tecla C, rules/recipes.js) y descansar junto a la fogata (tecla z).
   craft(e, v) {
     const what = e.item ? itemName(e.item) : e.placed;
-    if (v !== e.a) return e.placed ? { kind: 'info', text: `${cap(e.aName)} enciende una ${e.placed}.` } : null;
+    if (v !== e.a) return e.placed ? { kind: 'info', text: `${cap(e.aName)} ${e.trap ? 'tiende' : 'enciende'} una ${e.placed}.` } : null;
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
     return { kind: 'hit', text: e.key === 'avivar'
       ? `Avivas el fuego (${tirada}): arderá un buen rato más.`
-      : `Fabricas ${what} (${tirada}).${e.placed ? ' Pulsa z a su lado para descansar.' : ''}` };
+      : e.trap ? `Tiendes la ${e.placed} (${tirada}). Vuelve en un rato y revísala con c.`
+        : `Fabricas ${what} (${tirada}).${e.placed ? ' Pulsa z a su lado para descansar.' : ''}` };
   },
   craftFail(e) {
     const lost = e.lost ? ` Pierdes ${Object.entries(e.lost).map(([b, n]) => itemName(b, n)).join(', ')}.` : ' No pierdes nada.';
@@ -190,16 +196,62 @@ const FORMAT = {
   // Caza (fauna, fase 5): despiece y comida de campamento.
   butcher(e, v) {
     const got = Object.entries(e.yields).filter(([, n]) => n > 0).map(([b, n]) => itemName(b, n)).join(', ') || 'nada';
-    if (v !== e.a) return { kind: 'info', text: `${cap(e.aName)} despieza un ${e.tile}.` };
+    const what = e.tile.startsWith('cadáver') ? `el ${e.tile}` : `un pescado (${e.tile})`; // los peces: el pez entero
+    if (v !== e.a) return { kind: 'info', text: `${cap(e.aName)} despieza ${what}.` };
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
     return e.ok
-      ? { kind: 'hit', text: `Despiezas el ${e.tile} (${tirada}): ${got}, a tus pies.` }
-      : { kind: 'miss', text: `Despiezas mal el ${e.tile} (${tirada}): solo sacas ${got}; el cuero se arruina.` };
+      ? { kind: 'hit', text: `Despiezas ${what} (${tirada}): ${got}, a tus pies.` }
+      : { kind: 'miss', text: `Despiezas mal ${what} (${tirada}): solo sacas ${got}.` };
   },
   meal: (e) => ({
     kind: 'info',
-    text: `Comes ${itemName(e.base)} junto al fuego: ${e.mins} min de descanso de campamento (curas más rápido).${e.raw ? ' Estaba cruda…' : ''}`,
+    text: e.resting
+      ? `Comes ${itemName(e.base)} junto al fuego: ${e.mins} min de descanso de campamento (curas más rápido).${e.raw ? ' Estaba crudo…' : ''}`
+      : `Comes ${itemName(e.base)}: vas comido ${e.mins} min (descansando junto a una fogata, curas más rápido).${e.raw ? ' Estaba crudo…' : ''}`,
   }),
+  // Pesca, fase 1: inspeccionar (tecla e, Buscar), atrapar critters (chocando contra ellos, Pesca) y leer la zona (tecla X).
+  forage(e) {
+    if (e.item) return { kind: 'hit', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): encuentras ${itemName(e.item)}.` };
+    if (e.missed) return { kind: 'miss', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): algo se mueve, pero se te escapa.` };
+    return { kind: 'info', text: `Inspeccionas (${e.tile}): no encuentras nada que sirva de carnada.` };
+  },
+  catch: (e, v) => (v === e.a
+    ? { kind: 'hit', text: `Atrapas ${e.bName} (Pesca ${tirada(e)}): tienes ${itemName(e.item)} para carnada.` }
+    : { kind: 'info', text: `${cap(e.aName)} atrapa ${e.bName}.` }),
+  catchFail: (e, v) => (v === e.a
+    ? { kind: 'miss', text: `Se te escapa ${e.bName} (Pesca ${tirada(e)}).` }
+    : null),
+  survey(e) {
+    const where = `${e.biome ? cap(e.biome) : 'Terreno sin bioma (arena)'}; agua cerca: ${e.waters.length ? e.waters.join(', ') : 'ninguna'}`;
+    if (!e.ok) return { kind: 'miss', text: `Lees la zona. ${where}. No sacas mucho más en claro (Supervivencia ${tirada(e)}).` };
+    const life = e.life.length ? e.life.map(([n, a]) => `${n}: ${a}`).join(', ') : 'nada que se note';
+    return { kind: 'info', text: `Lees la zona (Supervivencia ${tirada(e)}). ${where}. Fauna: ${life}. Carnada aquí: ${e.bait.length ? e.bait.join(', ') : 'ninguna'}.` };
+  },
+  // Pesca, fase 2 (tecla p): anzuelo, picada y captura. La tirada: d20 + Pesca + caña contra la CD del pez.
+  cast: (e, v) => (v === e.a
+    ? { kind: 'info', text: `Lanzas el anzuelo con ${itemName(e.bait)}. Espera a que algo pique; moverte o pelear recoge el sedal.` }
+    : { kind: 'info', text: `${cap(e.aName)} lanza el anzuelo.` }),
+  lure: (e) => ({ kind: 'warn', text: `¡Algo se acerca al anzuelo: ${e.bName}!` }),
+  reelIn: () => ({ kind: 'info', text: 'Recoges el sedal.' }),
+  noBite: () => ({ kind: 'miss', text: 'No pica nada. Recoges el sedal (conservas la carnada). Prueba en otra agua o con otra carnada.' }),
+  fishCatch: (e, v) => (v === e.a
+    ? { kind: 'hit', text: `¡Pica! Sacas ${e.bName} del agua (Pesca ${tirada(e)}). Despiézalo con un cuchillo para sacar pescado.` }
+    : { kind: 'info', text: `${cap(e.aName)} saca ${e.bName} del agua.` }),
+  fishLost: (e, v) => (v === e.a
+    ? { kind: 'miss', text: `¡Pica! Pero ${e.bName} se suelta y se lleva la carnada (Pesca ${tirada(e)}).` }
+    : null),
+  // Pesca, fase 3: trampas tendidas (revisar con c) y red arrojadiza (enredado).
+  trapCheck: (e, v) => (v === e.a ? null : { kind: 'info', text: `${cap(e.aName)} recoge una ${e.tile}.` }),
+  trapHaul(e) {
+    const got = Object.entries(e.got).map(([b, n]) => itemName(b, n)).join(', ');
+    return got
+      ? { kind: 'hit', text: `Recoges la ${e.trap} (${e.mins} min tendida): ${got}.` }
+      : { kind: 'miss', text: `Recoges la ${e.trap} (${e.mins} min tendida): no cayó nada. Déjala más tiempo.` };
+  },
+  netFree: (e, v) => (v === e.a
+    ? { kind: 'hit', text: `${e.burst ? 'Rompes la red' : 'Te zafas de la red'} (${e.burst ? 'Fue' : 'Des'} ${tirada(e)}).` }
+    : { kind: 'info', text: `${cap(e.aName)} se suelta de la red.` }),
+  netFail: (e) => ({ kind: 'miss', text: `No consigues soltarte de la red (${e.burst ? 'Fue' : 'Des'} ${tirada(e)}).` }),
   // Agotamiento (rules/load.js): cambios de estado. Los demás solo ven cuando alguien queda exhausto.
   fatigue(e, v) {
     if (v !== e.a) return e.state === 2 ? { kind: 'info', text: `${cap(e.aName)} se tambalea, exhausto.` } : null;

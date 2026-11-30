@@ -4,10 +4,11 @@ import { computeFov } from './fov.js';
 import { dirOf, esc } from './ui/keys.js';
 import { addLog } from './ui/log.js';
 import { sheetView } from './ui/sheet.js';
-import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu } from './ui/items.js';
+import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu, baitMenu } from './ui/items.js';
 import { targetView } from './ui/target.js';
 import { menu } from './ui/menu.js';
 import { craftMenu } from './ui/craft.js';
+import { lookView } from './ui/look.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -53,7 +54,7 @@ const phase = () => Math.floor(Date.now() / FRAME_MS);
 const blink = () => phase() % 2 === 1;
 // Destellos en una casilla (golpe, fallo, caída, muerte; mensaje fx.flash): "x,y" -> {cls, until}.
 const flashes = new Map();
-const FLASH_MS = { hit: 300, miss: 250, down: 700, death: 900, poison: 600 };
+const FLASH_MS = { hit: 300, miss: 250, down: 700, death: 900, poison: 600, found: 600, splash: 400 };
 // Estados que alternan el glifo de una entidad (orden = prioridad; agregar un estado = una fila).
 // when(p, mine): p = entidad, mine = es el propio jugador. glyph: el que alterna (null = el mismo); cls: clase CSS.
 const STATUS = [
@@ -61,6 +62,7 @@ const STATUS = [
   // Condiciones (fase 4 de fauna): bajo el agua, agarrado, derribado, nadando, en un árbol, envenenado o enfermo.
   { when: (p) => p.under, glyph: null, cls: 'st-under' },
   { when: (p) => p.grappled, glyph: null, cls: 'st-grappled' },
+  { when: (p) => p.net, glyph: '#', cls: 'st-net' }, // enredado en una red (pesca, fase 3)
   { when: (p) => p.prone, glyph: '_', cls: 'st-prone' },
   // Intención de las criaturas (mood, aiSystem): así se sabe de lejos si un animal es peligroso.
   { when: (p) => p.mood === 'hostil', glyph: null, cls: 'st-hostile' },
@@ -268,6 +270,8 @@ function render() {
   const now = Date.now(), fxAt = new Map();
   for (const [k, f] of flashes) if (f.until < now) flashes.delete(k); else fxAt.set(k, f.cls);
   if (blink()) for (const p of ents.values()) if (p.work) fxAt.set(`${p.work[0]},${p.work[1]}`, fxAt.get(`${p.work[0]},${p.work[1]}`) ?? 'anim-work');
+  // Pesca: el anzuelo de quien pesca parpadea (en las fases pares, para no coincidir con el trabajo).
+  if (!blink()) for (const p of ents.values()) if (p.hook) fxAt.set(`${p.hook[0]},${p.hook[1]}`, fxAt.get(`${p.hook[0]},${p.hook[1]}`) ?? 'anim-hook');
   const flying = new Map();
   for (const m of missiles) if (visible.has(m.y * worldW + m.x)) flying.set(`${m.x},${m.y}`, m);
 
@@ -315,29 +319,37 @@ function render() {
     : winded > 0 ? `<span class="log-warn">[SIN ALIENTO ${winded} s]</span> ` : '';
   // Verbo en -ar → gerundio: talar → TALANDO, picar → PICANDO.
   const working = work ? `<span class="work-on">[${work.verb.slice(0, -2).toUpperCase()}ANDO ${Math.max(0, Math.ceil((work.end - Date.now()) / 1000))} s]</span> ` : '';
+  const fishing = !self?.fishing ? '' : self.fishing.lured ? '<span class="log-warn">[PESCANDO · ¡ALGO SE ACERCA!]</span> '
+    : `<span class="work-on">[PESCANDO · ${esc(catalog[self.fishing.bait]?.name ?? '')}]</span> `;
   const fedMin = Math.ceil((fedEnd - Date.now()) / 60_000);
-  const resting = !self?.resting ? '' : fedMin > 0 ? `<span class="rest-on">[CAMPAMENTO · comida ${fedMin} min]</span> ` : '<span class="log-warn">[DESCANSANDO · SIN COMIDA]</span> ';
+  const resting = !self?.resting ? (fedMin > 0 ? `<span class="rest-on">[COMIDO ${fedMin} min]</span> ` : '')
+    : fedMin > 0 ? `<span class="rest-on">[CAMPAMENTO · comida ${fedMin} min]</span> ` : '<span class="log-warn">[DESCANSANDO · SIN COMIDA]</span> ';
   const fat = s?.fatigue, load = s?.load;
   const tired = fat?.state ? `<span class="${fat.state === 2 ? 'log-death' : 'log-warn'}">[${fat.state === 2 ? 'EXHAUSTO' : 'FATIGADO'} ${fat.value}]</span> ` : '';
   const carry = load?.tier ? `<span class="${load.tier >= 2 ? 'log-warn' : 'work-on'}">[CARGA ${load.name.toUpperCase()} ${Math.round(load.lb)}/${load.heavy} lb]</span> ` : '';
   const cond = (self?.air !== null && self?.air !== undefined ? `<span class="log-death">[BAJO EL AGUA aire ${self.air}]</span> ` : self?.swim ? '<span class="sneak-on">[NADANDO]</span> ' : '')
     + (self?.tree ? '<span class="work-on">[EN UN ÁRBOL]</span> ' : '')
     + (self?.prone ? '<span class="log-warn">[DERRIBADO]</span> ' : '') + (self?.grappled ? '<span class="log-death">[AGARRADO]</span> ' : '')
+    + (self?.net ? '<span class="log-warn">[ENREDADO · muévete para soltarte]</span> ' : '')
     + (s?.poisoned ? '<span class="st-sick">[ENVENENADO]</span> ' : '') + (s?.sick ? '<span class="st-sick">[ENFERMO]</span> ' : '');
-  const flags = cond + working + resting + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
+  const flags = cond + working + fishing + resting + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
     + (s?.ghost ? '<span class="log-death">[FANTASMA]</span> ' : self?.down ? '<span class="log-death">[EN EL SUELO]</span> ' : '');
   $('status').innerHTML = `${esc(me.name)}  ${hp}${flags} (${me.x},${me.y})   `
-    + esc(overlay?.hint?.() ?? 'mover: hjkl yubn (mantener) · c: talar/picar/despiezar · C: fabricar · z: descansar · R: correr · !: combate · s: sigilo · r: robar · f/F: disparar/arrojar · g: recoger · d: soltar · w/W: empuñar/ponerse · i: inventario · @: hoja · t: chat');
+    + esc(overlay?.hint?.() ?? 'mover: hjkl yubn (mantener) · x: mirar · X: leer la zona · e: inspeccionar · p: pescar · c: talar/picar/despiezar · C: fabricar · z: descansar · R: correr · !: combate · s: sigilo · r: robar · f/F: disparar/arrojar · g: recoger (dirección) · ,: recoger aquí · d: soltar · w/W: empuñar/ponerse · i: inventario · @: hoja · t: chat');
   $('players').innerHTML = online
     .map((name) => `<li class="${name === me.name ? 'me' : ''}">@ ${esc(name)}</li>`).join('');
 
-  $('overlay').hidden = !overlay || !!overlay.marks; // el apuntado no tapa el mapa
-  if (overlay && !overlay.marks) $('overlay').innerHTML = overlay.render();
+  // El apuntado no tapa el mapa; mirar (side) muestra su lista a la derecha.
+  const panel = overlay && (!overlay.marks || overlay.side);
+  $('overlay').hidden = !panel;
+  $('overlay').className = overlay?.side ? 'side' : '';
+  if (panel) $('overlay').innerHTML = overlay.render();
 }
 
 // ---------- Ventanas ----------
 const ui = {
   self: () => self,
+  recipes: () => recipes,
   catalog: () => catalog,
   send,
   open: (view) => { overlay = view; render(); },
@@ -354,23 +366,109 @@ const ui = {
       onFire: (x, y) => send(mode === 'fire' ? { t: 'fire', x, y } : { t: 'throw', id: it.id, x, y }),
     }));
   },
+  // Pescar (p): elegir carnada (si llevas más de una) y apuntar el anzuelo al agua.
+  // Trabajar (c): pide la dirección (o tu casilla) y manda `work`.
+  work: () => ui.open(directionPrompt('¿Trabajar en qué dirección? (hacha: árboles · pico: rocas y montaña · cuchillo: cadáveres, peces y juncos)', (dx, dy) => send({ t: 'work', dx, dy }), true)),
+  // Fabricar (C): menú de recetas (solo las que cumplen `filter`, p. ej. las que usan un objeto); las que colocan algo
+  // (fogata) piden después la dirección.
+  craft: (filter = () => true) => ui.open(craftMenu(ui, () => recipes.filter(filter), (r) => (r.place
+    ? directionPrompt(`¿Dónde: ${r.name.toLowerCase()}?`, (dx, dy) => send({ t: 'craft', key: r.key, dx, dy }))
+    : send({ t: 'craft', key: r.key })))),
+  // Pescar (p): elegir carnada (si llevas más de una) y apuntar el anzuelo; con (x, y) (mirar), lanzarlo ahí.
+  fish: (x, y) => {
+    const baits = (self?.items ?? []).filter((i) => catalog[i.base].cat === 'carnada');
+    if (!baits.length) return addLog('warn', 'No llevas carnada: inspecciona casillas (e) o atrapa bichos chocando contra ellos.');
+    const go = (id) => (x === undefined ? ui.cast(id) : (send({ t: 'fish', id, x, y }), 'close'));
+    if (baits.length === 1) return go(baits[0].id);
+    ui.open(baitMenu(ui, go));
+  },
+  // Menú de acciones de la casilla (x, y) (tileActions). Si una acción abre otra ventana, esa queda abierta.
+  tileMenu: (x, y) => {
+    const acts = tileActions(x, y);
+    if (!acts.length) return addLog('info', 'Desde aquí no puedes hacer nada ahí (acércate o mira otra casilla).');
+    const m = menu({
+      title: `Acciones en (${x},${y})`,
+      items: () => acts.map((a, i) => ({ id: i, name: a.name, group: 'Qué hacer' })),
+      onPick: (it) => {
+        acts[it.id].run();
+        return overlay === m ? 'close' : undefined;
+      },
+      help: 'letra o Enter: hacer · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
+    });
+    ui.open(m);
+  },
+  // Pescar (p) con la carnada baitId: apuntar el anzuelo a una casilla de agua (empieza en la más cercana a la vista).
+  cast: (baitId) => {
+    const rod = (self?.items ?? []).map((i) => catalog[i.base]).find((c) => c.tool === 'cana');
+    if (!rod) return addLog('warn', 'Necesitas una caña de pescar (fabrícala con C: 1 tronco y 2 fibras de juncos).');
+    const me = ents.get(selfId), max = rod.cast;
+    let water = null;
+    for (let r = 1; r <= max && !water; r++) {
+      for (let dy = -r; dy <= r && !water; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          const x = me.x + dx, y = me.y + dy;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) === r && visible.has(y * worldW + x) && tileset[tileAt(x, y)]?.fish) { water = { id: null, x, y }; break; }
+        }
+      }
+    }
+    ui.open(targetView({ ...aimCtx, targets: () => (water ? [water] : []), last: { id: null } }, {
+      title: `Lanzar el anzuelo (${catalog[(self.items.find((i) => i.id === baitId) ?? {}).base]?.name ?? 'carnada'})`,
+      max,
+      onFire: (x, y) => send({ t: 'fish', id: baitId, x, y }),
+    }));
+  },
 };
 
 // Pide una dirección (vi / flechas / numpad) sin tapar el mapa: ventana con marks() y hint().
-function directionPrompt(title, onDir) {
-  return {
+// self: también se puede elegir la propia casilla (. / 5 / numpad 5).
+// Si onDir abre otra ventana (un menú), esa queda abierta.
+function directionPrompt(title, onDir, self = false) {
+  const view = {
     onKey(e) {
       if (e.key === 'Escape') return 'close';
-      const d = dirOf(e);
+      const d = self && (e.key === '.' || e.key === '5' || e.code === 'Numpad5') ? [0, 0] : dirOf(e);
       if (!d) return;
       onDir(d[0], d[1]);
-      return 'close';
+      return overlay === view ? 'close' : undefined;
     },
     marks: () => new Map(),
-    hint: () => `${title} (hjkl yubn / flechas / numpad · Esc: cancelar)`,
+    hint: () => `${title} (hjkl yubn / flechas / numpad${self ? ' · . / 5: aquí' : ''} · Esc: cancelar)`,
     render: () => '',
   };
+  return view;
 }
+
+// Acciones sobre la casilla (x, y): lo que se puede hacer ahí según lo que hay (mirar x → Enter). Misma máxima que la
+// ficha de un objeto: lo que ves te ofrece lo que puedes hacer con ello. Una acción nueva sobre casillas = un push aquí.
+// Cada una: {name, run}; run manda el mensaje o abre otra ventana. Lo que pide estar al lado exige distancia ≤ 1.
+function tileActions(x, y) {
+  const me = ents.get(selfId), dx = x - me.x, dy = y - me.y, d = Math.max(Math.abs(dx), Math.abs(dy)), near = d <= 1;
+  const id = tileAt(x, y), t = tileset[id], seen = visible.has(y * worldW + x), out = [];
+  if (!t || !seen) return out;
+  const there = [...ents.values()].filter((p) => p.id !== selfId && p.x === x && p.y === y);
+  const pile = there.find((p) => p.kind === 'pile'), who = there.find((p) => p.kind !== 'pile' && !p.ghost);
+  const corpse = pile?.items?.some((i) => catalog[i.base]?.cat === 'cadaver');
+  if (near && pile) out.push({ name: `recoger (${pile.items.length === 1 ? catalog[pile.items[0].base].name : `${pile.items.length} cosas`})`, run: () => pickupAt(dx, dy) });
+  if (near && corpse) out.push({ name: 'despiezar (hace falta un cuchillo)', run: () => send({ t: 'work', dx, dy }) });
+  else if (near && t.work) out.push({ name: t.work.trap ? `revisar la ${t.name} (recoges lo atrapado y la trampa)` : `${t.work.verb} (${t.work.tool})`, run: () => send({ t: 'work', dx, dy }) });
+  for (const r of recipes) if (near && d && r.on?.includes(id)) out.push({ name: r.name.toLowerCase(), run: () => send({ t: 'craft', key: r.key, dx, dy }) });
+  if (near) out.push({ name: 'inspeccionar (busca carnada y lo oculto)', run: () => send({ t: 'search', dx, dy }) });
+  if (t.fish && d) out.push({ name: 'pescar aquí', run: () => ui.fish(x, y) });
+  if (d === 1 && who?.kind === 'creature') out.push({ name: 'moverte contra él (atrapa un bicho; con modo combate, ataca)', run: () => send({ t: 'move', dx, dy }) });
+  if (d === 1 && who?.kind === 'player') out.push({ name: 'robar', run: () => send({ t: 'steal', dx, dy }) });
+  return out;
+}
+
+// Lo que necesita mirar (ui/look.js): lo visible y la memoria del mapa.
+const lookCtx = {
+  me: () => ents.get(selfId),
+  things: () => [...ents.values()].filter((p) => p.id !== selfId && visible.has(p.y * worldW + p.x)),
+  tile: (x, y) => (x >= 0 && y >= 0 && x < worldW && y < worldH ? tileset[tileAt(x, y)] : undefined),
+  seen: (x, y) => visible.has(y * worldW + x),
+  known: (x, y) => x >= 0 && y >= 0 && x < worldW && y < worldH && (visible.has(y * worldW + x) || memory.has(y * worldW + x)),
+  catalog: () => catalog,
+  act: (x, y) => ui.tileMenu(x, y),
+};
 
 // Lo que necesita el apuntado: dónde estoy, a quién puedo apuntar (vivos visibles, el más cercano primero).
 const aimCtx = {
@@ -386,18 +484,21 @@ const aimCtx = {
   last: lastTarget,
 };
 
-// Objetos del montón donde está el jugador.
-function pileHere() {
-  const me = ents.get(selfId);
-  for (const p of ents.values()) if (p.kind === 'pile' && p.x === me.x && p.y === me.y) return p.items;
+// Objetos del montón de la casilla (x, y).
+function pileAt(x, y) {
+  for (const p of ents.values()) if (p.kind === 'pile' && p.x === x && p.y === y) return p.items;
   return [];
 }
 
-function pickup() {
-  const items = pileHere();
-  if (!items.length) return addLog('warn', 'No hay nada aquí.');
-  if (items.length === 1) return send({ t: 'pickup', ids: [items[0].id] });
-  ui.open(pickupMenu(ui, pileHere));
+// Recoger de tu casilla o de una vecina (dx, dy): un objeto directo, varios con menú. Una trampa tendida se levanta
+// revisándola (como c).
+function pickupAt(dx, dy) {
+  const me = ents.get(selfId), x = me.x + dx, y = me.y + dy;
+  if (tileset[tileAt(x, y)]?.trap) return send({ t: 'work', dx, dy });
+  const items = pileAt(x, y);
+  if (!items.length) return addLog('warn', dx || dy ? 'No hay nada ahí.' : 'No hay nada aquí.');
+  if (items.length === 1) return send({ t: 'pickup', ids: [items[0].id], dx, dy });
+  ui.open(pickupMenu(ui, () => pileAt(x, y), dx, dy));
 }
 
 // ---------- Input ----------
@@ -413,17 +514,20 @@ const MAP_KEYS = {
   d: () => ui.open(dropMenu(ui)),
   w: () => ui.open(equipMenu(ui, ['arma'], 'Empuñar (elegir el arma empuñada la guarda)')),
   W: () => ui.open(equipMenu(ui, ['armadura', 'escudo'], 'Ponerse / quitarse')),
-  g: pickup,
-  ',': pickup,
+  g: () => ui.open(directionPrompt('¿Recoger de dónde? (también levanta una trampa tendida)', pickupAt, true)),
+  ',': () => pickupAt(0, 0), // recoger lo que tienes a los pies, sin preguntar
   s: () => send({ t: 'sneak' }),
   R: () => send({ t: 'run' }),
   r: () => ui.open(directionPrompt('¿Robar en qué dirección?', (dx, dy) => send({ t: 'steal', dx, dy }))),
-  c: () => ui.open(directionPrompt('¿Trabajar en qué dirección? (hacha: árboles · pico: rocas y montaña · cuchillo: cadáveres)', (dx, dy) => send({ t: 'work', dx, dy }))),
-  // Fabricar: las recetas que colocan algo (fogata) piden después la dirección.
-  C: () => ui.open(craftMenu(ui, () => recipes, (r) => (r.place
-    ? directionPrompt(`¿Dónde: ${r.name.toLowerCase()}?`, (dx, dy) => send({ t: 'craft', key: r.key, dx, dy }))
-    : send({ t: 'craft', key: r.key })))),
+  c: () => ui.work(),
+  p: () => ui.fish(), // pesca, fase 2
+  C: () => ui.craft(),
   z: () => send({ t: 'rest' }),
+  // Pesca, fase 1: mirar (cursor y lista, solo cliente), leer la zona e inspeccionar una casilla (los critters se
+  // atrapan chocando contra ellos sin modo combate).
+  x: () => ui.open(lookView(lookCtx)),
+  X: () => send({ t: 'survey' }),
+  e: () => ui.open(directionPrompt('¿Inspeccionar qué casilla? (busca carnada y lo que esté oculto)', (dx, dy) => send({ t: 'search', dx, dy }), true)),
   f: () => ui.aim('fire'),
   F: () => ui.open(throwMenu(ui)),
 };

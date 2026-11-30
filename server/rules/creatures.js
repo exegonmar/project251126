@@ -13,6 +13,12 @@
 //   courage  huye con los PG por debajo de esta fracción (0 = pelea hasta morir; 1 = huye ante cualquier amenaza)
 //   hungerMin  minutos en pasar de saciado a hambriento;  meat: trozos de carne que deja al morir
 //   traits   rasgos especiales (rules/traits.js: olfato, nadar, veneno, derribo, agarrón…); `special` es solo descripción
+//   bait     critter (pesca, fase 1): se atrapa chocando contra él (sin modo combate) y da esa carnada (clave de BAIT en rules/fishing.js); no
+//            deja cadáver (meat 0). Dieta `insectivoro`: come lo que no se simula (no pasta ni come carne del suelo).
+//   pez (pesca, fase 2; rasgo `acuatico`): waters = tiles donde vive (con `fish` en world/tiles.js); eats = carnadas
+//            que lo atraen al anzuelo (no `bait`: eso marca a los critters atrapables); fishDc = CD de Pesca al picar; meatItem = lo que da al despiezarlo ('pescado');
+//            hide/bone = piel y hueso al despiezar (si no, los de BUTCHER por tamaño); corpse = [nombre, plural] de su
+//            cadáver (el pez entero) en lugar de "cadáver de …".
 
 export const CREATURES = {
   perro: {
@@ -315,3 +321,86 @@ export const CREATURES = {
     cr: 2, treasure: 'ninguno', alignment: 'siempre neutral',
   },
 };
+
+// Critters (pesca, fase 1): adaptados (no están en el Manual de Monstruos 3.5), animales Diminutos e inofensivos que
+// huyen de la gente. Aparecen por bioma con su propio cupo (CRITTERS en fauna.js) y se atrapan para carnada chocando contra ellos.
+// Los voladores (mariposa, mosca) vuelan bajo: usan su velocidad de vuelo como velocidad en tierra.
+const critter = (name, article, glyph, color, bait, extra) => ({
+  name, article, glyph, color, perception: 6, traits: [], bait,
+  diet: 'insectivoro', temper: 'asustadizo', wary: 2, prey: [], pack: false, courage: 1, hungerMin: 10, meat: 0,
+  size: 'diminuto', type: 'animal', hd: '1d2', hpAvg: 1, init: 2,
+  speed: { land: 20 },
+  ac: { total: 16, size: 2, dex: 4, touch: 16, flat: 12 },
+  bab: 0, grapple: -17,
+  attacks: [{ name: 'mordisco', verb: 'muerde', bonus: 0, dmg: '1d2-4', crit: [20, 2], dmgType: 'perforante' }],
+  space: 1, reach: 0, special: [],
+  saves: { fort: 2, ref: 4, vol: 0 },
+  abilities: { fue: 1, des: 18, con: 10, int: 1, sab: 10, car: 2 },
+  skills: { esconderse: 16, avistar: 2 },
+  feats: [], cr: 1 / 10, treasure: 'ninguno', alignment: 'siempre neutral',
+  ...extra,
+});
+
+Object.assign(CREATURES, {
+  rana: critter('rana', 'la', '\'', '#5c4', 'rana', {
+    traits: ['nadar'], wary: 3, speed: { land: 20, swim: 20 },
+    attacks: [{ name: 'lengua', verb: 'lanza la lengua a', bonus: 0, dmg: '1d2-4', crit: [20, 2], dmgType: 'contundente' }],
+    skills: { esconderse: 14, saltar: 10, avistar: 2, nadar: 8 },
+    environment: 'pantanos y orillas de agua dulce', organization: 'solitario o coro (2–6)',
+  }),
+  cangrejo: critter('cangrejo', 'el', 'x', '#e63', 'cangrejo', {
+    traits: ['nadar'], speed: { land: 15, swim: 15 },
+    ac: { total: 18, size: 2, dex: 2, natural: 4, touch: 14, flat: 16 },
+    attacks: [{ name: 'pinza', verb: 'pellizca', bonus: 0, dmg: '1d2-3', crit: [20, 2], dmgType: 'contundente' }],
+    abilities: { fue: 3, des: 14, con: 12, int: 1, sab: 10, car: 2 },
+    environment: 'costas marinas', organization: 'solitario o colonia (2–8)',
+  }),
+  mariposa: critter('mariposa', 'la', '`', '#e8e', 'mariposa', {
+    wary: 1, speed: { land: 30, fly: 30 },
+    attacks: [{ name: 'aleteo', verb: 'aletea contra', bonus: -5, dmg: '1d2-4', crit: [20, 2], dmgType: 'contundente' }],
+    environment: 'praderas y bosques templados', organization: 'solitario o nube (2–8)',
+  }),
+  mosca: critter('mosca', 'la', '`', '#999', 'mosca', {
+    wary: 1, speed: { land: 40, fly: 40 },
+    ac: { total: 18, size: 2, dex: 6, touch: 18, flat: 12 },
+    attacks: [{ name: 'picadura', verb: 'pica', bonus: 0, dmg: '1d2-4', crit: [20, 2], dmgType: 'perforante' }],
+    abilities: { fue: 1, des: 22, con: 8, int: 1, sab: 10, car: 2 },
+    environment: 'pantanos, sabanas y donde haya carroña', organization: 'enjambre (3–8)',
+  }),
+});
+
+// Peces (pesca, fase 2): adaptados (no están en el Manual de Monstruos 3.5). Viven en el agua de su `waters`, se
+// esconden en la profunda y huyen de la gente; con carnada de su `eats` se acercan al anzuelo (fishingSystem).
+// Aparecen por bioma con su propio cupo (FISH en fauna.js). Al pescarlos (o matarlos) dejan el pez entero (su cadáver),
+// que se despieza con cuchillo y da pescado.
+const fish = (name, plural, color, size, waters, eats, fishDc, extra) => ({
+  name, article: 'el', glyph: '<', color, perception: 8, traits: ['acuatico'], waters, eats, fishDc,
+  diet: 'insectivoro', temper: 'asustadizo', wary: 3, prey: [], pack: false, courage: 1, hungerMin: 10,
+  meat: size === 'pequeño' ? 2 : 1, meatItem: 'pescado', hide: 0, bone: 0, corpse: [name, plural],
+  size, type: 'animal', hd: size === 'pequeño' ? '1d8' : '1d4', hpAvg: size === 'pequeño' ? 4 : 2, init: 3,
+  speed: { land: 30, swim: 30 },
+  ac: size === 'pequeño' ? { total: 14, size: 1, dex: 3, touch: 14, flat: 11 } : { total: 15, size: 2, dex: 3, touch: 15, flat: 12 },
+  bab: 0, grapple: size === 'pequeño' ? -8 : -14,
+  attacks: [{ name: 'mordisco', verb: 'muerde', bonus: 0, dmg: '1d2-4', crit: [20, 2], dmgType: 'perforante' }],
+  space: size === 'pequeño' ? 5 : 2.5, reach: 0, special: [],
+  saves: { fort: 2, ref: 5, vol: 0 },
+  abilities: { fue: 4, des: 16, con: 10, int: 1, sab: 10, car: 2 },
+  skills: { esconderse: size === 'pequeño' ? 10 : 14, avistar: 4, nadar: 16 },
+  feats: [], cr: 1 / 8, treasure: 'ninguno', alignment: 'siempre neutral',
+  environment: 'agua', organization: 'solitario o banco (2–6)',
+  ...extra,
+});
+const RIVER = ['r', 'a', 'v'], STILL = ['l', 'z'], SEA = ['w'];
+
+Object.assign(CREATURES, {
+  trucha: fish('trucha', 'truchas', '#c96', 'diminuto', RIVER, ['gusano', 'mosca', 'mariposa'], 12),
+  salmon: fish('salmón', 'salmones', '#f86', 'pequeño', RIVER, ['camaron', 'mosca'], 15),
+  carpa: fish('carpa', 'carpas', '#ca6', 'pequeño', [...STILL, 'r'], ['gusano', 'caracol'], 12),
+  bagre: fish('bagre', 'bagres', '#875', 'pequeño', [...STILL, 'r'], ['gusano', 'rana', 'camaron'], 13),
+  anguila: fish('anguila', 'anguilas', '#664', 'diminuto', [...STILL, 'r'], ['gusano', 'camaron'], 14),
+  perca: fish('perca', 'percas', '#9b5', 'diminuto', ['l', 'r'], ['gusano', 'mosca', 'camaron'], 10),
+  lucio: fish('lucio', 'lucios', '#7a6', 'pequeño', ['l', 'r'], ['rana', 'mosca'], 16),
+  caballa: fish('caballa', 'caballas', '#6ac', 'diminuto', SEA, ['camaron', 'mejillon'], 11),
+  lubina: fish('lubina', 'lubinas', '#abc', 'pequeño', SEA, ['cangrejo', 'camaron'], 14),
+  bacalao: fish('bacalao', 'bacalaos', '#998', 'pequeño', SEA, ['mejillon', 'cangrejo'], 15),
+});
