@@ -1,7 +1,7 @@
 // Caza (fauna, fase 5): despiece de cadáveres (oficio Cazador) y comida de campamento. Datos puros.
 // BUTCHER[tamaño]: ms = duración del despiece con rango 0 (dnd.workMs), dc = CD de d20 + Cazador, lb = peso del
-// cadáver, hide/bone = cuero y hueso que da (la carne sale de `meat` de cada especie en creatures.js).
-// Si el despiece falla: la mitad de la carne y nada de cuero.
+// cadáver, hide/bone = piel y hueso que da (la carne sale de `meat` de cada especie en creatures.js).
+// Si el despiece falla: la mitad de la carne y nada de piel.
 export const BUTCHER = {
   diminuto: { ms: 3000, dc: 8, lb: 2, hide: 1, bone: 0 },
   pequeño: { ms: 6000, dc: 10, lb: 20, hide: 1, bone: 1 },

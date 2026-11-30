@@ -31,6 +31,10 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `R` | **correr** / dejar de correr (no se puede fatigado) |
 | `s` | activar o desactivar el **sigilo** |
 | `r` | robar a quien tengas al lado (pide la dirección) |
+| `x` | **mirar**: a la derecha, la lista de lo que ves (animales, gente, cosas en el suelo); un cursor que mueves con las direcciones te describe cada casilla (§5, Mirar) |
+| `X` | **leer la zona**: en qué bioma estás, qué agua hay cerca y, si sabes leerla, qué animales abundan y qué carnada hay aquí |
+| `e` | **inspeccionar** una casilla al lado (o la tuya con `.` o `5`): buscas carnada y lo que esté escondido ahí |
+| `a` | **atrapar** un bicho al lado tuyo (rana, cangrejo, mariposa, mosca) para carnada (pide la dirección) |
 | `c` | **trabajar**: talar un árbol, picar roca y montaña, o despiezar un cadáver al lado tuyo (pide la dirección) |
 | `C` | **fabricar**: pedernal, fogata, avivar el fuego, asar carne (§5) |
 | `z` | **descansar** junto a una fogata encendida / dejar de descansar |
@@ -44,7 +48,9 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `Esc` | cerrar la ventana abierta |
 
 ### Qué te dice el mapa (animaciones)
-- **Lo que estás trabajando parpadea**: el árbol o la roca que talas o picas se ilumina y se apaga mientras dura el trabajo. También ves parpadear lo que trabajan los demás.
+- **Lo que estás trabajando parpadea**: el árbol o la roca que talas o picas (o la casilla que inspeccionas) se ilumina y se apaga mientras dura el trabajo. También ves parpadear lo que trabajan los demás.
+- **Encontrar carnada destella en ámbar**: la casilla inspeccionada (o el bicho atrapado) se ilumina al encontrar algo; en gris si no hay nada o se escapa.
+- **Mirando** (`x`), la casilla del cursor se marca en azul.
 - **Destellos**: la casilla de quien recibe un golpe destella en **rojo**; un ataque fallado, en **gris**; quien cae al suelo, en **naranja**; quien muere, en **blanco**.
 - **Estados**: el símbolo de alguien **en el suelo** alterna con `↓`; **nadando**, con `~` azul; **bajo el agua** parpadea en azul oscuro; **derribado** alterna con `_`; **agarrado** parpadea en naranja; **en un árbol**, en verde; **envenenado o enfermo**, en verde claro (la casilla destella en verde al recibir veneno); el de alguien **descansando**, con `z` azul; el de alguien **exhausto**, con `~` gris; el de alguien **fatigado** parpadea en amarillo apagado. **Tu `@` parpadea en rojo** cuando te queda menos de un tercio de tus PG.
 - **El fuego titila**: una fogata encendida (`&`) cambia entre rojo, naranja y amarillo. Apagada queda **ceniza** (`,` gris).
@@ -134,6 +140,8 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Minero | Fuerza | picar roca y montaña más rápido y con menos fallos | picando |
 | Supervivencia | Sabiduría | fabricar pedernal, fogatas y asar carne con menos fallos | fabricando (`C`) |
 | Cazador | Sabiduría | despiezar cadáveres más rápido y con menos fallos | despiezando (`c`) |
+| Pesca | Sabiduría | atrapar bichos para carnada (y pescar, próximamente) | atrapando (`a`) |
+| Buscar | Inteligencia | encontrar carnada y lo escondido al inspeccionar una casilla | inspeccionando (`e`) |
 
 - **El rango** sube con la XP de la habilidad, con la misma tabla que el nivel: si entrenas una sola cosa, su rango es igual a tu nivel. Repartirte entre muchas cuesta más.
 - **La tirada**: d20 + rango + modificador de la característica. En Esconderse y Robar, la armadura y el escudo restan su penalizador.
@@ -156,8 +164,38 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 
 ### Cazador: despiezar
 - Un animal muerto deja su **cadáver**. Pulsa **`c`** y la dirección del cadáver para **despiezarlo**: necesitas llevar un **cuchillo de cazador** (+2) o una **daga** (más lenta y −2).
-- Tarda según su tamaño (diminuto 3 s, pequeño 6 s, mediano 15 s, grande 30 s, menos con más rangos) y tiras d20 + Cazador + Sabiduría contra 8 / 10 / 12 / 15. Si sale, a tus pies caen la **carne** de la especie, **cuero** y **hueso**; si falla, la mitad de la carne y el cuero se arruina.
+- Tarda según su tamaño (diminuto 3 s, pequeño 6 s, mediano 15 s, grande 30 s, menos con más rangos) y tiras d20 + Cazador + Sabiduría contra 8 / 10 / 12 / 15. Si sale, a tus pies caen la **carne** de la especie, **piel** y **hueso**; si falla, la mitad de la carne y la piel se arruina.
 - Los cadáveres grandes pesan mucho (un oso, 600 lb): despiézalos donde caen.
+
+### Mirar, leer la zona e inspeccionar
+- **Mirar** (`x`): a la derecha aparece la lista de lo que ves, del más cercano al más lejano, con su distancia y dirección. Mueve el cursor con las teclas de dirección, o salta de uno a otro con `Tab`/`Espacio`: la barra de abajo te dice qué hay en esa casilla (el terreno y qué se puede hacer en él, quién está y cómo —huye, avisa, hostil, herido en el suelo, nadando…— y qué hay en el suelo). `Esc` o `x` para salir. Mirar no gasta tiempo.
+- **Leer la zona** (`X`): siempre te dice el **bioma** y el **agua cercana** (mar, lago, río, arroyo, charco). Además tiras d20 + Supervivencia + Sabiduría contra 10: si sale, sabes qué animales y bichos viven aquí y si **abundan**, **hay**, **escasean** o **casi no queda** ninguno (lo que se ha cazado se nota), y qué **carnada** se encuentra en tu casilla. Gasta un asalto y cansa un poco.
+- **Inspeccionar** (`e` y una dirección, o `.`/`5` para tu casilla): pasas unos segundos (6 s sin práctica, menos con rangos de Buscar) revisando la casilla. Moverte o pelear lo interrumpe. Si alguien estaba **escondido** ahí, lo descubres. Y quizá encuentras **carnada**: tiras d20 + Buscar + Inteligencia contra la dificultad de lo que haya.
+
+| Dónde | Qué puedes encontrar |
+|---|---|
+| hierba (bosque) | gusanos, caracoles |
+| pasto (pradera) | gusanos, alguna mariposa |
+| flores | mariposas, gusanos |
+| pasto seco (sabana) | poco: algún gusano o mosca |
+| musgo (taiga) | gusanos, caracoles |
+| junto a un árbol, conífera o acacia | caracoles, moscas |
+| barro (pantano) | gusanos, caracoles, alguna rana |
+| juncos | caracoles, ranas, moscas |
+| orilla de agua dulce (lago, río, arroyo, charco) o el agua misma | camarones, caracoles, ranas, gusanos |
+| orilla del mar o el mar | mejillones, cangrejos, camarones |
+| arena, nieve, hielo, roca | nada |
+
+| Carnada | Dificultad para encontrarla |
+|---|---|
+| gusano | 8 |
+| caracol, mejillón | 10 |
+| camarón | 12 |
+| rana, cangrejo | 13 |
+| mosca, mariposa | 14 |
+
+- **Atrapar** (`a` y una dirección): algunos bichos andan a la vista y huyen si te acercas: **ranas** (`'` verde, junto al agua dulce y en el pantano), **cangrejos** (`x` rojo, en la costa), **mariposas** (`` ` `` rosa, en praderas y bosques) y **moscas** (`` ` `` gris, en pantanos y sabanas). Acércate y tira d20 + Pesca + Sabiduría contra su CA de toque (ranas y mariposas 16, cangrejos 14, moscas 18). Si sale, va a tu inventario como carnada; si no, se escapa. Gasta un asalto y cansa un poco.
+- La **carnada** no se pudre y se apila. Sirve para pescar (próximamente).
 
 ### Supervivencia: fabricar, fogata y descanso
 - Pulsa **`C`** para abrir el menú de fabricación: cada receta dice qué materiales pide y cuántos llevas. Fabricar tira d20 + Supervivencia + Sabiduría contra la dificultad y gasta un asalto.
@@ -340,8 +378,10 @@ La munición viene en pilas (`20 flechas`).
 | Tronco | 10 lb | talando |
 | Piedra | 5 lb | picando roca o montaña |
 | Pedernal | 1 lb | fabricándolo con 2 piedras (`C`) |
-| Cuero | 3 lb | despiezando (si el despiece sale bien) |
+| Piel | 3 lb | despiezando (si el despiece sale bien) |
 | Hueso | 1 lb | despiezando |
+
+**Carnada** (no se pudre, se apila; 0,05 lb): gusano, caracol, rana, mosca, mariposa, camarón, mejillón y cangrejo. Se encuentra inspeccionando (`e`) o atrapando bichos (`a`).
 
 **Comida** (se pudre, también encima): **carne cruda** (1 lb, despiezando; se pudre a los 30 min) y **carne asada** (1 lb, asando carne en la fogata; dura 3 h). Los **cadáveres** se pudren a los 20 min.
 
@@ -361,6 +401,18 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 | Desierto | camellos, víboras, hienas, ratas |
 | Pantano | cocodrilos, víboras, ratas, jabalíes |
 | Paso de montaña | lobos, osos pardos, conejos |
+
+**Bichos** (aparte: no le quitan sitio a los animales, tienen su propio número por zona):
+
+| Bioma | Bichos |
+|---|---|
+| Bosque templado | mariposas, moscas, ranas (cerca del agua dulce), cangrejos (en la costa) |
+| Taiga | moscas, ranas (cerca del agua dulce), cangrejos (en la costa) |
+| Tundra | moscas, cangrejos (en la costa) |
+| Pradera | mariposas, moscas, ranas (cerca del agua dulce), cangrejos (en la costa) |
+| Sabana | moscas, mariposas, cangrejos (en la costa) |
+| Desierto | moscas, cangrejos (en la costa) |
+| Pantano | ranas, moscas, cangrejos (en la costa) |
 
 **Los animales no atacan porque sí**: cada uno tiene su carácter y solo pelea por hambre, por defender su territorio, para defenderse o cuando ve una presa fácil.
 
@@ -382,6 +434,10 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 | Camello | `u` (arena) | 19 | 13 | mordisco +0, 1d4 | 50 | 1 | pasto | defensivo |
 | Cocodrilo | `:` | 22 | 15 | mordisco +6, 1d8+6 | 20 | 2 | carne | depredador: va por personas heridas |
 | Kobold | `k` | 4 | 15 | lanza +1, 1d6−1 | 30 | 1/4 | — | monstruo hostil: ataca a las personas que ve |
+| Rana | `'` (verde) | 1 | 16 | — | 20, nada | 1/10 | bichos | bicho: huye; atrápala para carnada |
+| Cangrejo | `x` (rojo) | 1 | 18 | pinza (inofensiva) | 15, nada | 1/10 | bichos | bicho: huye; atrápalo para carnada |
+| Mariposa | `` ` `` (rosa) | 1 | 16 | — | 30, vuela | 1/10 | néctar | bicho: huye; atrápala para carnada |
+| Mosca | `` ` `` (gris) | 1 | 18 | — | 40, vuela | 1/10 | carroña | bicho: huye; atrápala para carnada |
 
 **Cómo se comportan:**
 - **Hambre**: los animales se van poniendo hambrientos con el tiempo. Los herbívoros pastan en la hierba; los carnívoros, con hambre, **cazan** a sus presas (los lobos a ciervos, conejos, jabalíes y ratas; el oso también caza).
@@ -409,7 +465,7 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 ## 9. Comandos (moderadores y administradores) y arena de pruebas
 Los **moderadores** y **administradores** tienen comandos que se escriben en el chat. Casi todos se pueden usar sobre otro jugador conectado agregando `@nombre` (por ejemplo `/heal @Ana` o `/tp 100 200 @Ana`); sin `@`, actúan sobre ti. Un moderador no puede usarlos sobre otro moderador ni sobre un administrador. Los jugadores comunes no tienen comandos.
 
-La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra con columnas, un estanque, juncos, árboles, rocas, un macizo de montaña para picar y un pasillo estrecho. Se reinicia cada vez que se levanta (hay que registrarse de nuevo) y allí **todos son administradores**.
+La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra con columnas, un estanque, juncos, árboles, rocas, un macizo de montaña para picar, hierba, barro y una poza de agua salada (para inspeccionar y buscar carnada) y un pasillo estrecho. Los bichos no aparecen solos en la arena: tráelos con `/spawn rana` (o `cangrejo`, `mariposa`, `mosca`). Se reinicia cada vez que se levanta (hay que registrarse de nuevo) y allí **todos son administradores**.
 
 | Comando | Rol | Efecto |
 |---|---|---|

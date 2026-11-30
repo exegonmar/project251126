@@ -194,12 +194,30 @@ const FORMAT = {
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
     return e.ok
       ? { kind: 'hit', text: `Despiezas el ${e.tile} (${tirada}): ${got}, a tus pies.` }
-      : { kind: 'miss', text: `Despiezas mal el ${e.tile} (${tirada}): solo sacas ${got}; el cuero se arruina.` };
+      : { kind: 'miss', text: `Despiezas mal el ${e.tile} (${tirada}): solo sacas ${got}; la piel se arruina.` };
   },
   meal: (e) => ({
     kind: 'info',
     text: `Comes ${itemName(e.base)} junto al fuego: ${e.mins} min de descanso de campamento (curas más rápido).${e.raw ? ' Estaba cruda…' : ''}`,
   }),
+  // Pesca, fase 1: inspeccionar (tecla e, Buscar), atrapar critters (tecla a, Pesca) y leer la zona (tecla X).
+  forage(e) {
+    if (e.item) return { kind: 'hit', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): encuentras ${itemName(e.item)}.` };
+    if (e.missed) return { kind: 'miss', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): algo se mueve, pero se te escapa.` };
+    return { kind: 'info', text: `Inspeccionas (${e.tile}): no encuentras nada que sirva de carnada.` };
+  },
+  catch: (e, v) => (v === e.a
+    ? { kind: 'hit', text: `Atrapas ${e.bName} (Pesca ${tirada(e)}): tienes ${itemName(e.item)} para carnada.` }
+    : { kind: 'info', text: `${cap(e.aName)} atrapa ${e.bName}.` }),
+  catchFail: (e, v) => (v === e.a
+    ? { kind: 'miss', text: `Se te escapa ${e.bName} (Pesca ${tirada(e)}).` }
+    : null),
+  survey(e) {
+    const where = `${e.biome ? cap(e.biome) : 'Terreno sin bioma (arena)'}; agua cerca: ${e.waters.length ? e.waters.join(', ') : 'ninguna'}`;
+    if (!e.ok) return { kind: 'miss', text: `Lees la zona. ${where}. No sacas mucho más en claro (Supervivencia ${tirada(e)}).` };
+    const life = e.life.length ? e.life.map(([n, a]) => `${n}: ${a}`).join(', ') : 'nada que se note';
+    return { kind: 'info', text: `Lees la zona (Supervivencia ${tirada(e)}). ${where}. Fauna: ${life}. Carnada aquí: ${e.bait.length ? e.bait.join(', ') : 'ninguna'}.` };
+  },
   // Agotamiento (rules/load.js): cambios de estado. Los demás solo ven cuando alguien queda exhausto.
   fatigue(e, v) {
     if (v !== e.a) return e.state === 2 ? { kind: 'info', text: `${cap(e.aName)} se tambalea, exhausto.` } : null;

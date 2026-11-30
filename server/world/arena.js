@@ -1,5 +1,5 @@
 // Arena de pruebas (`npm run arena`): círculo de piedra de un solo chunk con obstáculos para probar
-// combate, FOV, persecución y oficios (árboles, rocas, montaña). Función pura (mismo resultado siempre), como chunk.js.
+// combate, FOV, persecución, oficios (árboles, rocas, montaña) y pesca (estanque, poza salada, hierba, barro). Función pura (mismo resultado siempre), como chunk.js.
 import { CHUNK } from './generate.js';
 
 export const ARENA_SIZE = CHUNK; // 64×64 m: un chunk (debe ser múltiplo de CHUNK)
@@ -16,6 +16,10 @@ function tileAt(x, y) {
   }
   if (Math.hypot(x - 44, y - 20) <= 3.5) return 'l';                  // estanque: bloquea el paso, no la vista
   if (x >= 14 && x <= 20 && y >= 38 && y <= 44) return 'u';           // juncos: caminables, tapan la vista
+  // Pesca: hierba y barro para inspeccionar (e) y una poza de agua salada (mejillones, cangrejos en la orilla).
+  if (x >= 30 && x <= 36 && y >= 12 && y <= 16) return 'g';
+  if (x >= 14 && x <= 20 && y >= 35 && y <= 37) return 'b';
+  if (Math.hypot(x - 44, y - 40) <= 2.5) return 'w';
   if ((x === 20 && y === 17) || (x === 23 && y === 15) || (x === 18 && y === 21)) return 't'; // árboles
   // Oficios (tecla c): bosquecillo, rocas sueltas y un macizo de montaña para picar.
   if (x >= 8 && x <= 12 && y >= 26 && y <= 30 && (x + y) % 2 === 0) return 't';

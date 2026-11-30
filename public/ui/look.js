@@ -1,0 +1,81 @@
+// Mirar (tecla x, estilo CDDA): lista lateral de lo que se ve (criaturas, jugadores y montones, el más cercano
+// primero) y un cursor libre que describe la casilla en la barra de estado. Solo cliente: usa lo que ya llegó
+// (tiles del catálogo, entidades con su `mood`, estados y objetos de los montones). Como el apuntado, marca la casilla
+// (marks()) en lugar de tapar el mapa; `side` pide que el panel de la lista vaya a la derecha.
+//
+// ctx: { me() → {x, y}, things() → entidades visibles (sin uno mismo), tile(x, y) → tile del catálogo o undefined,
+//        seen(x, y), known(x, y) (visible ahora / visto alguna vez), catalog() }
+import { dirOf, esc } from './keys.js';
+
+const dist = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+const COMPASS = { '0,-1': 'N', '1,-1': 'NE', '1,0': 'E', '1,1': 'SE', '0,1': 'S', '-1,1': 'SO', '-1,0': 'O', '-1,-1': 'NO' };
+const towards = (me, p) => COMPASS[`${Math.sign(p.x - me.x)},${Math.sign(p.y - me.y)}`] ?? 'aquí';
+// Estados de una entidad que se nombran (los mismos que anima STATUS en client.js).
+const STATES = [
+  ['down', 'en el suelo'], ['hidden', 'oculto'], ['under', 'bajo el agua'], ['grappled', 'agarrado'], ['prone', 'derribado'],
+  ['swim', 'nadando'], ['tree', 'en un árbol'], ['sick', 'enfermo'], ['resting', 'descansando'], ['running', 'corriendo'],
+];
+const MOODS = { hostil: 'hostil', alerta: 'avisa', huye: 'huye' };
+
+function entText(p, catalog) {
+  if (p.kind === 'pile') {
+    const it = (p.items ?? []).map((i) => (i.qty > 1 ? `${i.qty} ${catalog[i.base]?.plural ?? catalog[i.base]?.name}` : catalog[i.base]?.name));
+    return `en el suelo: ${it.join(', ')}`;
+  }
+  const st = STATES.filter(([k]) => p[k]).map(([, t]) => t);
+  if (p.mood) st.unshift(MOODS[p.mood] ?? p.mood);
+  if (p.tired) st.push(p.tired === 2 ? 'exhausto' : 'fatigado');
+  if (p.work) st.push('trabajando');
+  if (p.ghost) st.push('fantasma');
+  return `${p.name}${p.kind === 'player' ? ' (jugador)' : ''}${st.length ? ` (${st.join(', ')})` : ''}`;
+}
+
+// Lo que se hace en un tile (oficios y si se pisa).
+function tileText(t) {
+  const out = [t.name];
+  if (t.work) out.push(`se puede ${t.work.verb} con ${t.work.tool}`);
+  if (!t.walkable) out.push('no se pisa');
+  return out.join(', ');
+}
+
+export function lookView(ctx) {
+  const me = ctx.me();
+  const list = ctx.things().sort((a, b) => dist(me, a) - dist(me, b));
+  const cur = { x: me.x, y: me.y };
+  let idx = -1;
+
+  const describe = (x, y) => {
+    if (!ctx.known(x, y)) return 'no conoces ese lugar';
+    const t = ctx.tile(x, y);
+    const parts = [t ? tileText(t) : '¿?'];
+    if (!ctx.seen(x, y)) return `${parts[0]} (de memoria)`;
+    if (x === me.x && y === me.y) parts.unshift('tú');
+    for (const p of list) if (p.x === x && p.y === y) parts.push(entText(p, ctx.catalog()));
+    return parts.join(' · ');
+  };
+
+  return {
+    side: true,
+    onKey(e) {
+      if (e.key === 'Escape' || e.key === 'x') return 'close';
+      if ((e.key === 'Tab' || e.key === ' ') && list.length) {
+        idx = (idx + (e.shiftKey ? list.length - 1 : 1)) % list.length;
+        [cur.x, cur.y] = [list[idx].x, list[idx].y];
+        return;
+      }
+      const d = dirOf(e);
+      if (d) [cur.x, cur.y] = [cur.x + d[0], cur.y + d[1]];
+    },
+    marks: () => new Map([[`${cur.x},${cur.y}`, 'look-cur']]),
+    hint: () => `Mirar (${cur.x},${cur.y}): ${describe(cur.x, cur.y)} — Tab/Espacio: siguiente · hjkl yubn / flechas / numpad: mover · Esc/x: salir`,
+    render() {
+      const rows = list.map((p, i) => {
+        const sel = p.x === cur.x && p.y === cur.y;
+        const glyph = `<span style="color:${esc(p.color)}">${esc(p.glyph)}</span>`;
+        const line = `${glyph} ${esc(entText(p, ctx.catalog()))} — ${dist(me, p)} m ${towards(me, p)}`;
+        return `<div class="${sel ? 'look-sel' : ''}">${i === idx ? '>' : ' '} ${line}</div>`;
+      });
+      return `<div class="menu-title">A la vista</div>${rows.join('') || '<div class="menu-empty">Nada a la vista.</div>'}`;
+    },
+  };
+}

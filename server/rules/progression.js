@@ -38,11 +38,13 @@ export const SKILLS = {
   trepar:          { name: 'Trepar', ab: 'fue', armor: true, group: 'Movimiento' },
   esconderse:      { name: 'Esconderse', ab: 'des', armor: true, group: 'Sigilo' },
   robar:           { name: 'Robar', ab: 'des', armor: true, group: 'Criminalidad' },
+  buscar:          { name: 'Buscar', ab: 'int', group: 'Percepción' },     // inspeccionar casillas (tecla e): carnada y ocultos
   // Oficios: se usan trabajando el mundo (tecla c) con la herramienta del tile (`work` en world/tiles.js).
   lenador:         { name: 'Leñador', ab: 'fue', group: 'Oficios' },
   minero:          { name: 'Minero', ab: 'fue', group: 'Oficios' },
   supervivencia:   { name: 'Supervivencia', ab: 'sab', group: 'Oficios' }, // fabricar (tecla C, RECIPES)
   cazador:         { name: 'Cazador', ab: 'sab', group: 'Oficios' },       // despiezar cadáveres (tecla c, con cuchillo)
+  pescador:        { name: 'Pesca', ab: 'sab', group: 'Oficios' },         // atrapar critters (tecla a); pescar (fase 2)
 };
 // Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
 // lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).

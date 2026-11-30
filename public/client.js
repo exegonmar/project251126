@@ -8,6 +8,7 @@ import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu } from './ui/
 import { targetView } from './ui/target.js';
 import { menu } from './ui/menu.js';
 import { craftMenu } from './ui/craft.js';
+import { lookView } from './ui/look.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -53,7 +54,7 @@ const phase = () => Math.floor(Date.now() / FRAME_MS);
 const blink = () => phase() % 2 === 1;
 // Destellos en una casilla (golpe, fallo, caída, muerte; mensaje fx.flash): "x,y" -> {cls, until}.
 const flashes = new Map();
-const FLASH_MS = { hit: 300, miss: 250, down: 700, death: 900, poison: 600 };
+const FLASH_MS = { hit: 300, miss: 250, down: 700, death: 900, poison: 600, found: 600 };
 // Estados que alternan el glifo de una entidad (orden = prioridad; agregar un estado = una fila).
 // when(p, mine): p = entidad, mine = es el propio jugador. glyph: el que alterna (null = el mismo); cls: clase CSS.
 const STATUS = [
@@ -327,12 +328,15 @@ function render() {
   const flags = cond + working + resting + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
     + (s?.ghost ? '<span class="log-death">[FANTASMA]</span> ' : self?.down ? '<span class="log-death">[EN EL SUELO]</span> ' : '');
   $('status').innerHTML = `${esc(me.name)}  ${hp}${flags} (${me.x},${me.y})   `
-    + esc(overlay?.hint?.() ?? 'mover: hjkl yubn (mantener) · c: talar/picar/despiezar · C: fabricar · z: descansar · R: correr · !: combate · s: sigilo · r: robar · f/F: disparar/arrojar · g: recoger · d: soltar · w/W: empuñar/ponerse · i: inventario · @: hoja · t: chat');
+    + esc(overlay?.hint?.() ?? 'mover: hjkl yubn (mantener) · x: mirar · X: leer la zona · e: inspeccionar · a: atrapar · c: talar/picar/despiezar · C: fabricar · z: descansar · R: correr · !: combate · s: sigilo · r: robar · f/F: disparar/arrojar · g: recoger · d: soltar · w/W: empuñar/ponerse · i: inventario · @: hoja · t: chat');
   $('players').innerHTML = online
     .map((name) => `<li class="${name === me.name ? 'me' : ''}">@ ${esc(name)}</li>`).join('');
 
-  $('overlay').hidden = !overlay || !!overlay.marks; // el apuntado no tapa el mapa
-  if (overlay && !overlay.marks) $('overlay').innerHTML = overlay.render();
+  // El apuntado no tapa el mapa; mirar (side) muestra su lista a la derecha.
+  const panel = overlay && (!overlay.marks || overlay.side);
+  $('overlay').hidden = !panel;
+  $('overlay').className = overlay?.side ? 'side' : '';
+  if (panel) $('overlay').innerHTML = overlay.render();
 }
 
 // ---------- Ventanas ----------
@@ -357,20 +361,31 @@ const ui = {
 };
 
 // Pide una dirección (vi / flechas / numpad) sin tapar el mapa: ventana con marks() y hint().
-function directionPrompt(title, onDir) {
+// self: también se puede elegir la propia casilla (. / 5 / numpad 5).
+function directionPrompt(title, onDir, self = false) {
   return {
     onKey(e) {
       if (e.key === 'Escape') return 'close';
-      const d = dirOf(e);
+      const d = self && (e.key === '.' || e.key === '5' || e.code === 'Numpad5') ? [0, 0] : dirOf(e);
       if (!d) return;
       onDir(d[0], d[1]);
       return 'close';
     },
     marks: () => new Map(),
-    hint: () => `${title} (hjkl yubn / flechas / numpad · Esc: cancelar)`,
+    hint: () => `${title} (hjkl yubn / flechas / numpad${self ? ' · . / 5: aquí' : ''} · Esc: cancelar)`,
     render: () => '',
   };
 }
+
+// Lo que necesita mirar (ui/look.js): lo visible y la memoria del mapa.
+const lookCtx = {
+  me: () => ents.get(selfId),
+  things: () => [...ents.values()].filter((p) => p.id !== selfId && visible.has(p.y * worldW + p.x)),
+  tile: (x, y) => (x >= 0 && y >= 0 && x < worldW && y < worldH ? tileset[tileAt(x, y)] : undefined),
+  seen: (x, y) => visible.has(y * worldW + x),
+  known: (x, y) => x >= 0 && y >= 0 && x < worldW && y < worldH && (visible.has(y * worldW + x) || memory.has(y * worldW + x)),
+  catalog: () => catalog,
+};
 
 // Lo que necesita el apuntado: dónde estoy, a quién puedo apuntar (vivos visibles, el más cercano primero).
 const aimCtx = {
@@ -424,6 +439,11 @@ const MAP_KEYS = {
     ? directionPrompt(`¿Dónde: ${r.name.toLowerCase()}?`, (dx, dy) => send({ t: 'craft', key: r.key, dx, dy }))
     : send({ t: 'craft', key: r.key })))),
   z: () => send({ t: 'rest' }),
+  // Pesca, fase 1: mirar (cursor y lista, solo cliente), leer la zona, inspeccionar una casilla y atrapar critters.
+  x: () => ui.open(lookView(lookCtx)),
+  X: () => send({ t: 'survey' }),
+  e: () => ui.open(directionPrompt('¿Inspeccionar qué casilla? (busca carnada y lo que esté oculto)', (dx, dy) => send({ t: 'search', dx, dy }), true)),
+  a: () => ui.open(directionPrompt('¿Atrapar en qué dirección? (ranas, cangrejos, mariposas, moscas)', (dx, dy) => send({ t: 'catch', dx, dy }))),
   f: () => ui.aim('fire'),
   F: () => ui.open(throwMenu(ui)),
 };

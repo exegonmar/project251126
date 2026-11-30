@@ -24,7 +24,9 @@ import * as dnd from '../rules/dnd.js';
 import { SNEAK_RANGE, STUDY_ROUNDS, WINDED_ROUNDS, RUN_XP } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT } from '../rules/recipes.js';
 import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, TREES, CLIMB_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
-import { FAUNA, FAUNA_MAX, FAUNA_R, SPAWN_MIN, SPAWN_MAX, SPAWN_MS, DESPAWN_R, DESPAWN_MS, SAFE_R } from '../rules/fauna.js';
+import { FAUNA, FAUNA_MAX, FAUNA_R, SPAWN_MIN, SPAWN_MAX, SPAWN_MS, DESPAWN_R, DESPAWN_MS, SAFE_R, CRITTERS, CRITTER_MAX, NEAR_R } from '../rules/fauna.js';
+import { BAIT, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, abundance, SEA, FRESH } from '../rules/fishing.js';
+import { BIOME_NAMES } from '../world/generate.js';
 
 export const FOV_RADIUS = 20; // metros (tiles)
 
@@ -1149,11 +1151,25 @@ function step(world, eid, dx, dy) {
 const dangerous = (kind) => CREATURES[kind].temper !== 'asustadizo' && CREATURES[kind].diet !== 'herbivoro';
 const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
-// Puebla alrededor de los jugadores y quita lo que quedó lejos de todos. Cada SPAWN_MS por jugador vivo, si tiene
-// menos de FAUNA_MAX criaturas a FAUNA_R, prueba una casilla del anillo SPAWN_MIN–SPAWN_MAX que nadie vea y hace
-// aparecer un grupo de una especie del bioma de esa casilla (FAUNA), sorteada según cuántas quedan disponibles en
-// la ecología del área: ⌊n⌋ − las que ya andan vivas de esa área. pop(cx, cy) = área de server/ecology.js (la
-// pasa game.js). En la arena biomeAt es null: no aparece nada solo. Devuelve las criaturas a borrar.
+// ¿Hay alguno de los tiles `ids` (string de ids) a ≤ r casillas de (x, y)?
+export function nearTile(x, y, ids, r) {
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (ids.includes(tileAt(x + dx, y + dy))) return true;
+  return false;
+}
+const isCritter = (kind) => !!CREATURES[kind].bait;
+// Grupos que aparecen por separado, cada uno con su tabla y su tope a FAUNA_R de cada jugador (pesca, fase 1: los
+// critters tienen su propio cupo y no le quitan sitio a la fauna).
+const SPAWN_GROUPS = [
+  { table: FAUNA, max: FAUNA_MAX, member: (kind) => !isCritter(kind) },
+  { table: CRITTERS, max: CRITTER_MAX, member: isCritter },
+];
+
+// Puebla alrededor de los jugadores y quita lo que quedó lejos de todos. Cada SPAWN_MS por jugador vivo y por grupo
+// (SPAWN_GROUPS), si tiene menos de `max` criaturas del grupo a FAUNA_R, prueba una casilla del anillo
+// SPAWN_MIN–SPAWN_MAX que nadie vea y hace aparecer un grupo de una especie del bioma de esa casilla (su tabla, con
+// `near` cumplido), sorteada según cuántas quedan disponibles en la ecología del área: ⌊n⌋ − las que ya andan vivas
+// de esa área. pop(cx, cy) = área de server/ecology.js (la pasa game.js). En la arena biomeAt es null: no aparece
+// nada solo. Devuelve las criaturas a borrar.
 export function faunaSystem(world, now, pop) {
   const players = query(world, [Player, Position]), creatures = query(world, [Creature, Position]), gone = [];
   for (const c of creatures) {
@@ -1165,33 +1181,37 @@ export function faunaSystem(world, now, pop) {
   for (const p of players) {
     if (hasComponent(world, p, Ghost) || now < (world.faunaAt.get(p) ?? 0)) continue;
     world.faunaAt.set(p, now + SPAWN_MS);
-    if (creatures.filter((c) => dist(c, p) <= FAUNA_R).length >= FAUNA_MAX) continue;
-    const ang = Math.random() * 2 * Math.PI, r = SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN);
-    const x = Math.round(Position.x[p] + r * Math.cos(ang)), y = Math.round(Position.y[p] + r * Math.sin(ang));
-    if (!isWalkable(x, y) || isOccupied(world, x, y)) continue;
-    if (players.some((q) => world.vision.get(q)?.has(y * gameMap.width + x))) continue; // que no aparezca a la vista
-    const table = FAUNA[biomeAt(x, y)];
-    if (!table) continue;
-    const safe = Math.max(Math.abs(x - gameMap.spawn.x), Math.abs(y - gameMap.spawn.y)) <= SAFE_R;
-    const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK), area = pop(cx, cy);
-    const live = {};
-    for (const c of creatures) if (Creature.areaX[c] === cx && Creature.areaY[c] === cy) live[Creature.kind[c]] = (live[Creature.kind[c]] ?? 0) + 1;
-    const rows = table
-      .filter((row) => !safe || !dangerous(row.kind))
-      .map((row) => ({ ...row, avail: Math.floor(area.n[row.kind] ?? 0) - (live[row.kind] ?? 0) }))
-      .filter((row) => row.avail > 0);
-    let roll = Math.random() * rows.reduce((t, row) => t + row.avail, 0), pick = null;
-    for (const row of rows) if ((roll -= row.avail) < 0) { pick = row; break; }
-    if (!pick) continue;
-    for (let i = Math.min(randInt(...pick.group), pick.avail); i > 0; i--) {
-      const pos = freeTileNear(world, x, y, 4);
-      if (!pos) break;
-      const c = spawnCreature(world, pick.kind, pos.x, pos.y);
-      Creature.areaX[c] = cx;
-      Creature.areaY[c] = cy;
-    }
+    for (const g of SPAWN_GROUPS) spawnNear(world, p, players, creatures, g, pop);
   }
   return gone;
+}
+
+function spawnNear(world, p, players, creatures, g, pop) {
+  if (creatures.filter((c) => g.member(Creature.kind[c]) && dist(c, p) <= FAUNA_R).length >= g.max) return;
+  const ang = Math.random() * 2 * Math.PI, r = SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN);
+  const x = Math.round(Position.x[p] + r * Math.cos(ang)), y = Math.round(Position.y[p] + r * Math.sin(ang));
+  if (!isWalkable(x, y) || isOccupied(world, x, y)) return;
+  if (players.some((q) => world.vision.get(q)?.has(y * gameMap.width + x))) return; // que no aparezca a la vista
+  const table = g.table[biomeAt(x, y)];
+  if (!table) return;
+  const safe = Math.max(Math.abs(x - gameMap.spawn.x), Math.abs(y - gameMap.spawn.y)) <= SAFE_R;
+  const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK), area = pop(cx, cy);
+  const live = {};
+  for (const c of creatures) if (Creature.areaX[c] === cx && Creature.areaY[c] === cy) live[Creature.kind[c]] = (live[Creature.kind[c]] ?? 0) + 1;
+  const rows = table
+    .filter((row) => (!safe || !dangerous(row.kind)) && (!row.near || nearTile(x, y, row.near, NEAR_R)))
+    .map((row) => ({ ...row, avail: Math.floor(area.n[row.kind] ?? 0) - (live[row.kind] ?? 0) }))
+    .filter((row) => row.avail > 0);
+  let roll = Math.random() * rows.reduce((t, row) => t + row.avail, 0), pick = null;
+  for (const row of rows) if ((roll -= row.avail) < 0) { pick = row; break; }
+  if (!pick) return;
+  for (let i = Math.min(randInt(...pick.group), pick.avail); i > 0; i--) {
+    const pos = freeTileNear(world, x, y, 4);
+    if (!pos) break;
+    const c = spawnCreature(world, pick.kind, pos.x, pos.y);
+    Creature.areaX[c] = cx;
+    Creature.areaY[c] = cy;
+  }
 }
 
 // Moribundos (PG < 0): pierden 1 PG por asalto salvo que se estabilicen (10 %); a −10 mueren.
@@ -1477,15 +1497,22 @@ export function workOf(world, x, y) {
   const c = CREATURES[ITEMS[corpse.base].kind], b = BUTCHER[c.size];
   return { skill: 'cazador', tool: 'cuchillo', verb: 'despiezar', dc: b.dc, ms: b.ms, corpse, name: ITEMS[corpse.base].name };
 }
+// Inspeccionar la casilla (x, y) (tecla e, pesca fase 1): un trabajo sin herramienta que tira Buscar al terminar.
+const searchOf = () => ({ skill: 'buscar', verb: 'inspeccionar', ms: SEARCH_MS, search: true });
+// El trabajo en curso de eid (inspeccionar o el oficio de la casilla), o undefined.
+const currentWork = (world, eid) => (Working.search[eid] ? searchOf() : workOf(world, Working.x[eid], Working.y[eid]));
+// Verbo del trabajo en curso (barra de estado del cliente: TALANDO, INSPECCIONANDO…).
+export const workVerb = (world, eid) => currentWork(world, eid)?.verb ?? 'trabajar';
 // Nombre de lo que se trabaja en (x, y): el tile, o el cadáver.
 const workName = (w, x, y) => w.name ?? TILES[tileAt(x, y)].name;
 
-// Empieza a trabajar el tile adyacente (x, y): tala, pica… (tecla c). Dura dnd.workMs según el rango del
-// oficio; moverse o pelear lo interrumpe (stopWork). Devuelve el evento `workStart` o un texto de error.
-export function startWork(world, eid, x, y, now) {
-  const w = workOf(world, x, y);
+// Empieza a trabajar el tile (x, y): tala, pica… (tecla c), o lo inspecciona si `search` (tecla e). Dura
+// dnd.workMs según el rango de la habilidad; moverse o pelear lo interrumpe (stopWork). Devuelve el evento
+// `workStart` o un texto de error.
+export function startWork(world, eid, x, y, now, search = false) {
+  const w = search ? searchOf() : workOf(world, x, y);
   if (!w) return 'Ahí no hay nada que trabajar (árboles, rocas, montaña, cadáveres).';
-  const tool = bestTool(Inventory.items[eid], w.tool);
+  const tool = w.tool ? bestTool(Inventory.items[eid], w.tool) : {};
   if (!tool) return `Necesitas un ${w.tool} para ${w.verb}.`;
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
   if (fatigueState(Actor.stats[eid]) === 2) return 'Estás exhausto: no puedes trabajar. Descansa junto a una fogata (z).';
@@ -1496,6 +1523,7 @@ export function startWork(world, eid, x, y, now) {
   Working.x[eid] = x;
   Working.y[eid] = y;
   Working.until[eid] = now + ms;
+  Working.search[eid] = search;
   world.dirty.add(eid); // los que lo ven reciben `work` (el tile trabajado parpadea)
   world.dirtySelf.add(eid);
   return { type: 'workStart', a: eid, verb: w.verb, tile: workName(w, x, y), secs: Math.round(ms / 100) / 10, private: true };
@@ -1520,8 +1548,13 @@ export function workSystem(world, now) {
     removeComponent(world, eid, Working);
     world.dirty.add(eid);
     world.dirtySelf.add(eid);
-    const x = Working.x[eid], y = Working.y[eid], w = workOf(world, x, y), tool = w && bestTool(Inventory.items[eid], w.tool);
+    const x = Working.x[eid], y = Working.y[eid], w = currentWork(world, eid), tool = w && (w.tool ? bestTool(Inventory.items[eid], w.tool) : {});
     if (!canAct(world, eid) || !w || !tool) continue;
+    if (w.search) { // inspeccionar: la tirada depende de lo que haya (search)
+      tire(world, eid, dnd.workMs(w.ms, dnd.ranks(Actor.stats[eid], w.skill)) / 1000 / FATIGUE.workSecs, events);
+      events.push(...search(world, eid, x, y));
+      continue;
+    }
     const s = Actor.stats[eid], bonus = dnd.skillBonus(s, gear(world, eid), w.skill) + (tool.toolBonus ?? 0);
     const roll = dnd.d20(), ok = roll + bonus >= w.dc;
     trainSkill(world, eid, w.skill, dnd.rollXp(w.dc - bonus, ok), events);
@@ -1532,7 +1565,7 @@ export function workSystem(world, now) {
       events.push({
         type: 'butcher', a: eid, aName: label(world, eid), tile, ok, ...check, pile: pileAt(world, x, y), corpseId: w.corpse.id,
         px: Position.x[eid], py: Position.y[eid],
-        yields: { carne: ok ? c.meat : Math.floor(c.meat / 2), cuero: ok ? b.hide : 0, hueso: b.bone },
+        yields: { carne: ok ? c.meat : Math.floor(c.meat / 2), piel: ok ? b.hide : 0, hueso: b.bone },
       });
       continue;
     }
@@ -1546,6 +1579,94 @@ export function workSystem(world, now) {
       item: w.item, qty: w.qty, into: spent ? w.into : null, px: Position.x[eid], py: Position.y[eid],
     });
   }
+  return events;
+}
+
+// ---------- Pesca, fase 1: inspeccionar, atrapar critters y leer la zona ----------
+// Sortea de una lista [[valor, peso]] (rules/fishing.js).
+function weighted(list) {
+  let roll = Math.random() * list.reduce((t, [, w]) => t + w, 0);
+  for (const [v, w] of list) if ((roll -= w) < 0) return v;
+  return null;
+}
+
+// Inspección terminada de (x, y): descubre a quien esté oculto ahí y busca carnada. Sale un critter de su lista
+// (forageList: por tile u orilla) o nada; si sale, d20 + Buscar contra su CD (XP antigrind). Lo encontrado lo da
+// game.js (evento `forage` con `item`; `at` = casilla del destello).
+function search(world, eid, x, y) {
+  const events = [], tile = TILES[tileAt(x, y)].name, at = [x, y];
+  const o = world.occupancy.get(key(x, y));
+  if (o !== undefined && o !== eid && hasComponent(world, o, Hidden) && !world.spotted.get(o)?.has(eid)) {
+    world.spotted.get(o)?.add(eid);
+    world.dirty.add(o);
+    world.dirtySelf.add(o);
+    events.push({ type: 'spotted', a: eid, b: o, aName: label(world, eid), bName: label(world, o), private: true });
+  }
+  const pick = weighted(forageList(tileAt, x, y));
+  if (!pick) {
+    events.unshift({ type: 'forage', a: eid, tile, item: null, at, private: true });
+    return events;
+  }
+  const dc = BAIT[pick].dc, bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'buscar'), roll = dnd.d20(), ok = roll + bonus >= dc;
+  trainSkill(world, eid, 'buscar', dnd.rollXp(dc - bonus, ok), events);
+  events.unshift({ type: 'forage', a: eid, tile, item: ok ? pick : null, missed: ok ? null : pick, roll, bonus, dc, at, private: true });
+  return events;
+}
+
+// Atrapar con las manos el critter de la casilla vecina (x, y) (tecla a): d20 + Pesca contra su CA de toque.
+// Gasta el asalto y cansa. Si sale, evento `catch` (game.js lo quita del mundo y da su carnada); si no, huye.
+// Devuelve los eventos o un texto de error.
+export function catchCritter(world, eid, x, y, now) {
+  const c = world.occupancy.get(key(x, y)), info = c !== undefined && hasComponent(world, c, Creature) ? CREATURES[Creature.kind[c]] : null;
+  if (!info?.bait || !targetable(world, c) || !perceives(world, eid, c)) return 'Ahí no hay ningún bicho que atrapar (ranas, cangrejos, mariposas, moscas…).';
+  if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
+  if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
+  Actor.nextAttack[eid] = now + dnd.ROUND_MS;
+  const events = [];
+  stopWork(world, eid, events);
+  reveal(world, eid);
+  const dc = info.ac.touch, bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'pescador');
+  const roll = dnd.d20(), ok = roll + bonus >= dc;
+  trainSkill(world, eid, 'pescador', dnd.rollXp(dc - bonus, ok), events);
+  tire(world, eid, FATIGUE.catch, events);
+  events.unshift({ type: ok ? 'catch' : 'catchFail', a: eid, b: c, aName: label(world, eid), bName: label(world, c), item: info.bait, roll, bonus, dc });
+  if (!ok) { // se asusta: huye de quien quiso atraparlo (regla huir de BEHAVIOR)
+    Creature.lastHit[c] = now;
+    Creature.lastHitBy[c] = eid;
+    Creature.nextThink[c] = 0;
+  }
+  return events;
+}
+
+// Leer la zona (tecla X): bioma y agua cercana siempre; con Supervivencia contra SURVEY_DC, además cuánto queda de
+// cada especie del bioma (ecología del área: pop(cx, cy), la pasa game.js) y qué carnada se encuentra aquí. Gasta
+// el asalto y cansa un poco. Devuelve los eventos o un texto de error.
+export function survey(world, eid, pop, now) {
+  if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
+  if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
+  Actor.nextAttack[eid] = now + dnd.ROUND_MS;
+  const x = Position.x[eid], y = Position.y[eid], events = [], waters = new Set();
+  for (let dy = -SURVEY_R; dy <= SURVEY_R; dy++) {
+    for (let dx = -SURVEY_R; dx <= SURVEY_R; dx++) {
+      const t = tileAt(x + dx, y + dy);
+      if (SEA.has(t) || FRESH.has(t)) waters.add(TILES[t].name);
+    }
+  }
+  const b = biomeAt(x, y), bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'supervivencia');
+  const roll = dnd.d20(), ok = roll + bonus >= SURVEY_DC;
+  trainSkill(world, eid, 'supervivencia', dnd.rollXp(SURVEY_DC - bonus, ok), events);
+  tire(world, eid, FATIGUE.survey, events);
+  let life = [], bait = [];
+  if (ok) {
+    const a = b == null ? null : pop(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
+    const rows = [...(FAUNA[b] ?? []), ...(CRITTERS[b] ?? [])].filter((r) => !r.near || nearTile(x, y, r.near, SURVEY_R));
+    life = [...new Set(rows.map((r) => r.kind))].filter((k) => a?.K[k])
+      .map((k) => [CREATURES[k].name, abundance(a.n[k] / a.K[k])]);
+    bait = [...new Set(forageList(tileAt, x, y).map(([k]) => k).filter(Boolean))].map((k) => BAIT[k].plural);
+  }
+  events.unshift({
+    type: 'survey', a: eid, biome: b == null ? null : BIOME_NAMES[b], waters: [...waters], ok, roll, bonus, dc: SURVEY_DC, life, bait, private: true,
+  });
   return events;
 }
 

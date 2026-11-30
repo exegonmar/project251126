@@ -13,6 +13,8 @@
 //   courage  huye con los PG por debajo de esta fracción (0 = pelea hasta morir; 1 = huye ante cualquier amenaza)
 //   hungerMin  minutos en pasar de saciado a hambriento;  meat: trozos de carne que deja al morir
 //   traits   rasgos especiales (rules/traits.js: olfato, nadar, veneno, derribo, agarrón…); `special` es solo descripción
+//   bait     critter (pesca, fase 1): se atrapa con la tecla a y da esa carnada (clave de BAIT en rules/fishing.js); no
+//            deja cadáver (meat 0). Dieta `insectivoro`: come lo que no se simula (no pasta ni come carne del suelo).
 
 export const CREATURES = {
   perro: {
@@ -315,3 +317,50 @@ export const CREATURES = {
     cr: 2, treasure: 'ninguno', alignment: 'siempre neutral',
   },
 };
+
+// Critters (pesca, fase 1): adaptados (no están en el Manual de Monstruos 3.5), animales Diminutos e inofensivos que
+// huyen de la gente. Aparecen por bioma con su propio cupo (CRITTERS en fauna.js) y se atrapan para carnada (tecla a).
+// Los voladores (mariposa, mosca) vuelan bajo: usan su velocidad de vuelo como velocidad en tierra.
+const critter = (name, article, glyph, color, bait, extra) => ({
+  name, article, glyph, color, perception: 6, traits: [], bait,
+  diet: 'insectivoro', temper: 'asustadizo', wary: 2, prey: [], pack: false, courage: 1, hungerMin: 10, meat: 0,
+  size: 'diminuto', type: 'animal', hd: '1d2', hpAvg: 1, init: 2,
+  speed: { land: 20 },
+  ac: { total: 16, size: 2, dex: 4, touch: 16, flat: 12 },
+  bab: 0, grapple: -17,
+  attacks: [{ name: 'mordisco', verb: 'muerde', bonus: 0, dmg: '1d2-4', crit: [20, 2], dmgType: 'perforante' }],
+  space: 1, reach: 0, special: [],
+  saves: { fort: 2, ref: 4, vol: 0 },
+  abilities: { fue: 1, des: 18, con: 10, int: 1, sab: 10, car: 2 },
+  skills: { esconderse: 16, avistar: 2 },
+  feats: [], cr: 1 / 10, treasure: 'ninguno', alignment: 'siempre neutral',
+  ...extra,
+});
+
+Object.assign(CREATURES, {
+  rana: critter('rana', 'la', '\'', '#5c4', 'rana', {
+    traits: ['nadar'], wary: 3, speed: { land: 20, swim: 20 },
+    attacks: [{ name: 'lengua', verb: 'lanza la lengua a', bonus: 0, dmg: '1d2-4', crit: [20, 2], dmgType: 'contundente' }],
+    skills: { esconderse: 14, saltar: 10, avistar: 2, nadar: 8 },
+    environment: 'pantanos y orillas de agua dulce', organization: 'solitario o coro (2–6)',
+  }),
+  cangrejo: critter('cangrejo', 'el', 'x', '#e63', 'cangrejo', {
+    traits: ['nadar'], speed: { land: 15, swim: 15 },
+    ac: { total: 18, size: 2, dex: 2, natural: 4, touch: 14, flat: 16 },
+    attacks: [{ name: 'pinza', verb: 'pellizca', bonus: 0, dmg: '1d2-3', crit: [20, 2], dmgType: 'contundente' }],
+    abilities: { fue: 3, des: 14, con: 12, int: 1, sab: 10, car: 2 },
+    environment: 'costas marinas', organization: 'solitario o colonia (2–8)',
+  }),
+  mariposa: critter('mariposa', 'la', '`', '#e8e', 'mariposa', {
+    wary: 1, speed: { land: 30, fly: 30 },
+    attacks: [{ name: 'aleteo', verb: 'aletea contra', bonus: -5, dmg: '1d2-4', crit: [20, 2], dmgType: 'contundente' }],
+    environment: 'praderas y bosques templados', organization: 'solitario o nube (2–8)',
+  }),
+  mosca: critter('mosca', 'la', '`', '#999', 'mosca', {
+    wary: 1, speed: { land: 40, fly: 40 },
+    ac: { total: 18, size: 2, dex: 6, touch: 18, flat: 12 },
+    attacks: [{ name: 'picadura', verb: 'pica', bonus: 0, dmg: '1d2-4', crit: [20, 2], dmgType: 'perforante' }],
+    abilities: { fue: 1, des: 22, con: 8, int: 1, sab: 10, car: 2 },
+    environment: 'pantanos, sabanas y donde haya carroña', organization: 'enjambre (3–8)',
+  }),
+});
