@@ -37,6 +37,11 @@ export const STYLES = {
     titles: ['Picapedrero', 'Minero', 'Cantero', 'Maestro minero', 'Corazón de la montaña'] },
   superviviente: { name: 'superviviente', skills: { supervivencia: 2, lenador: 0.5 },
     titles: ['Acampante', 'Superviviente', 'Guardián del fuego', 'Hijo de la intemperie', 'Señor de lo salvaje'] },
+  // Mascotas (fase 1): domesticar y manejar animales (Trato con animales).
+  jinete: { name: 'jinete', skills: { montar: 2, trato_con_animales: 0.5 },
+    titles: ['Jinete novato', 'Jinete', 'Caballista', 'Señor de los caballos', 'Centauro'] },
+  pastor: { name: 'pastor', skills: { trato_con_animales: 2, supervivencia: 0.5 },
+    titles: ['Pastorcillo', 'Pastor', 'Domador', 'Señor de las bestias', 'Voz de la manada'] },
   carpintero: { name: 'carpintero', skills: { carpintero: 2, lenador: 0.5 },
     titles: ['Aprendiz de carpintero', 'Carpintero', 'Ebanista', 'Maestro carpintero', 'Señor de la madera'] },
   mampostero: { name: 'mampostero', skills: { mampostero: 2, minero: 0.5 },

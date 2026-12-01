@@ -22,16 +22,16 @@ export const FRESH = new Set(['l', 'r', 'a', 'v', 'z']);
 
 // Materiales que también se encuentran inspeccionando (armas a distancia), con su CD de Buscar: plumas entre la hierba y
 // bajo los árboles, ramas (un tronco) bajo los árboles, piedras en el suelo pelado. Pocos: peso bajo en FORAGE.
-export const FIND = { pluma: 12, tronco: 10, piedra: 6 };
+export const FIND = { pluma: 12, tronco: 10, piedra: 6, semillas: 6 };
 
 // Qué se puede encontrar inspeccionando: [carnada | material de FIND | null (nada), peso]. Por tile (cada bioma tiene los suyos:
 // el pantano barro y juncos, el bosque hierba y árboles…); en la orilla, la lista de su agua. Sin fila: nada
 // (arena del desierto, nieve, hielo, roca, ceniza).
 export const FORAGE = {
-  g: [['gusano', 5], ['caracol', 2], ['pluma', 1], [null, 3]],             // hierba (bosque)
-  p: [['gusano', 4], ['mariposa', 1], ['pluma', 1], [null, 4]],            // pasto (pradera)
+  g: [['gusano', 5], ['caracol', 2], ['pluma', 1], ['semillas', 3], [null, 3]],             // hierba (bosque)
+  p: [['gusano', 4], ['mariposa', 1], ['pluma', 1], ['semillas', 4], [null, 4]],            // pasto (pradera)
   f: [['mariposa', 3], ['gusano', 2], [null, 3]],            // flores
-  y: [['gusano', 1], ['mosca', 1], ['piedra', 1], [null, 6]],               // pasto seco (sabana)
+  y: [['gusano', 1], ['mosca', 1], ['piedra', 1], ['semillas', 3], [null, 6]],               // pasto seco (sabana)
   j: [['gusano', 3], ['caracol', 3], [null, 3]],             // musgo (taiga)
   t: [['caracol', 2], ['mosca', 1], ['tronco', 1], ['pluma', 1], [null, 4]],              // árbol (corteza)
   A: [['caracol', 1], ['tronco', 1], ['pluma', 1], [null, 4]],                            // conífera

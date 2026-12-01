@@ -22,4 +22,8 @@ export const MEALS = [
   { base: 'pescado_asado', ms: 4 * 60_000 },
   { base: 'carne', ms: 2 * 60_000, raw: true },
   { base: 'pescado', ms: 2 * 60_000, raw: true },
+  // Mascotas, fase 4: huevos y leche (el odre vacío vuelve al beberla: `empty` en items.js).
+  { base: 'huevo_asado', ms: 3 * 60_000 },
+  { base: 'odre_de_leche', ms: 3 * 60_000 },
+  { base: 'huevo', ms: 1 * 60_000, raw: true },
 ];

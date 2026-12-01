@@ -28,6 +28,14 @@ export const Creature = {
   awayFrom: [], // desde cuándo no hay jugadores a DESPAWN_R (faunaSystem); 0 = hay alguno cerca
   areaX: [], areaY: [], // chunk de la ecología del que salió (faunaSystem); −1 = sin área (/spawn)
   chargedAt: [], // último paso dado corriendo (abalanzarse)
+  // Mascotas (rules/pets.js): owner = id de PERSONAJE dueño (0 = salvaje) y ownerName su nombre; tame = domesticación
+  // (0–100; con dueño, la lealtad); order = orden vigente (seguir/quedarse/atacar); aim = eid objetivo de `atacar`;
+  // petId = fila de la tabla `pets` (0 = sin guardar).
+  owner: [], ownerName: [], tame: [], order: [], aim: [], petId: [],
+  // Fase 4: sex 'm'/'h'; born = ms en que nació (cría; 0 = adulta); bred = último parto; prod = {producto: ms del último};
+  // gear = {silla, alforjas} puestas; bag = [{id, base, qty}] lo que lleva en las alforjas; rider = eid del jinete o −1.
+  sex: [], born: [], bred: [], prod: [], gear: [], bag: [], rider: [],
+  tricks: [], carry: [], // fase 3: trucos aprendidos ({truco: sesiones}) y lo que lleva en la boca (traer: {id, base, qty} o null)
 };
 export const AttackIntent = { target: [] };
 export const Dying = { nextBleed: [], stable: [] }; // PG ≤ 0: no se mueve ni ataca
@@ -38,7 +46,8 @@ export const Running = {};                          // corriendo (tecla R): ×4 
 export const Hidden = {};                           // oculto: solo lo ven quienes lo detectaron (world.spotted)
 // Trabajando el tile (x, y) (tecla c) hasta `until` (ms); search: inspeccionándolo (tecla e); recipe: fabricando esa receta
 // (tecla C; x, y = la estación, la casilla donde se coloca o la propia).
-export const Working = { x: [], y: [], until: [], search: [], recipe: [] };
+// train: entrenando a una mascota ({pet, trick}, mascotas fase 3; x, y = donde estaba la mascota).
+export const Working = { x: [], y: [], until: [], search: [], recipe: [], train: [] };
 // Fauna, fase 4 (rasgos): derribado hasta `until`; agarrado por `by` (próximo daño y escape, ms); bajo el agua
 // con `air` asaltos de aire, `extra` asaltos ahogándose y el próximo asalto en `next`.
 export const Prone = { until: [] };
@@ -49,4 +58,12 @@ export const Resting = {};                          // descansando junto a una f
 // pez que viene al anzuelo o −1 (world.hooks: pez → pescador); `next` = próxima búsqueda de pez; `lured` = desde cuándo viene.
 // Enredado por una red (pesca, fase 3): no se mueve; al intentarlo, una vez por asalto (nextEscape), prueba soltarse.
 export const Entangled = { nextEscape: [] };
+// Arreando (mascotas, fase 2): tus mascotas cercanas se alejan de ti. ok = la última tirada salió (el rebaño obedece);
+// next = próxima tirada (una por asalto).
+export const Herding = { ok: [], next: [] };
+// Montado (mascotas, fase 4): el jugador va sobre la mascota `mount` (sin Collider mientras tanto, en su misma casilla).
+export const Mounted = { mount: [] };
+// Enlazado (lazo): `by` lo tiene atado a su mano con el lazo `item` (id de su inventario); `dc` = para soltarse; `next` = próximo
+// intento de soltarse (uno por asalto). world.lassos: dueño del lazo → enlazado.
+export const Lassoed = { by: [], dc: [], grip: [], next: [], item: [] }; // grip: bono del lazo al arrastrar
 export const Fishing = { x: [], y: [], bait: [], since: [], fish: [], next: [], lured: [] };

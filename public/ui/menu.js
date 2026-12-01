@@ -8,6 +8,7 @@
 //   onPick(it)  selección simple (letra o Enter sobre el cursor)
 //   onConfirm(ids)  multi: ids marcados (o el del cursor si no hay marcados)
 //   help        línea de ayuda al pie
+//   pass        true = una letra que no elige nada devuelve 'pass' (menús de la columna: se cierran y la tecla va al mapa)
 import { menuDir, esc } from './keys.js';
 
 export const letterFor = (i) => (i < 26 ? String.fromCharCode(97 + i) : String.fromCharCode(65 + i - 26));
@@ -44,7 +45,7 @@ export function menu(opts) {
     }
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     const i = e.key.length === 1 ? list.findIndex((it, idx) => letterOf(it, idx) === e.key) : -1;
-    if (i < 0) return;
+    if (i < 0) return opts.pass && e.key.length === 1 ? 'pass' : undefined;
     m.cursor = i;
     return opts.multi ? void toggle(list[i].id) : opts.onPick(list[i]);
   };

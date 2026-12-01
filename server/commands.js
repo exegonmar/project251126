@@ -10,7 +10,8 @@
 //   placeTile(x, y, id) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player } from './ecs/components.js';
-import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue } from './ecs/systems.js';
+import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setTame, setTricks } from './ecs/systems.js';
+import { TRICKS } from './rules/pets.js';
 import { world as gameMap, biomeAt, findBiome, CHUNK } from './world/map.js';
 import { B, BIOME_NAMES } from './world/generate.js';
 import { CREATURES } from './rules/creatures.js';
@@ -38,6 +39,27 @@ const int = (v, def, min, max) => {
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
 };
 const nameOf = (eid) => Player.name[eid];
+
+// El animal vivo más cercano al autor a ≤ 8 casillas (de la especie `kind`, si se da), o undefined.
+function nearestAnimal(ctx, kind) {
+  const me = ctx.eid, d = (c) => Math.max(Math.abs(Position.x[c] - Position.x[me]), Math.abs(Position.y[c] - Position.y[me]));
+  return query(ctx.world, [Creature, Position]).filter((e) => (!kind || Creature.kind[e] === kind) && Actor.stats[e].hp > 0 && d(e) <= 8)
+    .sort((a, b) => d(a) - d(b))[0];
+}
+
+// /confianza y /domar: el animal vivo más cercano al autor a ≤ 8 casillas (de la especie `kind`, si se da).
+function tameCmd(ctx, value, kind, usage) {
+  if (value === null || (kind && !Object.hasOwn(CREATURES, kind))) return ctx.reply('warn', usage);
+  const me = ctx.eid, c = nearestAnimal(ctx, kind);
+  if (c === undefined) return ctx.reply('warn', `No hay ${kind ? CREATURES[kind].name : 'ningún animal'} a 8 casillas o menos.`);
+  const pet = !!Creature.owner[c], r = setTame(ctx.world, me, c, value);
+  if (typeof r === 'string') return ctx.reply('warn', r);
+  ctx.emit(r);
+  ctx.world.dirtySelf.add(me);
+  const name = CREATURES[Creature.kind[c]].name;
+  ctx.reply('sys', pet ? (value ? `Lealtad de ${name} = ${value}.` : `${name}: lealtad 0, vuelve a ser salvaje.`)
+    : value >= 100 ? `${name}: ahora es tuyo (orden seguir).` : `Confianza de ${name} = ${value}.`);
+}
 const isSelf = (ctx) => ctx.target === ctx.eid;
 // "Te curas" / "Curas a Juan": el texto para el autor según el objetivo.
 const whom = (ctx) => (isSelf(ctx) ? '' : ` (${nameOf(ctx.target)})`);
@@ -304,6 +326,44 @@ export const COMMANDS = {
         n++;
       }
       ctx.reply('sys', `Hambre = ${value} para ${n} criatura${n === 1 ? '' : 's'}.`);
+    },
+  },
+  // Mascotas: confianza (salvaje) o lealtad (mascota) del animal vivo más cercano a ≤ 8 casillas (de esa especie, si se da).
+  confianza: {
+    role: 'admin', args: '<0-100> [criatura]', help: 'fija la confianza del animal más cercano (o la lealtad, si es mascota); 100 a uno salvaje lo hace tuyo, 0 a una mascota la asilvestra',
+    run: (ctx, [v, kind]) => tameCmd(ctx, int(v, undefined, 0, 100), kind, 'Uso: /confianza <0-100> [criatura].'),
+  },
+  domar: {
+    role: 'admin', args: '[criatura]', help: 'domestica al animal más cercano (como /confianza 100): pasa a ser tuyo sin mirar el límite',
+    run: (ctx, [kind]) => tameCmd(ctx, 100, kind, 'Uso: /domar [criatura].'),
+  },
+  sexo: {
+    role: 'admin', args: '<m|h> [criatura]', help: 'fija el sexo (macho/hembra) del animal más cercano, para probar la crianza',
+    run: (ctx, [sx, kind]) => {
+      if (!['m', 'h'].includes(sx) || (kind && !Object.hasOwn(CREATURES, kind))) return ctx.reply('warn', 'Uso: /sexo <m|h> [criatura].');
+      const c = nearestAnimal(ctx, kind);
+      if (c === undefined) return ctx.reply('warn', `No hay ${kind ? CREATURES[kind].name : 'ningún animal'} a 8 casillas o menos.`);
+      Creature.sex[c] = sx;
+      ctx.world.dirty.add(c);
+      if (Creature.owner[c]) ctx.emit([{ type: 'tameSet', a: ctx.eid, b: c, private: true }]); // guarda la fila de la mascota
+      ctx.reply('sys', `${CREATURES[Creature.kind[c]].name}: ${sx === 'h' ? 'hembra' : 'macho'}.`);
+    },
+  },
+  truco: {
+    role: 'admin', args: '<truco|todos> [no] [criatura]', help: `enseña al instante un truco (${Object.keys(TRICKS).join(', ')}) o todos los que puede aprender a tu mascota más cercana; con "no", lo olvida`,
+    run: (ctx, args) => {
+      const forget = args.includes('no'), [trick, kind] = args.filter((a) => a !== 'no');
+      if ((trick !== 'todos' && !Object.hasOwn(TRICKS, trick ?? '')) || (kind && !Object.hasOwn(CREATURES, kind))) {
+        return ctx.reply('warn', `Uso: /truco <${Object.keys(TRICKS).join('|')}|todos> [no] [criatura].`);
+      }
+      const me = ctx.eid, d = (c) => Math.max(Math.abs(Position.x[c] - Position.x[me]), Math.abs(Position.y[c] - Position.y[me]));
+      const c = query(ctx.world, [Creature, Position]).filter((e) => Creature.owner[e] === Player.charId[me] && (!kind || Creature.kind[e] === kind))
+        .sort((a, b) => d(a) - d(b))[0];
+      if (c === undefined) return ctx.reply('warn', 'No tienes ninguna mascota en el mundo (usa /domar).');
+      const keys = setTricks(ctx.world, c, trick, !forget);
+      ctx.emit([{ type: 'tameSet', a: me, b: c, private: true }]); // guarda la fila
+      ctx.world.dirtySelf.add(me);
+      ctx.reply('sys', `${CREATURES[Creature.kind[c]].name}: ${forget ? 'olvida' : 'aprende'} ${keys.map((k) => TRICKS[k].name).join(', ') || 'nada (no puede aprender esos trucos)'}.`);
     },
   },
   reset: {

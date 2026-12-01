@@ -11,10 +11,11 @@
 //   chests     Map "x,y" → [{id, base, qty}] contenido de cada cofre (industria, fase 2; game.js lo carga y escribe)
 //   builds     Map "x,y" → id de usuario que construyó esa casilla (industria, fase 2; game.js lo carga y escribe)
 //   hooks      Map eid del pez → eid del pescador cuyo anzuelo persigue (pesca, fase 2; lo crea fishingSystem)
+//   lassos     Map eid de quien sostiene un lazo → eid del enlazado (lazo, mascotas)
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
-  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled,
+  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed,
 } from './components.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, CHUNK } from '../world/map.js';
 import { TILES, SIEGE } from '../world/tiles.js';
@@ -32,10 +33,17 @@ import {
   BAIT, FIND, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
 } from '../rules/fishing.js';
 import { BIOME_NAMES } from '../world/generate.js';
+import {
+  tamable, tameDc, feeds, petLimit, hdOf, ORDERS, LOYAL_MAX, LOYAL_DECAY_MS, OBEY_DC, OBEY_FREE, FOLLOW_R, STAY_R, FED_FOOD,
+  TRUST_R, GROUND_DC, GROUND_MAX, LURE_HUNGER, CALM_TAME, waryOf, TIE_R, FEEDER_R, HERD_R, HERD_DC, STAYS,
+  TRICKS, TRAIN_MS, knows, CARRY_LB, GUARD_R, TRACK_R, TRACK_STOP,
+  LASSO_R, LASSO_ESCAPE, mountable, MOUNT_DC, STAY_DC, packLb, FARM_MS, BREED_TAME, BREED_R, BREED_DAYS, GROW_MS, PRODUCTS, productDays,
+} from '../rules/pets.js';
 
 export const FOV_RADIUS = 20; // metros (tiles)
 
 const key = (x, y) => `${x},${y}`;
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const dist = (a, b) => Math.max(Math.abs(Position.x[a] - Position.x[b]), Math.abs(Position.y[a] - Position.y[b]));
 
 // ---------- Ocupación (colisiones) ----------
@@ -101,6 +109,12 @@ export function destroyEntity(world, eid) {
     world.hooks.delete(eid);
   }
   for (const [f, p] of world.hooks ?? []) if (p === eid) world.hooks.delete(f);
+  // Mascotas, fase 4: si era una montura, su jinete queda a pie; si era un jinete, la montura vuelve al suelo.
+  if (hasComponent(world, eid, Creature) && Creature.rider[eid] >= 0) removeComponent(world, Creature.rider[eid], Mounted);
+  if (hasComponent(world, eid, Mounted)) dismount(world, eid, []);
+  // Lazo: si sostenía uno, el enlazado queda libre; si era el enlazado, el lazo queda en la mano de su dueño.
+  if (world.lassos?.has(eid)) freeLasso(world, world.lassos.get(eid), []);
+  if (hasComponent(world, eid, Lassoed)) world.lassos?.delete(Lassoed.by[eid]);
   removeEntity(world, eid);
 }
 
@@ -133,6 +147,17 @@ export function spawnCreature(world, kind, x, y) {
   Creature.awayFrom[eid] = 0;
   Creature.areaX[eid] = Creature.areaY[eid] = -1;
   Creature.chargedAt[eid] = 0;
+  Creature.owner[eid] = Creature.tame[eid] = Creature.petId[eid] = 0; // salvaje (mascotas: rules/pets.js)
+  Creature.ownerName[eid] = Creature.order[eid] = '';
+  Creature.aim[eid] = -1;
+  Creature.tricks[eid] = {};
+  Creature.carry[eid] = null;
+  Creature.sex[eid] = Math.random() < 0.5 ? 'm' : 'h';
+  Creature.born[eid] = Creature.bred[eid] = 0;
+  Creature.prod[eid] = {};
+  Creature.gear[eid] = {};
+  Creature.bag[eid] = [];
+  Creature.rider[eid] = -1;
   occupy(world, eid);
   return eid;
 }
@@ -158,11 +183,11 @@ export function spawnPlayer(world, user, char, x, y, stats, items) {
   return eid;
 }
 
-// Nombre para los mensajes: "el perro salvaje" o el nombre del jugador.
+// Nombre para los mensajes: "el perro salvaje", "el lobo de Ana" (mascota) o el nombre del jugador.
 function label(world, eid) {
   if (!hasComponent(world, eid, Creature)) return Look.name[eid];
   const c = CREATURES[Creature.kind[eid]];
-  return `${c.article} ${c.name}`;
+  return `${c.article} ${Creature.born[eid] ? 'cría de ' : ''}${c.name}${Creature.owner[eid] ? ` de ${Creature.ownerName[eid]}` : ''}`;
 }
 
 // ---------- Montones de objetos en el suelo ----------
@@ -224,6 +249,7 @@ const canAct = (world, e) => targetable(world, e) && !hasComponent(world, e, Dyi
 const isPlayer = (world, e) => hasComponent(world, e, Player);
 
 function setDying(world, eid, now) {
+  if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // cae de la montura
   addComponent(world, eid, Dying);
   Dying.nextBleed[eid] = now + dnd.ROUND_MS;
   Dying.stable[eid] = false;
@@ -321,6 +347,9 @@ export function toggleLock(world, eid, key) {
 
 // Jugador muerto → fantasma: suelta todo en el suelo y deja de ocupar casilla.
 function makeGhost(world, eid, ev) {
+  if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // muerto, la montura queda en el suelo
+  if (hasComponent(world, eid, Lassoed)) freeLasso(world, eid, []); // y el lazo se suelta (como la red)
+  if (world.lassos?.has(eid)) freeLasso(world, world.lassos.get(eid), []);
   const items = Inventory.items[eid];
   Inventory.items[eid] = [];
   ev.dropped = items.map((i) => i.id);
@@ -353,6 +382,7 @@ function kill(world, b, killer, events, skill) {
 function damage(world, b, dmg, killer, now, events, skill) {
   const s = Actor.stats[b];
   s.hp -= dmg;
+  if (hasComponent(world, b, Mounted) && dmg > 0) stayMounted(world, b, now, events); // montado: tirada para no caerse
   if (isPlayer(world, b)) world.dirtySelf.add(b);
   if (hasComponent(world, b, Creature)) {
     if (s.hp <= 0) kill(world, b, killer, events, skill);
@@ -386,7 +416,7 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   stopRest(world, b, events);
   // Derribado: +4 a los ataques cuerpo a cuerpo contra él (3.5). Enredado (red): −2 al ataque y a la CA.
   // La red arrojada (extra.net) es un ataque de toque: contra la CA sin armadura ni escudo, y no hace daño.
-  const net = !!extra.net;
+  const net = !!extra.net || !!extra.lasso; // el lazo, igual: ataque de toque sin daño
   const atk = p.atk + (unseen ? 2 : 0) + (hasComponent(world, a, Entangled) ? NET.atk : 0);
   const ac = (net ? touchAc(world, b, q) : flat ? q.flat : q.ac) - (hasComponent(world, b, Prone) && !extra.ranged ? 4 : 0)
     + (hasComponent(world, b, Entangled) ? NET.ac : 0);
@@ -433,7 +463,8 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
     if (eq.armor) trainSkill(world, b, 'armadura', xp, events);
     if (eq.shield) trainSkill(world, b, 'escudo', xp, events);
   }
-  if (hit && net) entangle(world, b, now, events);
+  if (hit && extra.lasso) lassoOn(world, a, b, extra.lasso, now, events);
+  else if (hit && net) entangle(world, b, now, events);
   else if (hit) damage(world, b, dmg, a, now, events, sneak ? 'apunalar' : p.skill);
   if (hit && !ranged && hasComponent(world, a, Creature) && targetable(world, b)) onHit(world, a, b, now, events); // veneno, derribo, agarrón…
   if (deadly && targetable(world, b)) deathAttack(world, a, b, now, events);
@@ -448,7 +479,7 @@ function flanked(world, a, b) {
   if (dist(a, b) !== 1) return false;
   const o = world.occupancy.get(key(2 * Position.x[b] - Position.x[a], 2 * Position.y[b] - Position.y[a]));
   if (o === undefined || o === a || !canAct(world, o)) return false;
-  return hasComponent(world, o, Creature) ? Creature.target[o] === b : hasComponent(world, o, CombatMode);
+  return hasComponent(world, o, Creature) ? Creature.target[o] === b && !friend(world, o, b) : hasComponent(world, o, CombatMode);
 }
 
 // Golpe mortal: el objetivo tira Fortaleza contra la CD del asesino; si falla, una criatura muere y un
@@ -478,7 +509,8 @@ export function rangedAttack(world, a, tx, ty, shot, now) {
     if (o !== undefined && targetable(world, o)) { b = o; break; }
   }
   const look = ITEMS[shot.base];
-  const fx = { ranged: shot.mode, path, glyph: look.glyph, color: look.color, ...(shot.weapon.entangle ? { net: true } : {}) };
+  const fx = { ranged: shot.mode, path, glyph: look.glyph, color: look.color, ...(shot.weapon.entangle ? { net: true } : {}),
+    ...(shot.weapon.lasso ? { lasso: { dc: shot.weapon.lasso, grip: shot.weapon.grip ?? 0, item: shot.itemId } } : {}) }; // lazo: queda en la mano si acierta
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
   if (b < 0) {
     events.push({ type: 'missile', a, weapon: shot.weapon.name, ...fx });
@@ -489,8 +521,9 @@ export function rangedAttack(world, a, tx, ty, shot, now) {
   const engaged = [...world.occupancy.values()].some((o) => o !== a && o !== b && targetable(world, o) && dist(o, b) <= 1);
   if (engaged) p.atk -= 4;
   const ev = attack(world, a, b, now, events, p, fx);
-  // Al impactar, la munición disparada se rompe la mitad de las veces; lo arrojado se conserva.
-  return { events, land, broke: ev.hit && shot.mode === 'fire' && Math.random() < 0.5 };
+  // Al impactar, la munición disparada se rompe la mitad de las veces; lo arrojado se conserva. Un lazo que acierta queda en la
+  // mano (held): game.js no lo suelta.
+  return { events, land, broke: ev.hit && shot.mode === 'fire' && Math.random() < 0.5, held: ev.hit && !!shot.weapon.lasso };
 }
 
 // Choque: si corresponde, convierte el movimiento en ataque. Un jugador sin modo combate que choca contra un critter
@@ -505,7 +538,7 @@ function bump(world, a, b, now, events) {
     return;
   }
   if (hasComponent(world, a, Creature)) {
-    if (Creature.target[a] !== b) return;
+    if (Creature.target[a] !== b || friend(world, a, b)) return; // una mascota que sigue a su dueño no lo ataca al chocar
   } else if (!hasComponent(world, a, CombatMode) || hasComponent(world, a, Running) || inWater(world, a)) {
     // corriendo o nadando no se ataca
     events.push({ type: 'peaceful', a, running: hasComponent(world, a, Running), swimming: inWater(world, a), private: true });
@@ -532,6 +565,12 @@ const refOf = (world, e) => (hasComponent(world, e, Creature) ? traitsOf(world, 
 // ¿Puede eid pisar (x, y)? Los peces (acuatico), solo el agua de su `waters`. Lo transitable, todos. El agua: las criaturas que nadan y los jugadores (con tirada).
 // Los árboles: las criaturas que trepan y los jugadores (con tirada). Los fantasmas, solo lo transitable.
 export function canEnter(world, eid, x, y) {
+  // Atada con una correa (mascotas, fase 2): no se aleja más de TIE_R de donde se la ató.
+  if (hasComponent(world, eid, Creature) && Creature.order[eid] === 'atar'
+    && Math.max(Math.abs(x - Creature.homeX[eid]), Math.abs(y - Creature.homeY[eid])) > TIE_R) return false;
+  // Enlazado: no se aleja de quien sostiene el lazo más que el largo de la cuerda.
+  if (hasComponent(world, eid, Lassoed) && entityExists(world, Lassoed.by[eid])
+    && Math.max(Math.abs(x - Position.x[Lassoed.by[eid]]), Math.abs(y - Position.y[Lassoed.by[eid]])) > LASSO_R) return false;
   const fish = traitsOf(world, eid);
   if (fish && hasTrait(fish, 'acuatico')) return fish.waters.includes(tileAt(x, y)); // peces: solo su agua
   if (isWalkable(x, y)) return true;
@@ -815,6 +854,8 @@ export function enqueueMove(world, eid, dx, dy) {
 
 // Milisegundos por casilla: velocidad del perfil, ×2 en sigilo, ÷ multiplicador corriendo.
 function msPerStep(world, eid) {
+  // Montado (fase 4): va a la velocidad de su montura (que corre ×4 si galopa).
+  if (hasComponent(world, eid, Mounted)) return dnd.msPerTile(profile(world, Mounted.mount[eid]).speed) / (hasComponent(world, eid, Running) ? 4 : 1);
   let ms = dnd.msPerTile(profile(world, eid).speed);
   if (hasComponent(world, eid, Sneaking)) ms *= 2;
   if (hasComponent(world, eid, Running)) {
@@ -835,22 +876,45 @@ function tryStep(world, eid, dx, dy, now, events) {
     Actor.nextMove[eid] = now + msPerStep(world, eid);
     return false;
   }
-  if (hasComponent(world, eid, Dying) || hasComponent(world, eid, Prone) || !canEnter(world, eid, nx, ny)) return false;
+  const mount = hasComponent(world, eid, Mounted) ? Mounted.mount[eid] : -1; // montado: decide por dónde puede ir la montura
+  if (hasComponent(world, eid, Dying) || hasComponent(world, eid, Prone) || !canEnter(world, mount >= 0 ? mount : eid, nx, ny)) return false;
   if (hasComponent(world, eid, Grappled)) return escape(world, eid, now, events), false; // moverse = intentar soltarse
   if (hasComponent(world, eid, Entangled)) return escapeNet(world, eid, now, events), false; // enredado: intentar soltarse de la red
-  const blocker = world.occupancy.get(key(nx, ny));
-  if (!hasComponent(world, eid, Ghost) && blocker !== undefined && blocker !== eid) {
+  const blocker = world.occupancy.get(key(nx, ny)), ox = Position.x[eid], oy = Position.y[eid];
+  // Mascotas: un jugador sin modo combate que choca contra la suya cambia de lugar con ella (no tapa pasillos).
+  const pet = blocker !== undefined && isPlayer(world, eid) && !hasComponent(world, eid, CombatMode) && hasComponent(world, blocker, Creature)
+    && Creature.owner[blocker] === Player.charId[eid] && canAct(world, blocker) && canEnter(world, blocker, ox, oy) ? blocker : -1;
+  if (!hasComponent(world, eid, Ghost) && blocker !== undefined && blocker !== eid && pet < 0) {
     if (actor) bump(world, eid, blocker, now, events);
     return false;
   }
+  // Lazo: si al moverse el enlazado quedaría más lejos que la cuerda, hay que arrastrarlo (tirada enfrentada); si no sale, no avanza.
+  const towed = world.lassos?.get(eid);
+  if (towed !== undefined && Math.max(Math.abs(nx - Position.x[towed]), Math.abs(ny - Position.y[towed])) > LASSO_R && !drag(world, eid, towed, nx, ny, now, events)) {
+    Actor.nextMove[eid] = now + msPerStep(world, eid) * 2;
+    return false;
+  }
   // Jugadores: entrar o moverse por el agua (o salir de debajo) tira Nadar; subir a un árbol, Trepar.
-  const slow = isPlayer(world, eid) && !hasComponent(world, eid, Ghost) ? moveCheck(world, eid, nx, ny, now, events) : 1;
+  const slow = isPlayer(world, eid) && !hasComponent(world, eid, Ghost) && mount < 0 ? moveCheck(world, eid, nx, ny, now, events) : 1;
   if (!slow) return false;
   const solid = hasComponent(world, eid, Collider);
+  if (pet >= 0) vacate(world, pet);
   if (solid) vacate(world, eid);
   Position.x[eid] = nx;
   Position.y[eid] = ny;
   if (solid) occupy(world, eid);
+  if (pet >= 0) {
+    Position.x[pet] = ox;
+    Position.y[pet] = oy;
+    occupy(world, pet);
+    world.dirty.add(pet); // se reenvía a quien la ve
+  }
+  if (mount >= 0) { // la montura va debajo del jinete (sin Collider) y se cansa ella
+    Position.x[mount] = nx;
+    Position.y[mount] = ny;
+    world.dirty.add(mount);
+    tire(world, mount, FATIGUE.ride, events);
+  }
   stopWork(world, eid, events); // moverse interrumpe el trabajo y el descanso
   stopRest(world, eid, events);
   if (actor) {
@@ -861,7 +925,7 @@ function tryStep(world, eid, dx, dy, now, events) {
     const base = ms < TICK_MS ? Math.max(Actor.nextMove[eid], now - TICK_MS) : now;
     Actor.nextMove[eid] = base + ms;
     Actor.lastMove[eid] = now;
-    if (isPlayer(world, eid)) tire(world, eid, FATIGUE.carry[gear(world, eid).load], events); // cargar peso cansa
+    if (isPlayer(world, eid) && mount < 0) tire(world, eid, FATIGUE.carry[gear(world, eid).load], events); // cargar peso cansa (montado, carga la montura)
   }
   return true;
 }
@@ -956,9 +1020,14 @@ const hungryHunter = (k) => k.info.temper === 'hostil' || (k.hunger >= HUNGRY &&
 // herida (< ½ PG), en el suelo o la manada es de 3 o más.
 function isPrey(k, o) {
   const { world, info } = k, kind = kindOf(world, o);
+  if (friend(world, k.c, o)) return false;
   if (kind) return info.prey.includes(kind);
+  if (Creature.owner[k.c]) return false; // una mascota no caza personas (para eso, la orden atacar)
   return info.temper === 'hostil' || (!!info.huntsPeople && (hpFrac(world, o) < 0.5 || hasComponent(world, o, Dying) || k.allies.length >= 2));
 }
+// ¿o es de los suyos? Para una mascota: su dueño y las otras mascotas del mismo dueño (no los ataca ni los caza).
+const friend = (world, c, o) => Creature.owner[c] > 0 && (hasComponent(world, o, Player)
+  ? Player.charId[o] === Creature.owner[c] : hasComponent(world, o, Creature) && Creature.owner[o] === Creature.owner[c]);
 // ¿o caza a c? (o es una criatura que tiene a la especie de c entre sus presas)
 const huntsMe = (world, o, c) => !!kindOf(world, o) && CREATURES[kindOf(world, o)].prey.includes(Creature.kind[c]);
 
@@ -989,7 +1058,7 @@ const BEHAVIOR = [
       const herd = (o) => hasTrait(info, 'estampida') && k.allies.some((al) => Creature.state[al] === 'huir' && Creature.target[al] === o);
       const scary = k.seen.filter((o) => (o === a && (hurt || info.temper === 'asustadizo'))
         || huntsMe(world, o, c) || herd(o)
-        || (info.temper === 'asustadizo' && isPlayer(world, o) && dist(c, o) <= info.wary));
+        || (info.temper === 'asustadizo' && isPlayer(world, o) && dist(c, o) <= waryOf(info, Creature.tame[c]) && !friend(world, c, o)));
       const t = nearest(world, c, scary);
       return t < 0 ? null : { state: 'huir', target: t, mood: 'huye', act: 'flee' };
     },
@@ -1001,16 +1070,64 @@ const BEHAVIOR = [
       return a < 0 || !FIGHTERS.has(k.info.temper) ? null : { state: 'defender', target: a, mood: 'hostil', act: 'attack' };
     },
   },
+  { // Arreado (mascotas, fase 2): si su dueño arrea (Herding) y la última tirada salió, se aleja de él (salvo atada o atacando)
+    // y se queda donde la deje (orden quedarse): así se mete al rebaño en el corral.
+    name: 'arreado',
+    decide(k) {
+      const { world, c } = k, o = k.owner;
+      if (o < 0 || !hasComponent(world, o, Herding) || !Herding.ok[o] || dist(c, o) > HERD_R || ['atar', 'atacar'].includes(Creature.order[c])) return null;
+      Creature.order[c] = 'quedarse';
+      Creature.homeX[c] = Position.x[c];
+      Creature.homeY[c] = Position.y[c];
+      const dx = Math.sign(Position.x[c] - Position.x[o]), dy = Math.sign(Position.y[c] - Position.y[o]);
+      return { state: 'arreado', x: Position.x[c] + dx * 2, y: Position.y[c] + dy * 2, mood: '', act: 'go' };
+    },
+  },
+  { // Mascota (rules/pets.js): cumple la orden de su dueño. Atacar: al objetivo mientras lo vea (si no, vuelve a seguir).
+    // Traer, rastrear y guardar (fase 3): ver petTrick. Seguir: va hacia el dueño si se aleja y su sitio pasa a ser donde
+    // está él (deambula a su lado); con el truco defender, ataca a quien ataque a su dueño. Quedarse o atada: no decide nada
+    // (deambula cerca de donde la dejaron).
+    name: 'mascota',
+    decide(k) {
+      const { world, c } = k, o = k.owner;
+      if (!Creature.owner[c]) return null;
+      if (o >= 0 && hasComponent(world, o, Working) && Working.train[o]?.pet === c) return { state: 'entrenar', mood: '', act: 'stay' }; // la están entrenando: quieta
+      // Necesidades (instinto): con hambre o cansada, y sin peligro, deja la orden; las reglas de abajo cazan, comen, pastan,
+      // descansan o le piden comida al dueño (`pedir`). Defenderse y huir ya van antes que esta regla: pasan por encima de toda orden.
+      const need = petNeed(k);
+      if (need === 'descansar') return { state: 'descansar', mood: '', act: 'stay' };
+      if (need === 'comer') return null;
+      if (Creature.carry[c] && Creature.order[c] !== 'traer') dropCarried(world, c, Position.x[c], Position.y[c], k.events, o); // se le ordenó otra cosa
+      if (Creature.order[c] === 'atacar') {
+        const t = Creature.aim[c];
+        if (targetable(world, t) && k.seen.includes(t) && !friend(world, c, t)) return { state: 'mascota', target: t, mood: 'hostil', act: 'attack' };
+        Creature.order[c] = 'seguir';
+        Creature.aim[c] = -1;
+      }
+      const trick = petTrick(k);
+      if (trick) return trick;
+      if (o < 0 || Creature.order[c] !== 'seguir') return null;
+      Creature.homeX[c] = Position.x[o];
+      Creature.homeY[c] = Position.y[o];
+      if (knows(Creature.tricks[c], 'defender')) {
+        const foe = nearest(world, c, k.seen.filter((e) => !friend(world, c, e) && (hasComponent(world, e, Creature)
+          ? Creature.target[e] === o && Creature.mood[e] === 'hostil' : hasComponent(world, e, AttackIntent) && AttackIntent.target[e] === o)));
+        if (foe >= 0) return { state: 'mascota', target: foe, mood: 'hostil', act: 'attack' };
+      }
+      return dist(c, o) > FOLLOW_R ? { state: 'seguir', target: o, x: Position.x[o], y: Position.y[o], mood: '', act: 'go' } : null;
+    },
+  },
   { // Territorio: avisa (gruñido) al que entra en su zona y, si no se va en WARN_MS, ataca. Lo persigue
     // hasta 1,5 veces el radio de su sitio.
     name: 'territorio',
     decide(k) {
       const { world, c, info, now } = k;
-      if (info.temper !== 'territorial') return null;
+      if (info.temper !== 'territorial' || Creature.owner[c]) return null; // una mascota no tiene territorio
       const cur = Creature.target[c];
       const keep = cur >= 0 && k.seen.includes(cur) && homeDist(c, cur) <= info.territory * 1.5
         && ['avisar', 'territorio'].includes(Creature.state[c]);
-      const t = keep ? cur : nearest(world, c, k.seen.filter((o) => kindOf(world, o) !== info.key && homeDist(c, o) <= info.territory));
+      const calm = (o) => isPlayer(world, o) && Creature.tame[c] >= CALM_TAME; // ya confía en las personas (mascotas: comida)
+      const t = keep && !calm(cur) ? cur : nearest(world, c, k.seen.filter((o) => kindOf(world, o) !== info.key && homeDist(c, o) <= info.territory && !calm(o)));
       if (t < 0) return null;
       if (t !== cur || Creature.state[c] !== 'avisar' && Creature.state[c] !== 'territorio') {
         Creature.warnedAt[c] = now;
@@ -1047,27 +1164,40 @@ const BEHAVIOR = [
     decide(k) {
       const { world, c, info } = k;
       if (info.diet !== 'carronero' && !(info.temper === 'depredador' && k.hunger >= PECKISH)) return null;
-      const t = nearest(world, c, k.seen.filter((o) => hasComponent(world, o, Dying)));
+      const t = nearest(world, c, k.seen.filter((o) => hasComponent(world, o, Dying) && !friend(world, c, o)));
       return t < 0 ? null : { state: 'rematar', target: t, mood: 'hostil', act: 'attack' };
     },
   },
-  { // Comer: carne del suelo (si come carne) o pasto bajo sus pies (si pasta).
+  { // Comer: comida de su dieta en el suelo (cadáveres y carne si come carne; forraje si pasta: también la que le dejan las
+    // personas para domesticarla, desde LURE_HUNGER) o pasto bajo sus pies (si pasta, desde PECKISH).
     name: 'comer',
     decide(k) {
       const { world, c, info } = k;
+      if (k.hunger < LURE_HUNGER) return null;
+      const piles = query(world, [Pile, Position]).filter((p) => dist(c, p) <= info.perception
+        && Pile.items[p].some((i) => edible(info.diet, i.base)) && lineOfSight(c, p));
+      const p = nearest(world, c, piles);
+      if (p >= 0) return dist(c, p) === 0
+        ? { state: 'comer', target: p, mood: '', act: 'eat' }
+        : { state: 'comer', x: Position.x[p], y: Position.y[p], mood: '', act: 'go' };
+      const f = feederNear(world, c, info.diet); // comedero (mascotas, fase 2): se come desde la casilla de al lado
+      if (f) return Math.max(Math.abs(f.x - Position.x[c]), Math.abs(f.y - Position.y[c])) <= 1
+        ? { state: 'comer', x: f.x, y: f.y, mood: '', act: 'eatFeeder' }
+        : { state: 'comer', x: f.x, y: f.y, mood: '', act: 'go' };
       if (k.hunger < PECKISH) return null;
-      if (EATS_MEAT.has(info.diet)) {
-        const piles = query(world, [Pile, Position]).filter((p) => dist(c, p) <= info.perception
-          && Pile.items[p].some((i) => i.base === 'carne' || ITEMS[i.base].cat === 'cadaver') && lineOfSight(c, p));
-        const p = nearest(world, c, piles);
-        if (p >= 0) return dist(c, p) === 0
-          ? { state: 'comer', target: p, mood: '', act: 'eat' }
-          : { state: 'comer', x: Position.x[p], y: Position.y[p], mood: '', act: 'go' };
-      }
       if ((info.diet === 'herbivoro' || info.diet === 'omnivoro') && GRAZE.has(tileAt(Position.x[c], Position.y[c]))) {
         return { state: 'pastar', mood: '', act: 'graze' };
       }
       return null;
+    },
+  },
+  { // Pedir (mascotas): con hambre y nada que comer cerca (las reglas de arriba no decidieron), va junto a su dueño y espera a
+    // que le dé de comer.
+    name: 'pedir',
+    decide(k) {
+      const { world, c } = k, o = k.owner;
+      if (!Creature.owner[c] || o < 0 || k.hunger < HUNGRY) return null;
+      return dist(c, o) > 1 ? { state: 'pedir', x: Position.x[o], y: Position.y[o], mood: '', act: 'go' } : { state: 'pedir', mood: '', act: 'stay' };
     },
   },
   { // Manada: sigue al líder (el de menor eid a la vista) si se aleja.
@@ -1091,16 +1221,173 @@ const BEHAVIOR = [
     name: 'deambular',
     decide(k) {
       const { c, info } = k;
-      if (homeDist(c, c) > (info.territory ?? HOME_R)) return { state: 'deambular', x: Creature.homeX[c], y: Creature.homeY[c], mood: '', act: 'go' };
+      if (homeDist(c, c) > (Creature.owner[c] ? (Creature.order[c] === 'atar' ? TIE_R : STAY_R) : info.territory ?? HOME_R)) return { state: 'deambular', x: Creature.homeX[c], y: Creature.homeY[c], mood: '', act: 'go' };
       return { state: 'deambular', mood: '', act: 'wander' };
     },
   },
 ];
 
-// Come del montón: un cadáver entero (CORPSE_FOOD de hambre) o un trozo de carne (MEAT_FOOD). Baja la cantidad
+// Peligro para una mascota: alguien la atacó hace poco, la orden atacar sigue en pie o una criatura hostil va por ella o por su
+// dueño. Sin peligro, el hambre (≥ HUNGRY) o el cansancio pasan por encima de las órdenes (petNeed).
+function petDanger(k) {
+  const { world, c } = k;
+  if (attacker(k) >= 0 || (Creature.order[c] === 'atacar' && k.seen.includes(Creature.aim[c]))) return true;
+  return k.seen.some((e) => hasComponent(world, e, Creature) && Creature.mood[e] === 'hostil' && (Creature.target[e] === c || Creature.target[e] === k.owner));
+}
+// 'descansar' (fatigada: descansa hasta bajar de PET_RESTED), 'comer' (con hambre) o null.
+const PET_RESTED = 20;
+function petNeed(k) {
+  const { c } = k, f = Actor.stats[c].fatigue ?? 0;
+  const tired = Creature.state[c] === 'descansar' ? f > PET_RESTED : fatigueState(Actor.stats[c]) >= 1;
+  if (!tired && k.hunger < HUNGRY) return null;
+  if (petDanger(k)) return null;
+  return tired ? 'descansar' : 'comer';
+}
+
+// Trucos con orden propia (mascotas, fase 3), para la regla `mascota`: traer (va al montón de `aim`, toma lo que pueda llevar,
+// vuelve al dueño y lo deja a sus pies), rastrear (va hacia el animal de `aim` y se queda a TRACK_STOP avisando) y guardar
+// (gruñe a quien se acerque a GUARD_R de su sitio y, si no se va en WARN_MS, ataca). null = no aplica (vuelve a seguir o deambula).
+function petTrick(k) {
+  const { world, c, now } = k, o = k.owner, order = Creature.order[c], t = Creature.aim[c];
+  const back = () => { Creature.order[c] = 'seguir'; Creature.aim[c] = -1; return null; };
+  if (order === 'traer') {
+    if (Creature.carry[c]) {
+      if (o < 0) return { state: 'traer', mood: '', act: 'dropFetch' }; // el dueño se fue: lo deja aquí
+      return dist(c, o) <= 1 ? { state: 'traer', target: o, mood: '', act: 'dropFetch' } : { state: 'traer', x: Position.x[o], y: Position.y[o], mood: '', act: 'go' };
+    }
+    if (t < 0 || !entityExists(world, t) || !hasComponent(world, t, Pile)) return back();
+    return dist(c, t) === 0 ? { state: 'traer', target: t, mood: '', act: 'fetch' } : { state: 'traer', x: Position.x[t], y: Position.y[t], mood: '', act: 'go' };
+  }
+  if (order === 'rastrear') {
+    if (!targetable(world, t) || !hasComponent(world, t, Creature)) return back();
+    return dist(c, t) <= TRACK_STOP ? { state: 'rastrear', mood: 'alerta', act: 'stay' } : { state: 'rastrear', x: Position.x[t], y: Position.y[t], mood: '', act: 'go' };
+  }
+  if (order === 'guardar') {
+    const cur = Creature.target[c];
+    const intruder = (e) => !friend(world, c, e) && homeDist(c, e) <= GUARD_R && (isPlayer(world, e) || Creature.mood[e] === 'hostil');
+    const tt = ['avisar', 'guardar'].includes(Creature.state[c]) && k.seen.includes(cur) && intruder(cur) ? cur : nearest(world, c, k.seen.filter(intruder));
+    if (tt < 0) return null;
+    if (tt !== cur || !['avisar', 'guardar'].includes(Creature.state[c])) {
+      Creature.warnedAt[c] = now;
+      k.events.push({ type: 'growl', a: c, b: tt, aName: label(world, c) });
+    }
+    return now - Creature.warnedAt[c] < WARN_MS ? { state: 'avisar', target: tt, mood: 'alerta', act: 'stay' } : { state: 'guardar', target: tt, mood: 'hostil', act: 'attack' };
+  }
+  return null;
+}
+
+// Suelta en (x, y) lo que lleva en la boca (traer): al montón de ahí; game.js mueve el objeto en la DB (evento `fetchDrop`).
+// o = dueño conectado (recibe el aviso) o −1; delivered = se lo dejó a sus pies.
+export function dropCarried(world, c, x, y, events, o = -1, delivered = false) {
+  const it = Creature.carry[c];
+  if (!it) return;
+  Creature.carry[c] = null;
+  addToPile(world, x, y, [it]);
+  events.push({ type: 'fetchDrop', a: o, b: c, bName: label(world, c), item: it.base, qty: it.qty, itemId: it.id, x, y, at: [x, y], delivered, private: true });
+}
+
+// ---------- Lazo ----------
+// a enlaza a b con el lazo de CD `dc` (id `item` de su inventario). Un lazo por mano: el anterior se suelta.
+function lassoOn(world, a, b, { dc, grip, item }, now, events) {
+  world.lassos ??= new Map();
+  if (world.lassos.has(a)) freeLasso(world, world.lassos.get(a), events);
+  if (hasComponent(world, b, Lassoed)) freeLasso(world, b, events);
+  addComponent(world, b, Lassoed);
+  Lassoed.by[b] = a;
+  Lassoed.dc[b] = dc;
+  Lassoed.item[b] = item;
+  Lassoed.grip[b] = grip;
+  Lassoed.next[b] = now + LASSO_ESCAPE * dnd.ROUND_MS;
+  world.lassos.set(a, b);
+  for (const C of [Running, MoveIntent]) if (hasComponent(world, b, C)) removeComponent(world, b, C);
+  stopWork(world, b, events);
+  world.dirty.add(b);
+  world.dirtySelf.add(a);
+  world.dirtySelf.add(b);
+}
+
+// Suelta al enlazado b (why: 'escaped' se soltó, 'released' lo soltó su dueño, otro = se cortó). El lazo sigue en la mano.
+export function freeLasso(world, b, events, why = '') {
+  if (!hasComponent(world, b, Lassoed)) return;
+  const a = Lassoed.by[b];
+  removeComponent(world, b, Lassoed);
+  if (world.lassos?.get(a) === b) world.lassos.delete(a);
+  world.dirty.add(b);
+  world.dirtySelf.add(b);
+  if (entityExists(world, a)) world.dirtySelf.add(a);
+  if (why) events.push({ type: 'lassoFree', a: b, b: a, aName: label(world, b), bName: entityExists(world, a) ? label(world, a) : '', why });
+}
+
+// Arrastrar al enlazado t un paso hacia (nx, ny), adonde va su dueño a: d20 + presa de a contra d20 + presa de t. Entrena Cuerpo a
+// cuerpo y cansa. true si lo arrastró (a puede avanzar).
+function drag(world, a, t, nx, ny, now, events) {
+  const hold = grappleBonus(world, a) + (Lassoed.grip[t] ?? 0); // el lazo de cuero agarra mejor
+  const mine = dnd.d20() + hold, theirs = dnd.d20() + grappleBonus(world, t), ok = mine >= theirs;
+  const tx = Position.x[t] + Math.sign(nx - Position.x[t]), ty = Position.y[t] + Math.sign(ny - Position.y[t]);
+  const free = !isOccupied(world, tx, ty) && canEnter(world, t, tx, ty);
+  if (isPlayer(world, a)) trainSkill(world, a, 'cuerpo_a_cuerpo', dnd.rollXp(theirs - hold, ok), events); // lo que necesitaba el d20
+  tire(world, a, FATIGUE.drag, events);
+  if (!ok || !free) {
+    events.push({ type: 'dragFail', a, b: t, bName: label(world, t), blocked: ok && !free, private: true });
+    return false;
+  }
+  const solid = hasComponent(world, t, Collider);
+  if (solid) vacate(world, t);
+  Position.x[t] = tx;
+  Position.y[t] = ty;
+  if (solid) occupy(world, t);
+  stopWork(world, t, events);
+  world.dirty.add(t);
+  if (hasComponent(world, t, Creature)) Creature.nextThink[t] = 0;
+  return true;
+}
+
+// Cada LASSO_ESCAPE asaltos el enlazado intenta soltarse (d20 + lo mejor entre Des y Fue + tamaño contra la CD del lazo + el agarre de
+// quien lo sostiene) y, siempre, el lazo se corta si
+// su dueño ya no puede sostenerlo (fantasma, en el suelo, sin el lazo en el inventario o demasiado lejos).
+export function lassoSystem(world, now) {
+  const events = [];
+  for (const [a, b] of [...(world.lassos ?? [])]) {
+    if (!hasComponent(world, b, Lassoed)) { world.lassos.delete(a); continue; }
+    const holds = entityExists(world, a) && canAct(world, a) && Inventory.items[a]?.some((i) => i.id === Lassoed.item[b]) && dist(a, b) <= LASSO_R + 2;
+    if (!holds) { freeLasso(world, b, events, 'lost'); continue; }
+    if (now < Lassoed.next[b]) continue;
+    Lassoed.next[b] = now + LASSO_ESCAPE * dnd.ROUND_MS;
+    // Contra la CD del lazo más el agarre de quien lo sostiene (Cuerpo a cuerpo + Fue): un buen lazo en buenas manos no se suelta.
+    const bonus = Math.max(dexMod(world, b), strMod(world, b) + sizeMod(world, b)), roll = dnd.d20(), dc = Lassoed.dc[b] + Math.max(0, grappleBonus(world, a));
+    if (roll + bonus >= dc) freeLasso(world, b, events, 'escaped');
+  }
+  return events;
+}
+
+// ¿Se come eso una criatura de esa dieta? Cadáveres si come carne; si no, lo que tenga su dieta en `feeds` (items.js).
+const edible = (diet, base) => (EATS_MEAT.has(diet) && ITEMS[base].cat === 'cadaver') || feeds(base, diet);
+
+// Comedero más cercano a ≤ FEEDER_R de c con algo de su dieta ({x, y}) o null (mascotas, fase 2). Lo huele: sin línea de visión.
+function feederNear(world, c, diet) {
+  let best = null, d = Infinity;
+  for (const [k, items] of world.chests) {
+    const [x, y] = k.split(',').map(Number), dd = Math.max(Math.abs(x - Position.x[c]), Math.abs(y - Position.y[c]));
+    if (dd > FEEDER_R || dd >= d || !TILES[tileAt(x, y)]?.feeder || !items.some((i) => edible(diet, i.base))) continue;
+    [best, d] = [{ x, y }, dd];
+  }
+  return best;
+}
+
+// Come una ración de su dieta del comedero de (x, y) (MEAT_FOOD de hambre). Lo quita de world.chests y devuelve lo que game.js
+// persiste (evento `eat` con `chest`), o null.
+function eatFromFeeder(world, x, y, diet) {
+  const items = world.chests.get(key(x, y)), it = items?.find((i) => edible(diet, i.base));
+  if (!it) return null;
+  it.qty--;
+  if (!it.qty) items.splice(items.indexOf(it), 1);
+  return { itemId: it.id, left: it.qty, empty: false, food: MEAT_FOOD, name: ITEMS[it.base].name, chest: [x, y] };
+}
+
+// Come del montón: un cadáver entero (CORPSE_FOOD de hambre) o una ración de su dieta (MEAT_FOOD). Baja la cantidad
 // en el mundo y devuelve lo que game.js persiste.
-function eatFromPile(world, pile) {
-  const it = Pile.items[pile].find((i) => ITEMS[i.base].cat === 'cadaver') ?? Pile.items[pile].find((i) => i.base === 'carne');
+function eatFromPile(world, pile, diet) {
+  const it = Pile.items[pile].find((i) => EATS_MEAT.has(diet) && ITEMS[i.base].cat === 'cadaver') ?? Pile.items[pile].find((i) => edible(diet, i.base));
   if (!it) return null;
   const food = ITEMS[it.base].cat === 'cadaver' ? CORPSE_FOOD : MEAT_FOOD, name = ITEMS[it.base].name;
   it.qty--;
@@ -1124,7 +1411,7 @@ function trample(world, c, from, now, events) {
 }
 
 // Ejecuta la decisión: atacar o perseguir, huir (acorralada, pelea), ir a un sitio, comer, pastar o deambular.
-function act(world, c, d, now, events) {
+function act(world, c, d, now, events, seen = []) {
   const t = d.target ?? -1, moving = hasComponent(world, c, MoveIntent);
   if (d.act !== 'attack' && d.act !== 'flee') removeComponent(world, c, AttackIntent);
   switch (d.act) {
@@ -1149,11 +1436,41 @@ function act(world, c, d, now, events) {
       if (!moving) step(world, c, Math.sign(d.x - Position.x[c]), Math.sign(d.y - Position.y[c]));
       break;
     case 'eat': {
-      const r = eatFromPile(world, t);
+      const r = eatFromPile(world, t, CREATURES[Creature.kind[c]].diet);
       if (r) {
         Creature.hunger[c] = Math.max(0, Creature.hunger[c] - r.food);
         events.push({ type: 'eat', a: c, aName: label(world, c), pile: t, ...r });
+        groundTrust(world, c, seen, r.name, events);
       }
+      break;
+    }
+    case 'eatFeeder': {
+      const r = eatFromFeeder(world, d.x, d.y, CREATURES[Creature.kind[c]].diet);
+      if (r) {
+        Creature.hunger[c] = Math.max(0, Creature.hunger[c] - r.food);
+        events.push({ type: 'eat', a: c, aName: label(world, c), ...r });
+        groundTrust(world, c, seen, r.name, events);
+      }
+      break;
+    }
+    case 'fetch': { // traer: toma del montón lo que pueda llevar (primero un cadáver)
+      const lb = CARRY_LB[CREATURES[Creature.kind[c]].size] ?? 0;
+      const it = Pile.items[t]?.filter((i) => ITEMS[i.base].lb * i.qty <= lb).sort((a, b) => (ITEMS[b.base].cat === 'cadaver') - (ITEMS[a.base].cat === 'cadaver'))[0];
+      if (!it) {
+        Creature.order[c] = 'seguir';
+        Creature.aim[c] = -1;
+        events.push({ type: 'fetchFail', a: d.owner ?? -1, b: c, bName: label(world, c), private: true });
+        break;
+      }
+      Creature.carry[c] = takeFromPile(world, t, [it.id])[0];
+      events.push({ type: 'fetchTake', a: c, aName: label(world, c), item: it.base, qty: it.qty, pile: t, empty: !Pile.items[t].length });
+      break;
+    }
+    case 'dropFetch': { // traer: lo deja a los pies del dueño (o donde está, si el dueño se fue) y vuelve a seguir
+      const at = t >= 0 ? t : c;
+      dropCarried(world, c, Position.x[at], Position.y[at], events, d.owner ?? -1, t >= 0);
+      Creature.order[c] = 'seguir';
+      Creature.aim[c] = -1;
       break;
     }
     case 'graze':
@@ -1171,17 +1488,22 @@ function act(world, c, d, now, events) {
 export function aiSystem(world, now) {
   const events = [];
   const actors = query(world, [Actor, Position]).filter((e) => targetable(world, e));
+  const owners = new Map(query(world, [Player]).map((p) => [Player.charId[p], p])); // id de personaje -> eid (mascotas)
   for (const c of query(world, [Creature, Actor, Position])) {
     if (!canAct(world, c) || now < Creature.nextThink[c]) continue;
     const info = { ...CREATURES[Creature.kind[c]], key: Creature.kind[c] };
     // El hambre llega a HUNGRY en hungerMin minutos.
-    Creature.hunger[c] = Math.min(100, Creature.hunger[c] + ((now - Creature.lastThink[c]) * HUNGRY) / (info.hungerMin * 60_000));
+    const dt = now - Creature.lastThink[c], before = Creature.hunger[c];
+    Creature.hunger[c] = Math.min(100, Creature.hunger[c] + (dt * HUNGRY) / (info.hungerMin * 60_000));
     Creature.lastThink[c] = now;
+    const owner = Creature.owner[c] ? owners.get(Creature.owner[c]) ?? -1 : -1;
+    if (Creature.owner[c]) petNeeds(world, c, owner, before, dt, events);
+    if (Creature.rider[c] >= 0) continue; // montura con jinete (fase 4): va donde la lleven
     Creature.nextThink[c] = now + THINK_MS;
     // Percibe lo que ve (FOV + sigilo) y, con olfato, todo lo que esté a TRAITS.olfato.range aunque no lo vea.
     const nose = hasTrait(info, 'olfato') ? TRAITS.olfato.range : -1;
     const seen = actors.filter((o) => o !== c && (dist(c, o) <= nose || (dist(c, o) <= info.perception && perceives(world, c, o))));
-    const k = { world, c, info, now, seen, events, hunger: Creature.hunger[c], allies: seen.filter((o) => kindOf(world, o) === info.key) };
+    const k = { world, c, info, now, seen, events, owner, hunger: Creature.hunger[c], allies: seen.filter((o) => kindOf(world, o) === info.key) };
     let d = null;
     for (const rule of BEHAVIOR) if ((d = rule.decide(k))) break;
     if (d.state === 'huir' && Creature.state[c] !== 'huir') events.push({ type: 'flee', a: c, aName: label(world, c) });
@@ -1192,7 +1514,8 @@ export function aiSystem(world, now) {
       world.dirty.add(c); // el cliente anima la intención (mood)
     }
     // Corre para huir o alcanzar a su objetivo (si no está sin aliento ni cansada).
-    const urgent = (d.act === 'flee' || d.act === 'attack') && d.target >= 0 && dist(c, d.target) > 2;
+    // Una mascota que se quedó atrás siguiendo a su dueño también corre.
+    const urgent = (d.act === 'flee' || d.act === 'attack') && d.target >= 0 && dist(c, d.target) > 2 || (d.state === 'seguir' && dist(c, d.target) > 5);
     const run = urgent && now >= Actor.windedUntil[c] && fatigueState(Actor.stats[c]) === 0;
     if (run !== hasComponent(world, c, Running)) {
       (run ? addComponent : removeComponent)(world, c, Running);
@@ -1208,9 +1531,31 @@ export function aiSystem(world, now) {
       removeComponent(world, c, Sneaking);
       reveal(world, c);
     }
-    act(world, c, d, now, events);
+    d.owner = owner; // mascotas: a quién avisar de lo que hace (traer)
+    act(world, c, d, now, events, seen);
+    // Mascotas: el cliente muestra el hambre (entView.hungry): reenviarla al cruzar HUNGRY (subió al pensar o bajó al comer).
+    if (Creature.owner[c] && (before >= HUNGRY) !== (Creature.hunger[c] >= HUNGRY)) world.dirty.add(c);
   }
   return events;
+}
+
+// Mascotas: un animal salvaje domesticable que come del suelo mientras alguien lo mira (el jugador más cercano que percibe a
+// ≤ TRUST_R) se acostumbra a esa persona: tirada de Trato con animales contra tameDc + GROUND_DC (de la mano es más fácil);
+// el éxito suma 10 + el margen a su confianza, hasta GROUND_MAX (el resto, de la mano). Sin gasto ni cansancio: la acción
+// fue soltar o arrojar la comida.
+function groundTrust(world, c, seen, food, events) {
+  const info = CREATURES[Creature.kind[c]];
+  if (Creature.owner[c] || !tamable(info) || Creature.tame[c] >= GROUND_MAX) return;
+  const p = nearest(world, c, seen.filter((o) => isPlayer(world, o) && dist(c, o) <= TRUST_R));
+  if (p < 0) return;
+  const dc = tameDc(info, false) + GROUND_DC - (dnd.hasFeat(Actor.stats[p], 'empatia') ? 4 : 0), bonus = dnd.skillBonus(Actor.stats[p], gear(world, p), 'trato_con_animales');
+  const roll = dnd.d20(), ok = roll + bonus >= dc;
+  trainSkill(world, p, 'trato_con_animales', dnd.rollXp(dc - bonus, ok), events);
+  if (ok) Creature.tame[c] = Math.min(GROUND_MAX, Creature.tame[c] + 10 + roll + bonus - dc);
+  events.push({
+    type: ok ? 'trust' : 'trustFail', a: p, b: c, bName: label(world, c), food, roll, bonus, dc,
+    tame: Math.floor(Creature.tame[c]), calm: Creature.tame[c] >= GROUND_MAX, private: true,
+  });
 }
 
 // Siguiente paso de una criatura que corre (movementSystem): hacia su objetivo, o lejos de él si huye.
@@ -1265,9 +1610,10 @@ const SPAWN_GROUPS = [
 // de esa área. pop(cx, cy) = área de server/ecology.js (la pasa game.js). En la arena biomeAt es null: no aparece
 // nada solo. Devuelve las criaturas a borrar.
 export function faunaSystem(world, now, pop) {
-  const players = query(world, [Player, Position]), creatures = query(world, [Creature, Position]), gone = [];
+  // Las mascotas (con dueño) no desaparecen lejos de los jugadores ni ocupan el cupo de la fauna.
+  const players = query(world, [Player, Position]), creatures = query(world, [Creature, Position]).filter((c) => !Creature.owner[c]), gone = [];
   for (const c of creatures) {
-    if (players.some((p) => dist(c, p) <= DESPAWN_R)) Creature.awayFrom[c] = 0;
+    if (players.some((p) => dist(c, p) <= DESPAWN_R) || nearFeederTile(world, c)) Creature.awayFrom[c] = 0; // ganado de corral: no se va
     else if (!Creature.awayFrom[c]) Creature.awayFrom[c] = now;
     else if (now - Creature.awayFrom[c] >= DESPAWN_MS) gone.push(c);
   }
@@ -1355,12 +1701,13 @@ export function runSystem(world, now) {
       continue;
     }
     const s = Actor.stats[eid], extra = ++Actor.breath[eid] - breathMax(world, eid);
-    tire(world, eid, FATIGUE.run, events); // correr cansa (solo jugadores)
-    const danger = player && inDanger(world, eid, now);
-    if (danger) trainSkill(world, eid, 'correr', RUN_XP, events);
+    const ridden = hasComponent(world, eid, Mounted) ? Mounted.mount[eid] : -1; // galopar (fase 4): cansa a la montura, entrena Montar
+    tire(world, ridden >= 0 ? ridden : eid, FATIGUE.run, events); // correr cansa (solo jugadores)
+    const danger = player && inDanger(world, eid, now), runSkill = ridden >= 0 ? 'montar' : 'correr';
+    if (danger) trainSkill(world, eid, runSkill, RUN_XP, events);
     if (extra <= 0) continue;
     const check = player ? dnd.runCheck(s, extra) : dnd.creatureRunCheck(CREATURES[s.kind], extra);
-    if (danger) trainSkill(world, eid, 'correr', dnd.rollXp(check.dc - check.bonus, check.ok), events);
+    if (danger) trainSkill(world, eid, runSkill, dnd.rollXp(check.dc - check.bonus, check.ok), events);
     if (check.ok) continue;
     removeComponent(world, eid, Running);
     Actor.windedUntil[eid] = now + WINDED_ROUNDS * dnd.ROUND_MS;
@@ -1372,7 +1719,7 @@ export function runSystem(world, now) {
 }
 // En peligro (antigrind de Correr): en combate hace poco o perseguido por una criatura.
 const inDanger = (world, eid, now) =>
-  now - Actor.lastFight[eid] < dnd.CALM_MS || query(world, [Creature]).some((c) => Creature.target[c] === eid);
+  now - Actor.lastFight[eid] < dnd.CALM_MS || query(world, [Creature]).some((c) => Creature.target[c] === eid && !friend(world, c, eid)); // tu mascota no cuenta
 
 // Asaltos que se puede correr sin tirar: la Constitución.
 export const breathMax = (world, eid) =>
@@ -1609,8 +1956,10 @@ const recipeWork = (key) => {
   const r = RECIPES[key];
   return { skill: r.skill, verb: r.verb ?? 'fabricar', tool: r.tool, dc: r.dc, ms: r.ms ?? dnd.ROUND_MS, recipe: key, name: r.name.toLowerCase() };
 };
-// El trabajo en curso de eid (fabricar, inspeccionar o el oficio de la casilla), o undefined.
-const currentWork = (world, eid) => (Working.recipe[eid] ? recipeWork(Working.recipe[eid])
+// Entrenar a una mascota (fase 3): un trabajo de Trato con animales con la CD del truco.
+const trainWork = (train) => ({ skill: 'trato_con_animales', verb: 'entrenar', ms: TRAIN_MS, dc: TRICKS[train.trick].dc, train, name: TRICKS[train.trick].name });
+// El trabajo en curso de eid (entrenar, fabricar, inspeccionar o el oficio de la casilla), o undefined.
+const currentWork = (world, eid) => (Working.train[eid] ? trainWork(Working.train[eid]) : Working.recipe[eid] ? recipeWork(Working.recipe[eid])
   : Working.search[eid] ? searchOf() : workOf(world, Working.x[eid], Working.y[eid], eid));
 // Verbo del trabajo en curso (barra de estado del cliente: TALANDO, INSPECCIONANDO…).
 export const workVerb = (world, eid) => currentWork(world, eid)?.verb ?? 'trabajar';
@@ -1642,6 +1991,7 @@ function beginWork(world, eid, x, y, w, now) {
   Working.until[eid] = now + ms;
   Working.search[eid] = !!w.search;
   Working.recipe[eid] = w.recipe ?? null;
+  Working.train[eid] = w.train ?? null;
   world.dirty.add(eid); // los que lo ven reciben `work` (el tile trabajado parpadea)
   world.dirtySelf.add(eid);
   // Derribar lo de otro hace ruido: lo oyen los testigos (y destella la casilla).
@@ -1674,6 +2024,10 @@ export function workSystem(world, now) {
     if (w.search) { // inspeccionar: la tirada depende de lo que haya (search)
       tire(world, eid, dnd.workMs(w.ms, dnd.ranks(Actor.stats[eid], w.skill)) / 1000 / FATIGUE.workSecs, events);
       events.push(...search(world, eid, x, y));
+      continue;
+    }
+    if (w.train) { // entrenar a una mascota (fase 3)
+      events.push(...finishTraining(world, eid, w.train));
       continue;
     }
     if (w.recipe) { // fabricar (industria): game.js aplica lo que devuelve (crafted)
@@ -1764,6 +2118,448 @@ function catchCritter(world, eid, x, y, now) {
     Creature.lastHit[c] = now;
     Creature.lastHitBy[c] = eid;
     Creature.nextThink[c] = 0;
+  }
+  return events;
+}
+
+// ---------- Mascotas (rules/pets.js) ----------
+// Las mascotas de un personaje (id de personaje) que están en el mundo.
+export const petsOf = (world, charId) => query(world, [Creature]).filter((c) => Creature.owner[c] === charId);
+
+// ¿Le cabe a eid una mascota más como c (límite por rango de Trato con animales)?
+function fitsPet(world, eid, info) {
+  const lim = petLimit(dnd.ranks(Actor.stats[eid], 'trato_con_animales')), mine = petsOf(world, Player.charId[eid]);
+  return mine.length < lim.count && mine.reduce((t, c) => t + hdOf(CREATURES[Creature.kind[c]]), 0) + hdOf(info) <= lim.hd;
+}
+
+// Alimentar con el objeto itemId del inventario al animal de la casilla vecina (dx, dy) (acción de la ficha de la comida
+// o mirar → Enter): d20 + Trato con animales contra tameDc. Un éxito le quita hambre y suma 10 + el margen a su
+// domesticación; al llegar a LOYAL_MAX (y si te cabe) pasa a ser tuyo: `adopted` en el evento `tame` (game.js lo guarda). Si falla, un
+// animal salvaje se asusta (huye) o se enfada (ataca), salvo los defensivos. Gasta el asalto y cansa; la comida solo se gasta
+// si la acepta (game.js, `itemId` del evento `tame`). Devuelve los eventos o un texto de error.
+export function feedAnimal(world, eid, dx, dy, itemId, now) {
+  const c = world.occupancy.get(key(Position.x[eid] + dx, Position.y[eid] + dy));
+  const info = c !== undefined && hasComponent(world, c, Creature) ? CREATURES[Creature.kind[c]] : null;
+  if (!info || !targetable(world, c) || !perceives(world, eid, c)) return 'Ahí no hay ningún animal.';
+  if (!tamable(info)) return `No se puede domesticar ${info.article === 'el' ? 'al' : 'a la'} ${info.name}.`;
+  const it = Inventory.items[eid].find((i) => i.id === itemId);
+  if (!it) return 'No llevas eso.';
+  if (!feeds(it.base, info.diet)) return `${cap(label(world, c))} no come eso (los carnívoros, carne o pescado; los herbívoros, forraje: siega pasto con un cuchillo).`;
+  const mine = Creature.owner[c] === Player.charId[eid];
+  if (Creature.owner[c] && !mine) return `${cap(label(world, c))} ya tiene dueño.`;
+  if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
+  if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
+  Actor.nextAttack[eid] = now + dnd.ROUND_MS;
+  const events = [];
+  stopWork(world, eid, events);
+  reveal(world, eid);
+  const dc = tameDc(info, mine) - (!mine && dnd.hasFeat(Actor.stats[eid], 'empatia') ? 4 : 0); // dote Empatía salvaje (fase 4)
+  const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'trato_con_animales');
+  const roll = dnd.d20(), ok = roll + bonus >= dc;
+  trainSkill(world, eid, 'trato_con_animales', dnd.rollXp(dc - bonus, ok), events);
+  tire(world, eid, FATIGUE.tame, events);
+  const ev = { type: ok ? 'tame' : 'tameFail', a: eid, b: c, aName: label(world, eid), bName: label(world, c), item: it.base, itemId: it.id, roll, bonus, dc, mine };
+  if (ok) {
+    Creature.hunger[c] = Math.max(0, Creature.hunger[c] - FED_FOOD);
+    world.dirty.add(c); // ya no pide comida (entView.hungry)
+    Creature.tame[c] = Math.min(LOYAL_MAX, Creature.tame[c] + 10 + roll + bonus - dc);
+    if (!mine && Creature.tame[c] >= LOYAL_MAX) {
+      if (fitsPet(world, eid, info)) {
+        adopt(world, eid, c);
+        ev.adopted = true;
+      } else ev.full = true;
+    }
+    ev.tame = Math.floor(Creature.tame[c]);
+    if (mine) world.dirtySelf.add(eid);
+  } else if (!mine && info.temper !== 'defensivo') { // se asusta (huir) o se enfada (defender/territorio)
+    Creature.lastHit[c] = now;
+    Creature.lastHitBy[c] = eid;
+    Creature.nextThink[c] = 0;
+  }
+  events.unshift(ev);
+  return events;
+}
+
+// Pasa a ser de eid: lo sigue, con toda la lealtad. game.js le da su fila en `pets` (evento `tame` con `adopted`).
+function adopt(world, eid, c) {
+  Creature.owner[c] = Player.charId[eid];
+  Creature.ownerName[c] = Player.name[eid];
+  Creature.order[c] = 'seguir';
+  Creature.aim[c] = -1;
+  Creature.tame[c] = LOYAL_MAX;
+  Creature.lastHitBy[c] = -1;
+  Creature.target[c] = -1;
+  Creature.nextThink[c] = 0;
+  world.dirty.add(c);
+  world.dirtySelf.add(eid);
+}
+
+// Deja de ser mascota (lealtad agotada o liberada): vuelve a ser salvaje donde está. o = dueño conectado (o −1).
+// game.js borra su fila (petId del evento).
+function goWild(world, c, events, o, freed = false) {
+  if (Creature.rider[c] >= 0) dismount(world, Creature.rider[c], events, true); // tira al jinete
+  dropCarried(world, c, Position.x[c], Position.y[c], events, o);
+  // untied: estaba atada (la correa vuelve a quien la libera; si se asilvestra sola, la rompe).
+  events.push({ type: freed ? 'release' : 'wild', a: o, b: c, bName: label(world, c), petId: Creature.petId[c], untied: freed && Creature.order[c] === 'atar', private: true });
+  Creature.owner[c] = Creature.tame[c] = Creature.petId[c] = 0;
+  Creature.ownerName[c] = Creature.order[c] = '';
+  Creature.aim[c] = -1;
+  Creature.awayFrom[c] = 0; // vuelve a contar para faunaSystem desde ahora
+  Creature.homeX[c] = Position.x[c];
+  Creature.homeY[c] = Position.y[c];
+  world.dirty.add(c);
+  if (o >= 0) world.dirtySelf.add(o);
+}
+
+// Hambre y lealtad de una mascota que está en el mundo (aiSystem; o = dueño conectado o −1). Con hambre pierde 1 de lealtad
+// por LOYAL_DECAY_MS, también con el dueño desconectado (fase 2: para eso están los comederos), y a 0 se asilvestra. Avisa al
+// dueño conectado cuando le entra hambre.
+function petNeeds(world, c, o, before, dt, events) {
+  if (o >= 0 && before < HUNGRY && Creature.hunger[c] >= HUNGRY) events.push({ type: 'petHungry', a: o, b: c, bName: label(world, c), private: true });
+  if (Creature.hunger[c] < HUNGRY) return;
+  const prev = Math.ceil(Creature.tame[c]);
+  Creature.tame[c] -= dt / LOYAL_DECAY_MS;
+  if (Math.ceil(Creature.tame[c]) !== prev) world.dirtySelf.add(o);
+  if (Creature.tame[c] <= 0) goWild(world, c, events, o);
+}
+
+// Orden del dueño eid a su mascota c (ORDERS; t = objetivo de `atacar`). Con lealtad ≥ OBEY_FREE obedece sin tirada; si
+// no, d20 + Trato con animales contra OBEY_DC. Tiene que percibir a su dueño. Gasta el asalto y cansa un poco; liberar no
+// tira. Devuelve los eventos o un texto de error.
+export function orderPet(world, eid, c, order, t, now) {
+  if (!hasComponent(world, c, Creature) || Creature.owner[c] !== Player.charId[eid] || !targetable(world, c)) return 'Esa no es tu mascota.';
+  if (!Object.hasOwn(ORDERS, order)) return 'No sabe hacer eso.';
+  if (Creature.rider[c] >= 0) return `Vas montado en ${label(world, c)}: desmonta primero (M en el menú m).`;
+  const events = [];
+  const tied = Creature.order[c] === 'atar', near = dist(eid, c) <= 1;
+  // Atar y desatar (cualquier orden a una atada) se hace a su lado y sin tirada; atar gasta una correa (game.js), desatar la devuelve.
+  if (order === 'atar' && tied) return `${cap(label(world, c))} ya está atada.`;
+  if ((order === 'atar' || tied) && !near) return order === 'atar' ? 'Para atarla tienes que estar a su lado.' : `${cap(label(world, c))} está atada: acércate para desatarla.`;
+  if (order === 'atar' && !Inventory.items[eid].some((i) => i.base === 'correa')) return 'Necesitas una correa (Curtidor: correas de cuero curtido).';
+  if (order === 'liberar') {
+    goWild(world, c, events, eid, true);
+    return events;
+  }
+  if (!perceives(world, c, eid)) return `${cap(label(world, c))} no te ve: acércate.`;
+  // Fase 3: las órdenes con truco exigen haberlo aprendido.
+  const info = CREATURES[Creature.kind[c]], trick = ORDERS[order].trick;
+  if (trick && !knows(Creature.tricks[c], trick)) return `${cap(label(world, c))} no sabe ${TRICKS[trick].name}: entrénala (E en el menú m).`;
+  if (order === 'traer') { // t = montón a la vista con algo que pueda llevar
+    if (t < 0 || !hasComponent(world, t, Pile) || !perceives(world, eid, t)) return 'Elige un montón de cosas que veas.';
+    if (!Pile.items[t].some((i) => ITEMS[i.base].lb * i.qty <= (CARRY_LB[info.size] ?? 0))) return `${cap(label(world, c))} no puede llevar nada de eso: pesa demasiado.`;
+  }
+  let track = -1; // rastrear: el animal salvaje más cercano a TRACK_R (lo huele: sin línea de visión)
+  if (order === 'rastrear') {
+    track = nearest(world, c, query(world, [Creature, Position]).filter((e) => e !== c && !Creature.owner[e] && targetable(world, e)
+      && !CREATURES[Creature.kind[e]].bait && !hasTrait(CREATURES[Creature.kind[e]], 'acuatico') && dist(c, e) <= TRACK_R));
+    if (track < 0) return `${cap(label(world, c))} olfatea, pero no encuentra ningún rastro cerca.`;
+  }
+  if (order === 'atacar' && (t < 0 || t === c || t === eid || !targetable(world, t) || !perceives(world, eid, t) || friend(world, c, t))) {
+    return 'Elige un objetivo que veas (ni tú ni tus animales).';
+  }
+  if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
+  Actor.nextAttack[eid] = now + dnd.ROUND_MS;
+  const free = Creature.tame[c] >= OBEY_FREE || order === 'atar' || tied, bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'trato_con_animales');
+  const roll = dnd.d20(), ok = free || roll + bonus >= OBEY_DC;
+  trainSkill(world, eid, 'trato_con_animales', free ? 0 : dnd.rollXp(OBEY_DC - bonus, ok), events);
+  tire(world, eid, FATIGUE.order, events);
+  if (ok) {
+    Creature.order[c] = order;
+    Creature.aim[c] = order === 'atacar' || order === 'traer' ? t : order === 'rastrear' ? track : -1;
+    if (order === 'quedarse' || order === 'atar' || order === 'guardar') {
+      Creature.homeX[c] = Position.x[c];
+      Creature.homeY[c] = Position.y[c];
+    }
+    Creature.nextThink[c] = 0;
+    world.dirtySelf.add(eid);
+    world.dirty.add(c); // atada o no (entView.tied)
+  }
+  events.unshift({
+    type: ok ? 'obey' : 'disobey', a: eid, b: c, aName: label(world, eid), bName: label(world, c), order,
+    tName: order === 'atacar' || order === 'traer' ? label(world, t) : null, free, roll, bonus, dc: OBEY_DC, private: true,
+    tie: ok && order === 'atar', untied: ok && tied, // game.js gasta o devuelve la correa
+    ...(ok && track >= 0 ? { track: label(world, track), dx: Position.x[track] - Position.x[eid], dy: Position.y[track] - Position.y[eid] } : {}),
+  });
+  return events;
+}
+
+// Fija la confianza de un animal salvaje o la lealtad de una mascota (comandos /confianza y /domar de la arena). A 100, un
+// salvaje domesticable pasa a ser de eid (sin mirar el límite); a 0, una mascota se asilvestra. Evento `tameSet` (game.js
+// guarda o crea la fila) o `wild`. Devuelve los eventos o un texto de error.
+export function setTame(world, eid, c, value) {
+  const events = [], info = CREATURES[Creature.kind[c]];
+  if (Creature.owner[c]) {
+    Creature.tame[c] = value;
+    const o = query(world, [Player]).find((p) => Player.charId[p] === Creature.owner[c]) ?? -1;
+    if (value <= 0) goWild(world, c, events, o);
+    else events.push({ type: 'tameSet', a: o, b: c, private: true });
+    if (o >= 0) world.dirtySelf.add(o);
+    return events;
+  }
+  if (value >= LOYAL_MAX && !tamable(info)) return `No se puede domesticar ${label(world, c)}.`;
+  Creature.tame[c] = value;
+  if (value >= LOYAL_MAX) {
+    adopt(world, eid, c);
+    events.push({ type: 'tameSet', a: eid, b: c, adopted: true, private: true });
+  }
+  return events;
+}
+
+// ¿Puede eid entrenar ahora a su mascota c en el truco `trick`? Texto de error o null.
+function trainCheck(world, eid, c, trick) {
+  const info = hasComponent(world, c, Creature) ? CREATURES[Creature.kind[c]] : null;
+  if (!info || Creature.owner[c] !== Player.charId[eid] || !targetable(world, c)) return 'Esa no es tu mascota.';
+  const t = TRICKS[trick];
+  if (!t) return 'Ese truco no existe.';
+  if (!t.who(info)) return `A ${label(world, c)} no se le puede enseñar a ${t.name}.`;
+  if (knows(Creature.tricks[c], trick)) return `${cap(label(world, c))} ya sabe ${t.name}.`;
+  if (dist(eid, c) > 1) return `Para entrenar a ${label(world, c)} tienes que estar a su lado.`;
+  return null;
+}
+
+// Entrenar (fase 3, handler `train`, E en el menú m): un trabajo de TRAIN_MS (lo acorta el rango) con la mascota al lado. Al
+// terminar, finishTraining tira. Moverse o pelear lo corta. Devuelve `workStart` o un texto de error.
+export function startTraining(world, eid, c, trick, now) {
+  const why = trainCheck(world, eid, c, trick);
+  if (why) return why;
+  return beginWork(world, eid, Position.x[c], Position.y[c], trainWork({ pet: c, trick }), now);
+}
+
+// Termina una sesión: d20 + Trato con animales contra la CD del truco; si sale, una sesión más (lo aprende al llegar a
+// `sessions`). Entrena y cansa por lo que duró. Evento `train`/`trainFail` (game.js guarda la fila) o `trainStop`.
+function finishTraining(world, eid, { pet: c, trick }) {
+  const why = trainCheck(world, eid, c, trick), events = [];
+  if (why) return [{ type: 'trainStop', a: eid, text: why, private: true }];
+  const t = TRICKS[trick], s = Actor.stats[eid], bonus = dnd.skillBonus(s, gear(world, eid), 'trato_con_animales');
+  const roll = dnd.d20(), ok = roll + bonus >= t.dc;
+  trainSkill(world, eid, 'trato_con_animales', dnd.rollXp(t.dc - bonus, ok), events);
+  tire(world, eid, dnd.workMs(TRAIN_MS, dnd.ranks(s, 'trato_con_animales')) / 1000 / FATIGUE.workSecs, events);
+  if (ok) Creature.tricks[c] = { ...Creature.tricks[c], [trick]: (Creature.tricks[c][trick] ?? 0) + 1 };
+  const n = Creature.tricks[c][trick] ?? 0;
+  events.unshift({ type: ok ? 'train' : 'trainFail', a: eid, b: c, bName: label(world, c), trick, n, of: t.sessions, learned: n >= t.sessions, roll, bonus, dc: t.dc, private: true });
+  world.dirtySelf.add(eid);
+  return events;
+}
+
+// Enseña o borra trucos al instante (comando /truco de la arena): `trick` o todos los que puede aprender (all).
+export function setTricks(world, c, trick, learned) {
+  const info = CREATURES[Creature.kind[c]], keys = trick === 'todos' ? Object.keys(TRICKS).filter((k) => TRICKS[k].who(info)) : [trick];
+  const tricks = { ...Creature.tricks[c] };
+  for (const k of keys) tricks[k] = learned ? TRICKS[k].sessions : 0;
+  Creature.tricks[c] = tricks;
+  return keys;
+}
+
+// ---------- Mascotas, fase 4: montar, equipo, granja y productos ----------
+// ¿Es una mascota adulta de eid, viva y a su lado? Texto de error o null.
+function ownPetNear(world, eid, c) {
+  if (!hasComponent(world, c, Creature) || Creature.owner[c] !== Player.charId[eid] || !targetable(world, c)) return 'Esa no es tu mascota.';
+  if (dist(eid, c) > 1) return `Tienes que estar al lado de ${label(world, c)}.`;
+  return null;
+}
+
+// Subir a la mascota c (adulta, Grande, ensillada, a tu lado): tirada de Montar contra MOUNT_DC (falla = pierdes el asalto).
+// La montura deja de ocupar casilla y va bajo el jinete; él va a su velocidad. Devuelve los eventos o un texto de error.
+export function mountPet(world, eid, c, now) {
+  const why = ownPetNear(world, eid, c);
+  if (why) return why;
+  const info = CREATURES[Creature.kind[c]];
+  if (hasComponent(world, eid, Mounted)) return 'Ya vas montado.';
+  if (!mountable(info) || Creature.born[c]) return `${cap(label(world, c))} no se puede montar (hace falta un animal adulto Grande: caballo, camello, bisonte, oso…).`;
+  if (!Creature.gear[c].silla) return `${cap(label(world, c))} no tiene silla: pónsela (Enter en el menú m).`;
+  if (Creature.order[c] === 'atar') return `${cap(label(world, c))} está atada: desátala primero.`;
+  if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
+  if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
+  Actor.nextAttack[eid] = now + dnd.ROUND_MS;
+  const events = [], bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'montar'), roll = dnd.d20(), ok = roll + bonus >= MOUNT_DC;
+  stopWork(world, eid, events);
+  trainSkill(world, eid, 'montar', dnd.rollXp(MOUNT_DC - bonus, ok), events);
+  events.unshift({ type: ok ? 'mount' : 'mountFail', a: eid, b: c, aName: label(world, eid), bName: label(world, c), roll, bonus, dc: MOUNT_DC });
+  if (!ok) return events;
+  vacate(world, c);
+  removeComponent(world, c, Collider);
+  removeComponent(world, c, MoveIntent);
+  removeComponent(world, c, AttackIntent);
+  Position.x[c] = Position.x[eid];
+  Position.y[c] = Position.y[eid];
+  Creature.rider[c] = eid;
+  Creature.order[c] = 'seguir';
+  addComponent(world, eid, Mounted);
+  Mounted.mount[eid] = c;
+  world.dirty.add(c);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  return events;
+}
+
+// Bajar (o caerse: fall) de la montura: vuelve a ocupar una casilla libre al lado del jinete. Cayéndose, el jinete queda derribado.
+export function dismount(world, eid, events, fall = false) {
+  const c = Mounted.mount[eid];
+  removeComponent(world, eid, Mounted);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  if (c === undefined || !entityExists(world, c) || !hasComponent(world, c, Creature)) return;
+  Creature.rider[c] = -1;
+  const spot = freeTileNear(world, Position.x[eid], Position.y[eid], 4, (x, y) => canEnter(world, c, x, y)) ?? { x: Position.x[eid], y: Position.y[eid] };
+  Position.x[c] = spot.x;
+  Position.y[c] = spot.y;
+  addComponent(world, c, Collider);
+  occupy(world, c);
+  Creature.homeX[c] = spot.x;
+  Creature.homeY[c] = spot.y;
+  world.dirty.add(c);
+  if (fall && hasComponent(world, eid, Actor) && !hasComponent(world, eid, Ghost)) {
+    addComponent(world, eid, Prone);
+    Prone.until[eid] = Date.now() + dnd.ROUND_MS;
+  }
+  events.push({ type: 'dismount', a: eid, b: c, aName: label(world, eid), bName: label(world, c), fall });
+}
+
+// Montado y herido: tirada de Montar contra STAY_DC; si falla, se cae (derribado).
+function stayMounted(world, eid, now, events) {
+  const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'montar'), roll = dnd.d20(), ok = roll + bonus >= STAY_DC;
+  trainSkill(world, eid, 'montar', dnd.rollXp(STAY_DC - bonus, ok), events);
+  if (!ok) dismount(world, eid, events, true);
+}
+
+// Poner o quitar (on) la silla de montar o las alforjas (`what`) a la mascota c, a tu lado. No tira: game.js gasta o devuelve el
+// objeto (evento `petGear`). Quitar las alforjas exige que estén vacías; la silla, que nadie la monte.
+export function petGear(world, eid, c, what, on) {
+  const why = ownPetNear(world, eid, c);
+  if (why) return why;
+  if (!['silla', 'alforjas'].includes(what)) return 'Eso no se le pone.';
+  const info = CREATURES[Creature.kind[c]], item = what === 'silla' ? 'silla_de_montar' : 'alforjas', g = Creature.gear[c];
+  if (on) {
+    if (g[what]) return `${cap(label(world, c))} ya lleva ${ITEMS[item].name}.`;
+    if (what === 'silla' && !mountable(info)) return `${cap(label(world, c))} es demasiado chico para montarlo.`;
+    if (what === 'alforjas' && !packLb(info)) return `${cap(label(world, c))} es demasiado chico para llevar alforjas.`;
+    if (!Inventory.items[eid].some((i) => i.base === item)) return `No llevas ${ITEMS[item].name} (las cose un curtidor).`;
+  } else {
+    if (!g[what]) return `${cap(label(world, c))} no lleva ${ITEMS[item].name}.`;
+    if (what === 'silla' && Creature.rider[c] >= 0) return 'Alguien la va montando.';
+    if (what === 'alforjas' && Creature.bag[c].length) return 'Vacía las alforjas primero (o).';
+  }
+  Creature.gear[c] = { ...g, [what]: on };
+  world.dirtySelf.add(eid);
+  world.dirty.add(c);
+  return [{ type: 'petGear', a: eid, b: c, aName: label(world, eid), bName: label(world, c), what, item, on, private: true }];
+}
+
+// Ordeñar, esquilar o desplumar (`what` de PRODUCTS, sin `auto`) a la mascota c, a tu lado: tirada de Trato con animales contra
+// la CD del producto; gasta el asalto y cansa. Si sale, `produce` (game.js gasta `needs` y da `item`); cada uno cada productDays.
+export function petProduce(world, eid, c, what, now) {
+  const why = ownPetNear(world, eid, c);
+  if (why) return why;
+  const p = PRODUCTS[what], info = CREATURES[Creature.kind[c]];
+  if (!p || p.auto) return 'Eso no se saca así.';
+  if (!p.who(info, Creature.kind[c]) || (p.female && Creature.sex[c] !== 'h')) return `De ${label(world, c)} no se saca ${p.name}.`;
+  if (Creature.born[c]) return `${cap(label(world, c))} todavía es una cría.`;
+  const wait = (Creature.prod[c][what] ?? 0) + productDays(what, Creature.kind[c]) * DAY_MS - now;
+  if (wait > 0) return `Todavía no: ${label(world, c)} da ${p.name} cada ${productDays(what, Creature.kind[c])} día(s) de juego (faltan ${Math.ceil(wait / 60_000)} min).`;
+  if (p.female && Creature.hunger[c] >= HUNGRY) return `${cap(label(world, c))} tiene hambre: así no da leche.`;
+  if (p.tool && !bestTool(Inventory.items[eid], p.tool)) return `Necesitas un ${p.tool} para ${p.verb}.`;
+  if (p.needs && !Inventory.items[eid].some((i) => i.base === p.needs)) return `Necesitas un ${ITEMS[p.needs].name} vacío (lo cose un curtidor).`;
+  if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
+  Actor.nextAttack[eid] = now + dnd.ROUND_MS;
+  const events = [], bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'trato_con_animales'), roll = dnd.d20(), ok = roll + bonus >= p.dc;
+  stopWork(world, eid, events);
+  trainSkill(world, eid, 'trato_con_animales', dnd.rollXp(p.dc - bonus, ok), events);
+  tire(world, eid, FATIGUE.produce, events);
+  if (ok) Creature.prod[c] = { ...Creature.prod[c], [what]: now };
+  events.unshift({ type: ok ? 'produce' : 'produceFail', a: eid, b: c, aName: label(world, eid), bName: label(world, c), what, verb: p.verb, item: p.item, qty: p.qty, needs: p.needs ?? null, roll, bonus, dc: p.dc, at: [Position.x[c], Position.y[c]] });
+  return events;
+}
+
+// ¿Hay un comedero a ≤ FEEDER_R de c (tenga o no comida)? Así se reconoce un corral (granja).
+function nearFeederTile(world, c) {
+  for (const k of world.chests.keys()) {
+    const [x, y] = k.split(',').map(Number);
+    if (Math.max(Math.abs(x - Position.x[c]), Math.abs(y - Position.y[c])) <= FEEDER_R && TILES[tileAt(x, y)]?.feeder) return true;
+  }
+  return false;
+}
+
+// Granja (fase 4), cada FARM_MS: las crías crecen, las hembras ponen huevos (`lay`, a sus pies) y las parejas bien cuidadas en su
+// corral tienen crías (`birth`). Vale para mascotas (quietas o atadas, con lealtad) y para animales que no lo son pero viven junto
+// a un comedero (ganado de corral); la cría es del dueño de la madre (o salvaje, ya acostumbrada a la gente: CALM_TAME). No toca
+// la DB: game.js crea los objetos y las filas.
+export function farmSystem(world, now) {
+  const events = [];
+  if (now < (world.farmAt ?? 0)) return events;
+  world.farmAt = now + FARM_MS;
+  const owners = new Map(query(world, [Player]).map((p) => [Player.charId[p], p]));
+  const pets = query(world, [Creature, Position]).filter((c) => targetable(world, c) && (Creature.owner[c] || Creature.born[c] || nearFeederTile(world, c)));
+  for (const c of pets) {
+    const info = CREATURES[Creature.kind[c]], kind = Creature.kind[c], o = owners.get(Creature.owner[c]) ?? -1;
+    if (Creature.born[c] && now - Creature.born[c] >= GROW_MS) { // crece
+      Creature.born[c] = 0;
+      Actor.stats[c].hpMax = Math.max(Actor.stats[c].hpMax, dnd.newCreature(kind, info).hpMax);
+      Actor.stats[c].hp = Actor.stats[c].hpMax;
+      events.push({ type: 'grown', a: o, b: c, bName: label(world, c), private: true });
+      world.dirty.add(c);
+    }
+    if (Creature.born[c] || Creature.sex[c] !== 'h' || Creature.hunger[c] >= HUNGRY || Creature.rider[c] >= 0) continue;
+    if (!Creature.owner[c] && !nearFeederTile(world, c)) continue; // salvaje fuera de un corral: de eso se encarga la ecología
+    if (PRODUCTS.huevo.who(info, kind) && now - (Creature.prod[c].huevo ?? 0) >= productDays('huevo', kind) * DAY_MS) { // pone un huevo
+      Creature.prod[c] = { ...Creature.prod[c], huevo: now };
+      events.push({ type: 'lay', a: o, b: c, bName: label(world, c), item: 'huevo', x: Position.x[c], y: Position.y[c], at: [Position.x[c], Position.y[c]], private: o >= 0 });
+    }
+    const days = BREED_DAYS[info.size] ?? 3;
+    const settled = Creature.owner[c] ? Creature.tame[c] >= BREED_TAME && STAYS.includes(Creature.order[c]) : true; // mascota: quieta y leal
+    if (!settled || now - Creature.bred[c] < days * DAY_MS || !feederNear(world, c, info.diet)) continue;
+    const male = pets.some((m) => Creature.kind[m] === kind && Creature.sex[m] === 'm' && !Creature.born[m] && Creature.owner[m] === Creature.owner[c]
+      && Creature.hunger[m] < HUNGRY && dist(c, m) <= BREED_R);
+    if (!male || Math.random() >= FARM_MS / (days * DAY_MS)) continue;
+    const spot = spawnSpot(world, kind, Position.x[c], Position.y[c], 2);
+    if (!spot) continue;
+    Creature.bred[c] = now;
+    const kid = spawnCreature(world, kind, spot.x, spot.y);
+    Creature.owner[kid] = Creature.owner[c];
+    Creature.ownerName[kid] = Creature.ownerName[c];
+    Creature.tame[kid] = Creature.owner[c] ? LOYAL_MAX : CALM_TAME; // la de un animal de corral sin dueño nace acostumbrada a la gente
+    Creature.order[kid] = Creature.owner[c] ? 'quedarse' : '';
+    Creature.homeX[kid] = Position.x[c];
+    Creature.homeY[kid] = Position.y[c];
+    Creature.born[kid] = now;
+    Creature.hunger[kid] = 0;
+    Actor.stats[kid].hpMax = Actor.stats[kid].hp = Math.max(1, Math.floor(Actor.stats[kid].hpMax / 2));
+    events.push({ type: 'birth', a: o, b: kid, bName: label(world, kid), mother: label(world, c), wild: !Creature.owner[c], private: o >= 0 }); // sin dueño: lo ve quien esté cerca
+  }
+  return events;
+}
+
+// Arrear (mascotas, fase 2, menú m): activa o desactiva Herding. Devuelve el evento.
+export function toggleHerd(world, eid) {
+  const on = !hasComponent(world, eid, Herding);
+  if (on) {
+    addComponent(world, eid, Herding);
+    Herding.ok[eid] = true; // así la primera tirada fallida avisa
+    Herding.next[eid] = 0;
+  } else removeComponent(world, eid, Herding);
+  world.dirtySelf.add(eid);
+  return { type: 'herd', a: eid, on, private: true };
+}
+
+// Arrear: una vez por asalto, si tiene mascotas (no atadas) a ≤ HERD_R, tira Trato con animales contra HERD_DC (+1 por cada
+// mascota más): si sale, el rebaño se aparta de él ese asalto (regla `arreado`); si no, se queda quieto (avisa al pasar de
+// obedecer a no hacerlo). Entrena y cansa (FATIGUE.herd) solo mientras hay rebaño que mover.
+export function herdSystem(world, now) {
+  const events = [];
+  for (const p of [...query(world, [Herding, Player])]) {
+    if (now < Herding.next[p]) continue;
+    Herding.next[p] = now + dnd.ROUND_MS;
+    const herd = petsOf(world, Player.charId[p]).filter((c) => Creature.order[c] !== 'atar' && dist(c, p) <= HERD_R);
+    if (!herd.length || hasComponent(world, p, Ghost) || hasComponent(world, p, Dying)) {
+      Herding.ok[p] = true; // sin rebaño no hay nada que mover (ni tirada); la regla `arreado` no encuentra a nadie
+      continue;
+    }
+    const dc = HERD_DC + herd.length - 1, bonus = dnd.skillBonus(Actor.stats[p], gear(world, p), 'trato_con_animales');
+    const roll = dnd.d20(), ok = roll + bonus >= dc;
+    trainSkill(world, p, 'trato_con_animales', dnd.rollXp(dc - bonus, ok), events);
+    tire(world, p, FATIGUE.herd, events);
+    if (!ok && Herding.ok[p] !== false) events.push({ type: 'herdFail', a: p, roll, bonus, dc, private: true });
+    Herding.ok[p] = ok;
+    if (ok) for (const c of herd) Creature.nextThink[c] = 0; // que se muevan ya
   }
   return events;
 }

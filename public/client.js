@@ -10,6 +10,7 @@ import { menu } from './ui/menu.js';
 import { craftMenu } from './ui/craft.js';
 import { lookView } from './ui/look.js';
 import { chestView } from './ui/chest.js';
+import { petsView } from './ui/pets.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -30,6 +31,7 @@ function measure() {
 window.addEventListener('resize', () => { measure(); render(); });
 
 let ws, tileset = {}, catalog = {}, selfId = null;
+let quitting = false; // salir del juego (Q): el cierre de la conexión no es un error
 // Chunks recibidos: "cx,cy" -> string de chunkSize² ids de tile. Se descartan los que quedan
 // a más de keepR chunks del jugador (la misma regla que aplica el servidor).
 const chunks = new Map();
@@ -71,11 +73,19 @@ const STATUS = [
   { when: (p) => p.under, glyph: null, cls: 'st-under' },
   { when: (p) => p.grappled, glyph: null, cls: 'st-grappled' },
   { when: (p) => p.net, glyph: '#', cls: 'st-net' }, // enredado en una red (pesca, fase 3)
+  { when: (p) => p.lassoed, glyph: '&', cls: 'st-lassoed' }, // enlazado (lazo): alterna con &
   { when: (p) => p.prone, glyph: '_', cls: 'st-prone' },
   // Intención de las criaturas (mood, aiSystem): así se sabe de lejos si un animal es peligroso.
   { when: (p) => p.mood === 'hostil', glyph: null, cls: 'st-hostile' },
   { when: (p) => p.mood === 'alerta', glyph: '!', cls: 'st-alert' },
   { when: (p) => p.mood === 'huye', glyph: null, cls: 'st-flee' },
+  // Mascotas: la tuya alterna con ♥; la de otro se tiñe (así se distingue de la fauna salvaje).
+  { when: (p) => p.mount, glyph: (p) => p.mount.glyph, cls: 'st-mounted' }, // montado: alterna con el glifo de su montura (fase 4)
+  { when: (p) => p.tied, glyph: '=', cls: 'st-tied' }, // atada con una correa (alterna con =)
+  { when: (p) => p.carry, glyph: null, cls: 'st-carry' }, // trae algo en la boca (truco traer)
+  { when: (p) => p.hungry, glyph: '?', cls: 'st-hungry' }, // mascota con hambre: deja las órdenes y pide comida (alterna con ?)
+  { when: (p) => p.owner && p.owner === ents.get(selfId)?.name, glyph: '♥', cls: 'st-pet' },
+  { when: (p) => !!p.owner, glyph: null, cls: 'st-pet-other' },
   { when: (p) => p.resting, glyph: 'z', cls: 'st-rest' },
   { when: (p) => p.swim, glyph: '~', cls: 'st-swim' },
   { when: (p) => p.tree, glyph: null, cls: 'st-tree' },
@@ -176,6 +186,7 @@ function connect(token, pj) {
     if (Object.hasOwn(ON, msg.t) && ON[msg.t](msg) !== false) render();
   };
   ws.onclose = (e) => {
+    if (quitting) return; // salir del juego (Q): ya se va a personajes
     if (e.code === 4001) {
       sessionStorage.removeItem('token');
       return location.replace('/');
@@ -219,7 +230,7 @@ function updateFov(me) {
 }
 
 // Qué se dibuja si varias entidades comparten casilla: vivos > fantasmas > montones.
-const rank = (p) => (p.kind === 'pile' ? 0 : p.ghost ? 1 : 2);
+const rank = (p) => (p.kind === 'pile' ? 0 : p.ghost ? 1 : p.ridden ? 1.5 : 2); // la montura, debajo de su jinete
 
 function entHtml(p) {
   const mine = p.id === selfId;
@@ -228,7 +239,8 @@ function entHtml(p) {
   const st = blink() ? STATUS.find((s) => s.when(p, mine)) : null;
   const extra = [cls, p.ghost ? 'ghost' : '', p.down ? 'down' : '', p.hidden ? 'ent-hidden' : '', p.running ? 'running' : '', st?.cls ?? ''].join(' ').trim();
   const style = p.kind === 'player' || st ? '' : ` style="color:${esc(p.color)}"`;
-  return `<span class="${extra}"${style} title="${esc(p.name)}">${esc(st?.glyph ?? p.glyph)}</span>`;
+  const glyph = typeof st?.glyph === 'function' ? st.glyph(p) : st?.glyph; // un estado puede alternar con un glifo propio (montura)
+  return `<span class="${extra}"${style} title="${esc(p.name)}">${esc(glyph ?? p.glyph)}</span>`;
 }
 
 // Color de un tile: los que tienen `anim` (fuego) lo alternan con el reloj; en la memoria, gris.
@@ -245,6 +257,12 @@ function hpColor(hp, max) {
 function render() {
   const me = ents.get(selfId);
   if (!me) return; // todavía sin `init`
+  // Columna de menús (estilo DF): una ventana con `col` ocupa el lugar de la barra de acciones (mismo ancho: el mapa no cambia).
+  const inCol = !!overlay?.col;
+  $('col').hidden = !inCol;
+  $('bar').hidden = inCol;
+  if (inCol) $('col').innerHTML = overlay.render();
+  else $('bar').innerHTML = barHtml();
   evictChunks(me);
   updateFov(me);
 
@@ -320,15 +338,17 @@ function render() {
     + (self?.prone ? '<span class="log-warn">[DERRIBADO]</span> ' : '') + (self?.grappled ? '<span class="log-death">[AGARRADO]</span> ' : '')
     + (self?.net ? '<span class="log-warn">[ENREDADO · muévete para soltarte]</span> ' : '')
     + (s?.poisoned ? '<span class="st-sick">[ENVENENADO]</span> ' : '') + (s?.sick ? '<span class="st-sick">[ENFERMO]</span> ' : '');
-  const flags = cond + working + fishing + resting + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
+  const herding = (self?.herding ? '<span class="work-on">[ARREANDO]</span> ' : '')
+    + (self?.lassoing ? `<span class="work-on">[ENLAZADO · ${esc(self.lassoing)}]</span> ` : '') + (self?.lassoed ? '<span class="log-warn">[TE ENLAZARON]</span> ' : '') + (self?.mounted ? `<span class="run-on">[MONTADO · ${esc(self.mounted)}]</span> ` : '');
+  const flags = cond + working + fishing + herding + resting + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
     + (s?.ghost ? '<span class="log-death">[FANTASMA]</span> ' : self?.down ? '<span class="log-death">[EN EL SUELO]</span> ' : '');
   $('status').innerHTML = `${esc(me.name)}  ${hp}${flags} (${me.x},${me.y})   `
-    + esc(overlay?.hint?.() ?? 'mover: hjkl yubn (mantener) · x: mirar · X: leer la zona · e: inspeccionar · p: pescar · c: talar/picar/despiezar · C: fabricar · z: descansar · R: correr · !: combate · s: sigilo · r: robar · f/F: disparar/arrojar · g: recoger (dirección) · ,: recoger aquí · d: soltar · w/W: empuñar/ponerse · i: inventario · @: hoja · t: chat');
+    + esc(overlay?.hint?.() ?? 'mover: hjkl yubn / flechas / numpad (mantener) · las demás teclas, en la barra de la derecha');
   $('players').innerHTML = online
     .map((name) => `<li class="${name === me.name ? 'me' : ''}">@ ${esc(name)}</li>`).join('');
 
   // El apuntado no tapa el mapa; mirar (side) muestra su lista a la derecha.
-  const panel = overlay && (!overlay.marks || overlay.side);
+  const panel = overlay && !overlay.col && (!overlay.marks || overlay.side);
   $('overlay').hidden = !panel;
   $('overlay').className = overlay?.side ? 'side' : '';
   if (panel) $('overlay').innerHTML = overlay.render();
@@ -398,6 +418,93 @@ const ui = {
     if (baits.length === 1) return go(baits[0].id);
     ui.open(baitMenu(ui, go));
   },
+  // Mascotas: alimentar con la comida itemId al animal de una casilla vecina (pide la dirección; ficha de la comida).
+  feed: (itemId) => ui.open(directionPrompt('¿Dar de comer a qué animal? (domestica a los salvajes; a tus mascotas les sube la lealtad)',
+    (dx, dy) => send({ t: 'feed', id: itemId, dx, dy }))),
+  // Alimentar al animal de (dx, dy) (mirar → Enter): elige la comida si llevas varias (el servidor dice si no la come).
+  feedAt: (dx, dy) => {
+    const foods = (self?.items ?? []).filter((i) => catalog[i.base]?.feeds);
+    if (!foods.length) return addLog('warn', 'No llevas comida para animales (carne o pescado para carnívoros; forraje, segando pasto con un cuchillo, para herbívoros).');
+    if (foods.length === 1) return send({ t: 'feed', id: foods[0].id, dx, dy });
+    const m = menu({
+      title: '¿Qué le das de comer?',
+      items: () => foods.map((i) => ({ id: i.id, name: catalog[i.base].name, group: 'Comida para animales' })),
+      onPick: (it) => (send({ t: 'feed', id: it.id, dx, dy }), 'close'),
+      help: 'letra o Enter: dar · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
+    });
+    ui.open(m);
+  },
+  // Ordenar a la mascota petId (Net.id) que ataque: apuntado sobre lo visible; al elegir, manda la orden con el objetivo.
+  attack: (petId) => ui.open(targetView({ ...aimCtx, targets: () => aimCtx.targets().filter((p) => p.id !== petId && p.owner !== ents.get(selfId)?.name), last: { id: null } }, {
+    title: 'Ordenar atacar a',
+    max: fovR,
+    onFire: (x, y) => {
+      const t = [...ents.values()].find((p) => p.x === x && p.y === y && p.kind !== 'pile' && p.id !== selfId);
+      if (!t) return addLog('warn', 'Ahí no hay nadie.');
+      send({ t: 'order', pet: petId, order: 'atacar', target: t.id });
+    },
+  })),
+  // Ordenar a la mascota petId que traiga algo (truco traer): apuntado sobre los montones visibles; manda el Net.id del montón.
+  fetch: (petId) => {
+    const me = ents.get(selfId), d = (p) => Math.max(Math.abs(p.x - me.x), Math.abs(p.y - me.y));
+    const piles = () => [...ents.values()].filter((p) => p.kind === 'pile' && visible.has(p.y * worldW + p.x)).sort((a, b) => d(a) - d(b));
+    ui.open(targetView({ ...aimCtx, targets: piles, last: { id: null } }, {
+      title: 'Ordenar traer lo de',
+      max: fovR,
+      onFire: (x, y) => {
+        const t = piles().find((p) => p.x === x && p.y === y);
+        if (!t) return addLog('warn', 'Ahí no hay nada que traer.');
+        send({ t: 'order', pet: petId, order: 'traer', target: t.id });
+      },
+    }));
+  },
+  // Entrenar a la mascota p (de self.pets) en un truco que puede aprender y no sabe (menú; el servidor valida y lo hace un trabajo).
+  train: (p) => {
+    const list = p.tricks.filter((t) => t.can && !t.known);
+    if (!list.length) return addLog('info', `${p.name}: ya sabe todo lo que puede aprender.`);
+    const m = menu({
+      title: `Entrenar a ${p.name} (a su lado)`,
+      items: () => list.map((t) => ({ id: t.key, name: `${t.name} — ${t.text} (${t.n}/${t.of} sesiones, CD ${t.dc})`, group: 'Trucos' })),
+      onPick: (it) => (send({ t: 'train', pet: p.id, trick: it.id }), 'close'),
+      help: 'letra o Enter: entrenar · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
+      pass: true,
+    });
+    ui.open(Object.assign(m, { col: true, barKey: 'm' }));
+  },
+  // Pide la dirección de una mascota tuya de al lado y llama a fn(mascota de self.pets) (fichas de la silla, las alforjas y el odre).
+  petAt: (title, fn) => ui.open(directionPrompt(title, (dx, dy) => {
+    const me = ents.get(selfId), e = [...ents.values()].find((q) => q.owner === me.name && q.x === me.x + dx && q.y === me.y + dy); // posición al día (ents)
+    const p = e && (self?.pets ?? []).find((q) => q.id === e.id);
+    if (!p) return addLog('warn', 'Ahí no hay ninguna mascota tuya.');
+    fn(p);
+  }, true)),
+  // Fase 4: todo lo que se puede hacer con la mascota p (de self.pets): la "ficha" de la mascota (Enter en m; mirar → Enter).
+  petActions: (p) => {
+    const me = ents.get(selfId), at = ents.get(p.id) ?? p, dx = at.x - me.x, dy = at.y - me.y, near = Math.max(Math.abs(dx), Math.abs(dy)) <= 1; // posición al día (ents)
+    const order = (o) => () => send({ t: 'order', pet: p.id, order: o });
+    const acts = [];
+    if (self?.mounted && p.ridden) acts.push({ name: 'bajarte (M)', run: () => send({ t: 'mount' }) });
+    else if (p.mountable && !p.young) acts.push({ name: `montar (M)${p.gear.silla ? '' : ' — necesita silla'}`, run: () => send({ t: 'mount', pet: p.id }) });
+    if (p.mountable) acts.push({ name: p.gear.silla ? 'quitarle la silla' : 'ponerle la silla de montar', run: () => send({ t: 'petGear', pet: p.id, what: 'silla', on: !p.gear.silla }) });
+    if (p.packLb) acts.push({ name: p.gear.alforjas ? 'quitarle las alforjas (vacías)' : 'ponerle las alforjas', run: () => send({ t: 'petGear', pet: p.id, what: 'alforjas', on: !p.gear.alforjas }) });
+    if (p.gear.alforjas && near) acts.push({ name: `abrir las alforjas (${p.bag} cosas, ${Math.round(p.bagLb)}/${p.packLb} lb)`, run: () => send({ t: 'chest', dx, dy }) });
+    for (const pr of p.products) acts.push({ name: `${pr.verb}${pr.wait ? ` (faltan ${Math.ceil(pr.wait / 60_000)} min)` : ''}`, run: () => send({ t: 'produce', pet: p.id, what: pr.key }) });
+    acts.push({ name: 'seguirme (S)', run: order('seguir') }, { name: 'quedarse aquí (Q)', run: order('quedarse') }, { name: 'atarla (T)', run: order('atar') },
+      { name: 'atacar (A)', run: () => ui.attack(p.id) }, { name: 'guardar este sitio (G)', run: order('guardar') }, { name: 'rastrear (R)', run: order('rastrear') },
+      { name: 'traer (F)', run: () => ui.fetch(p.id) }, { name: 'entrenar un truco (E)', run: () => ui.train(p) }, { name: 'liberar (L en m)', run: order('liberar') });
+    const m = menu({
+      title: `${p.name}${p.young ? ' (cría)' : ''} ${p.sex === 'h' ? '♀' : '♂'}: qué hacer`,
+      items: () => acts.map((a, i) => ({ id: i, name: a.name, group: near ? 'A su lado' : 'Lejos (algunas piden estar a su lado)' })),
+      onPick: (it) => { acts[it.id].run(); return overlay === m ? 'close' : undefined; },
+      help: 'letra o Enter: hacer · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
+      pass: true,
+    });
+    ui.open(Object.assign(m, { col: true, barKey: 'm' }));
+  },
+  pets: () => {
+    send({ t: 'pets' });
+    ui.open(Object.assign(petsView(ui), { col: true, barKey: 'm' })); // en la columna de la derecha (estilo DF)
+  },
   // Menú de acciones de la casilla (x, y) (tileActions). Si una acción abre otra ventana, esa queda abierta.
   tileMenu: (x, y) => {
     const acts = tileActions(x, y);
@@ -458,6 +565,7 @@ function directionPrompt(title, onDir, self = false) {
 function openAt(dx, dy) {
   const me = ents.get(selfId), t = tileset[tileAt(me.x + dx, me.y + dy)];
   if (t?.chest) return send({ t: 'chest', dx, dy });
+  if ([...ents.values()].some((p) => p.bags && p.owner === me.name && p.x === me.x + dx && p.y === me.y + dy)) return send({ t: 'chest', dx, dy }); // alforjas (fase 4)
   send({ t: 'door', dx, dy });
 }
 
@@ -487,11 +595,27 @@ function tileActions(x, y) {
   for (const r of recipes) if (near && d && r.on?.includes(id)) out.push({ name: r.name.toLowerCase(), run: () => send({ t: 'craft', key: r.key, dx, dy }) });
   // Estaciones (industria): mirar una carbonera, una tina… ofrece sus recetas (se fabrican a su lado).
   for (const r of recipes) if (near && r.station?.includes(id)) out.push({ name: `${r.name.toLowerCase()} (${r.skill}${r.rank ? ` ${r.rank}` : ''})`, run: () => send({ t: 'craft', key: r.key }) });
-  if (d === 1 && t.chest) out.push({ name: 'abrir el cofre (o)', run: () => send({ t: 'chest', dx, dy }) });
+  if (d === 1 && t.chest) out.push({ name: t.feeder ? 'abrir el comedero: pon forraje, semillas o carne para los animales (o)' : 'abrir el cofre (o)', run: () => send({ t: 'chest', dx, dy }) });
   if (d === 1 && t.door) out.push({ name: `${t.walkable ? 'cerrar' : 'abrir'} la puerta (o)`, run: () => send({ t: 'door', dx, dy }) });
   if (near) out.push({ name: 'inspeccionar (busca carnada y lo oculto)', run: () => send({ t: 'search', dx, dy }) });
   if (t.fish && d) out.push({ name: 'pescar aquí', run: () => ui.fish(x, y) });
-  if (d === 1 && who?.kind === 'creature') out.push({ name: 'moverte contra él (atrapa un bicho; con modo combate, ataca)', run: () => send({ t: 'move', dx, dy }) });
+  if (d === 1 && who?.kind === 'creature') out.push({ name: 'moverte contra él (atrapa un bicho; con modo combate, ataca; a tu mascota, cambias de lugar)', run: () => send({ t: 'move', dx, dy }) });
+  // Mascotas: alimentar (domesticar) al animal de al lado; a las tuyas, además, darles órdenes.
+  if (d === 1 && who?.kind === 'creature' && (!who.owner || who.owner === me.name)) out.push({ name: 'darle de comer (domesticarlo / subir su lealtad)', run: () => ui.feedAt(dx, dy) });
+  // Traer (mascotas, fase 3): mandar a una mascota tuya que sepa traer a buscar lo de este montón.
+  for (const p of self?.pets ?? []) {
+    if (pile && p.tricks.some((t) => t.key === 'traer' && t.known)) out.push({ name: `mandar a ${p.name} a traerlo`, run: () => send({ t: 'order', pet: p.id, order: 'traer', target: pile.id }) });
+  }
+  if (who?.kind === 'creature' && who.owner === me.name) {
+    out.push({ name: 'ordenar: seguirme', run: () => send({ t: 'order', pet: who.id, order: 'seguir' }) });
+    out.push({ name: 'ordenar: quedarse ahí', run: () => send({ t: 'order', pet: who.id, order: 'quedarse' }) });
+    if (d <= 1) out.push({ name: 'atarla aquí con una correa (otra orden a su lado la desata)', run: () => send({ t: 'order', pet: who.id, order: 'atar' }) });
+    out.push({ name: 'ordenar: atacar (elige el objetivo)', run: () => ui.attack(who.id) });
+    const mine = self?.pets?.find((p) => p.id === who.id);
+    if (mine) out.push({ name: 'todas sus acciones: montar, silla, alforjas, ordeñar, esquilar… (Enter en m)', run: () => ui.petActions(mine) });
+    out.push({ name: 'ver tus mascotas (m)', run: () => ui.pets() });
+  }
+  if (who?.lassoed && self?.lassoing) out.push({ name: 'soltarlo del lazo', run: () => send({ t: 'unlasso' }) });
   if (d === 1 && who?.kind === 'player') out.push({ name: 'robar', run: () => send({ t: 'steal', dx, dy }) });
   return out;
 }
@@ -538,6 +662,29 @@ function pickupAt(dx, dy) {
   ui.open(pickupMenu(ui, () => pileAt(x, y), dx, dy));
 }
 
+// ---------- Barra de acciones (estilo Dwarf Fortress) ----------
+// Las teclas principales del mapa, siempre a la vista a la derecha del chat (también se pueden pulsar con el ratón). La ventana
+// abierta marca su tecla (`barKey`). Una acción nueva del mapa con tecla propia = una fila aquí además de en MAP_KEYS.
+const BAR = [
+  ['Personaje', [['@', 'hoja'], ['i', 'inventario'], ['w', 'empuñar'], ['W', 'ponerse'], ['m', 'mascotas']]],
+  ['Mundo', [['x', 'mirar'], ['X', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['z', 'descansar']]],
+  ['Hacer', [['C', 'fabricar'], ['B', 'construir'], ['-', 'repetir fabricar'], ['_', 'repetir construir']]],
+  ['Combate', [['!', 'modo combate'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['r', 'robar']]],
+  ['Otros', [['t', 'chat'], ['Q', 'salir del juego']]],
+];
+function barHtml() {
+  const on = overlay?.barKey;
+  return BAR.map(([group, keys]) => `<h2>${group}</h2>` + keys.map(([k, name]) =>
+    `<div data-key="${esc(k)}" class="${k === on ? 'bar-on' : ''}"><span class="bar-key">${esc(k)}</span> ${esc(name)}</div>`).join('')).join('');
+}
+$('bar').addEventListener('click', (e) => {
+  const k = e.target.closest('[data-key]')?.dataset.key;
+  if (!k || !Object.hasOwn(MAP_KEYS, k)) return;
+  overlay = null;
+  MAP_KEYS[k]();
+  render();
+});
+
 // ---------- Input ----------
 const chatInput = $('chat-input');
 
@@ -563,7 +710,7 @@ const MAP_KEYS = {
   '-': () => ui.recraft(),
   _: () => ui.rebuild(),
   z: () => send({ t: 'rest' }),
-  o: () => ui.open(directionPrompt('¿Abrir o cerrar qué? (puerta o cofre)', openAt)), // industria, fase 2
+  o: () => ui.open(directionPrompt('¿Abrir o cerrar qué? (puerta, cofre, comedero o las alforjas de tu mascota; . / 5: la que montas)', openAt, true)), // industria, fase 2
   // Pesca, fase 1: mirar (cursor y lista, solo cliente), leer la zona e inspeccionar una casilla (los critters se
   // atrapan chocando contra ellos sin modo combate).
   x: () => ui.open(lookView(lookCtx)),
@@ -571,16 +718,38 @@ const MAP_KEYS = {
   e: () => ui.open(directionPrompt('¿Inspeccionar qué casilla? (busca carnada y lo que esté oculto)', (dx, dy) => send({ t: 'search', dx, dy }), true)),
   f: () => ui.aim('fire'),
   F: () => ui.open(throwMenu(ui)),
+  m: () => ui.pets(), // mascotas: lista y órdenes
+  Q: () => ui.open(quitPrompt()), // salir del juego (pide confirmar)
 };
+
+// Salir del juego (Q): confirma con Q / Enter / s y vuelve a personajes (el servidor guarda al cerrarse la conexión). Como pedir
+// dirección: no tapa el mapa, la pregunta va en la barra de estado.
+function quitPrompt() {
+  return {
+    barKey: 'Q',
+    onKey(e) {
+      if (!['Q', 'Enter', 's', 'S'].includes(e.key)) return 'close';
+      quitting = true;
+      ws?.close(1000, 'salir');
+      location.href = '/personajes.html';
+      return 'close';
+    },
+    marks: () => new Map(),
+    hint: () => '¿Salir del juego? Tu personaje se guarda (y tus mascotas que te siguen se van contigo). Q / Enter / s: sí · cualquier otra tecla: no',
+    render: () => '',
+  };
+}
 
 document.addEventListener('keydown', (e) => {
   if ($('game').hidden || document.activeElement === chatInput || e.metaKey) return;
 
   if (overlay) {
     e.preventDefault();
-    if (overlay.onKey(e) === 'close') overlay = null;
-    render();
-    return;
+    const r = overlay.onKey(e);
+    if (r === 'close') overlay = null;
+    // Un menú de la columna (estilo DF) que no usa esa tecla se cierra y la tecla va al mapa (moverse, otra acción…).
+    if (r !== 'pass' || !overlay?.col) return void render();
+    overlay = null;
   }
   const symbol = !/^[a-zA-Z]$/.test(e.key);
   if ((e.ctrlKey || e.altKey) && !symbol) return; // no robar atajos del navegador

@@ -14,7 +14,7 @@ const towards = (me, p) => COMPASS[`${Math.sign(p.x - me.x)},${Math.sign(p.y - m
 // Estados de una entidad que se nombran (los mismos que anima STATUS en client.js).
 const STATES = [
   ['down', 'en el suelo'], ['hidden', 'oculto'], ['under', 'bajo el agua'], ['grappled', 'agarrado'], ['net', 'enredado'], ['prone', 'derribado'],
-  ['swim', 'nadando'], ['tree', 'en un árbol'], ['sick', 'enfermo'], ['resting', 'descansando'], ['running', 'corriendo'],
+  ['swim', 'nadando'], ['tree', 'en un árbol'], ['sick', 'enfermo'], ['resting', 'descansando'], ['running', 'corriendo'], ['tied', 'atada con una correa'], ['lassoed', 'enlazado'],
 ];
 const MOODS = { hostil: 'hostil', alerta: 'avisa', huye: 'huye' };
 
@@ -25,6 +25,16 @@ function entText(p, catalog) {
   }
   const st = STATES.filter(([k]) => p[k]).map(([, t]) => t);
   if (p.mood) st.unshift(MOODS[p.mood] ?? p.mood);
+  if (p.owner) st.unshift(`mascota de ${p.owner}`); // domesticada (mascotas)
+  if (p.hungry) st.push('con hambre');
+  // Mascotas, fase 4: sexo, cría, equipo y jinete.
+  if (p.sex) st.push(p.sex === 'h' ? 'hembra' : 'macho');
+  if (p.young) st.push('cría');
+  if (p.saddle) st.push('ensillada');
+  if (p.bags) st.push('con alforjas');
+  if (p.ridden) st.push('montada');
+  if (p.mount) st.push(`montado en ${p.mount.name}`);
+  if (p.carry) st.push(`lleva ${catalog[p.carry]?.name ?? p.carry}`); // traer (mascotas, fase 3)
   if (p.tired) st.push(p.tired === 2 ? 'exhausto' : 'fatigado');
   if (p.work) st.push('trabajando');
   if (p.hook) st.push('pescando');

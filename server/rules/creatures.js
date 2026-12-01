@@ -345,12 +345,14 @@ const bird = (name, article, color, extra) => ({
 Object.assign(CREATURES, {
   halcon: bird('halcón', 'el', '#b85', {
     feathers: 3, speed: { land: 60, swim: 60, climb: 60 }, // vuelo 60 pies
+    prey: ['conejo', 'rata', 'gorrion', 'paloma', 'perdiz'],
     attacks: [{ name: 'garras', verb: 'araña', bonus: 5, dmg: '1d4-2', crit: [20, 2], dmgType: 'perforante' }],
     abilities: { fue: 6, des: 17, con: 10, int: 2, sab: 14, car: 6 },
     environment: 'bosques, colinas y llanuras templados', organization: 'solitario o pareja', cr: 1 / 3,
   }),
   buho: bird('búho', 'el', '#a98', {
     feathers: 3, speed: { land: 40, swim: 40, climb: 40 }, // vuelo 40 pies
+    prey: ['rata', 'gorrion', 'paloma'],
     attacks: [{ name: 'garras', verb: 'araña', bonus: 5, dmg: '1d4-3', crit: [20, 2], dmgType: 'perforante' }],
     abilities: { fue: 4, des: 17, con: 10, int: 2, sab: 14, car: 4 },
     skills: { avistar: 6, escuchar: 14, moverse_sigilosamente: 17 },
@@ -364,12 +366,57 @@ Object.assign(CREATURES, {
     skills: { avistar: 5, escuchar: 3 }, environment: 'bosques templados', organization: 'solitario o bandada', cr: 1 / 6,
   }),
   aguila: bird('águila', 'el', '#753', {
-    feathers: 6, size: 'pequeño', hd: '1d8+1', hpAvg: 5, init: 2, speed: { land: 80, swim: 80, climb: 80 }, // vuelo 80 pies
+    feathers: 6, prey: ['conejo', 'rata', 'perdiz', 'pato', 'gallina', 'paloma'], size: 'pequeño', hd: '1d8+1', hpAvg: 5, init: 2, speed: { land: 80, swim: 80, climb: 80 }, // vuelo 80 pies
     ac: { total: 14, size: 1, dex: 2, natural: 1, touch: 13, flat: 12 }, grapple: -4, space: 5,
     attacks: [{ name: 'garras', verb: 'araña', bonus: 3, dmg: '1d4', crit: [20, 2], dmgType: 'perforante' },
       { name: 'pico', verb: 'picotea', bonus: -2, dmg: '1d4', crit: [20, 2], dmgType: 'perforante' }],
     saves: { fort: 3, ref: 4, vol: 2 }, abilities: { fue: 10, des: 15, con: 12, int: 2, sab: 14, car: 6 },
     environment: 'montañas y llanuras templadas', organization: 'solitario o pareja', cr: 1 / 2,
+  }),
+  // Aves comunes (mascotas, fase 1). Adaptadas: no están en el Manual de Monstruos 3.5; ficha del más parecido, el cuervo
+  // (Diminuto, 1/4 DG, garras 1d2−5), achicada o llevada a Pequeño. No cazan: comen semillas, forraje o pastan (herbívoras;
+  // la gallina, omnívora) y huyen en bandada. Presas de las rapaces. Se domestican con semillas o forraje.
+  gorrion: bird('gorrión', 'el', '#a86', {
+    feathers: 1, diet: 'herbivoro', prey: [], pack: true, wary: 4, hungerMin: 3, perception: 10,
+    hd: '1d2', hpAvg: 1, init: 3, speed: { land: 40, swim: 40, climb: 40 }, // vuelo 40 pies
+    ac: { total: 16, size: 2, dex: 3, natural: 1, touch: 15, flat: 13 }, grapple: -17,
+    attacks: [{ name: 'pico', verb: 'picotea', bonus: 5, dmg: '1d2-5', crit: [20, 2], dmgType: 'perforante' }],
+    saves: { fort: 2, ref: 5, vol: 1 }, abilities: { fue: 1, des: 17, con: 10, int: 2, sab: 12, car: 6 },
+    skills: { avistar: 6, escuchar: 4 }, environment: 'bosques, praderas y sabanas', organization: 'bandada (3–10)', cr: 1 / 10,
+  }),
+  paloma: bird('paloma', 'la', '#99a', {
+    feathers: 2, diet: 'herbivoro', prey: [], pack: true, wary: 4, hungerMin: 4, perception: 10,
+    hd: '1d4', hpAvg: 2, init: 2, speed: { land: 50, swim: 50, climb: 50 }, // vuelo 50 pies
+    ac: { total: 15, size: 2, dex: 2, natural: 1, touch: 14, flat: 13 }, grapple: -15,
+    attacks: [{ name: 'pico', verb: 'picotea', bonus: 4, dmg: '1d2-4', crit: [20, 2], dmgType: 'perforante' }],
+    saves: { fort: 2, ref: 4, vol: 1 }, abilities: { fue: 2, des: 15, con: 10, int: 2, sab: 12, car: 6 },
+    skills: { avistar: 5, escuchar: 3 }, environment: 'praderas, bosques y montañas', organization: 'bandada (3–12)', cr: 1 / 8,
+  }),
+  // La perdiz y la gallina corren más que vuelan: trepan (se posan en los árboles) pero no nadan.
+  perdiz: bird('perdiz', 'la', '#b97', {
+    feathers: 2, diet: 'herbivoro', prey: [], pack: true, wary: 5, hungerMin: 4, perception: 10, traits: ['trepar'],
+    hd: '1d4', hpAvg: 2, init: 2, speed: { land: 40, climb: 20 }, // corre; vuelo corto
+    ac: { total: 15, size: 2, dex: 2, natural: 1, touch: 14, flat: 13 }, grapple: -14,
+    attacks: [{ name: 'pico', verb: 'picotea', bonus: 4, dmg: '1d2-4', crit: [20, 2], dmgType: 'perforante' }],
+    saves: { fort: 2, ref: 4, vol: 1 }, abilities: { fue: 3, des: 15, con: 10, int: 2, sab: 12, car: 6 },
+    skills: { avistar: 5, escuchar: 4, esconderse: 12 }, environment: 'praderas, bosques, tundra y montañas', organization: 'bandada (2–8)', cr: 1 / 8,
+  }),
+  gallina: bird('gallina', 'la', '#d95', {
+    feathers: 3, diet: 'omnivoro', prey: [], pack: true, wary: 3, hungerMin: 4, perception: 8, traits: ['trepar'],
+    hd: '1d4', hpAvg: 2, init: 1, speed: { land: 30, climb: 10 }, // corre; vuelo muy corto
+    ac: { total: 14, size: 2, dex: 1, natural: 1, touch: 13, flat: 13 }, grapple: -13,
+    attacks: [{ name: 'pico', verb: 'picotea', bonus: 3, dmg: '1d2-3', crit: [20, 2], dmgType: 'perforante' }],
+    saves: { fort: 2, ref: 3, vol: 1 }, abilities: { fue: 4, des: 13, con: 10, int: 2, sab: 12, car: 6 },
+    skills: { avistar: 4, escuchar: 4 }, environment: 'bosques y praderas (gallina silvestre)', organization: 'bandada (2–6)', cr: 1 / 8,
+  }),
+  // El pato: Pequeño, nada mucho mejor que lo que camina. Vive junto al agua dulce (near en fauna.js).
+  pato: bird('pato', 'el', '#5a7', {
+    feathers: 4, diet: 'herbivoro', prey: [], pack: true, wary: 5, hungerMin: 4, perception: 10, traits: ['nadar'],
+    size: 'pequeño', hd: '1d6', hpAvg: 3, init: 1, speed: { land: 20, swim: 40 }, // vuelo 50 pies; anda torpe, nada bien
+    ac: { total: 13, size: 1, dex: 1, natural: 1, touch: 12, flat: 12 }, grapple: -8, space: 5,
+    attacks: [{ name: 'pico', verb: 'picotea', bonus: 2, dmg: '1d3-2', crit: [20, 2], dmgType: 'contundente' }],
+    saves: { fort: 3, ref: 3, vol: 1 }, abilities: { fue: 6, des: 13, con: 12, int: 2, sab: 12, car: 6 },
+    skills: { avistar: 5, escuchar: 4 }, environment: 'ríos, lagos y pantanos', organization: 'bandada (2–8)', cr: 1 / 6,
   }),
   // Adaptado (no está en el Manual de Monstruos 3.5; ficha del más parecido: el águila llevada a tamaño Mediano, sin vuelo
   // ni garras de rapaz): ave corredora de la pradera, sin vuelo. Fácil de cazar: pocos PG, CA baja y no se defiende (huye

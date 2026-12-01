@@ -116,6 +116,24 @@ db.exec(`
     owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     PRIMARY KEY (x, y)
   ) WITHOUT ROWID;
+  -- Mascotas (rules/pets.js): owner = id de PERSONAJE. tame = lealtad (0-100), ord = orden (seguir, quedarse, atar, guardar).
+  -- tricks (fase 3, migración más abajo) = JSON de trucos aprendidos.
+  -- loose = 1: quedó en el mundo en (x, y) (orden quedarse; se carga al arrancar); 0: va con su dueño (aparece a su lado
+  -- al entrar). Las criaturas salvajes no se guardan.
+  CREATE TABLE IF NOT EXISTS pets (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner  INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    kind   TEXT NOT NULL,
+    tame   REAL NOT NULL,
+    hp     INTEGER NOT NULL,
+    hp_max INTEGER NOT NULL,
+    hunger REAL NOT NULL,
+    ord    TEXT NOT NULL,
+    x      INTEGER,
+    y      INTEGER,
+    loose  INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS pets_owner ON pets(owner);
 `);
 // Migración: personaje D&D (JSON, ver server/rules/dnd.js). NULL = se crea al entrar.
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'stats')) {
@@ -128,6 +146,18 @@ if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'role')
 // Migración: cuándo se creó cada objeto (ms; lo perecedero se pudre a los `rotMin` minutos, game.js rot).
 if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'born')) {
   db.exec('ALTER TABLE items ADD COLUMN born INTEGER');
+}
+// Migración (mascotas, fase 3): trucos aprendidos de cada mascota (JSON {truco: sesiones}).
+if (!db.prepare('PRAGMA table_info(pets)').all().some((c) => c.name === 'tricks')) {
+  db.exec("ALTER TABLE pets ADD COLUMN tricks TEXT NOT NULL DEFAULT '{}'");
+}
+// Migración (mascotas, fase 4): sexo, edad, crianza, productos y equipo de cada mascota (JSON {sex, born, bred, prod, gear}).
+if (!db.prepare('PRAGMA table_info(pets)').all().some((c) => c.name === 'extra')) {
+  db.exec("ALTER TABLE pets ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'");
+}
+// Migración (mascotas, fase 4): objetos en las alforjas de una mascota (owner y x, y NULL; se borran con la mascota).
+if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'pet')) {
+  db.exec('ALTER TABLE items ADD COLUMN pet INTEGER REFERENCES pets(id) ON DELETE CASCADE');
 }
 // Migración: cantidad (pilas de munición).
 if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'qty')) {
@@ -199,14 +229,16 @@ const q = {
   setRole: db.prepare('UPDATE users SET role = ? WHERE id = ?'),
   insertItem: db.prepare('INSERT INTO items (owner, x, y, base, equipped, qty, born) VALUES (?, ?, ?, ?, ?, ?, ?)'),
   inventory: db.prepare('SELECT id, base, equipped, qty, born FROM items WHERE owner = ? ORDER BY id'),
-  ground: db.prepare('SELECT id, x, y, base, qty, born FROM items WHERE owner IS NULL ORDER BY id'),
+  ground: db.prepare('SELECT id, x, y, base, qty, born FROM items WHERE owner IS NULL AND pet IS NULL ORDER BY id'),
+  bag: db.prepare('SELECT id, base, qty, born FROM items WHERE pet = ? ORDER BY id'),
+  bagItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = ? WHERE id = ?'),
   setBorn: db.prepare('UPDATE items SET born = ? WHERE id = ?'),
   born: db.prepare('SELECT born FROM items WHERE id = ?'),
   setQty: db.prepare('UPDATE items SET qty = ? WHERE id = ?'),
   deleteItem: db.prepare('DELETE FROM items WHERE id = ?'),
   deleteInventory: db.prepare('DELETE FROM items WHERE owner = ?'),
-  giveItem: db.prepare('UPDATE items SET owner = ?, x = NULL, y = NULL, equipped = 0 WHERE id = ?'),
-  groundItem: db.prepare('UPDATE items SET owner = NULL, x = ?, y = ?, equipped = 0 WHERE id = ?'),
+  giveItem: db.prepare('UPDATE items SET owner = ?, x = NULL, y = NULL, equipped = 0, pet = NULL WHERE id = ?'),
+  groundItem: db.prepare('UPDATE items SET owner = NULL, x = ?, y = ?, equipped = 0, pet = NULL WHERE id = ?'),
   setEquipped: db.prepare('UPDATE items SET equipped = ? WHERE id = ?'),
   setFire: db.prepare('INSERT OR REPLACE INTO fires (x, y, until) VALUES (?, ?, ?)'),
   deleteFire: db.prepare('DELETE FROM fires WHERE x = ? AND y = ?'),
@@ -220,6 +252,12 @@ const q = {
   setRegrow: db.prepare('INSERT OR REPLACE INTO regrow (x, y, tile, spent, at) VALUES (?, ?, ?, ?, ?)'),
   deleteRegrow: db.prepare('DELETE FROM regrow WHERE x = ? AND y = ?'),
   regrow: db.prepare('SELECT x, y, tile, spent, at FROM regrow'),
+  createPet: db.prepare('INSERT INTO pets (owner, kind, tame, hp, hp_max, hunger, ord, x, y, loose, tricks, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+  savePet: db.prepare('UPDATE pets SET tame = ?, hp = ?, hp_max = ?, hunger = ?, ord = ?, x = ?, y = ?, loose = ?, tricks = ?, extra = ? WHERE id = ?'),
+  deletePet: db.prepare('DELETE FROM pets WHERE id = ?'),
+  deletePetsOf: db.prepare('DELETE FROM pets WHERE owner = ?'),
+  petsOf: db.prepare('SELECT p.*, c.name AS owner_name FROM pets p JOIN characters c ON c.id = p.owner WHERE p.owner = ? AND p.loose = 0'),
+  loosePets: db.prepare('SELECT p.*, c.name AS owner_name FROM pets p JOIN characters c ON c.id = p.owner WHERE p.loose = 1'),
   faunaArea: db.prepare('SELECT kind, n, t FROM fauna WHERE cx = ? AND cy = ?'),
   saveFauna: db.prepare('INSERT OR REPLACE INTO fauna (cx, cy, kind, n, t) VALUES (?, ?, ?, ?, ?)'),
 };
@@ -235,12 +273,13 @@ export function saveWorld(w) {
         deflateSync(JSON.stringify(w.features)), w.spawn.x, w.spawn.y);
     db.exec('DELETE FROM chunks');
     db.exec('UPDATE characters SET x = NULL, y = NULL');
-    db.exec('DELETE FROM items WHERE owner IS NULL'); // los objetos del suelo quedaban en el mundo viejo
+    db.exec('DELETE FROM items WHERE owner IS NULL AND pet IS NULL'); // los objetos del suelo quedaban en el mundo viejo (no las alforjas)
     db.exec('DELETE FROM fires');
     db.exec('DELETE FROM traps');
     db.exec('DELETE FROM builds');
     db.exec('DELETE FROM regrow');
     db.exec('DELETE FROM fauna');
+    db.exec('UPDATE pets SET loose = 0, x = NULL, y = NULL'); // las que quedaron sueltas vuelven con su dueño
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');
@@ -309,7 +348,10 @@ function tx(fn) {
 export const giveItems = (ids, owner) => tx(() => ids.forEach((id) => q.giveItem.run(owner, id)));
 export const groundItems = (ids, x, y) => tx(() => ids.forEach((id) => q.groundItem.run(x, y, id)));
 export const saveEquipped = (items) => tx(() => items.forEach((i) => q.setEquipped.run(i.equipped ? 1 : 0, i.id)));
-export const deleteGroundItems = () => db.exec('DELETE FROM items WHERE owner IS NULL');
+export const deleteGroundItems = () => db.exec('DELETE FROM items WHERE owner IS NULL AND pet IS NULL');
+// Alforjas (mascotas, fase 4): objetos que lleva la mascota `petId`.
+export const loadBag = (petId) => q.bag.all(petId);
+export const bagItems = (ids, petId) => tx(() => ids.forEach((id) => q.bagItem.run(petId, id)));
 
 // ---------- Fogatas ----------
 export const setFire = (x, y, until) => q.setFire.run(x, y, until);
@@ -330,6 +372,16 @@ export const loadBuilds = () => q.builds.all();
 export const setRegrow = (x, y, tile, spent, at) => q.setRegrow.run(x, y, tile, spent, at);
 export const deleteRegrow = (x, y) => q.deleteRegrow.run(x, y);
 export const loadRegrow = () => q.regrow.all();
+
+// ---------- Mascotas (rules/pets.js) ----------
+// p = {owner, kind, tame, hp, hpMax, hunger, order, x, y, loose, tricks, extra}. createPet devuelve el id de la fila.
+const petArgs = (p) => [p.tame, p.hp, p.hpMax, p.hunger, p.order, p.x, p.y, p.loose ? 1 : 0, JSON.stringify(p.tricks ?? {}), JSON.stringify(p.extra ?? {})];
+export const createPet = (p) => Number(q.createPet.run(p.owner, p.kind, ...petArgs(p)).lastInsertRowid);
+export const savePet = (id, p) => q.savePet.run(...petArgs(p), id);
+export const deletePet = (id) => q.deletePet.run(id);
+export const deletePetsOf = (charId) => q.deletePetsOf.run(charId);
+export const loadPets = (charId) => q.petsOf.all(charId); // las que van con él (loose = 0)
+export const loosePets = () => q.loosePets.all();          // las que quedaron en el mundo
 
 // ---------- Ecología (fauna por área) ----------
 export const loadArea = (cx, cy) => q.faunaArea.all(cx, cy);

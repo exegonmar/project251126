@@ -3,7 +3,7 @@
 import { createWorld, addComponent, removeComponent, hasComponent, query, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Net, Look, Actor, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working,
-  Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled,
+  Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed,
 } from './ecs/components.js';
 import {
   movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove,
@@ -11,12 +11,16 @@ import {
   perceives, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
   startWork, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
   conditionSystem, toxinSystem, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
+  spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
+  mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem,
 } from './ecs/systems.js';
 import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, biomeAt, CHUNK, ARENA } from './world/map.js';
 import { BIOME_NAMES } from './world/generate.js';
 import { TILES } from './world/tiles.js';
 import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches } from './rules/items.js';
-import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun } from './rules/dnd.js';
+import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks } from './rules/dnd.js';
+import { petLimit, hdOf, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
+import { DAY_MS } from './rules/time.js';
 import { limits, fatigueState } from './rules/load.js';
 import { ARCHETYPES, SKILLS } from './rules/progression.js';
 import { RECIPES, FIRE_MS, recipeTab, TABS } from './rules/recipes.js';
@@ -37,7 +41,7 @@ const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 
 const world = createWorld({
-  occupancy: new Map(), vision: new Map(), piles: new Map(), builds: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
+  occupancy: new Map(), vision: new Map(), lassos: new Map(), piles: new Map(), builds: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
 });
 const sockets = new Map(); // eid -> ws
 const byUser = new Map();  // id de cuenta -> eid (una conexión por cuenta)
@@ -82,6 +86,19 @@ function entView(eid) {
   if (hasComponent(world, eid, Working)) v.work = [Working.x[eid], Working.y[eid]]; // el cliente hace parpadear ese tile
   if (hasComponent(world, eid, Fishing)) v.hook = [Fishing.x[eid], Fishing.y[eid]]; // pesca: el anzuelo parpadea
   if (hasComponent(world, eid, Creature) && Creature.mood[eid]) v.mood = Creature.mood[eid]; // alerta / hostil / huye
+  if (hasComponent(world, eid, Creature) && Creature.owner[eid]) v.owner = Creature.ownerName[eid]; // mascota de ese personaje
+  if (hasComponent(world, eid, Creature) && Creature.order[eid] === 'atar') v.tied = true; // atada con una correa (fase 2)
+  if (hasComponent(world, eid, Creature) && Creature.carry[eid]) v.carry = Creature.carry[eid].base; // lo que trae en la boca (fase 3)
+  if (hasComponent(world, eid, Creature) && Creature.owner[eid] && Creature.hunger[eid] >= 50) v.hungry = true; // mascota con hambre (HUNGRY): deja las órdenes
+  if (hasComponent(world, eid, Creature) && Creature.owner[eid]) { // fase 4: sexo, cría y equipo (mirar)
+    v.sex = Creature.sex[eid];
+    if (Creature.born[eid]) v.young = true;
+    if (Creature.gear[eid].silla) v.saddle = true;
+    if (Creature.gear[eid].alforjas) v.bags = true;
+    if (Creature.rider[eid] >= 0) v.ridden = true; // va bajo su jinete (el cliente dibuja al jinete encima)
+  }
+  if (hasComponent(world, eid, Lassoed)) v.lassoed = true; // enlazado (alterna con &)
+  if (hasComponent(world, eid, Mounted)) { const m = Mounted.mount[eid]; v.mount = { glyph: Look.glyph[m], color: Look.color[m], name: Look.name[m] }; } // jinete: alterna con su montura
   // Rasgos y condiciones (fase 4 de fauna): el cliente los anima (STATUS).
   if (hasComponent(world, eid, Actor)) {
     if (WATER[tileAt(v.x, v.y)] !== undefined && !(hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].waters)) v.swim = true; // los peces viven ahí: no nadan
@@ -116,7 +133,125 @@ function sendSelf(eid) {
     fed: Math.max(0, (s.fedUntil ?? 0) - Date.now()), // ms de comida de campamento que quedan
     fishing: hasComponent(world, eid, Fishing) // pesca: carnada y si viene un pez al anzuelo
       ? { bait: Fishing.bait[eid], lured: Fishing.fish[eid] >= 0 } : null,
+    pets: petsOf(world, Player.charId[eid]).map((c) => ({ // mascotas en el mundo (menú m)
+      id: Net.id[c], kind: Creature.kind[c], name: CREATURES[Creature.kind[c]].name, glyph: Look.glyph[c], color: Look.color[c], x: Position.x[c], y: Position.y[c],
+      hp: Actor.stats[c].hp, hpMax: Actor.stats[c].hpMax, hd: hdOf(CREATURES[Creature.kind[c]]),
+      tame: Math.ceil(Creature.tame[c]), hunger: Math.round(Creature.hunger[c]), order: Creature.order[c],
+      carry: Creature.carry[c]?.base ?? null,
+      // Fase 4: sexo, cría, equipo, alforjas (lo que lleva y su carga máxima), si se monta y qué productos da.
+      sex: Creature.sex[c], young: !!Creature.born[c], gear: Creature.gear[c], ridden: Creature.rider[c] >= 0,
+      mountable: mountable(CREATURES[Creature.kind[c]]), packLb: packLb(CREATURES[Creature.kind[c]]),
+      bag: Creature.bag[c].length, bagLb: weightOf(Creature.bag[c]),
+      products: Object.entries(PRODUCTS).filter(([, p]) => !p.auto && p.who(CREATURES[Creature.kind[c]], Creature.kind[c]) && (!p.female || Creature.sex[c] === 'h'))
+        .map(([key, p]) => ({ key, verb: p.verb, name: p.name, wait: Math.max(0, (Creature.prod[c][key] ?? 0) + productDays(key, Creature.kind[c]) * DAY_MS - Date.now()) })),
+      tricks: Object.entries(TRICKS).map(([key, t]) => ({ // fase 3: qué sabe, qué puede aprender y cuánto le falta
+        key, name: t.name, text: t.text, dc: t.dc, n: Creature.tricks[c][key] ?? 0, of: t.sessions,
+        known: knows(Creature.tricks[c], key), can: t.who(CREATURES[Creature.kind[c]]),
+      })),
+    })),
+    petLimit: petLimit(ranks(s, 'trato_con_animales')),
+    herding: hasComponent(world, eid, Herding), // arreando (mascotas, fase 2)
+    mounted: hasComponent(world, eid, Mounted) ? Look.name[Mounted.mount[eid]] : null, // montado en (fase 4)
+    lassoing: world.lassos.has(eid) ? Look.name[world.lassos.get(eid)] : null, // a quién tiene enlazado
+    lassoed: hasComponent(world, eid, Lassoed), // te enlazaron
   });
+}
+
+// ---------- Mascotas (rules/pets.js) ----------
+// Fila de la tabla `pets` de la mascota c. La orden atacar no se guarda (vuelve siguiendo); quedarse o atada (STAYS) = queda en el mundo.
+function petData(c) {
+  const s = Actor.stats[c], order = Creature.order[c] === 'atacar' ? 'seguir' : Creature.order[c];
+  return {
+    owner: Creature.owner[c], kind: Creature.kind[c], tame: Creature.tame[c], hp: s.hp, hpMax: s.hpMax, hunger: Creature.hunger[c],
+    order, x: Position.x[c], y: Position.y[c], loose: STAYS.includes(order), tricks: Creature.tricks[c],
+    extra: { sex: Creature.sex[c], born: Creature.born[c], bred: Creature.bred[c], prod: Creature.prod[c], gear: Creature.gear[c] }, // fase 4
+  };
+}
+const storePet = (c) => Creature.petId[c] && db.savePet(Creature.petId[c], petData(c));
+// Recrea en (x, y) la mascota guardada `row` (fila de db.loadPets/loosePets, con owner_name).
+function spawnPet(row, x, y) {
+  const c = spawnCreature(world, row.kind, x, y), s = Actor.stats[c];
+  s.hp = row.hp;
+  s.hpMax = row.hp_max;
+  Creature.owner[c] = row.owner;
+  Creature.ownerName[c] = row.owner_name;
+  Creature.tame[c] = row.tame;
+  Creature.hunger[c] = row.hunger;
+  Creature.order[c] = row.ord;
+  Creature.petId[c] = row.id;
+  Creature.tricks[c] = JSON.parse(row.tricks ?? '{}');
+  const ex = JSON.parse(row.extra ?? '{}'); // fase 4 (las viejas, sin datos: sexo al azar de spawnCreature, adultas, sin equipo)
+  if (ex.sex) Creature.sex[c] = ex.sex;
+  Creature.born[c] = ex.born ?? 0;
+  Creature.bred[c] = ex.bred ?? 0;
+  Creature.prod[c] = ex.prod ?? {};
+  Creature.gear[c] = ex.gear ?? {};
+  Creature.bag[c] = db.loadBag(row.id).filter((i) => ITEMS[i.base]).map(({ id, base, qty }) => ({ id, base, qty }));
+  return c;
+}
+// Lo que una mascota lleva puesto y en las alforjas queda en el suelo donde está (muere, se asilvestra o se libera).
+function dropPetGear(c) {
+  const x = Position.x[c], y = Position.y[c], out = Creature.bag[c].splice(0);
+  if (out.length) db.groundItems(out.map((i) => i.id), x, y);
+  for (const [what, base] of [['silla', 'silla_de_montar'], ['alforjas', 'alforjas']]) {
+    if (Creature.gear[c][what]) out.push({ id: db.createItem(null, base, { x, y }), base, qty: 1 });
+  }
+  Creature.gear[c] = {};
+  addToPile(world, x, y, out);
+}
+// Lo que una mascota llevaba en la boca (traer) queda en el suelo donde está (muere o se va con su dueño).
+function dropCarry(c) {
+  const it = Creature.carry[c];
+  if (!it) return;
+  Creature.carry[c] = null;
+  addToPile(world, Position.x[c], Position.y[c], [it]);
+  db.groundItems([it.id], Position.x[c], Position.y[c]);
+}
+// eid del jugador conectado con ese personaje, o undefined.
+const charEid = (charId) => query(world, [Player]).find((p) => Player.charId[p] === charId);
+// Entidad por su Net.id (lo que manda el cliente), o undefined.
+const byNet = (id) => (Number.isInteger(id) ? query(world, [Net]).find((e) => Net.id[e] === id) : undefined);
+// Borra las mascotas de un personaje (borrado o recreado): de la DB y las que estén en el mundo.
+function dropPets(charId) {
+  for (const c of petsOf(world, charId)) despawn(c);
+  db.deletePetsOf(charId);
+}
+
+// Eventos de mascotas (feedAnimal, orderPet, aiSystem): adoptar crea su fila (y es una menos en la ecología de su área);
+// asilvestrarse o liberarla la borra; la comida aceptada se gasta.
+function petEvent(ev, now) {
+  const c = ev.b;
+  if (ev.type === 'tame' && ev.a >= 0 && entityExists(world, ev.a) && hasComponent(world, ev.a, Player)
+    && Inventory.items[ev.a].some((i) => i.id === ev.itemId)) consume(ev.a, { [ev.item]: 1 });
+  if ((ev.type === 'tame' || ev.type === 'tameSet') && ev.adopted && entityExists(world, c)) {
+    if (Creature.areaX[c] >= 0) ecology.kill(Creature.areaX[c], Creature.areaY[c], Creature.kind[c], now);
+    Creature.areaX[c] = Creature.areaY[c] = -1;
+    Creature.petId[c] = db.createPet(petData(c));
+  } else if (ev.type === 'tame' && ev.mine && entityExists(world, c)) storePet(c);
+  else if (ev.type === 'obey' || ev.type === 'tameSet' || ev.type === 'train') storePet(c);
+  else if (ev.type === 'fetchTake' && ev.empty) despawn(ev.pile); // traer (fase 3): se llevó lo último del montón
+  else if (ev.type === 'fetchDrop') db.groundItems([ev.itemId], ev.x, ev.y); // lo dejó en el suelo
+  else if ((ev.type === 'wild' || ev.type === 'release') && ev.petId) {
+    if (entityExists(world, c) && hasComponent(world, c, Creature)) dropPetGear(c); // antes de borrar la fila (las alforjas van en cascada)
+    db.deletePet(ev.petId);
+  }
+  else if (ev.type === 'birth' && entityExists(world, c) && Creature.owner[c]) Creature.petId[c] = db.createPet(petData(c)); // fase 4: nace una cría (la de ganado sin dueño no se guarda)
+  else if (ev.type === 'grown' || ev.type === 'produce') storePet(c);
+  else if (ev.type === 'lay') addToPile(world, ev.x, ev.y, [{ id: db.createItem(null, ev.item, { x: ev.x, y: ev.y }), base: ev.item, qty: 1 }]);
+  // Correa (fase 2): atar la gasta; desatar (otra orden o liberarla) la devuelve.
+  const owner = ev.a >= 0 && entityExists(world, ev.a) && hasComponent(world, ev.a, Player) ? ev.a : -1;
+  if (owner >= 0 && ev.tie && Inventory.items[owner].some((i) => i.base === 'correa')) consume(owner, { correa: 1 });
+  if (owner >= 0 && ev.untied) giveOrDrop(owner, 'correa', 1);
+  // Fase 4: poner la silla o las alforjas gasta el objeto y quitarlas lo devuelve; ordeñar gasta el odre vacío; lo sacado, al dueño.
+  if (owner >= 0 && ev.type === 'petGear') {
+    if (ev.on && Inventory.items[owner].some((i) => i.base === ev.item)) consume(owner, { [ev.item]: 1 });
+    else if (!ev.on) giveOrDrop(owner, ev.item, 1);
+    storePet(c);
+  }
+  if (owner >= 0 && ev.type === 'produce') {
+    if (ev.needs && Inventory.items[owner].some((i) => i.base === ev.needs)) consume(owner, { [ev.needs]: 1 });
+    giveOrDrop(owner, ev.item, ev.qty);
+  }
 }
 
 // Las entidades se envían filtradas por FOV, nunca con broadcast: a cada cliente solo le llegan las que
@@ -301,6 +436,23 @@ const FLASH = {
   // Industria: fabricar terminado (destello en la estación o la casilla donde se colocó, `at`).
   craft: () => 'found',
   craftFail: () => 'miss',
+  // Mascotas: el animal acepta (o no) la comida que le das.
+  tame: () => 'found',
+  tameFail: () => 'miss',
+  train: () => 'found',
+  trainFail: () => 'miss',
+  fetchDrop: (ev) => (ev.delivered ? 'found' : null),
+  // Fase 4: montar, caerse, ordeñar/esquilar/desplumar, huevos y crías.
+  mount: () => 'found',
+  mountFail: () => 'miss',
+  dismount: (ev) => (ev.fall ? 'down' : null),
+  produce: () => 'found',
+  produceFail: () => 'miss',
+  lay: () => 'found',
+  lassoFree: (ev) => (ev.why === 'escaped' ? 'miss' : null), // el animal se suelta del lazo
+  birth: () => 'found',
+  trust: () => 'found',
+  trustFail: () => 'miss',
 };
 
 function handleEvents(events) {
@@ -323,6 +475,14 @@ function handleEvents(events) {
     if (ev.type === 'death' && ev.creature) {
       // Un animal del mundo que muere (lo mate quien lo mate) es uno menos en la ecología de su área.
       if (Creature.areaX[ev.b] >= 0) ecology.kill(Creature.areaX[ev.b], Creature.areaY[ev.b], Creature.kind[ev.b], now);
+      dropCarry(ev.b); // lo que traía queda en el suelo
+      if (Creature.petId[ev.b]) dropPetGear(ev.b); // y su silla, sus alforjas y lo que llevaban
+      if (Creature.petId[ev.b]) { // una mascota: se borra su fila y se avisa al dueño aunque no lo haya visto
+        db.deletePet(Creature.petId[ev.b]);
+        const o = charEid(Creature.owner[ev.b]), m = o !== undefined && describe({ ...ev, type: 'petDied' }, o);
+        if (m) log(o, m.kind, m.text);
+        if (o !== undefined) world.dirtySelf.add(o);
+      }
       dropCorpse(ev.b);
       despawn(ev.b);
     }
@@ -340,7 +500,8 @@ function handleEvents(events) {
     else if (ev.type === 'trapCheck') checkTrap(ev, now);
     else if (ev.type === 'craft' || ev.type === 'craftFail') crafted(ev);
     else if (ev.type === 'door' && TILES[tileAt(ev.x, ev.y)]?.door) changeTile(ev.x, ev.y, ev.into); // chocar abre la puerta
-    if (['forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'harvest', 'butcher', 'meal', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
+    else if (['tame', 'tameSet', 'obey', 'wild', 'release', 'train', 'fetchTake', 'fetchDrop', 'petGear', 'produce', 'lay', 'birth', 'grown'].includes(ev.type)) petEvent(ev, now);
+    if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'harvest', 'butcher', 'meal', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
       for (const e of [ev.a, ev.b]) {
         if (e >= 0 && entityExists(world, e) && hasComponent(world, e, Player)) db.saveStats(Player.charId[e], Actor.stats[e]);
       }
@@ -381,6 +542,7 @@ export function listCharacters(user) {
 function rollCharacter(charId, archetype) {
   const { s, rolls } = newCharacter(archetype);
   db.deleteInventory(charId);
+  dropPets(charId);
   const slots = new Set(); // se equipa el primero de cada ranura (el arquero empuña el arco, no la daga)
   for (const entry of ARCHETYPES[archetype].kit) { // 'objeto' o ['objeto', cantidad] (apilables)
     const [base, qty] = Array.isArray(entry) ? entry : [entry, ITEMS[entry].stack ?? 1];
@@ -416,6 +578,7 @@ export function deleteCharacter(user, id) {
   const c = db.getCharacter(id);
   if (!c || c.user_id !== user.id) return { error: 'No existe ese personaje' };
   if (onlineEid(c) !== undefined) return { error: 'Está jugando: sal del mundo primero' };
+  dropPets(c.id); // las sueltas en el mundo también (la fila se borraría en cascada)
   db.deleteCharacter(c.id);
   newChars.delete(c.id);
   return { ok: true };
@@ -448,6 +611,10 @@ export function joinPlayer(ws, user, char) {
   }
 
   const eid = spawnPlayer(world, user, char, pos.x, pos.y, stats, items);
+  for (const row of db.loadPets(char.id)) { // sus mascotas aparecen a su lado (las que quedaron sueltas ya están en el mundo)
+    const at = CREATURES[row.kind] && spawnSpot(world, row.kind, pos.x, pos.y, 6);
+    if (at) spawnPet(row, at.x, at.y);
+  }
   Player.role[eid] = ARENA ? 'admin' : Object.hasOwn(ROLES, user.role) ? user.role : 'jugador'; // en la arena todos son admin
   sockets.set(eid, ws);
   byUser.set(user.id, eid);
@@ -494,6 +661,12 @@ export function leavePlayer(eid, ws, silent = false) {
   const name = Player.name[eid];
   db.savePosition(charId, Position.x[eid], Position.y[eid]);
   db.saveStats(charId, Actor.stats[eid]);
+  if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // la montura baja a su lado (y se va con él si lo seguía)
+  for (const c of petsOf(world, charId)) { // se guardan; las que lo seguían se van con él, las que se quedaron siguen
+    dropCarry(c);
+    storePet(c);
+    if (!STAYS.includes(Creature.order[c])) despawn(c);
+  }
   despawn(eid);
   sockets.delete(eid);
   views.delete(eid);
@@ -695,16 +868,21 @@ function spillChest(x, y, tx, ty) {
 }
 
 // Manda el contenido del cofre de la casilla vecina (dx, dy) (ventana del cofre del cliente).
-function sendChest(eid, dx, dy) {
-  const x = Position.x[eid] + dx, y = Position.y[eid] + dy;
-  send(sockets.get(eid), { t: 'chest', dx, dy, items: chestAt(x, y).map(({ id, base, qty }) => ({ id, base, qty })), max: CHEST_MAX });
+function sendChest(eid, box) {
+  send(sockets.get(eid), { t: 'chest', dx: box.dx, dy: box.dy, name: box.name, items: box.list.map(({ id, base, qty }) => ({ id, base, qty })), max: CHEST_MAX, maxLb: box.maxLb ?? null });
 }
 
-// Casilla vecina {dx, dy} de un mensaje con un cofre, o null (con aviso).
+// Contenedor de la casilla vecina {dx, dy} de un mensaje (o la propia): las alforjas de una mascota tuya que esté ahí (fase 4,
+// también la que montas) o un cofre/comedero. {dx, dy, name, list, maxLb?, store(ids)} o null (con aviso).
 function chestDir(eid, msg) {
-  const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
-  if (!TILES[tileAt(Position.x[eid] + dx, Position.y[eid] + dy)]?.chest) return log(eid, 'warn', 'Ahí no hay ningún cofre.'), null;
-  return { dx, dy };
+  const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0), x = Position.x[eid] + dx, y = Position.y[eid] + dy;
+  const pet = petsOf(world, Player.charId[eid]).find((c) => Position.x[c] === x && Position.y[c] === y && Creature.gear[c].alforjas);
+  if (pet !== undefined) {
+    return { dx, dy, name: `alforjas de ${Look.name[pet]}`, list: Creature.bag[pet], maxLb: packLb(CREATURES[Creature.kind[pet]]),
+      store: (ids) => db.bagItems(ids, Creature.petId[pet]), pet };
+  }
+  if (!TILES[tileAt(x, y)]?.chest) return log(eid, 'warn', 'Ahí no hay ningún cofre (ni una mascota tuya con alforjas).'), null;
+  return { dx, dy, name: TILES[tileAt(x, y)].name, list: chestAt(x, y), store: (ids) => db.groundItems(ids, x, y) };
 }
 
 // Tiende la trampa `kind` (tile N/H) en (x, y): guarda el agua que tapa para devolverla al revisarla.
@@ -779,6 +957,15 @@ function rot(now) {
     chests.set(k, list.filter((it) => !gone.includes(it)));
     for (const it of gone) db.deleteItem(it.id);
   }
+  for (const c of query(world, [Creature])) { // lo que va en las alforjas de una mascota (fase 4) también
+    const bag = Creature.bag[c];
+    if (!bag?.length) continue;
+    for (const it of bag) if (ITEMS[it.base]?.rotMin) seen.add(it.id);
+    const gone = bag.filter((it) => rotten(it, now));
+    if (!gone.length) continue;
+    Creature.bag[c] = bag.filter((it) => !gone.includes(it));
+    for (const it of gone) db.deleteItem(it.id);
+  }
   for (const id of rotting.keys()) if (!seen.has(id)) rotting.delete(id); // comido, gastado o borrado
 }
 
@@ -810,6 +997,7 @@ function camp(now) {
 function eatMeal(eid, meal, now, events) {
   const s = Actor.stats[eid];
   consume(eid, { [meal.base]: 1 });
+  if (ITEMS[meal.base].empty) giveOrDrop(eid, ITEMS[meal.base].empty, 1); // el odre vacío vuelve (fase 4)
   s.fedUntil = Math.min(now + FED_MAX, Math.max(now, s.fedUntil ?? 0) + meal.ms);
   const ev = { type: 'meal', a: eid, base: meal.base, mins: Math.round((s.fedUntil - now) / 60_000), raw: !!meal.raw, resting: hasComponent(world, eid, Resting), private: true };
   events.push(ev);
@@ -859,8 +1047,8 @@ function launch(eid, msg, mode, weapon, it) {
   const max = mode === 'fire' ? weapon.fireTiles : ITEMS[it.base].throwTiles;
   if (tiles > max) return log(eid, 'warn', `Está fuera de alcance (máximo ${max} casillas).`);
   if (now < Actor.nextAttack[eid]) return log(eid, 'warn', 'Todavía te estás recuperando del último ataque.');
-  const r = rangedAttack(world, eid, x, y, { mode, weapon, base: it.base }, now);
-  launchOne(eid, it, r.land, r.broke);
+  const r = rangedAttack(world, eid, x, y, { mode, weapon, base: it.base, itemId: it.id }, now);
+  if (!r.held) launchOne(eid, it, r.land, r.broke); // un lazo que enlaza sigue en la mano
   handleEvents(r.events);
 }
 
@@ -888,6 +1076,9 @@ function teleport(eid, x, y) {
   const ghost = hasComponent(world, eid, Ghost);
   const pos = isWalkable(x, y) && (ghost || !isOccupied(world, x, y)) ? { x, y } : freeTileNear(world, x, y, 24);
   if (!pos) return null;
+  if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // la montura se queda donde estaba
+  if (hasComponent(world, eid, Lassoed)) freeLasso(world, eid, []); // el lazo no viaja
+  if (world.lassos.has(eid)) freeLasso(world, world.lassos.get(eid), []);
   for (const C of [MoveIntent, Working, Resting, Running, Fishing, Entangled]) removeComponent(world, eid, C);
   const solid = hasComponent(world, eid, Collider);
   if (solid) vacate(world, eid);
@@ -1159,6 +1350,90 @@ const HANDLERS = {
     handleEvents(events);
   },
 
+  // Mascotas: alimentar (y domesticar) al animal de la casilla vecina {dx, dy} con la comida {id} del inventario.
+  feed(eid, msg) {
+    if (!canHandle(eid) || !Number.isInteger(msg.id)) return;
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
+    if (!dx && !dy) return;
+    const r = feedAnimal(world, eid, dx, dy, msg.id, Date.now());
+    if (typeof r === 'string') return log(eid, 'warn', r);
+    handleEvents(r);
+  },
+
+  // Orden {pet, order, target?} (Net.id de la mascota y del objetivo de `atacar`) a una mascota propia (menú m).
+  order(eid, msg) {
+    if (hasComponent(world, eid, Ghost) || typeof msg.order !== 'string') return;
+    const c = byNet(msg.pet), t = msg.target === undefined ? -1 : byNet(msg.target) ?? -1;
+    if (c === undefined) return log(eid, 'warn', 'Esa mascota no está cerca.');
+    const r = orderPet(world, eid, c, msg.order, t, Date.now());
+    if (typeof r === 'string') return log(eid, 'warn', r);
+    handleEvents(r);
+  },
+
+  // Arrear (mascotas, fase 2): alterna; tus mascotas cercanas se apartan de ti y se quedan donde las dejes.
+  herd(eid) {
+    if (hasComponent(world, eid, Ghost)) return;
+    handleEvents([toggleHerd(world, eid)]);
+  },
+
+  // Entrenar a la mascota propia {pet} (Net.id) en el truco {trick} (mascotas, fase 3): un trabajo con ella al lado.
+  train(eid, msg) {
+    if (!canHandle(eid) || typeof msg.trick !== 'string') return;
+    const c = byNet(msg.pet);
+    if (c === undefined) return log(eid, 'warn', 'Esa mascota no está cerca.');
+    const r = startTraining(world, eid, c, msg.trick, Date.now());
+    if (typeof r === 'string') return log(eid, 'warn', r);
+    handleEvents([r]);
+  },
+
+  // Lazo: soltar al animal que tienes enlazado (el lazo queda en tu mano).
+  unlasso(eid) {
+    if (!world.lassos.has(eid)) return log(eid, 'warn', 'No tienes a nadie enlazado.');
+    const events = [];
+    freeLasso(world, world.lassos.get(eid), events, 'released');
+    handleEvents(events);
+  },
+
+  // Fase 4: montar la mascota {pet} (a su lado, adulta, Grande y ensillada) o, si ya vas montado, bajarte.
+  mount(eid, msg) {
+    if (hasComponent(world, eid, Ghost) || hasComponent(world, eid, Dying)) return;
+    if (hasComponent(world, eid, Mounted)) {
+      const events = [];
+      dismount(world, eid, events);
+      return handleEvents(events);
+    }
+    const c = byNet(msg.pet);
+    if (c === undefined) return log(eid, 'warn', 'Esa mascota no está cerca.');
+    const r = mountPet(world, eid, c, Date.now());
+    if (typeof r === 'string') return log(eid, 'warn', r);
+    handleEvents(r);
+  },
+
+  // Fase 4: poner o quitar {on} la silla o las alforjas {what} a la mascota {pet}, a su lado.
+  petGear(eid, msg) {
+    if (!canHandle(eid) || typeof msg.what !== 'string') return;
+    const c = byNet(msg.pet);
+    if (c === undefined) return log(eid, 'warn', 'Esa mascota no está cerca.');
+    const r = petGear(world, eid, c, msg.what, !!msg.on);
+    if (typeof r === 'string') return log(eid, 'warn', r);
+    handleEvents(r);
+  },
+
+  // Fase 4: ordeñar, esquilar o desplumar {what} a la mascota {pet}, a su lado.
+  produce(eid, msg) {
+    if (!canHandle(eid) || typeof msg.what !== 'string') return;
+    const c = byNet(msg.pet);
+    if (c === undefined) return log(eid, 'warn', 'Esa mascota no está cerca.');
+    const r = petProduce(world, eid, c, msg.what, Date.now());
+    if (typeof r === 'string') return log(eid, 'warn', r);
+    handleEvents(r);
+  },
+
+  // Pide la lista de mascotas al día (al abrir el menú m): llega con `self`.
+  pets(eid) {
+    world.dirtySelf.add(eid);
+  },
+
   // Despiezar un cadáver (o un pez) del inventario {id} (acción de su ficha): se deja a tus pies y se despieza ahí.
   butcher(eid, msg) {
     if (!canHandle(eid) || !Number.isInteger(msg.id)) return;
@@ -1218,43 +1493,50 @@ const HANDLERS = {
   chest(eid, msg) {
     if (!canHandle(eid)) return;
     const d = chestDir(eid, msg);
-    if (d) sendChest(eid, d.dx, d.dy);
+    if (d) sendChest(eid, d);
   },
   stash(eid, msg) {
     if (!canHandle(eid)) return;
     const d = chestDir(eid, msg);
     if (!d) return;
-    const x = Position.x[eid] + d.dx, y = Position.y[eid] + d.dy, list = chestAt(x, y), want = new Set(itemIds(msg.ids));
+    const list = d.list, want = new Set(itemIds(msg.ids));
     const put = Inventory.items[eid].filter((i) => want.has(i.id));
     if (!put.length) return;
     const stored = [];
+    let lb = weightOf(list);
     for (const it of put) {
       const same = ITEMS[it.base].stack && !ITEMS[it.base].rotMin && list.find((i) => i.base === it.base); // las pilas se juntan
       if (!same && list.length >= CHEST_MAX) {
-        log(eid, 'warn', `El cofre está lleno (${CHEST_MAX} cosas).`);
+        log(eid, 'warn', `${d.name} está lleno (${CHEST_MAX} cosas).`);
         break;
       }
+      const w = ITEMS[it.base].lb * it.qty;
+      if (d.maxLb && lb + w > d.maxLb) { // alforjas: lo que aguanta el animal
+        log(eid, 'warn', `No cabe en las ${d.name}: ${itemName(it.base, it.qty)} (carga ${Math.round(lb)}/${d.maxLb} lb).`);
+        continue;
+      }
+      lb += w;
       Inventory.items[eid].splice(Inventory.items[eid].indexOf(it), 1);
       if (same) {
         same.qty += it.qty;
         db.setQty(same.id, same.qty);
         db.deleteItem(it.id);
       } else {
-        db.groundItems([it.id], x, y);
+        d.store([it.id]);
         list.push({ id: it.id, base: it.base, qty: it.qty });
       }
       stored.push(it);
     }
     if (!stored.length) return;
-    log(eid, 'info', `Guardas en el cofre: ${names(stored)}.`);
+    log(eid, 'info', `Guardas en ${d.pet !== undefined ? 'las' : 'el'} ${d.name}: ${names(stored)}.`);
     world.dirtySelf.add(eid);
-    sendChest(eid, d.dx, d.dy);
+    sendChest(eid, d);
   },
   unstash(eid, msg) {
     if (!canHandle(eid)) return;
     const d = chestDir(eid, msg);
     if (!d) return;
-    const x = Position.x[eid] + d.dx, y = Position.y[eid] + d.dy, list = chestAt(x, y);
+    const list = d.list;
     let free = INVENTORY_MAX - Inventory.items[eid].length, lb = weightOf(Inventory.items[eid]);
     const max = limits(Actor.stats[eid].ab.fue).heavy, taken = [];
     for (const id of itemIds(msg.ids)) {
@@ -1270,8 +1552,9 @@ const HANDLERS = {
     }
     if (!taken.length) return;
     addToInventory(eid, taken);
-    log(eid, 'info', `Sacas del cofre: ${names(taken)}.`);
-    sendChest(eid, d.dx, d.dy);
+    log(eid, 'info', `Sacas de ${d.pet !== undefined ? 'las' : 'el'} ${d.name}: ${names(taken)}.`);
+    if (d.pet !== undefined) world.dirtySelf.add(eid); // carga de las alforjas en el menú m
+    sendChest(eid, d);
   },
 
   // Descansar junto a una fogata (tecla z): activa/desactiva.
@@ -1320,11 +1603,12 @@ function notePile(eid) {
 function tick() {
   const now = Date.now();
   for (const c of faunaSystem(world, now, (cx, cy) => ecology.area(cx, cy, now))) despawn(c); // fauna por bioma: aparece y desaparece cerca de los jugadores
-  const aiEvents = aiSystem(world, now);
+  const herdEvents = herdSystem(world, now); // arrear (mascotas, fase 2): antes de que piensen
+  const aiEvents = [...herdEvents, ...aiSystem(world, now)];
   const { moved, events } = movementSystem(world, now);
   events.unshift(...aiEvents);
   events.push(...combatSystem(world, now), ...dyingSystem(world, now), ...stealthSystem(world, now), ...runSystem(world, now),
-    ...workSystem(world, now), ...fishingSystem(world, now, (cx, cy) => ecology.area(cx, cy, now)));
+    ...workSystem(world, now), ...fishingSystem(world, now, (cx, cy) => ecology.area(cx, cy, now)), ...farmSystem(world, now), ...lassoSystem(world, now));
   events.push(...regenSystem(world, now), ...fatigueSystem(world, now), ...conditionSystem(world, now), ...toxinSystem(world, now));
   burnOut(now);
   rot(now);
@@ -1358,12 +1642,17 @@ export function startLoop() {
   for (const f of db.loadFires()) fires.set(`${f.x},${f.y}`, f.until); // las vencidas se apagan en el primer tick
   for (const t of db.loadTraps()) traps.set(`${t.x},${t.y}`, { kind: t.kind, under: t.under, since: t.since });
   for (const b of db.loadBuilds()) world.builds.set(`${b.x},${b.y}`, b.owner); // dueños de lo construido
+  for (const row of db.loosePets()) { // mascotas que quedaron en el mundo (orden quedarse)
+    const at = CREATURES[row.kind] && row.x !== null && spawnSpot(world, row.kind, row.x, row.y, 6);
+    if (at) spawnPet(row, at.x, at.y);
+  }
   for (const r of db.loadRegrow()) regrow.set(`${r.x},${r.y}`, { tile: r.tile, into: r.spent, at: r.at }); // rebrotes pendientes
   world.dirty.clear();
   setInterval(tick, TICK_MS);
 }
 
 export function saveAll() {
+  for (const c of query(world, [Creature])) storePet(c);
   for (const eid of sockets.keys()) {
     db.savePosition(Player.charId[eid], Position.x[eid], Position.y[eid]);
     db.saveStats(Player.charId[eid], Actor.stats[eid]);

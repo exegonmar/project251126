@@ -25,6 +25,8 @@ export const RECIPES = {
   asar:     { name: 'Asar carne', skill: 'supervivencia', dc: 5, needs: { carne: 1 }, lose: { carne: 1 }, item: 'carne_asada', fire: true },
   // Pesca (fase 2): la fibra sale de cortar juncos con cuchillo (tecla c).
   cana:     { name: 'Caña de pescar', skill: 'supervivencia', dc: 10, needs: { tronco: 1, fibra: 2 }, lose: { fibra: 1 }, item: 'cana_de_pescar' },
+  lazo_de_fibra: { name: 'Lazo de fibra', skill: 'supervivencia', dc: 8, needs: { fibra: 4 }, item: 'lazo_de_fibra', ms: 8000, verb: 'trenzar' },
+  asar_huevo: { name: 'Asar un huevo', skill: 'supervivencia', dc: 3, needs: { huevo: 1 }, lose: { huevo: 1 }, item: 'huevo_asado', fire: true },
   asar_pescado: { name: 'Asar pescado', skill: 'supervivencia', dc: 5, needs: { pescado: 1 }, lose: { pescado: 1 }, item: 'pescado_asado', fire: true },
   // Pesca, fase 3: trampas. Se fabrican (Supervivencia) y se tienden en el agua vecina (Pesca, place + on).
   nasa:     { name: 'Nasa', skill: 'supervivencia', dc: 12, needs: { tronco: 2, fibra: 2 }, lose: { fibra: 1 }, item: 'nasa' },
@@ -38,6 +40,11 @@ export const RECIPES = {
   tina:       { name: 'Tina de curtido', skill: 'curtidor', dc: 10, needs: { tronco: 3, piedra: 2 }, place: 'U', ms: 8000, verb: 'construir' },
   cuero_curtido: { name: 'Cuero curtido', skill: 'curtidor', dc: 10, needs: { piel: 2 }, lose: { piel: 1 }, item: 'cuero_curtido',
     station: ['U'], ms: 30000, verb: 'curtir' },
+  // Mascotas, fase 4: equipo de cuero para las mascotas y el odre para ordeñar.
+  silla_de_montar: { name: 'Silla de montar', skill: 'curtidor', rank: 2, dc: 13, needs: { cuero_curtido: 3, correa: 2 }, lose: { correa: 1 }, item: 'silla_de_montar', tool: 'cuchillo', ms: 20000, verb: 'coser' },
+  alforjas:   { name: 'Alforjas', skill: 'curtidor', dc: 10, needs: { cuero_curtido: 2, correa: 2 }, item: 'alforjas', tool: 'cuchillo', ms: 12000, verb: 'coser' },
+  lazo_de_cuero: { name: 'Lazo de cuero', skill: 'curtidor', dc: 12, needs: { cuero_curtido: 1, correa: 2 }, item: 'lazo_de_cuero', tool: 'cuchillo', ms: 10000, verb: 'trenzar' },
+  odre:       { name: 'Odre', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 1, correa: 1 }, item: 'odre', tool: 'cuchillo', ms: 8000, verb: 'coser' },
   correas:    { name: 'Correas', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 1 }, item: 'correa', qty: 4, tool: 'cuchillo', ms: 5000, verb: 'cortar' },
   honda:      { name: 'Honda', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 1, correa: 1 }, item: 'honda', tool: 'cuchillo', ms: 6000, verb: 'coser' },
   armadura_cuero: { name: 'Armadura de cuero', skill: 'curtidor', rank: 2, dc: 14, needs: { cuero_curtido: 4, correa: 2 }, lose: { correa: 1 },
@@ -61,6 +68,11 @@ export const RECIPES = {
   muro_piedra: { name: 'Muro de piedra', skill: 'mampostero', dc: 10, needs: { bloque_piedra: 3 }, tool: 'martillo', place: 'M', ms: 10000, verb: 'construir' },
   suelo_piedra: { name: 'Suelo de piedra', skill: 'mampostero', dc: 5, needs: { bloque_piedra: 1 }, tool: 'martillo', place: 'S', ms: 5000, verb: 'construir' },
   columna:    { name: 'Columna', skill: 'mampostero', rank: 3, dc: 14, needs: { bloque_piedra: 4 }, tool: 'martillo', place: 'C', ms: 12000, verb: 'construir' },
+  // Mascotas, fase 2: corrales (sin estación). La cerca rústica (troncos, Supervivencia) es para quien no sabe carpintería.
+  cerca:      { name: 'Cerca', skill: 'carpintero', dc: 6, needs: { tabla: 2 }, tool: 'martillo', place: '#', ms: 6000, verb: 'construir' },
+  cerca_rustica: { name: 'Cerca rústica', skill: 'supervivencia', dc: 8, needs: { tronco: 2 }, place: '#', ms: 10000, verb: 'construir' },
+  tranquera:  { name: 'Tranquera', skill: 'carpintero', dc: 10, needs: { tabla: 3, correa: 2 }, lose: { correa: 1 }, tool: 'martillo', place: '9', ms: 10000, verb: 'construir' },
+  comedero:   { name: 'Comedero', skill: 'carpintero', dc: 8, needs: { tabla: 3 }, tool: 'martillo', place: '$', ms: 8000, verb: 'construir' },
   colocar_puerta: { name: 'Colocar una puerta', skill: 'mampostero', dc: 8, needs: { puerta: 1 }, tool: 'martillo', place: 'D', ms: 6000, verb: 'colocar' },
   // Industria, fase 3: herrería. Estaciones (bloques del mampostero) y fundir barras; forjar y joyería, más abajo (FORGE, JEWELS).
   horno_fundicion: { name: 'Horno de fundición', skill: 'herrero', dc: 12, needs: { bloque_piedra: 6, piedra: 2 }, tool: 'martillo', place: 'Y', ms: 15000, verb: 'construir' },
@@ -164,11 +176,12 @@ const CRAFT_TABS = { herramienta: 'Herramientas', arma: 'Armas', municion: 'Muni
   comida: 'Comida', material: 'Materiales', carnada: 'Materiales', mueble: 'Muebles', joya: 'Joyas' };
 const BUILD_TABS = { F: 'Fuego y estaciones', B: 'Fuego y estaciones', U: 'Fuego y estaciones', W: 'Fuego y estaciones', T: 'Fuego y estaciones',
   Q: 'Fuego y estaciones', Y: 'Fuego y estaciones', Z: 'Fuego y estaciones', h: 'Muebles', E: 'Muebles', R: 'Muebles', X: 'Muebles',
-  V: 'Muros y suelos', P: 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', D: 'Puertas', N: 'Trampas', H: 'Trampas' };
+  V: 'Muros y suelos', P: 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', D: 'Puertas', N: 'Trampas', H: 'Trampas',
+  '#': 'Corrales', 9: 'Corrales', $: 'Corrales' };
 export const recipeTab = (r) => (r.place ? BUILD_TABS[r.place] ?? 'Otros' : CRAFT_TABS[ITEMS[r.item]?.cat] ?? 'Otros');
 // Orden de las pestañas en el cliente.
 export const TABS = { craft: ['Herramientas', 'Armas', 'Munición', 'Armaduras', 'Comida', 'Materiales', 'Muebles', 'Joyas', 'Otros'],
-  build: ['Fuego y estaciones', 'Muebles', 'Muros y suelos', 'Puertas', 'Trampas', 'Otros'] };
+  build: ['Fuego y estaciones', 'Muebles', 'Muros y suelos', 'Puertas', 'Trampas', 'Corrales', 'Otros'] };
 
 export const FIRE_MS = 30 * 60_000; // lo que arde una fogata (avivarla la renueva)
 export const REST_R = 2;            // casillas hasta la fogata para poder descansar

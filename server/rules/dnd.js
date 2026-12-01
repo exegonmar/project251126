@@ -310,7 +310,9 @@ export function skillBonus(s, eq, key) {
   const worst = Math.min((eq.armor?.penalty ?? 0) + (eq.shield?.penalty ?? 0), LOADS[eq.load ?? 0].penalty ?? 0);
   const armor = sk.armor ? worst * (sk.armor === 2 ? 2 : 1) : 0;
   const heavy = sk.armor === 2 ? -Math.floor(Math.max(0, (eq.lb ?? 0) - limits(s.ab.fue).light) / 5) : 0;
-  return ranks(s, key) + mod(eff(s, sk.ab)) + armor + heavy;
+  // Dotes que suman a habilidades (`skill` en FEATS: Afinidad con los animales).
+  const feat = Object.entries(FEATS).reduce((t, [k, f]) => t + (f.skill?.[key] && hasFeat(s, k) ? f.skill[key] : 0), 0);
+  return ranks(s, key) + mod(eff(s, sk.ab)) + armor + heavy + feat;
 }
 // Oficios: duración de un trabajo (ms) según el rango de su habilidad. Rango 5 = la mitad, 20 = la quinta parte.
 export const workMs = (base, rank) => Math.round(base / (1 + rank / 5));

@@ -22,6 +22,9 @@ const ROCK = { skill: 'minero', tool: 'pico', verb: 'picar', dc: 15, ms: 15000, 
 const VEIN = (dc, item, left, qty = 1) => ({ ...ROCK, dc, ms: 18000, item, qty, left });
 // Juncos: se cortan con cuchillo para sacar fibra (cañas de pescar, pesca fase 2).
 const REEDS = { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 8, ms: 4000, item: 'fibra', qty: 2, into: 'b' };
+// Pasto (mascotas, fase 1): se siega con cuchillo para sacar forraje (domesticar y alimentar herbívoros). Queda pasto seco y
+// vuelve a crecer en 2 días de juego (`regrow`).
+const MOW = { skill: 'supervivencia', tool: 'cuchillo', verb: 'segar', dc: 5, ms: 4000, item: 'forraje', qty: 2, into: 'y', regrow: 2 * DAY_MS };
 // Objetos sueltos a la vista (armas a distancia): ramas, piedras y plumas tiradas en el suelo (world/chunk.js, LOOSE). Se
 // recogen con c sobre la casilla (o la vecina), sin herramienta ni tirada (CD 0: no da XP), y queda el suelo de debajo.
 // Rebrotan (`regrow`): ramas a los 2 días de juego, plumas a los 3, piedras a los 4.
@@ -43,6 +46,7 @@ export const SIEGE = {
 };
 // door: tile en que se convierte al abrir/cerrar (chocar abre; la tecla o, cierra). rest: se descansa a su lado (z), como
 // junto a la fogata. chest: guarda objetos (Map `chests` de game.js). art: artículo indefinido en el log (por defecto "una").
+// feeder: comedero (mascotas, fase 2): un cofre del que los animales comen lo de su dieta (regla `comer` en systems.js).
 
 export const TILES = {
   w: { name: 'océano',         glyph: '~', color: '#36f', walkable: false, fish: true },
@@ -62,9 +66,9 @@ export const TILES = {
   i: { name: 'hielo',          glyph: '_', color: '#aef', walkable: true },
   j: { name: 'musgo',          glyph: '.', color: '#596', walkable: true },
   A: { name: 'conífera',       glyph: 'A', color: '#2a6', walkable: false, opaque: true, work: { ...TREE, into: 'j' } },
-  g: { name: 'hierba',         glyph: '"', color: '#2a2', walkable: true },
+  g: { name: 'hierba',         glyph: '"', color: '#2a2', walkable: true, work: MOW },
   t: { name: 'roble',          glyph: 'T', color: '#161', walkable: false, opaque: true, work: { ...TREE, dc: 14, ms: 15000, item: 'tronco_roble', into: 'g' } },
-  p: { name: 'pasto',          glyph: ',', color: '#7d4', walkable: true },
+  p: { name: 'pasto',          glyph: ',', color: '#7d4', walkable: true, work: MOW },
   f: { name: 'flores',         glyph: '*', color: '#d4d', walkable: true },
   y: { name: 'pasto seco',     glyph: ',', color: '#cc6', walkable: true },
   q: { name: 'acacia',         glyph: 'T', color: '#9a3', walkable: false, work: { ...TREE, dc: 13, item: 'tronco_acacia', qty: 2, into: 'y' } },
@@ -114,4 +118,10 @@ export const TILES = {
   Y: { name: 'horno de fundición', glyph: '0', color: '#c42', walkable: false, art: 'un', anim: ['#c42', '#e63', '#f94', '#e63'], work: BUILT('herrero', 'bloque_piedra', 3, 'piedra', 'x') },
   Z: { name: 'fragua',            glyph: '&', color: '#e43', walkable: false, anim: ['#e43', '#f73', '#fb5', '#f73'], work: BUILT('herrero', 'bloque_piedra', 2, 'piedra', 'x') },
   O: { name: 'puerta abierta',    glyph: "'", color: '#a73', walkable: true, door: 'D', work: BUILT('mampostero', 'puerta', 1, 'puerta') },
+  // Mascotas, fase 2: corrales. Las letras ya están todas ocupadas: ids con signos y dígitos libres. La cerca no se pisa pero
+  // deja ver; la tranquera es una puerta (solo la abren las personas: encierra a los animales); el comedero es un cofre.
+  '#': { name: 'cerca',              glyph: '#', color: '#c95', walkable: false, work: BUILT('carpintero', 'tabla', 1, 'madera') },
+  9: { name: 'tranquera',           glyph: '-', color: '#c95', walkable: false, door: '0', work: BUILT('carpintero', 'tabla', 2, 'madera') },
+  0: { name: 'tranquera abierta',   glyph: "'", color: '#c95', walkable: true, door: '9', work: BUILT('carpintero', 'tabla', 2, 'madera') },
+  $: { name: 'comedero',            glyph: 'u', color: '#9c4', walkable: false, chest: true, feeder: true, art: 'un', work: BUILT('carpintero', 'tabla', 2, 'madera') },
 };

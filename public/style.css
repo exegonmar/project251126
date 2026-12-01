@@ -76,6 +76,13 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .st-hostile { color: #f22 !important; font-weight: bold; }           /* criatura hostil: parpadea en rojo */
 .st-alert { color: #fd0 !important; font-weight: bold; }            /* criatura que avisa (territorio): alterna con ! */
 .st-flee { color: #ff8 !important; }                                /* criatura que huye: parpadea en amarillo */
+.st-pet { color: #f8c !important; }                                 /* tu mascota: alterna con ♥ rosa */
+.st-hungry { color: #fa6 !important; }                              /* mascota con hambre: alterna con ? */
+.st-carry { color: #fd8 !important; }                               /* mascota que trae algo: parpadea en amarillo claro */
+.st-mounted { color: #fff !important; }                             /* jinete: alterna con el glifo de su montura */
+.st-lassoed { color: #c96 !important; font-weight: bold; }          /* enlazado: alterna con & */
+.st-tied { color: #c95 !important; }                                /* mascota atada: alterna con = */
+.st-pet-other { color: #c9f !important; }                           /* mascota de otro: parpadea en lila */
 .st-under { color: #36c !important; font-weight: bold; }           /* bajo el agua: parpadea en azul oscuro */
 .st-grappled { color: #f80 !important; font-weight: bold; }         /* agarrado: parpadea en naranja */
 .st-net { color: #9bd !important; font-weight: bold; }              /* enredado en una red: alterna con # */
@@ -104,21 +111,32 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
   white-space: pre; line-height: 1.3;
 }
 #overlay[hidden] { display: none; }
+/* Barra de acciones y columna de menús (estilo Dwarf Fortress): a la derecha del chat, sin tapar el mapa. */
+/* Mismo ancho para los dos: el menú reemplaza a la barra sin mover el mapa. */
+#bar, #col { width: 48ch; flex: none; border-left: 1px solid #333; font-size: 14px; overflow-y: auto; }
+#bar { padding: 8px; white-space: pre; line-height: 1.35; }
+#bar[hidden] { display: none; }
+#bar h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercase; }
+#bar .bar-key { color: #ff0; }
+#bar div { cursor: pointer; }
+#bar div:hover, #bar .bar-on { background: #333; color: #fff; }
+#col { padding: 8px 12px; white-space: pre-wrap; line-height: 1.3; }
+#col[hidden] { display: none; }
 #overlay.side { left: auto; right: 16px; max-width: 40%; } /* mirar (x): lista a la derecha, el mapa sigue a la vista */
-#overlay .look-sel { background: #246; }
-#overlay .menu-title { color: #ff0; margin-bottom: 6px; }
-#overlay .menu-group { color: #88f; margin-top: 6px; }
-#overlay .menu-help, #overlay .menu-empty { color: #777; margin-top: 8px; }
-#overlay .eq { color: #4f4; }
-#overlay .cur { background: #333; }
+:is(#overlay, #col) .look-sel { background: #246; }
+:is(#overlay, #col) .menu-title { color: #ff0; margin-bottom: 6px; }
+:is(#overlay, #col) .menu-group { color: #88f; margin-top: 6px; }
+:is(#overlay, #col) .menu-help, #overlay .menu-empty { color: #777; margin-top: 8px; }
+:is(#overlay, #col) .eq { color: #4f4; }
+:is(#overlay, #col) .cur { background: #333; }
 /* Construir / fabricar (industria, fase 4, como CDDA): pestañas y estado de cada receta. */
-#overlay .craft-tabs { margin-bottom: 6px; }
+:is(#overlay, #col) .craft-tabs { margin-bottom: 6px; }
 /* Menús en dos columnas: | lista | info de lo seleccionado | (en pantallas angostas, la info baja). */
-#overlay .split { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: flex-start; }
-#overlay .split-info { white-space: pre-wrap; max-width: 60ch; min-width: 30ch; border-left: 1px solid #444; padding-left: 12px; }
-#overlay .tab { color: #888; }
-#overlay .tab-cur { color: #000; background: #ff0; }
-#overlay .craft-ok { color: #ddd; }
-#overlay .craft-missing { color: #a66; }
-#overlay .craft-locked { color: #555; }
-#overlay .craft-skill { color: #777; }
+:is(#overlay, #col) .split { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: flex-start; }
+:is(#overlay, #col) .split-info { white-space: pre-wrap; max-width: 60ch; min-width: 30ch; border-left: 1px solid #444; padding-left: 12px; }
+:is(#overlay, #col) .tab { color: #888; }
+:is(#overlay, #col) .tab-cur { color: #000; background: #ff0; }
+:is(#overlay, #col) .craft-ok { color: #ddd; }
+:is(#overlay, #col) .craft-missing { color: #a66; }
+:is(#overlay, #col) .craft-locked { color: #555; }
+:is(#overlay, #col) .craft-skill { color: #777; }

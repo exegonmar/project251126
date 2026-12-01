@@ -37,12 +37,13 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `X` | **leer la zona**: en qué bioma estás, qué agua hay cerca y, si sabes leerla, qué animales abundan y qué carnada hay aquí |
 | `p` | **pescar**: con una caña, eliges la carnada y apuntas el anzuelo al agua (§5, Pesca) |
 | `e` | **inspeccionar** una casilla al lado (o la tuya con `.` o `5`): buscas carnada y lo que esté escondido ahí |
-| `c` | **trabajar**: talar un árbol, picar roca y montaña, cortar juncos, desmontar lo construido (martillo), o despiezar un cadáver o un pez al lado tuyo o **a tus pies** (pide la dirección; `.` o `5` = tu casilla) |
+| `c` | **trabajar**: talar un árbol, picar roca y montaña, cortar juncos, segar pasto o hierba (forraje, con cuchillo), desmontar lo construido (martillo), o despiezar un cadáver o un pez al lado tuyo o **a tus pies** (pide la dirección; `.` o `5` = tu casilla) |
 | `C` | **fabricar**: tablas, barras, herramientas, armas, munición, armaduras, comida, joyas… por pestañas (§5) |
 | `B` | **construir**: fogata, estaciones, muebles, muros, suelos, puertas, trampas, por pestañas (§5) |
 | `-` / `_` | **repetir** lo último que fabricaste / construiste (construir: en la misma dirección) |
+| `m` | **mascotas**: tus animales domesticados, cómo están (vida, lealtad, hambre, trucos) y sus órdenes: `S` seguirte, `Q` quedarse, `T` atarla con una correa, `A` atacar, `G` guardar, `R` rastrear, `F` traer, `L` liberar; `E` entrenar un truco; `M` montar o bajarte; `Enter` todo lo que puedes hacer con ella (silla, alforjas, ordeñar…); `H` arrear el rebaño. Al dar la orden, el menú se cierra (§5, Mascotas) |
 | `z` | **descansar** junto a una fogata encendida o una cama / dejar de descansar |
-| `o` | **abrir / cerrar** (pide dirección): una puerta, o un cofre para ver lo que tiene (§5, Carpintería y mampostería) |
+| `o` | **abrir / cerrar** (pide dirección; `.`/`5` tu casilla): una puerta, un cofre o un comedero para ver lo que tiene, o las alforjas de tu mascota (§5, Carpintería y mampostería; Mascotas) |
 | `@` | hoja de personaje |
 | `i` | inventario (cada objeto, con sus acciones) |
 | `w` | empuñar un arma (o guardarla si eliges la que ya tienes en la mano) |
@@ -51,7 +52,10 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `,` | recoger lo que hay a tus pies, sin preguntar |
 | `d` | soltar objetos |
 | `t` | escribir en el chat (`Enter` envía, `Esc` cancela) |
+| `Q` | **salir del juego**: pide confirmar (`Q`, `Enter` o `s`) y vuelve a la lista de personajes. Tu personaje se guarda y las mascotas que te siguen se van contigo |
 | `Esc` | cerrar la ventana abierta |
+
+**Barra de acciones**: a la derecha del chat tienes siempre las teclas principales agrupadas (también puedes pulsarlas con el ratón). Algunos menús, como el de mascotas (`m`), se abren en el lugar de esa barra, sin tapar ni achicar el mapa. Se cierran con `Esc` o apretando cualquier tecla que el menú no use: esa tecla hace lo suyo (por ejemplo, moverte) y la barra vuelve.
 
 ### Qué te dice el mapa (animaciones)
 - **Lo que estás trabajando parpadea**: el árbol o la roca que talas o picas (o la casilla que inspeccionas) se ilumina y se apaga mientras dura el trabajo. También ves parpadear lo que trabajan los demás.
@@ -60,6 +64,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 - **Mirando** (`x`), la casilla del cursor se marca en azul.
 - **Destellos**: la casilla de quien recibe un golpe destella en **rojo**; un ataque fallado, en **gris**; quien cae al suelo, en **naranja**; quien muere, en **blanco**.
 - **Estados**: el símbolo de alguien **en el suelo** alterna con `↓`; **nadando**, con `~` azul; **bajo el agua** parpadea en azul oscuro; **derribado** alterna con `_`; **agarrado** parpadea en naranja; **enredado** en una red alterna con `#` celeste; **en un árbol**, en verde; **envenenado o enfermo**, en verde claro (la casilla destella en verde al recibir veneno); el de alguien **descansando**, con `z` azul; el de alguien **exhausto**, con `~` gris; el de alguien **fatigado** parpadea en amarillo apagado. **Tu `@` parpadea en rojo** cuando te queda menos de un tercio de tus PG.
+- **Mascotas**: la tuya alterna su símbolo con un `♥` rosa; la de otro jugador parpadea en lila; una **atada** alterna con `=`; una que **trae algo** parpadea en amarillo claro; montado, tu `@` alterna con el símbolo de tu montura; un animal **enlazado** alterna con `&`; mientras la entrenas, su casilla parpadea como un trabajo. Mientras arreas, la barra dice `[ARREANDO]`. Al darle de comer a un animal, su casilla destella en ámbar si acepta la comida y en gris si no.
 - **El fuego titila**: una fogata encendida (`&`) cambia entre rojo, naranja y amarillo. Apagada queda **ceniza** (`,` gris).
 
 ### Menús
@@ -105,6 +110,7 @@ Al crear el personaje eliges un punto de partida. Se tiran 6 veces 4 dados de 6 
 | Mampostero | Inteligencia, Fuerza, Constitución, Sabiduría, Destreza, Carisma | cincel, martillo, pico ligero, armadura de cuero | Mampostero |
 | Herrero | Inteligencia, Fuerza, Constitución, Destreza, Sabiduría, Carisma | martillo, cincel, maza ligera, armadura de cuero | Herrero |
 | Flechero | Inteligencia, Destreza, Sabiduría, Constitución, Fuerza, Carisma | arco corto, 20 flechas de hierro, cuchillo de cazador, 10 plumas, armadura de cuero | Flechero |
+| Pastor | Carisma, Sabiduría, Constitución, Destreza, Fuerza, Inteligencia | 8 manojos de forraje, cuchillo de cazador, jabalina, armadura de cuero | Trato con animales |
 
 Todos empiezan además con **Armadura 1**. El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero, el cuchillo de cazador con el cazador y la caña con el pescador (la daga del pícaro, el asesino y el arquero también despieza, peor). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
 
@@ -131,6 +137,8 @@ Tu título dice **quién eres según tus habilidades**, y sube a medida que te v
 | Curtidor | Curtidor (y algo de Cazador) | Desollador, Curtidor, Talabartero, Maestro curtidor, Señor del cuero |
 | Carpintero | Carpintero (y algo de Leñador) | Aprendiz de carpintero, Carpintero, Ebanista, Maestro carpintero, Señor de la madera |
 | Mampostero | Mampostero (y algo de Minero) | Peón, Mampostero, Albañil, Maestro de obras, Señor de la piedra |
+| Jinete | Montar (y algo de Trato con animales) | Jinete novato, Jinete, Caballista, Señor de los caballos, Centauro |
+| Pastor | Trato con animales (y algo de Supervivencia) | Pastorcillo, Pastor, Domador, Señor de las bestias, Voz de la manada |
 | Herrero | Herrero (y algo de Minero) | Aprendiz de herrero, Herrero, Forjador, Maestro herrero, Señor del yunque |
 | Flechero | Flechero (y algo de Tiro con arco) | Tallador de astiles, Flechero, Arquero artesano, Maestro flechero, Señor del arco |
 
@@ -175,6 +183,8 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Mampostero | Inteligencia | bloques de piedra, muros, suelos, columnas; colocar puertas | fabricando y construyendo (`C`), desmontando lo de piedra (`c`) |
 | Herrero | Inteligencia | fundir barras, forjar herramientas, armas y armaduras, puntas de flecha, balas de honda, joyería | fundiendo y forjando (`C`) |
 | Flechero | Inteligencia | arcos, ballesta, flechas y virotes de hueso, hierro y acero | fabricando sus recetas (`C`) |
+| Montar | Destreza | subir a una montura y no caerse al recibir daño | montando y galopando en peligro |
+| Trato con animales | Carisma | domesticar animales, mantener tus mascotas y que te obedezcan | dándoles de comer y dándoles órdenes |
 
 - **El rango** sube con la XP de la habilidad, con la misma tabla que el nivel: si entrenas una sola cosa, su rango es igual a tu nivel. Repartirte entre muchas cuesta más.
 - **La tirada**: d20 + rango + modificador de la característica. En Esconderse y Robar, la armadura y el escudo restan su penalizador.
@@ -370,7 +380,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - **Joyería** (fragua + cincel): brazalete de cobre; anillo y collar de oro; anillos con granate, esmeralda o diamante. Por ahora **solo valen su precio**, para comerciar.
 
 ### Flechero: arcos, flechas y virotes
-- Las **plumas** salen de despiezar **aves** (halcón, búho, cuervo, águila y, sobre todo, el **ñandú** de la pradera: fácil de cazar y da 8). También hay **plumas sueltas** en el suelo (`'` blanca) y alguna se encuentra inspeccionando. El **hueso**, de despiezar cualquier animal. La **fibra**, de cortar juncos.
+- Las **plumas** salen de despiezar **aves** (halcón, búho, cuervo, águila, gorrión, paloma, perdiz, gallina, pato y, sobre todo, el **ñandú** de la pradera: fácil de cazar y da 8). También hay **plumas sueltas** en el suelo (`'` blanca) y alguna se encuentra inspeccionando. El **hueso**, de despiezar cualquier animal. La **fibra**, de cortar juncos.
 - **Cosas sueltas en el suelo**: de vez en cuando verás **ramas caídas** (`/` marrón, en bosque, taiga y sabana), **piedras sueltas** (`o` gris, en pasos de montaña, desierto y tundra) y **plumas** (`'` blanca, en bosque y pradera). Se recogen con `c` sobre esa casilla (o la de al lado), sin herramienta: dan un tronco, una piedra o una pluma. Son pocas, pero **vuelven a aparecer** en el mismo lugar: las ramas a los 2 días de juego, las plumas a los 3 y las piedras a los 4 (**1 día de juego = 5 minutos**), salvo que hayas construido encima.
 - Las armas y la munición tienen **calidad por material**. La munición se elige al disparar desde su ficha (`i` → la munición → `f`); con `f` en el mapa se usa la primera que llevas.
 
@@ -388,6 +398,51 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - **Arcos y ballesta** (Flechero, en la mesa de carpintero con cuchillo): **arco corto** (tabla de roble + 2 fibras), **arco largo** (Flechero 3: 2 tablas de roble + 3 fibras), **ballesta ligera** (Flechero 2: tabla de roble + barra de hierro + 2 fibras; con martillo).
 - **Arco rústico** (Supervivencia, sin estación, con cuchillo: tronco + 2 fibras): como el arco corto pero con −1 al ataque.
 - Todo esto aparece en `C`: arcos y ballesta en la pestaña Armas, flechas, virotes, piedras y balas en **Munición**, las puntas en Materiales.
+
+### Mascotas: domesticar animales
+- **Qué se domestica**: los animales (perro, lobo, rata terrible, conejo, ciervo, jabalí, oso, bisonte, caballo, león, hiena, camello, cocodrilo, víboras, aves…). No los bichos de carnada, los peces ni los monstruos como el kobold.
+- **Cómo**: dándole de comer **poco a poco**. Ponte a su lado y, desde la ficha de la comida (`i` → la comida → `a`, pide la dirección) o mirándolo (`x` → `Enter` → darle de comer), le ofreces una ración:
+  - a los que comen carne (carnívoros, carroñeros, omnívoros): **carne o pescado**, crudo o asado;
+  - a los que comen pasto o semillas (herbívoros y omnívoros, como el ciervo, el caballo o los pájaros): **forraje**, que sacas **segando pasto o hierba con un cuchillo** (`c`; el pasto vuelve a crecer en 2 días de juego), o **semillas**, que se encuentran inspeccionando (`e`) la hierba y el pasto.
+- Cada vez se tira **d20 + Trato con animales** contra **15 + los dados de golpe** del animal (5 más si es un depredador). Si acepta, se come la ración y **gana confianza** (10 más lo que sobró en la tirada). Si no, no gastas la comida, pero un animal asustadizo huye y uno bravo **puede atacarte**. Cada intento gasta el asalto y cansa un poco.
+- **Los ariscos se ganan de lejos**: un conejo o un ciervo huyen antes de que llegues. **Tírales comida** (suéltala con `d` o arrójala con `F` cerca de ellos) y quédate mirando a cierta distancia: con un poco de hambre se acercan a comerla (si te acercas, huyen). Cada vez que comen mirándote (estando a 8 casillas o menos) tiras Trato con animales, pero **más difícil que de la mano** (5 más): si sale, ganan confianza. Con más confianza **te dejan acercarte más**, y los que defienden su territorio dejan de echarte. Desde lejos solo llegas a **60**: lo que falta hasta 100, de tu mano.
+- Al llegar a **100 de confianza** pasa a ser **tu mascota** (te sigue), si puedes ocuparte de ella: con Trato con animales en rango 0 tienes **1 mascota** de hasta 2 dados de golpe; ganas una más cada 5 rangos, y la suma de sus dados de golpe no puede pasar de tu rango (mínimo 2). Un oso o un bisonte piden mucha práctica.
+- **Lealtad**: una mascota empieza con 100. Si **pasa hambre** (te avisa en el registro) pierde 1 punto por día de juego (5 minutos); si llega a 0, **vuelve a ser salvaje**. Las que te siguen no cambian mientras estás fuera del mundo, pero las que dejaste quietas o atadas **siguen teniendo hambre**: déjales un comedero lleno. Darle de comer de tu mano le quita el hambre y le sube la lealtad. Los carnívoros cazan y comen carne del suelo, y los herbívoros pastan solos, pero no siempre alcanza.
+- **Órdenes** (`m`, o mirándola → `Enter`): **seguirte**, **quedarse** donde está (deambula a su alrededor), **atacar** a quien elijas (hasta que caiga o lo pierda de vista; hay que enseñárselo) y **liberarla** (vuelve a ser salvaje). Con 75 de lealtad o más obedece siempre; si no, se tira Trato con animales contra 10. Tiene que verte para obedecerte. Dar una orden gasta el asalto.
+- Si le enseñaste a **defenderte**, siguiéndote ataca a quien te ataque. No ataca a tu gente ni a tus otras mascotas, y si chocas contra ella sin modo combate **cambian de lugar**.
+- **Al salir del mundo**, las que te siguen se van contigo y vuelven a tu lado al entrar; las que dejaste **quietas o atadas** se quedan donde estaban. Todas se guardan (con su vida, su lealtad y su hambre). Si muere, te enteras aunque estés lejos.
+- **Corrales** (`B` → pestaña Corrales): **cerca** (2 tablas y martillo, Carpintero; o la **cerca rústica**, 2 troncos, Supervivencia), **tranquera** (3 tablas y 2 correas, Carpintero) y **comedero** (3 tablas, Carpintero). Los animales **no abren la tranquera** (es una puerta): ábrela chocando contra ella y ciérrala con `o`. Un corral cerrado los deja dentro.
+- **Comedero**: se abre como un cofre (`o`) y se llena con forraje, semillas, carne o pescado. Los animales a 8 casillas o menos con hambre van a comer de él lo que sea de su dieta (también los salvajes: sirve para atraerlos).
+- **Atar** (`T` en `m`, o mirándola → `Enter`): a su lado, la atas con una **correa** donde está; no se aleja más de una casilla ni te sigue, y se queda en el mundo si sales. Cualquier otra orden a su lado la desata y te devuelve la correa (liberarla, también).
+- **Arrear** (`H` en `m`, otra vez para dejar de arrear): tus mascotas a 8 casillas o menos (no las atadas) se **apartan de ti** y se quedan donde las dejes: camina detrás del rebaño para llevarlo al corral. Cada asalto tiras Trato con animales (más difícil cuantos más animales); si fallas, el rebaño no se mueve ese asalto. Cansa un poco.
+- **Trucos**: seguirte, quedarse, atarla y liberarla los entiende cualquier mascota. Lo demás **hay que enseñárselo** (`E` en `m`, a su lado): cada sesión dura un minuto (menos con más rango; moverte la corta) y al final tiras Trato con animales; si sale, avanza una sesión. En `m` ves qué sabe y cuánto le falta.
+
+| Truco | Dificultad | Sesiones | A quién | Qué hace |
+|---|---|---|---|---|
+| Atacar | 20 | 2 | los que no son asustadizos | ataca a quien le marques (`A`) |
+| Defenderte | 20 | 2 | los que no son asustadizos | siguiéndote, ataca a quien te ataque |
+| Guardar | 20 | 2 | los que no son asustadizos | se queda en su sitio (`G`); a quien se acerque a 3 casillas le gruñe y, si no se va, lo ataca (no a ti ni a tus animales); se queda en el mundo si sales |
+| Traer | 15 | 1 | los que comen carne (perro, lobo, rapaces, cuervo…) | va a un montón que elijas (`F`, o mirándolo → `Enter`), toma lo que pueda cargar (primero una presa) y te lo deja a los pies: un ave pequeña lleva poco, un perro una presa mediana |
+| Rastrear | 20 | 2 | los que tienen olfato (perro, lobo, rata, oso…) | huele el animal más cercano (hasta 40 m, aunque no lo veas), te dice hacia dónde está y te lleva hasta él; se detiene cerca avisando con `!` |
+
+- **El instinto manda**: aunque no sepa trucos, toda mascota **se defiende** si la atacan (o huye, si es asustadiza), por más órdenes que le des. Si tiene **hambre** o está **cansada** y no hay peligro, deja lo que le mandaste: los carnívoros cazan, comen lo que haya en el suelo o en un comedero, los herbívoros pastan, y la cansada se echa a descansar hasta recuperarse. Si no encuentra qué comer, **viene a tu lado a pedirte** (su símbolo alterna con `?`): dale de comer y vuelve a obedecer.
+- **Lazo** (de fibra: Supervivencia, 4 fibras; de cuero: Curtidor, mejor): se **arroja** como la red (`F`, hasta 3 casillas) y, si acierta, el animal (o una persona) queda **atado a tu mano**: no puede alejarse de ti más de 3 casillas. Si caminas más lejos, lo **arrastras**: cada paso es una tirada de fuerza enfrentada (Cuerpo a cuerpo + Fuerza contra la fuerza del animal; un oso cuesta mucho); si pierdes, no avanzas. Cada 3 asaltos (4,5 s) el animal intenta soltarse contra la dificultad del lazo **más tu agarre** (Cuerpo a cuerpo + Fuerza). El **material importa**: el de cuero es bastante más difícil de soltar (dificultad 18 contra 14 del de fibra, más tu agarre) y agarra mejor al arrastrar (+2). Sirve para llevar un animal arisco al corral o tenerlo quieto mientras le das de comer. Para soltarlo: ficha del lazo (`u`) o mirándolo → `Enter`. En el mapa, el enlazado alterna con `&`.
+- **Montar** (habilidad Montar, Destreza): una mascota **adulta y Grande** (caballo, camello, bisonte, oso, león) con **silla de montar** (Curtidor 2) se monta a su lado con `M` en `m` (tirada fácil). Montado vas a **su velocidad** (galopando con `R`, la que se cansa es ella), solo por donde ella puede ir, y tu símbolo alterna con el suyo. Si te hieren montado, tiras Montar (fácil) para no **caerte**. `M` otra vez para bajar.
+- **Alforjas** (Curtidor): pónselas a una mascota mediana o grande y ábrelas con `o` (o desde `m` → `Enter`): son un **inventario propio** que carga según su Fuerza y su tamaño (un caballo, cientos de libras). Si muere o la liberas, lo que llevaba queda en el suelo.
+- **Ponerle o quitarle** la silla o las alforjas: `m` → `Enter` sobre la mascota, o desde la ficha del objeto (`P`, pide la dirección).
+- **Crías**: cada animal es **macho o hembra** (`m` y mirar lo dicen). Una hembra adulta sin hambre, con un macho de su especie cerca (3 casillas) y un **comedero con su comida** al lado, tiene crías cada tanto (una gallina, más o menos cada día de juego; un caballo, cada 5). Si son tus mascotas tienen que estar quietas o atadas y con lealtad alta, y la cría es tuya. **También el ganado que no es tuyo** se cría en un corral con comedero (su cría nace menos arisca). Las crías son más débiles y crecen en 3 días de juego (no se montan ni dan productos hasta entonces).
+- **Ganado de corral**: los animales que viven junto a un comedero no se van aunque te alejes. Ojo: si no son tus mascotas, se pierden al reiniciar el servidor; domestícalos para guardarlos.
+- **Productos**, sin matar al animal (a su lado, desde `m` → `Enter`):
+
+| Producto | De quién | Cada | Hace falta |
+|---|---|---|---|
+| Huevos | gallinas (cada día), patas y perdices (cada 2 días) | solos, a sus pies, si comieron | — |
+| Leche | hembras de bisonte, camello y caballo, sin hambre | 1 día | un **odre** vacío (Curtidor); beberla te devuelve el odre |
+| Lana | bisontes y camellos | 3 días | un cuchillo (2 vellones) |
+| Plumas | aves | 1 día | — |
+
+  Ordeñar, esquilar y desplumar tiran Trato con animales (si falla, no se deja). Los huevos se comen crudos o asados (receta junto a la fogata).
+- **Dotes**: **Afinidad con los animales** (Trato con animales 4): +2 a Trato con animales y a Montar. **Empatía salvaje** (Trato con animales 8 y Carisma 13): los animales salvajes se domestican más fácil (−4 a la dificultad).
 
 ### Carga y agotamiento
 **Carga**: lo que llevas pesa (todo, también lo que tienes puesto; mira el peso en el título del inventario `i` o en la hoja `@`). Tu Fuerza marca los límites:
@@ -589,19 +644,19 @@ La munición viene en pilas (`20 flechas de hierro`) y por material: madera, pie
 Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §5).
 
 ## 8. Criaturas
-**Dónde viven**: en el mundo, los animales aparecen alrededor tuyo según el bioma en el que estés (nunca a la vista: llegan desde lejos) y se van cuando te alejas. Cerca del punto donde empiezan los personajes nuevos (unos 100 m) solo hay animales que no son peligrosos.
+**Dónde viven**: en el mundo, los animales aparecen alrededor tuyo según el bioma en el que estés (nunca a la vista: llegan desde lejos) y se van cuando te alejas (tus mascotas no: §5, Mascotas). Cerca del punto donde empiezan los personajes nuevos (unos 100 m) solo hay animales que no son peligrosos.
 
 | Bioma | Fauna |
 |---|---|
-| Bosque templado | ciervos, conejos, jabalíes, lobos, osos pardos, víboras, ratas, búhos, cuervos, halcones |
-| Taiga | ciervos, conejos, lobos, osos pardos, búhos, cuervos |
-| Tundra | conejos, lobos, osos polares, ciervos, cuervos |
+| Bosque templado | ciervos, conejos, jabalíes, lobos, osos pardos, víboras, ratas, búhos, cuervos, halcones, gorriones, palomas, perdices, gallinas, patos (junto al agua) |
+| Taiga | ciervos, conejos, lobos, osos pardos, búhos, cuervos, gorriones, patos (junto al agua) |
+| Tundra | conejos, lobos, osos polares, ciervos, cuervos, perdices |
 | Glaciar | osos polares |
-| Pradera | conejos, caballos salvajes, bisontes, ciervos, perros salvajes, víboras, halcones, águilas, ñandúes |
-| Sabana | caballos salvajes, bisontes, leones, hienas, víboras, águilas, halcones |
+| Pradera | conejos, caballos salvajes, bisontes, ciervos, perros salvajes, víboras, halcones, águilas, ñandúes, gorriones, palomas, perdices, gallinas, patos (junto al agua) |
+| Sabana | caballos salvajes, bisontes, leones, hienas, víboras, águilas, halcones, gorriones, palomas |
 | Desierto | camellos, víboras, hienas, ratas, halcones |
-| Pantano | cocodrilos, víboras, ratas, jabalíes |
-| Paso de montaña | lobos, osos pardos, conejos, águilas |
+| Pantano | cocodrilos, víboras, ratas, jabalíes, patos |
+| Paso de montaña | lobos, osos pardos, conejos, águilas, palomas, perdices |
 
 **Bichos** (aparte: no le quitan sitio a los animales, tienen su propio número por zona):
 
@@ -653,10 +708,15 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 | Cangrejo | `x` (rojo) | 1 | 18 | pinza (inofensiva) | 15, nada | 1/10 | bichos | bicho: huye; atrápalo para carnada |
 | Mariposa | `` ` `` (rosa) | 1 | 16 | — | 30, vuela | 1/10 | néctar | bicho: huye; atrápala para carnada |
 | Mosca | `` ` `` (gris) | 1 | 18 | — | 40, vuela | 1/10 | carroña | bicho: huye; atrápala para carnada |
-| Halcón | `v` (pardo) | 4 | 17 | garras +5, 1d4−2 | 60 (vuelo) | 1/3 | carne | asustadizo; caza conejos y ratas; da 3 plumas |
-| Búho | `v` (gris) | 4 | 17 | garras +5, 1d4−3 | 40 (vuelo) | 1/4 | carne | asustadizo; caza conejos y ratas; da 3 plumas |
+| Halcón | `v` (pardo) | 4 | 17 | garras +5, 1d4−2 | 60 (vuelo) | 1/3 | carne | asustadizo; caza conejos, ratas, gorriones, palomas y perdices; da 3 plumas |
+| Búho | `v` (gris) | 4 | 17 | garras +5, 1d4−3 | 40 (vuelo) | 1/4 | carne | asustadizo; caza ratas, gorriones y palomas; da 3 plumas |
 | Cuervo | `v` (negro) | 1 | 14 | garras +4, 1d2−5 | 40 (vuelo) | 1/6 | carroña | asustadizo; da 2 plumas |
-| Águila | `v` (marrón) | 5 | 14 | garras +3, 1d4 | 80 (vuelo) | 1/2 | carne | asustadiza; caza conejos y ratas; da 6 plumas |
+| Águila | `v` (marrón) | 5 | 14 | garras +3, 1d4 | 80 (vuelo) | 1/2 | carne | asustadiza; caza conejos, ratas, perdices, patos, gallinas y palomas; da 6 plumas |
+| Gorrión | `v` (pardo claro) | 1 | 16 | pico +5, 1d2−5 | 40 (vuelo) | 1/10 | semillas, pasto | asustadizo, en bandada; da 1 pluma |
+| Paloma | `v` (gris azulado) | 2 | 15 | pico +4, 1d2−4 | 50 (vuelo) | 1/8 | semillas, pasto | asustadiza, en bandada; da 2 plumas |
+| Perdiz | `v` (canela) | 2 | 15 | pico +4, 1d2−4 | 40, corre | 1/8 | semillas, pasto | asustadiza, en bandada; no nada; da 2 plumas |
+| Gallina | `v` (naranja) | 2 | 14 | pico +3, 1d2−3 | 30, corre | 1/8 | de todo | asustadiza, en bandada; no nada; da 3 plumas |
+| Pato | `v` (verde) | 3 | 13 | pico +2, 1d3−2 | 20, nada 40 | 1/6 | semillas, pasto | asustadizo, en bandada, junto al agua dulce; da 4 plumas |
 | Ñandú | `v` (crema) | 5 | 12 | picotazo +0, 1d3 | 50 | 1/4 | de todo | asustadizo, en bandada; no vuela; fácil de cazar; da 8 plumas |
 | Peces | `<` (color según especie) | 2–4 | 14–15 | — | nada 30 | 1/8 | bichos | huyen y se esconden en el agua profunda; se pescan (§5, Pesca) |
 
@@ -714,6 +774,10 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/spawn <criatura> [n] [distancia]` | admin | criaturas junto a ti (máx. 20); con distancia, a esas casillas en una dirección al azar |
 | `/colocar <tile> [n\|s\|e\|o\|ne\|no\|se\|so]` | admin | pone un tile en la casilla vecina (por defecto al este): `fogata` (encendida), `nasa` y `red_tendida` (tendidas sobre el agua que haya), `arbol`, `roca`, `muro_de_piedra`, `columna`, `suelo_de_piedra`… o su letra; sin argumentos, la lista. Queda guardado en el mundo |
 | `/hambre <criatura\|todas> <0-100>` | admin | fija el hambre de las criaturas (desde 50 los depredadores cazan) |
+| `/confianza <0-100> [criatura]` | admin | fija la confianza del animal más cercano a ≤ 8 casillas (o la lealtad, si es mascota de alguien); 100 a uno salvaje lo hace tuyo (sin mirar el límite), 0 a una mascota la asilvestra |
+| `/domar [criatura]` | admin | domestica al animal más cercano (igual que `/confianza 100`) |
+| `/sexo <m\|h> [criatura]` | admin | fija el sexo del animal más cercano (para probar la crianza) |
+| `/truco <truco\|todos> [no] [criatura]` | admin | enseña al instante a tu mascota más cercana un truco (atacar, defender, guardar, traer, rastrear) o todos los que puede aprender; con `no` lo olvida |
 | `/reset [radio]` | admin | borra criaturas y objetos del suelo a ese radio (30 m por defecto; en la arena, toda) |
 | `/rol <personaje\|usuario> <jugador\|mod\|admin>` | admin | cambia el rol de una cuenta, por el nombre de uno de sus personajes o por su usuario (conectada o no) |
 

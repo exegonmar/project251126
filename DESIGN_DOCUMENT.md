@@ -67,8 +67,8 @@ Se busca incorporar sistemas como:
 - minería;
 - tala;
 - pesca;
-- domesticación;
-- crianza de animales;
+- domesticación (hecha: hoja de ruta de mascotas cerrada —domesticar, lealtad, órdenes, corrales, trucos, monturas, alforjas, lazo—);
+- crianza de animales (hecha: crías en corral, huevos, leche, lana; falta guardar el ganado sin dueño);
 - modificación del terreno.
 
 Los jugadores pueden modificar el mundo mediante sus acciones.

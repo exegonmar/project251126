@@ -32,6 +32,12 @@ export const FATIGUE = {
   workSecs: 3,       // +1 por cada 3 s de trabajo terminado (talar, picar, inspeccionar)
   catch: 0.5,        // +0,5 por intento de atrapar un critter (chocando contra él)
   survey: 0.2,       // +0,2 por leer la zona (tecla X)
+  tame: 0.5,         // +0,5 por intento de alimentar/domesticar un animal (mascotas)
+  order: 0.1,        // +0,1 por orden dada a una mascota
+  herd: 0.3,         // +0,3 por asalto arreando con rebaño cerca
+  ride: 0.1,         // a la montura: +0,1 por paso con jinete (+1 por asalto si galopa: run)
+  produce: 0.3,      // +0,3 por ordeñar, esquilar o desplumar
+  drag: 0.5,         // +0,5 por tirón arrastrando a un animal enlazado
   fishSecs: 10,      // +1 por cada 10 s con el anzuelo en el agua (pescar es tranquilo)
   attack: 1,         // +1 por ataque hecho
   defend: 0.5,       // +0,5 por ataque recibido (impacte o no): defenderse también cansa

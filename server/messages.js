@@ -6,9 +6,16 @@
 import { signed, ABILITY_NAMES } from './rules/dnd.js';
 import { COMPETENCE_NAMES, SKILLS, FEATS, STUDY_ROUNDS, SKILL_CAP } from './rules/progression.js';
 import { itemName, needName } from './rules/items.js';
+import { ORDERS, LOYAL_MAX } from './rules/pets.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const tirada = (e) => `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
+// Dirección aproximada (rastrear): "al noreste".
+const compass = (dx, dy) => {
+  const a = Math.round(Math.atan2(-dy, dx) / (Math.PI / 4));
+  return ['al este', 'al noreste', 'al norte', 'al noroeste', 'al oeste', 'al suroeste', 'al sur', 'al sureste'][(a + 8) % 8];
+};
+const deA = (name) => (name.startsWith('el ') ? `del ${name.slice(3)}` : `de ${name}`); // "de el" → "del"
 const toA = (name) => (name.startsWith('el ') ? `al ${name.slice(3)}` : `a ${name}`); // "a el" → "al"
 
 const FORMAT = {
@@ -18,6 +25,11 @@ const FORMAT = {
     // A distancia: "Disparas con tu arco corto al lobo", "Arrojas tu daga al lobo" (posesivo: sin género).
     const mine = e.ranged === 'fire' ? `Disparas con tu ${e.weapon} ${toA(e.bName)}`
       : e.ranged === 'throw' ? `Arrojas tu ${e.weapon} ${toA(e.bName)}` : `Atacas ${toA(e.bName)} con ${e.weapon}`;
+    if (e.lasso) { // lazo (mascotas): ataque de toque que ata al objetivo a tu mano
+      if (v === e.a) return e.hit ? { kind: 'hit', text: `Arrojas tu lazo ${toA(e.bName)}: ${tirada}. ¡Lo enlazas! Arrástralo caminando (tiradas de fuerza); se puede soltar.` } : { kind: 'miss', text: `Arrojas tu lazo ${toA(e.bName)}: ${tirada}. Fallas.` };
+      if (v === e.b) return e.hit ? { kind: 'hurt', text: `${cap(e.aName)} te echa un lazo: ${tirada}. ¡Te enlaza!` } : { kind: 'dodge', text: `${cap(e.aName)} te echa un lazo: ${tirada}. Lo esquivas.` };
+      return { kind: 'info', text: `${cap(e.aName)} echa un lazo ${toA(e.bName)}: ${e.hit ? 'lo enlaza' : 'falla'}.` };
+    }
     if (e.net) { // red arrojada (pesca, fase 3): ataque de toque que enreda en vez de dañar
       if (v === e.a) return e.hit ? { kind: 'hit', text: `Arrojas tu red ${toA(e.bName)}: ${tirada}. ¡Queda enredado!` } : { kind: 'miss', text: `Arrojas tu red ${toA(e.bName)}: ${tirada}. Fallas.` };
       if (v === e.b) return e.hit ? { kind: 'hurt', text: `${cap(e.aName)} te arroja una red: ${tirada}. ¡Quedas enredado! Muévete para intentar soltarte.` } : { kind: 'dodge', text: `${cap(e.aName)} te arroja una red: ${tirada}. La esquivas.` };
@@ -203,7 +215,7 @@ const FORMAT = {
     ? { kind: 'warn', text: `${cap(e.aName)} gruñe: te estás metiendo en su territorio. Aléjate o te atacará.` }
     : { kind: 'info', text: `${cap(e.aName)} gruñe.` }),
   flee: (e) => ({ kind: 'info', text: `${cap(e.aName)} huye.` }),
-  eat: (e) => ({ kind: 'info', text: `${cap(e.aName)} devora ${e.name.startsWith('cadáver') ? 'el' : 'un'} ${e.name}.` }),
+  eat: (e) => ({ kind: 'info', text: e.name.startsWith('cadáver') ? `${cap(e.aName)} devora el ${e.name}.` : `${cap(e.aName)} se come un ${e.name}${e.chest ? ' del comedero' : ''}.` }),
   // Caza (fauna, fase 5): despiece y comida de campamento.
   butcher(e, v) {
     const got = Object.entries(e.yields).filter(([, n]) => n > 0).map(([b, n]) => itemName(b, n)).join(', ') || 'nada';
@@ -263,6 +275,68 @@ const FORMAT = {
     ? { kind: 'hit', text: `${e.burst ? 'Rompes la red' : 'Te zafas de la red'} (${e.burst ? 'Fue' : 'Des'} ${tirada(e)}).` }
     : { kind: 'info', text: `${cap(e.aName)} se suelta de la red.` }),
   netFail: (e) => ({ kind: 'miss', text: `No consigues soltarte de la red (${e.burst ? 'Fue' : 'Des'} ${tirada(e)}).` }),
+  // Mascotas (rules/pets.js): domesticar alimentando, órdenes, hambre y lealtad.
+  tame(e, v) {
+    if (v !== e.a) return { kind: 'info', text: `${cap(e.aName)} da de comer ${toA(e.bName)}.` };
+    const fed = `Le das ${itemName(e.item)} ${toA(e.bName)} (Trato con animales ${tirada(e)}).`;
+    if (e.adopted) return { kind: 'level', text: `${fed} ¡Ahora es tuyo! Te sigue; pulsa m para darle órdenes.` };
+    if (e.full) return { kind: 'warn', text: `${fed} Ya confía en ti, pero no puedes ocuparte de más animales (sube Trato con animales o libera alguno).` };
+    return { kind: 'hit', text: `${fed} ${e.mine ? 'Lealtad' : 'Confianza'} ${e.tame}/${LOYAL_MAX}.` };
+  },
+  tameFail: (e, v) => (v === e.a
+    ? { kind: 'miss', text: `${cap(e.bName)} no acepta ${itemName(e.item)} (Trato con animales ${tirada(e)}).` }
+    : null),
+  obey: (e) => ({
+    kind: 'info',
+    text: e.track ? `${cap(e.bName)} olfatea un rastro: ${e.track}, ${compass(e.dx, e.dy)}, a unos ${Math.max(Math.abs(e.dx), Math.abs(e.dy))} m. Te guía hasta él (se detiene cerca y avisa).`
+      : e.tie ? `Atas ${toA(e.bName)} con una correa: se queda aquí, también si sales del mundo.`
+      : `${e.untied ? `Desatas ${toA(e.bName)} (recuperas la correa). ` : ''}${cap(e.bName)} obedece: ${ORDERS[e.order].name}${e.tName ? ` (${e.tName})` : ''}${e.free ? '' : ` (Trato con animales ${tirada(e)})`}.`,
+  }),
+  disobey: (e) => ({ kind: 'miss', text: `${cap(e.bName)} no te hace caso (Trato con animales ${tirada(e)}).` }),
+  // Comida en el suelo: el animal come mirándote y se acostumbra a ti (confianza hasta GROUND_MAX; el resto, de la mano).
+  trust: (e) => ({
+    kind: 'hit',
+    text: `${cap(e.bName)} se come el ${e.food} sin quitarte el ojo de encima (Trato con animales ${tirada(e)}): confianza ${e.tame}/${LOYAL_MAX}.`
+      + (e.calm ? ' Ya no te tiene miedo: acércate y dale de comer de tu mano.' : ''),
+  }),
+  trustFail: (e) => ({ kind: 'miss', text: `${cap(e.bName)} se come el ${e.food}, pero sigue desconfiando de ti (Trato con animales ${tirada(e)}).` }),
+  // Fase 3: trucos (entrenar), traer y rastrear.
+  train: (e) => ({
+    kind: e.learned ? 'level' : 'hit',
+    text: e.learned ? `¡${cap(e.bName)} aprendió a ${e.trick === 'defender' ? 'defenderte' : e.trick} (Trato con animales ${tirada(e)})!`
+      : `Buena sesión con ${e.bName} (Trato con animales ${tirada(e)}): ${e.n}/${e.of} para aprender a ${e.trick}. Entrénala otra vez (E en m).`,
+  }),
+  trainFail: (e) => ({ kind: 'miss', text: `${cap(e.bName)} no termina de entender (Trato con animales ${tirada(e)}): ${e.n}/${e.of} para aprender a ${e.trick}.` }),
+  trainStop: (e) => ({ kind: 'warn', text: `Dejas de entrenar: ${e.text}` }),
+  fetchTake: (e) => ({ kind: 'info', text: `${cap(e.aName)} agarra ${itemName(e.item, e.qty)}.` }),
+  fetchDrop: (e) => ({ kind: e.delivered ? 'hit' : 'info', text: e.delivered ? `${cap(e.bName)} te trae ${itemName(e.item, e.qty)}: lo deja a tus pies.` : `${cap(e.bName)} suelta ${itemName(e.item, e.qty)}.` }),
+  fetchFail: (e) => ({ kind: 'miss', text: `${cap(e.bName)} no puede llevar nada de eso: pesa demasiado.` }),
+  // Fase 4: montar, equipo, productos y granja.
+  mount: (e, v) => (v === e.a ? { kind: 'hit', text: `Montas ${toA(e.bName)} (Montar ${tirada(e)}). Vas a su paso; para bajar, M en el menú m.` } : { kind: 'info', text: `${cap(e.aName)} monta ${toA(e.bName)}.` }),
+  mountFail: (e, v) => (v === e.a ? { kind: 'miss', text: `No consigues subir ${toA(e.bName)} (Montar ${tirada(e)}).` } : null),
+  dismount: (e, v) => (e.fall
+    ? (v === e.a ? { kind: 'hurt', text: `¡Te caes ${deA(e.bName)}! Quedas en el suelo un momento.` } : { kind: 'info', text: `${cap(e.aName)} se cae de su montura.` })
+    : (v === e.a ? { kind: 'info', text: `Bajas ${deA(e.bName)}.` } : null)),
+  petGear: (e) => ({ kind: 'info', text: `${e.on ? 'Le pones' : 'Le quitas'} ${e.what === 'silla' ? 'la silla de montar' : 'las alforjas'} ${toA(e.bName)}.${e.on && e.what === 'alforjas' ? ' Ábrelas con o (o desde el menú m) para cargarle cosas.' : ''}` }),
+  produce: (e, v) => (v === e.a ? { kind: 'hit', text: `${cap(e.verb.slice(0, -2))}as ${toA(e.bName)} (Trato con animales ${tirada(e)}): ${itemName(e.item, e.qty)}.` } : { kind: 'info', text: `${cap(e.aName)} ${e.verb === 'ordeñar' ? 'ordeña' : e.verb === 'esquilar' ? 'esquila' : 'despluma'} ${toA(e.bName)}.` }),
+  produceFail: (e, v) => (v === e.a ? { kind: 'miss', text: `${cap(e.bName)} no se deja ${e.verb} (Trato con animales ${tirada(e)}).` } : null),
+  lay: (e) => ({ kind: 'info', text: `${cap(e.bName)} pone un huevo.` }),
+  birth: (e) => ({ kind: e.wild ? 'info' : 'level', text: e.wild ? `¡${cap(e.mother)} tuvo una cría!` : `¡${cap(e.mother)} tuvo una cría! Es tuya: crece en 3 días de juego.` }),
+  grown: (e) => ({ kind: 'info', text: `${cap(e.bName)} ya creció.` }),
+  // Lazo.
+  lassoFree: (e, v) => {
+    if (e.why === 'released') return v === e.b ? { kind: 'info', text: `Sueltas ${toA(e.aName)} del lazo.` } : null;
+    if (e.why === 'escaped') return v === e.b ? { kind: 'miss', text: `¡${cap(e.aName)} se suelta del lazo!` } : v === e.a ? { kind: 'hit', text: 'Te sueltas del lazo.' } : { kind: 'info', text: `${cap(e.aName)} se suelta del lazo.` };
+    return v === e.b ? { kind: 'warn', text: `Se te escapa la cuerda: ${e.aName} queda libre.` } : null;
+  },
+  dragFail: (e) => ({ kind: 'miss', text: e.blocked ? `No hay por dónde arrastrar ${toA(e.bName)}.` : `${cap(e.bName)} tira de la cuerda: no consigues arrastrarlo.` }),
+  // Fase 2: arrear.
+  herd: (e) => ({ kind: 'info', text: e.on ? 'Arreas: tus mascotas cercanas se apartan de ti y se quedan donde las dejes. Pulsa H en el menú m para dejar de arrear.' : 'Dejas de arrear.' }),
+  herdFail: (e) => ({ kind: 'miss', text: `El rebaño no te hace caso (Trato con animales ${tirada(e)}).` }),
+  petHungry: (e) => ({ kind: 'warn', text: `${cap(e.bName)} tiene hambre: dale de comer o irá perdiendo la lealtad.` }),
+  wild: (e) => ({ kind: 'warn', text: `${cap(e.bName)} ha pasado demasiada hambre y ya no confía en ti: vuelve a ser salvaje.` }),
+  release: (e) => ({ kind: 'info', text: `Liberas ${toA(e.bName)}: vuelve a ser salvaje.${e.untied ? ' Recuperas la correa.' : ''}` }),
+  petDied: (e) => ({ kind: 'death', text: `Ha muerto tu mascota: ${e.bName}.` }),
   // Agotamiento (rules/load.js): cambios de estado. Los demás solo ven cuando alguien queda exhausto.
   fatigue(e, v) {
     if (v !== e.a) return e.state === 2 ? { kind: 'info', text: `${cap(e.aName)} se tambalea, exhausto.` } : null;

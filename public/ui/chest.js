@@ -4,10 +4,14 @@ import { menu } from './menu.js';
 import { rows } from './items.js';
 
 // ctx: { self(), catalog(), send, chest() → {dx, dy, items, max} }.
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1); // el cofre o el comedero (mascotas, fase 2: `name` del mensaje chest)
+
 export function chestView(ctx) {
   const c = () => ctx.chest();
+  // Alforjas (mascotas, fase 4): lo que aguanta el animal (maxLb).
+  const lbText = () => (c()?.maxLb ? ` · ${Math.round((c().items ?? []).reduce((t, i) => t + (ctx.catalog()[i.base]?.lb ?? 0) * i.qty, 0))}/${c().maxLb} lb` : '');
   const take = menu({
-    get title() { return `Cofre — ${c()?.items.length ?? 0} / ${c()?.max ?? 0} (Tab: guardar de tu inventario)`; },
+    get title() { return `${cap(c()?.name ?? 'cofre')} — ${c()?.items.length ?? 0} / ${c()?.max ?? 0}${lbText()} (Tab: guardar de tu inventario)`; },
     multi: true,
     items: () => rows(c()?.items ?? [], ctx.catalog()),
     help: 'letra / Espacio: marcar · , : todos · Enter: sacar · Tab: guardar · Esc: cerrar',

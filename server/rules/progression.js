@@ -50,6 +50,8 @@ export const SKILLS = {
   mampostero:      { name: 'Mampostero', ab: 'int', group: 'Oficios' },    // bloques, muros de piedra, puertas (industria, fase 2)
   herrero:         { name: 'Herrero', ab: 'int', group: 'Oficios' },       // fundir, forjar, joyería (industria, fase 3)
   flechero:        { name: 'Flechero', ab: 'int', group: 'Oficios' },      // arcos, ballesta, flechas y virotes (Artesanía de arcos 3.5)
+  trato_con_animales: { name: 'Trato con animales', ab: 'car', group: 'Oficios' }, // domesticar, alimentar y dar órdenes a mascotas (rules/pets.js)
+  montar:          { name: 'Montar', ab: 'des', group: 'Movimiento' },   // mascotas, fase 4: subir a la montura y no caerse al recibir daño
 };
 // Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
 // lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).
@@ -61,6 +63,9 @@ export const FEATS = {
   correr:       { name: 'Correr', requires: { skills: { correr: 3 } }, text: 'corres a ×5 (×4 con armadura pesada).' },
   aguante:      { name: 'Aguante', requires: { skills: { correr: 6 } }, text: '+4 a las tiradas de Constitución para seguir corriendo.' },
   golpe_mortal: { name: 'Golpe mortal', requires: { skills: { apunalar: 8, esconderse: 6 }, ab: { des: 15 } } },
+  // Mascotas, fase 4 (D&D 3.5). skill: bono a esas habilidades mientras se tiene la dote (dnd.skillBonus).
+  afinidad:     { name: 'Afinidad con los animales', requires: { skills: { trato_con_animales: 4 } }, skill: { trato_con_animales: 2, montar: 2 }, text: '+2 a Trato con animales y a Montar.' },
+  empatia:      { name: 'Empatía salvaje', requires: { skills: { trato_con_animales: 8 }, ab: { car: 13 } }, text: 'los animales salvajes confían antes en ti: −4 a la dificultad de domesticarlos.' },
 };
 export const SNEAK_RANGE = 6;   // casillas (30 pies): ataque furtivo a distancia
 export const STUDY_ROUNDS = 3;  // asaltos de estudio para el golpe mortal
@@ -129,5 +134,10 @@ export const ARCHETYPES = {
   flechero: {
     name: 'Flechero', text: 'arco corto, flechas, cuchillo de cazador, plumas y armadura de cuero; sabe hacer arcos y flechas',
     order: ['int', 'des', 'sab', 'con', 'fue', 'car'], kit: ['arco_corto', 'flechas', 'cuchillo_de_cazador', ['pluma', 10], 'cuero'], skills: ['flechero'],
+  },
+  // Mascotas (fase 1): forraje y cuchillo para segar más; la jabalina para defenderse (sencilla, sin −4).
+  pastor: {
+    name: 'Pastor', text: '8 manojos de forraje, cuchillo de cazador, jabalina y armadura de cuero; sabe domesticar animales',
+    order: ['car', 'sab', 'con', 'des', 'fue', 'int'], kit: [['forraje', 8], 'cuchillo_de_cazador', 'jabalina', 'cuero'], skills: ['trato_con_animales'],
   },
 };

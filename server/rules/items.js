@@ -32,6 +32,8 @@ const M = (name, plural, ammo, cost, lb, extra = {}) =>
 const A = (name, weight, ac, maxDex, penalty, arcane, speed, cost, lb) =>
   ({ name, cat: 'armadura', glyph: '[', color: '#c96', weight, ac, maxDex, penalty, arcane, speed, cost, lb });
 const R = (name, plural, glyph, color, lb) => ({ name, plural, cat: 'material', glyph, color, stack: 1, cost: '—', lb });
+// feeds: dietas (`diet` de rules/creatures.js) para las que el objeto es comida de mascota (domesticar, rules/pets.js).
+const MEAT_EATERS = ['carnivoro', 'carronero', 'omnivoro'];
 const S = (name, ac, maxDex, penalty, arcane, cost, lb) =>
   ({ name, cat: 'escudo', glyph: '[', color: '#a73', ac, maxDex, penalty, arcane, cost, lb });
 
@@ -50,6 +52,11 @@ export const ITEMS = {
   tridente:           W('tridente', 'marcial', 1, '1d8', [20, 2], 'perforante', '15 po', 4, false, { range: 10, thrown: true }),
   // Red (3.5: exótica; aquí marcial): ataque de toque arrojado, sin daño, enreda (NET en rules/fishing.js). También se tiende.
   red:                W('red', 'marcial', 1, '0', [20, 1], '—', '20 po', 6, false, { range: 10, thrown: true, entangle: true, glyph: '#', color: '#9bd' }),
+  // Lazo (mascotas): se arroja como la red (ataque de toque, sin daño, un incremento); al acertar el animal queda atado a tu mano
+  // (Lassoed) y se lo arrastra con tiradas. Mejor material, más difícil de soltar (lasso: CD base, a la que se suma el agarre de
+  // quien lo sostiene) y mejor agarre al arrastrar (grip: bono a la tirada de arrastre).
+  lazo_de_fibra:      W('lazo de fibra', 'sencilla', 1, '0', [20, 1], '—', '2 pp', 2, false, { range: 15, thrown: true, lasso: 14, grip: 0, glyph: '&', color: '#9b6' }),
+  lazo_de_cuero:      W('lazo de cuero', 'sencilla', 1, '0', [20, 1], '—', '1 po', 3, false, { range: 15, thrown: true, lasso: 18, grip: 2, glyph: '&', color: '#b84' }),
   hachuela:           W('hachuela', 'marcial', 1, '1d6', [20, 3], 'cortante', '6 po', 3, true, { tool: 'hacha' }),
   pico_ligero:        W('pico ligero', 'marcial', 1, '1d4', [20, 4], 'perforante', '4 po', 3, true, { tool: 'pico' }),
   pico_pesado:        W('pico pesado', 'marcial', 1, '1d6', [20, 4], 'perforante', '8 po', 6, false, { tool: 'pico' }),
@@ -93,8 +100,8 @@ export const ITEMS = {
   tronco_acacia:      { ...R('tronco de acacia', 'troncos de acacia', '=', '#b94', 10), is: 'tronco' }, // madera dura (acacia)
   piedra:             R('piedra', 'piedras', '*', '#aaa', 5),
   pedernal:           R('pedernal', 'pedernales', '*', '#ddc', 1),
-  carne:              { ...R('trozo de carne cruda', 'trozos de carne cruda', '%', '#c44', 1), cat: 'comida', rotMin: 30 }, // del despiece; se asa en la fogata
-  carne_asada:        { ...R('trozo de carne asada', 'trozos de carne asada', '%', '#c84', 1), cat: 'comida', rotMin: 180 },
+  carne:              { ...R('trozo de carne cruda', 'trozos de carne cruda', '%', '#c44', 1), cat: 'comida', rotMin: 30, feeds: MEAT_EATERS }, // del despiece; se asa en la fogata
+  carne_asada:        { ...R('trozo de carne asada', 'trozos de carne asada', '%', '#c84', 1), cat: 'comida', rotMin: 180, feeds: MEAT_EATERS },
   piel:               R('piel', 'pieles', '"', '#a75', 3), // del despiece (la clave `cuero` es la armadura)
   hueso:              R('hueso', 'huesos', '/', '#eed', 1),
   pluma:              R('pluma', 'plumas', '\'', '#eee', 0.01), // del despiece de las aves (`feathers`): emplumar flechas
@@ -138,10 +145,22 @@ export const ITEMS = {
   puerta:             { name: 'puerta', plural: 'puertas', cat: 'mueble', glyph: '+', color: '#a73', place: 'D', placeSkill: 'mampostero', cost: '2 po', lb: 30 },
   // Pesca (fase 2)
   fibra:              R('fibra', 'fibras', '~', '#9b6', 0.5),  // cortando juncos con cuchillo
+  // Mascotas (fase 1): pasto segado con cuchillo (world/tiles.js); para domesticar y alimentar herbívoros.
+  forraje:            { ...R('manojo de forraje', 'manojos de forraje', '"', '#9c4', 1), feeds: ['herbivoro', 'omnivoro'] },
+  // Mascotas: semillas que se encuentran inspeccionando hierba y pasto (FIND/FORAGE en fishing.js); para las aves y los herbívoros.
+  // Mascotas, fase 4: equipo de las mascotas (se les pone desde el menú m), productos y el odre para la leche.
+  silla_de_montar:    { name: 'silla de montar', plural: 'sillas de montar', cat: 'herramienta', glyph: '[', color: '#a63', cost: '10 po', lb: 25 },
+  alforjas:           { name: 'alforjas', plural: 'alforjas', cat: 'herramienta', glyph: '[', color: '#b84', cost: '2 po', lb: 8 },
+  odre:               { name: 'odre', plural: 'odres', cat: 'herramienta', glyph: '!', color: '#a75', cost: '1 po', lb: 1 },
+  odre_de_leche:      { name: 'odre de leche', plural: 'odres de leche', cat: 'comida', glyph: '!', color: '#eee', cost: '—', lb: 5, rotMin: 120, empty: 'odre' }, // al beberla vuelve el odre
+  huevo:              { ...R('huevo', 'huevos', '0', '#eed', 0.1), cat: 'comida', rotMin: 600 },
+  huevo_asado:        { ...R('huevo asado', 'huevos asados', '0', '#ec8', 0.1), cat: 'comida', rotMin: 600 },
+  lana:               R('vellón de lana', 'vellones de lana', '"', '#ddc', 2), // esquilar (bisonte, camello)
+  semillas:           { ...R('puñado de semillas', 'puñados de semillas', ',', '#db7', 0.1), feeds: ['herbivoro', 'omnivoro'] },
   nasa:               { name: 'nasa', plural: 'nasas', cat: 'herramienta', glyph: '0', color: '#c96', trap: 'N', cost: '1 po', lb: 5 },
   cana_de_pescar:     { name: 'caña de pescar', cat: 'herramienta', glyph: '/', color: '#c96', tool: 'cana', cast: 6, cost: '1 po', lb: 4 },
-  pescado:            { ...R('trozo de pescado crudo', 'trozos de pescado crudo', '%', '#f99', 0.5), cat: 'comida', rotMin: 20 },
-  pescado_asado:      { ...R('trozo de pescado asado', 'trozos de pescado asado', '%', '#fb7', 0.5), cat: 'comida', rotMin: 120 },
+  pescado:            { ...R('trozo de pescado crudo', 'trozos de pescado crudo', '%', '#f99', 0.5), cat: 'comida', rotMin: 20, feeds: MEAT_EATERS },
+  pescado_asado:      { ...R('trozo de pescado asado', 'trozos de pescado asado', '%', '#fb7', 0.5), cat: 'comida', rotMin: 120, feeds: MEAT_EATERS },
 };
 
 // Acero (industria, fase 3): cada objeto de metal de STEEL tiene su variante `<clave>_acero`, de calidad de obra maestra (3.5):
@@ -186,7 +205,7 @@ export const UNARMED = { name: 'puños', prof: 'sencilla', hands: 1, light: true
 const IMPROVISED_RANGE = 10;
 for (const it of Object.values(ITEMS)) {
   it.fireTiles = it.ammo && it.cat === 'arma' ? (it.range / 5) * 10 : 0;
-  it.throwTiles = it.entangle ? it.range / 5 : ((it.thrown ? it.range : IMPROVISED_RANGE) / 5) * 5; // la red: 1 incremento (3.5)
+  it.throwTiles = it.entangle || it.lasso ? it.range / 5 : ((it.thrown ? it.range : IMPROVISED_RANGE) / 5) * 5; // la red: 1 incremento (3.5)
 }
 export const rangeIncrement = (it, mode) => (mode === 'fire' || it.thrown ? it.range : IMPROVISED_RANGE) / 5; // casillas
 export const isImprovised = (it, mode) => mode === 'throw' && !it.thrown;

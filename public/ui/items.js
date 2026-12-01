@@ -82,6 +82,14 @@ const ACTIONS = [
     run: (ctx, it) => (ctx.send({ t: 'butcher', id: it.id }), 'close') },
   { key: 'e', label: () => 'comer (si descansas junto a una fogata, mientras dure curas más rápido)', when: (c) => c.cat === 'comida',
     run: (ctx, it) => void ctx.send({ t: 'eat', id: it.id }) },
+  // Mascotas, fase 4: ponerle la silla o las alforjas a una mascota tuya de al lado; ordeñar con el odre vacío.
+  { key: 'P', label: (c) => `ponérsela a una mascota tuya de al lado (pide la dirección)`, when: (c, it) => it.base === 'silla_de_montar' || it.base === 'alforjas',
+    run: (ctx, it) => ctx.petAt(`¿A qué mascota le pones ${ctx.catalog()[it.base].name}?`, (p) => ctx.send({ t: 'petGear', pet: p.id, what: it.base === 'alforjas' ? 'alforjas' : 'silla', on: true })) },
+  { key: 'O', label: () => 'ordeñar a una mascota tuya de al lado (bisonte, camello, yegua; pide la dirección)', when: (c, it) => it.base === 'odre',
+    run: (ctx) => ctx.petAt('¿A qué mascota ordeñas?', (p) => ctx.send({ t: 'produce', pet: p.id, what: 'leche' })) },
+  // Mascotas: dar de comer a un animal de al lado (domesticarlo o subir la lealtad de la tuya); pide la dirección.
+  { key: 'a', label: (c) => `dar de comer a un animal (${c.feeds.includes('herbivoro') ? 'herbívoros' : 'carnívoros'}; pide la dirección)`,
+    when: (c) => !!c.feeds, run: (ctx, it) => ctx.feed(it.id) },
   // Cocinar o fabricar: las recetas sin `place` que lo usan (asar, pedernal, tablas, forjar…); construir: las que colocan algo
   // (fogata, estaciones, muros, colocar muebles, tender trampas). Abren los menús de C / B filtrados.
   { key: 'C', label: (c, it, ctx) => `${made(ctx, it).some((r) => r.fire) ? 'cocinar / fabricar' : 'fabricar'}: ${few(made(ctx, it))}`,
@@ -99,6 +107,9 @@ const ACTIONS = [
   // Guardar en un cofre vecino (industria, fase 2).
   { key: 's', label: () => 'guardar en el cofre de al lado', when: (c, it, ctx) => !!ctx.chestNear(),
     run: (ctx, it) => { const d = ctx.chestNear(); ctx.send({ t: 'stash', ids: [it.id], dx: d.dx, dy: d.dy }); } },
+  // Lazo: arrojarlo enlaza (F); con alguien enlazado, soltarlo.
+  { key: 'u', label: (c, it, ctx) => `soltar a ${ctx.self().lassoing} del lazo`, when: (c, it, ctx) => !!c.lasso && !!ctx.self()?.lassoing,
+    run: (ctx) => (ctx.send({ t: 'unlasso' }), 'close') },
   { key: 'F', label: () => 'arrojar', when: () => true, run: (ctx, it) => ctx.aim('throw', it.id) },
   { key: 'd', label: () => 'soltar', when: () => true, run: (ctx, it) => (ctx.send({ t: 'drop', ids: [it.id] }), 'back') },
 ];
