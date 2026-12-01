@@ -375,17 +375,19 @@ const ui = {
   },
   send,
   open: (view) => { overlay = view; render(); },
-  // Apuntar para disparar (mode 'fire', con el arma empuñada) o arrojar (mode 'throw', el objeto itemId).
+  // Apuntar para disparar (mode 'fire', con el arma empuñada; itemId = la munición elegida desde su ficha, si no la
+  // primera) o arrojar (mode 'throw', el objeto itemId).
   aim: (mode, itemId) => {
     const items = self?.items ?? [];
     const it = mode === 'fire' ? items.find((i) => i.equipped && catalog[i.base].cat === 'arma') : items.find((i) => i.id === itemId);
     if (!it) return;
     const c = catalog[it.base];
     if (mode === 'fire' && !c.fireTiles) return addLog('warn', 'No empuñas un arma a distancia (arco, ballesta u honda).');
+    const ammo = mode === 'fire' && itemId !== undefined ? items.find((i) => i.id === itemId) : null;
     ui.open(targetView(aimCtx, {
-      title: mode === 'fire' ? `Disparar con ${c.name}` : `Arrojar ${c.name}`,
+      title: mode === 'fire' ? `Disparar con ${c.name}${ammo ? ` (${catalog[ammo.base].plural ?? catalog[ammo.base].name})` : ''}` : `Arrojar ${c.name}`,
       max: mode === 'fire' ? c.fireTiles : c.throwTiles,
-      onFire: (x, y) => send(mode === 'fire' ? { t: 'fire', x, y } : { t: 'throw', id: it.id, x, y }),
+      onFire: (x, y) => send(mode === 'fire' ? { t: 'fire', x, y, ...(ammo ? { ammo: ammo.id } : {}) } : { t: 'throw', id: it.id, x, y }),
     }));
   },
   // Pescar (p): elegir carnada (si llevas más de una) y apuntar el anzuelo al agua.
@@ -506,7 +508,7 @@ function tileActions(x, y) {
   if (near && corpse) out.push({ name: 'despiezar (hace falta un cuchillo)', run: () => send({ t: 'work', dx, dy }) });
   else if (near && t.work) {
     const name = t.work.trap ? `revisar la ${t.name} (recoges lo atrapado y la trampa)`
-      : t.work.built ? `desmontar (martillo; si no es tuyo, derribarlo con ${t.work.built === 'piedra' ? 'pico' : 'hacha'})` : `${t.work.verb} (${t.work.tool})`;
+      : t.work.built ? `desmontar (martillo; si no es tuyo, derribarlo con ${t.work.built === 'piedra' ? 'pico' : 'hacha'})` : `${t.work.verb}${t.work.tool ? ` (${t.work.tool})` : ''}`;
     out.push({ name, run: () => send({ t: 'work', dx, dy }) });
   }
   for (const r of recipes) if (near && d && r.on?.includes(id)) out.push({ name: r.name.toLowerCase(), run: () => send({ t: 'craft', key: r.key, dx, dy }) });

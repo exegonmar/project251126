@@ -27,8 +27,8 @@ import { BAIT } from './fishing.js';
 
 const W = (name, prof, hands, dmg, crit, dmgType, cost, lb, light = false, extra = {}) =>
   ({ name, cat: 'arma', glyph: ')', color: '#ccc', prof, hands, light, dmg, crit, dmgType, cost, lb, ...extra });
-const M = (name, plural, ammo, cost, lb) =>
-  ({ name, plural, cat: 'municion', glyph: '(', color: '#db8', ammo, stack: 20, cost, lb });
+const M = (name, plural, ammo, cost, lb, extra = {}) =>
+  ({ name, plural, cat: 'municion', glyph: '(', color: '#db8', ammo, stack: 20, cost, lb, ...extra });
 const A = (name, weight, ac, maxDex, penalty, arcane, speed, cost, lb) =>
   ({ name, cat: 'armadura', glyph: '[', color: '#c96', weight, ac, maxDex, penalty, arcane, speed, cost, lb });
 const R = (name, plural, glyph, color, lb) => ({ name, plural, cat: 'material', glyph, color, stack: 1, cost: '—', lb });
@@ -55,10 +55,24 @@ export const ITEMS = {
   pico_pesado:        W('pico pesado', 'marcial', 1, '1d6', [20, 4], 'perforante', '8 po', 6, false, { tool: 'pico' }),
   espadon:            W('espadón', 'marcial', 2, '2d6', [19, 2], 'cortante', '50 po', 8),
   arco_corto:         W('arco corto', 'marcial', 2, '1d6', [20, 3], 'perforante', '30 po', 2, false, { range: 60, ammo: 'flecha', strDmg: 'penalty' }),
+  // Arco rústico (Supervivencia): un arco corto de mala calidad, −1 al ataque (adaptación).
+  arco_rustico:       W('arco rústico', 'marcial', 2, '1d6', [20, 3], 'perforante', '5 po', 2, false, { range: 60, ammo: 'flecha', strDmg: 'penalty', mwAtk: -1, color: '#a73' }),
   arco_largo:         W('arco largo', 'marcial', 2, '1d8', [20, 3], 'perforante', '75 po', 3, false, { range: 100, ammo: 'flecha', strDmg: 'penalty' }),
 
-  flechas:            M('flecha', 'flechas', 'flecha', '1 po (20)', 0.15),
-  virotes:            M('virote', 'virotes', 'virote', '1 po (10)', 0.1),
+  // Munición por material (armas a distancia): ammoAtk suma al ataque y ammoDmg reemplaza el dado del arma (rangedProfile).
+  // 3.5 solo tiene la obra maestra (+1, el acero); madera −2 y piedra/hueso −1 son adaptación. Las claves `flechas`,
+  // `virotes` y `balas_de_honda` se conservan (son las de metal).
+  flechas_madera:     M('flecha de madera', 'flechas de madera', 'flecha', '1 pc (20)', 0.15, { color: '#a73', ammoAtk: -2 }),
+  flechas_piedra:     M('flecha de piedra', 'flechas de piedra', 'flecha', '2 pc (20)', 0.15, { color: '#aaa', ammoAtk: -1 }),
+  flechas_hueso:      M('flecha de hueso', 'flechas de hueso', 'flecha', '5 pc (20)', 0.15, { color: '#eed', ammoAtk: -1 }),
+  flechas:            M('flecha de hierro', 'flechas de hierro', 'flecha', '1 po (20)', 0.15),
+  flechas_acero:      M('flecha de acero', 'flechas de acero', 'flecha', '7 po (20)', 0.15, { color: '#dde', ammoAtk: 1, mw: true }),
+  virotes_madera:     M('virote de madera', 'virotes de madera', 'virote', '1 pc (10)', 0.1, { color: '#a73', ammoAtk: -2 }),
+  virotes_hueso:      M('virote de hueso', 'virotes de hueso', 'virote', '5 pc (10)', 0.1, { color: '#eed', ammoAtk: -1 }),
+  virotes:            M('virote de hierro', 'virotes de hierro', 'virote', '1 po (10)', 0.1),
+  virotes_acero:      M('virote de acero', 'virotes de acero', 'virote', '7 po (10)', 0.1, { color: '#dde', ammoAtk: 1, mw: true }),
+  // Piedras comunes (3.5): la honda las dispara con −1 al ataque y daño de una categoría menos (1d3).
+  piedras_de_honda:   M('piedra de honda', 'piedras de honda', 'bala', '—', 0.5, { color: '#aaa', ammoAtk: -1, ammoDmg: '1d3' }),
   balas_de_honda:     M('bala de honda', 'balas de honda', 'bala', '1 pp (10)', 0.5),
 
   acolchada:          A('armadura acolchada', 'ligera', 1, 8, 0, 5, 30, '5 po', 10),
@@ -83,6 +97,7 @@ export const ITEMS = {
   carne_asada:        { ...R('trozo de carne asada', 'trozos de carne asada', '%', '#c84', 1), cat: 'comida', rotMin: 180 },
   piel:               R('piel', 'pieles', '"', '#a75', 3), // del despiece (la clave `cuero` es la armadura)
   hueso:              R('hueso', 'huesos', '/', '#eed', 1),
+  pluma:              R('pluma', 'plumas', '\'', '#eee', 0.01), // del despiece de las aves (`feathers`): emplumar flechas
   // Industria, fase 1: vetas de las montañas (world/tiles.js), carbonera y curtido (rules/recipes.js)
   carbon:             R('trozo de carbón', 'trozos de carbón', '*', '#777', 1),
   mineral_cobre:      R('mineral de cobre', 'minerales de cobre', '*', '#4b9', 5),
@@ -103,6 +118,9 @@ export const ITEMS = {
   barra_hierro:       R('barra de hierro', 'barras de hierro', '-', '#aaa', 2),
   barra_acero:        R('barra de acero', 'barras de acero', '-', '#dde', 2),
   barra_oro:          R('barra de oro', 'barras de oro', '-', '#fd0', 2),
+  // Armas a distancia: puntas que forja el herrero para el flechero (10 por barra).
+  puntas_hierro:      R('punta de flecha de hierro', 'puntas de flecha de hierro', ',', '#aaa', 0.05),
+  puntas_acero:       R('punta de flecha de acero', 'puntas de flecha de acero', ',', '#dde', 0.05),
   brazalete_cobre:    { name: 'brazalete de cobre', plural: 'brazaletes de cobre', cat: 'joya', glyph: '"', color: '#d84', cost: '5 po', lb: 0.2 },
   anillo_oro:         { name: 'anillo de oro', plural: 'anillos de oro', cat: 'joya', glyph: '=', color: '#fd0', cost: '25 po', lb: 0.1 },
   collar_oro:         { name: 'collar de oro', plural: 'collares de oro', cat: 'joya', glyph: '"', color: '#fd0', cost: '50 po', lb: 0.2 },
@@ -130,7 +148,7 @@ export const ITEMS = {
 // armas +1 al ataque (`mw`, lo suma dnd.js), armaduras y escudos 1 menos de penalizador, herramientas +2 a la tirada del
 // oficio (`toolBonus`). Las versiones normales son de hierro. Las forja el herrero (rules/recipes.js, FORGE).
 export const STEEL = [
-  'daga', 'cuchillo_de_cazador', 'maza_ligera', 'lanza', 'espada_corta', 'espada_larga', 'hacha_de_batalla', 'tridente', 'hachuela',
+  'daga', 'cuchillo_de_cazador', 'maza_ligera', 'lanza', 'jabalina', 'espada_corta', 'espada_larga', 'hacha_de_batalla', 'tridente', 'hachuela',
   'pico_ligero', 'pico_pesado', 'espadon', 'camisote_de_mallas', 'cota_de_mallas', 'armadura_de_bandas',
   'escudo_ligero_de_hierro', 'escudo_pesado_de_hierro', 'serrucho', 'martillo', 'cincel',
 ];

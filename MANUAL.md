@@ -36,7 +36,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `p` | **pescar**: con una caña, eliges la carnada y apuntas el anzuelo al agua (§5, Pesca) |
 | `e` | **inspeccionar** una casilla al lado (o la tuya con `.` o `5`): buscas carnada y lo que esté escondido ahí |
 | `c` | **trabajar**: talar un árbol, picar roca y montaña, cortar juncos, desmontar lo construido (martillo), o despiezar un cadáver o un pez al lado tuyo o **a tus pies** (pide la dirección; `.` o `5` = tu casilla) |
-| `C` | **fabricar**: tablas, barras, herramientas, armas, armaduras, comida, joyas… por pestañas (§5) |
+| `C` | **fabricar**: tablas, barras, herramientas, armas, munición, armaduras, comida, joyas… por pestañas (§5) |
 | `B` | **construir**: fogata, estaciones, muebles, muros, suelos, puertas, trampas, por pestañas (§5) |
 | `-` / `_` | **repetir** lo último que fabricaste / construiste (construir: en la misma dirección) |
 | `z` | **descansar** junto a una fogata encendida o una cama / dejar de descansar |
@@ -102,6 +102,7 @@ Al crear el personaje eliges un punto de partida. Se tiran 6 veces 4 dados de 6 
 | Carpintero | Inteligencia, Fuerza, Constitución, Destreza, Sabiduría, Carisma | serrucho, martillo, hachuela, armadura de cuero | Carpintero |
 | Mampostero | Inteligencia, Fuerza, Constitución, Sabiduría, Destreza, Carisma | cincel, martillo, pico ligero, armadura de cuero | Mampostero |
 | Herrero | Inteligencia, Fuerza, Constitución, Destreza, Sabiduría, Carisma | martillo, cincel, maza ligera, armadura de cuero | Herrero |
+| Flechero | Inteligencia, Destreza, Sabiduría, Constitución, Fuerza, Carisma | arco corto, 20 flechas de hierro, cuchillo de cazador, 10 plumas, armadura de cuero | Flechero |
 
 Todos empiezan además con **Armadura 1**. El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero, el cuchillo de cazador con el cazador y la caña con el pescador (la daga del pícaro, el asesino y el arquero también despieza, peor). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
 
@@ -113,7 +114,7 @@ Tu título dice **quién eres según tus habilidades**, y sube a medida que te v
 | Estilo | Habilidad principal (y las que ayudan) | Títulos, de novato a maestro |
 |---|---|---|
 | Combatiente | Cuerpo a cuerpo (Correr) | Pendenciero, Soldado, Veterano, Campeón, Señor de la guerra |
-| Arquero | Tiro con arco (Esconderse, Correr) | Tirador, Arquero, Ojo de halcón, Flecha certera, Maestro arquero |
+| Arquero | Tiro con arco (Esconderse, Correr, Flechero) | Tirador, Arquero, Ojo de halcón, Flecha certera, Maestro arquero |
 | Hostigador | Lanzar (Correr) | Lanzapiedras, Jabalinero, Hostigador, Mano certera, Maestro lanzador |
 | Pícaro | Robar (Esconderse) | Ratero, Pícaro, Sombra, Maestro ladrón, Príncipe de los ladrones |
 | Asesino | Apuñalar (Esconderse) | Matón a sueldo, Asesino, Daga silenciosa, Segador, La muerte misma |
@@ -129,6 +130,7 @@ Tu título dice **quién eres según tus habilidades**, y sube a medida que te v
 | Carpintero | Carpintero (y algo de Leñador) | Aprendiz de carpintero, Carpintero, Ebanista, Maestro carpintero, Señor de la madera |
 | Mampostero | Mampostero (y algo de Minero) | Peón, Mampostero, Albañil, Maestro de obras, Señor de la piedra |
 | Herrero | Herrero (y algo de Minero) | Aprendiz de herrero, Herrero, Forjador, Maestro herrero, Señor del yunque |
+| Flechero | Flechero (y algo de Tiro con arco) | Tallador de astiles, Flechero, Arquero artesano, Maestro flechero, Señor del arco |
 
 - Gana el estilo en el que más rangos tienes (contando la principal el doble). El título sube con el rango de la habilidad principal: 1, 5, 10, 15 y 20.
 - Sin rangos en ninguna habilidad principal, el título sale de tu característica más alta y cambia cada 5 niveles (por ejemplo, con Fuerza: Camorrista, Combatiente, Azote del campo, Coloso, Leyenda de acero).
@@ -169,7 +171,8 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Curtidor | Inteligencia | curtir pieles y hacer cosas de cuero (correas, honda, armadura de cuero) | fabricando sus recetas (`C`) |
 | Carpintero | Inteligencia | tablas, muebles, cofres, puertas, muros y suelos de madera | fabricando y construyendo (`C`), desmontando lo de madera (`c`) |
 | Mampostero | Inteligencia | bloques de piedra, muros, suelos, columnas; colocar puertas | fabricando y construyendo (`C`), desmontando lo de piedra (`c`) |
-| Herrero | Inteligencia | fundir barras, forjar herramientas, armas y armaduras, joyería | fundiendo y forjando (`C`) |
+| Herrero | Inteligencia | fundir barras, forjar herramientas, armas y armaduras, puntas de flecha, balas de honda, joyería | fundiendo y forjando (`C`) |
+| Flechero | Inteligencia | arcos, ballesta, flechas y virotes de hueso, hierro y acero | fabricando sus recetas (`C`) |
 
 - **El rango** sube con la XP de la habilidad, con la misma tabla que el nivel: si entrenas una sola cosa, su rango es igual a tu nivel. Repartirte entre muchas cuesta más.
 - **La tirada**: d20 + rango + modificador de la característica. En Esconderse y Robar, la armadura y el escudo restan su penalizador.
@@ -206,25 +209,29 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 ### Mirar, leer la zona e inspeccionar
 - **Mirar** (`x`): a la derecha aparece la lista de lo que ves, del más cercano al más lejano, con su distancia y dirección. Mueve el cursor con las teclas de dirección, o salta de uno a otro con `Tab`/`Espacio`: la barra de abajo te dice qué hay en esa casilla (el terreno y qué se puede hacer en él, quién está y cómo —huye, avisa, hostil, herido en el suelo, nadando…— y qué hay en el suelo). **`Enter` sobre una casilla abre lo que puedes hacer ahí** según lo que haya: recoger, talar, picar o cortar juncos, despiezar, revisar una trampa, avivar una fogata, tender una nasa o la red, inspeccionar, pescar en esa agua, robar a alguien o moverte contra un animal (atrapa un bicho; con modo combate, ataca). Lo que pide estar al lado solo aparece si estás al lado. `Esc` o `x` para salir. Mirar no gasta tiempo.
 - **Leer la zona** (`X`): siempre te dice el **bioma** y el **agua cercana** (mar, lago, río, arroyo, charco). Además tiras d20 + Supervivencia + Sabiduría contra 10: si sale, sabes qué animales y bichos viven aquí y si **abundan**, **hay**, **escasean** o **casi no queda** ninguno (lo que se ha cazado se nota), y qué **carnada** se encuentra en tu casilla. Gasta un asalto y cansa un poco.
-- **Inspeccionar** (`e` y una dirección, o `.`/`5` para tu casilla): pasas unos segundos (6 s sin práctica, menos con rangos de Buscar) revisando la casilla. Moverte o pelear lo interrumpe. Si alguien estaba **escondido** ahí, lo descubres. Y quizá encuentras **carnada**: tiras d20 + Buscar + Inteligencia contra la dificultad de lo que haya.
+- **Inspeccionar** (`e` y una dirección, o `.`/`5` para tu casilla): pasas unos segundos (6 s sin práctica, menos con rangos de Buscar) revisando la casilla. Moverte o pelear lo interrumpe. Si alguien estaba **escondido** ahí, lo descubres. Y quizá encuentras **carnada** o algún **material** (una pluma, una rama que sirve de tronco, una piedra): tiras d20 + Buscar + Inteligencia contra la dificultad de lo que haya.
 
 | Dónde | Qué puedes encontrar |
 |---|---|
-| hierba (bosque) | gusanos, caracoles |
-| pasto (pradera) | gusanos, alguna mariposa |
+| hierba (bosque) | gusanos, caracoles, alguna pluma |
+| pasto (pradera) | gusanos, alguna mariposa, alguna pluma |
 | flores | mariposas, gusanos |
-| pasto seco (sabana) | poco: algún gusano o mosca |
+| pasto seco (sabana) | poco: algún gusano, mosca o piedra |
 | musgo (taiga) | gusanos, caracoles |
-| junto a un árbol, conífera o acacia | caracoles, moscas |
+| junto a un árbol, conífera o acacia | caracoles, moscas, alguna rama (tronco), alguna pluma (no bajo la acacia) |
 | barro (pantano) | gusanos, caracoles, alguna rana |
 | juncos | caracoles, ranas, moscas |
 | orilla de agua dulce (lago, río, arroyo, charco) o el agua misma | camarones, caracoles, ranas, gusanos |
 | orilla del mar o el mar | mejillones, cangrejos, camarones |
-| arena, nieve, hielo, roca | nada |
+| arena, nieve, tierra de un paso | alguna piedra |
+| hielo, roca | nada |
 
 | Carnada | Dificultad para encontrarla |
 |---|---|
+| piedra | 6 |
 | gusano | 8 |
+| rama (tronco) | 10 |
+| pluma | 12 |
 | caracol, mejillón | 10 |
 | camarón | 12 |
 | rana, cangrejo | 13 |
@@ -268,7 +275,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - Cualquiera puede revisar una trampa ajena… y quedarse lo que haya.
 
 ### Supervivencia: fabricar, fogata y descanso
-- **`C` fabricar** y **`B` construir** abren ventanas con **pestañas** (como en Cataclysm DDA): cámbialas con ←→, Tab o 4/6 del numpad; muévete con ↑↓ y elige con la letra o `Enter`. Arriba aparece primero lo que puedes hacer ya, después lo que te falta (en rojo) y al final lo que pide más rango (gris). Debajo, el **detalle** de la receta marcada: habilidad y dificultad, junto a qué hay que estar, la herramienta y cada material con **cuánto llevas y cuánto hay cerca**.
+- **`C` fabricar** y **`B` construir** abren ventanas con **pestañas** (como en Cataclysm DDA): cámbialas con ←→, Tab o 4/6 del numpad; muévete con ↑↓ y elige con la letra o `Enter`. Arriba aparece primero lo que puedes hacer ya, después lo que te falta (en rojo) y al final lo que pide más rango (gris). A la **derecha** de la lista, el **detalle** de la receta marcada (en pantallas angostas pasa abajo): habilidad y dificultad, junto a qué hay que estar, la herramienta y cada material con **cuánto llevas y cuánto hay cerca**.
 - **Se usa lo que tengas cerca**: además de lo que llevas, valen los materiales y herramientas que estén **en el suelo o en cofres a 6 casillas o menos y a la vista** (se gasta primero lo tuyo). Así un taller con un cofre al lado funciona sin cargar nada.
 - **Repetir**: `-` vuelve a fabricar lo último y `_` vuelve a construir lo último en la misma dirección (sirve para levantar un muro: das un paso y pulsas `_`).
 - Fabricar o construir **lleva un rato** (la barra dice `[FABRICANDO n s]`, `[CURTIENDO n s]`…; más rangos, más rápido) y, como talar, **moverte o pelear lo interrumpe** y **cansa**. Al terminar tiras d20 + la habilidad de la receta contra la dificultad.
@@ -360,6 +367,26 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - **Cuero tachonado**: una armadura de cuero + 1 barra de hierro (Herrero 2).
 - **Joyería** (fragua + cincel): brazalete de cobre; anillo y collar de oro; anillos con granate, esmeralda o diamante. Por ahora **solo valen su precio**, para comerciar.
 
+### Flechero: arcos, flechas y virotes
+- Las **plumas** salen de despiezar **aves** (halcón, búho, cuervo, águila y, sobre todo, el **ñandú** de la pradera: fácil de cazar y da 8). También hay **plumas sueltas** en el suelo (`'` blanca) y alguna se encuentra inspeccionando. El **hueso**, de despiezar cualquier animal. La **fibra**, de cortar juncos.
+- **Cosas sueltas en el suelo**: de vez en cuando verás **ramas caídas** (`/` marrón, en bosque, taiga y sabana), **piedras sueltas** (`o` gris, en pasos de montaña, desierto y tundra) y **plumas** (`'` blanca, en bosque y pradera). Se recogen con `c` sobre esa casilla (o la de al lado), sin herramienta: dan un tronco, una piedra o una pluma. Son pocas, pero **vuelven a aparecer** en el mismo lugar: las ramas a los 2 días de juego, las plumas a los 3 y las piedras a los 4 (**1 día de juego = 5 minutos**), salvo que hayas construido encima.
+- Las armas y la munición tienen **calidad por material**. La munición se elige al disparar desde su ficha (`i` → la munición → `f`); con `f` en el mapa se usa la primera que llevas.
+
+| Munición | Al ataque | La hace |
+|---|---|---|
+| Flechas / virotes de madera | −2 | Supervivencia (5 flechas: tronco + pluma) o Carpintero en la mesa de carpintero (10 flechas: tabla + 2 plumas; 10 virotes: tabla) |
+| Flechas de piedra | −1 | Supervivencia (5: tronco + pedernal + pluma) |
+| Flechas / virotes de hueso | −1 | Flechero (10: tabla + 2 huesos; las flechas, + 2 plumas) |
+| Flechas / virotes de hierro | 0 | Flechero 1 (10: tabla + 10 puntas de hierro; las flechas, + 2 plumas) |
+| Flechas / virotes de acero | +1 (obra maestra) | Flechero 4 (10: tabla + 10 puntas de acero; las flechas, + 2 plumas) |
+| Piedras de honda | −1 y daño 1d3 | Supervivencia (10 por piedra) |
+| Balas de honda | 0 | Herrero (10 por barra de hierro, en la fragua) |
+
+- El **herrero** forja las **puntas de flecha** (10 por barra: de hierro con Herrero 1, de acero con Herrero 4) y la **jabalina** (barra de hierro + tabla de roble; también de acero).
+- **Arcos y ballesta** (Flechero, en la mesa de carpintero con cuchillo): **arco corto** (tabla de roble + 2 fibras), **arco largo** (Flechero 3: 2 tablas de roble + 3 fibras), **ballesta ligera** (Flechero 2: tabla de roble + barra de hierro + 2 fibras; con martillo).
+- **Arco rústico** (Supervivencia, sin estación, con cuchillo: tronco + 2 fibras): como el arco corto pero con −1 al ataque.
+- Todo esto aparece en `C`: arcos y ballesta en la pestaña Armas, flechas, virotes, piedras y balas en **Munición**, las puntas en Materiales.
+
 ### Carga y agotamiento
 **Carga**: lo que llevas pesa (todo, también lo que tienes puesto; mira el peso en el título del inventario `i` o en la hoja `@`). Tu Fuerza marca los límites:
 
@@ -430,11 +457,11 @@ Ya no son competencias aparte: son dos **habilidades**, **Armadura** y **Escudo*
 - **Las criaturas también corren** si tú corres y estás lejos: escapar depende de quién tenga más aliento (y de esconderte cuando las pierdas de vista).
 
 ### Combate a distancia
-- **Disparar** (`f`): empuña un arco, una ballesta o una honda y lleva su munición (flechas, virotes o balas). Cada disparo gasta una.
+- **Disparar** (`f`): empuña un arco, una ballesta o una honda y lleva su munición (flechas, virotes, balas o piedras de honda). Cada disparo gasta una. Para elegir cuál, dispara desde la ficha de esa munición (`i` → munición → `f`); si no, se usa la primera que llevas. La munición cambia el ataque según su material (ver §5, Flechero).
 - **Arrojar** (`F`): puedes arrojar **cualquier objeto**. Daga, lanza y jabalina están hechas para eso; cualquier otra cosa es un arma improvisada (−4 al ataque, 1d4 de daño, poco alcance). Si arrojas tu arma, te quedas sin ella hasta recogerla.
 - **La tirada**: d20 + rango de **Tiro con arco** (al disparar) o de **Lanzar** (al arrojar) + **Destreza**, −2 por cada incremento de distancia que superes (el incremento depende del arma; cada casilla son 5 pies), −4 con un arma marcial sin rangos en esa habilidad, y −4 si el objetivo está peleando cuerpo a cuerpo con otro.
 - **Alcance**: 10 incrementos disparando, 5 arrojando, y nunca más allá de lo que ves.
-- **Daño**: el del arma. Las arrojadizas y la honda suman tu Fuerza; los arcos solo la restan si es negativa; la ballesta no la usa.
+- **Daño**: el del arma (las piedras de honda, 1d3). Las arrojadizas y la honda suman tu Fuerza; los arcos solo la restan si es negativa; la ballesta no la usa.
 - **Por dónde va**: el proyectil sigue la línea recta y golpea al **primero** que se cruce. Muros, columnas, árboles y otras cosas opacas lo frenan.
 - **Después**: lo que lanzas cae al suelo donde llegó y puedes recogerlo. La munición que impacta se rompe la mitad de las veces. Al recoger munición se junta con la que ya llevas.
 - Disparar o arrojar comparte el asalto con el cuerpo a cuerpo: un ataque cada 1,5 s.
@@ -507,12 +534,13 @@ Las hachas (hachuela, hacha de batalla), los picos y los cuchillos (cuchillo de 
 | Jabalina | sencilla | 1 | 1d6 | 20/×2 | 30 pies | se arroja |
 | Tridente | marcial | 1 | 1d8 | 20/×2 | 10 pies | se arroja |
 | Red | marcial | 1 | — (enreda) | — | 10 pies (como mucho 2 casillas) | se arroja |
-| Honda | sencilla | 1 | 1d4 | 20/×2 | 50 pies | balas de honda |
+| Honda | sencilla | 1 | 1d4 | 20/×2 | 50 pies | balas o piedras de honda |
 | Ballesta ligera | sencilla | 2 | 1d8 | 19–20/×2 | 80 pies | virotes |
+| Arco rústico | marcial | 2 | 1d6 (−1 al ataque) | 20/×3 | 60 pies | flechas |
 | Arco corto | marcial | 2 | 1d6 | 20/×3 | 60 pies | flechas |
 | Arco largo | marcial | 2 | 1d8 | 20/×3 | 100 pies | flechas |
 
-La munición viene en pilas (`20 flechas`).
+La munición viene en pilas (`20 flechas de hierro`) y por material: madera, piedra, hueso, hierro y acero (ver §5, Flechero). Las de distinto material no se juntan.
 
 ### Armaduras y escudos
 | Pieza | Tipo | CA | Des máx. | Penalizador | Velocidad |
@@ -529,7 +557,7 @@ La munición viene en pilas (`20 flechas`).
 ### Materiales
 | Material | Peso | Se obtiene |
 |---|---|---|
-| Tronco de pino | 10 lb | talando coníferas |
+| Tronco de pino | 10 lb | talando coníferas; también ramas caídas del suelo |
 | Tronco de roble / de acacia | 12 / 10 lb | talando robles / acacias (madera dura) |
 | Carbón | 1 lb | vetas de carbón o la carbonera |
 | Mineral de cobre / hierro / oro | 5 lb | vetas de las montañas |
@@ -542,10 +570,12 @@ La munición viene en pilas (`20 flechas`).
 | Barra de cobre / hierro / acero / oro | 2 lb | fundiendo junto a un horno de fundición |
 
 **Muebles** (se colocan con `C`): silla 8 lb, mesa 30 lb, cama 40 lb, cofre 25 lb, puerta 30 lb. **Herramientas de oficio**: serrucho y martillo (2 lb), cincel (1 lb).
-| Piedra | 5 lb | picando roca o montaña |
+| Piedra | 5 lb | picando roca o montaña; también piedras sueltas del suelo |
 | Pedernal | 1 lb | fabricándolo con 2 piedras (`C`) |
 | Piel | 3 lb | despiezando (si el despiece sale bien) |
 | Hueso | 1 lb | despiezando |
+| Pluma | 0,01 lb | despiezando aves, recogiéndola del suelo o inspeccionando |
+| Punta de flecha de hierro / acero | 0,05 lb | forjándolas en la fragua (10 por barra) |
 | Fibra | 0,5 lb | cortando juncos con cuchillo |
 
 **Carnada** (no se pudre, se apila; 0,05 lb): gusano, caracol, rana, mosca, mariposa, camarón, mejillón y cangrejo. Se encuentra inspeccionando (`e`) o atrapando bichos (moviéndote contra ellos).
@@ -561,15 +591,15 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 
 | Bioma | Fauna |
 |---|---|
-| Bosque templado | ciervos, conejos, jabalíes, lobos, osos pardos, víboras, ratas |
-| Taiga | ciervos, conejos, lobos, osos pardos |
-| Tundra | conejos, lobos, osos polares, ciervos |
+| Bosque templado | ciervos, conejos, jabalíes, lobos, osos pardos, víboras, ratas, búhos, cuervos, halcones |
+| Taiga | ciervos, conejos, lobos, osos pardos, búhos, cuervos |
+| Tundra | conejos, lobos, osos polares, ciervos, cuervos |
 | Glaciar | osos polares |
-| Pradera | conejos, caballos salvajes, bisontes, ciervos, perros salvajes, víboras |
-| Sabana | caballos salvajes, bisontes, leones, hienas, víboras |
-| Desierto | camellos, víboras, hienas, ratas |
+| Pradera | conejos, caballos salvajes, bisontes, ciervos, perros salvajes, víboras, halcones, águilas, ñandúes |
+| Sabana | caballos salvajes, bisontes, leones, hienas, víboras, águilas, halcones |
+| Desierto | camellos, víboras, hienas, ratas, halcones |
 | Pantano | cocodrilos, víboras, ratas, jabalíes |
-| Paso de montaña | lobos, osos pardos, conejos |
+| Paso de montaña | lobos, osos pardos, conejos, águilas |
 
 **Bichos** (aparte: no le quitan sitio a los animales, tienen su propio número por zona):
 
@@ -621,6 +651,11 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 | Cangrejo | `x` (rojo) | 1 | 18 | pinza (inofensiva) | 15, nada | 1/10 | bichos | bicho: huye; atrápalo para carnada |
 | Mariposa | `` ` `` (rosa) | 1 | 16 | — | 30, vuela | 1/10 | néctar | bicho: huye; atrápala para carnada |
 | Mosca | `` ` `` (gris) | 1 | 18 | — | 40, vuela | 1/10 | carroña | bicho: huye; atrápala para carnada |
+| Halcón | `v` (pardo) | 4 | 17 | garras +5, 1d4−2 | 60 (vuelo) | 1/3 | carne | asustadizo; caza conejos y ratas; da 3 plumas |
+| Búho | `v` (gris) | 4 | 17 | garras +5, 1d4−3 | 40 (vuelo) | 1/4 | carne | asustadizo; caza conejos y ratas; da 3 plumas |
+| Cuervo | `v` (negro) | 1 | 14 | garras +4, 1d2−5 | 40 (vuelo) | 1/6 | carroña | asustadizo; da 2 plumas |
+| Águila | `v` (marrón) | 5 | 14 | garras +3, 1d4 | 80 (vuelo) | 1/2 | carne | asustadiza; caza conejos y ratas; da 6 plumas |
+| Ñandú | `v` (crema) | 5 | 12 | picotazo +0, 1d3 | 50 | 1/4 | de todo | asustadizo, en bandada; no vuela; fácil de cazar; da 8 plumas |
 | Peces | `<` (color según especie) | 2–4 | 14–15 | — | nada 30 | 1/8 | bichos | huyen y se esconden en el agua profunda; se pescan (§5, Pesca) |
 
 **Cómo se comportan:**
@@ -643,6 +678,7 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 - **Emboscada** (cocodrilo, víbora, león): se acercan ocultos cuando tienen hambre. El cocodrilo y la víbora esperan escondidos.
 - **Veneno** (víbora) y **fiebre** (rata): ver "Venenos y enfermedades".
 - **Nadan**: cocodrilo, víbora y osos. **Trepan**: rata y víbora.
+- **Aves**: todavía **no vuelan**. Mientras tanto corren a su velocidad de vuelo y son **nadadoras y trepadoras excepcionales**: cruzan el agua y se suben a los árboles sin esfuerzo, como si volaran por encima. Cuando haya vuelo, volarán de verdad.
 
 **Leer el mapa**: un animal **hostil** (que va por algo) parpadea en **rojo**; uno que **avisa** alterna con `!` amarillo; uno que **huye** parpadea en amarillo claro.
 

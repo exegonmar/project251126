@@ -1,5 +1,5 @@
 // Menús de construir (B) y fabricar (C) al estilo CDDA (industria, fase 4): pestañas por lo que se obtiene, lista de la
-// pestaña y debajo el detalle de la receta del cursor (habilidad, dificultad, estación, herramienta y materiales con lo que
+// pestaña y, a su derecha (| lista | info |), el detalle de la receta del cursor (habilidad, dificultad, estación, herramienta y materiales con lo que
 // llevas y lo que hay cerca). Las recetas llegan en `init` (server/rules/recipes.js, con `tab`); lo cercano (montones y
 // cofres a la vista a ≤ 6 casillas) lo manda el servidor en `near` al abrir. El servidor valida y lo hace como un trabajo.
 import { menuDir, esc } from './keys.js';
@@ -72,25 +72,28 @@ export function craftMenu(ctx, mode, list, pick) {
       cursor = Math.max(0, Math.min(cursor, list2.length - 1));
       let html = `<div class="menu-title">${mode === 'build' ? 'Construir' : 'Fabricar'}</div>`;
       html += `<div class="craft-tabs">${ts.map((t, i) => `<span class="${i === tab ? 'tab-cur' : 'tab'}">${esc(t)}</span>`).join(' ')}</div>`;
-      if (!list2.length) html += '<div class="menu-empty">(nada)</div>';
+      // Dos columnas (regla de los menús): | lista | info de lo seleccionado |.
+      let left = list2.length ? '' : '<div class="menu-empty">(nada)</div>', info = '';
       list2.forEach((r, i) => {
         const cls = [i === cursor ? 'cur' : '', ready(r) ? 'craft-ok' : locked(r) ? 'craft-locked' : 'craft-missing'].join(' ');
-        html += `<div class="${cls}">${letterFor(i)} - ${esc(r.name)} <span class="craft-skill">(${esc(r.skill)}${r.rank ? ` ${r.rank}` : ''})</span></div>`;
+        left += `<div class="${cls}">${letterFor(i)} - ${esc(r.name)} <span class="craft-skill">(${esc(r.skill)}${r.rank ? ` ${r.rank}` : ''})</span></div>`;
       });
       const r = list2[cursor];
       if (r) {
-        const line = (ok, text) => `<div class="${ok ? 'craft-ok' : 'craft-missing'}">  ${esc(text)}</div>`;
-        html += '<div class="menu-group">Detalle</div>';
-        html += line(!locked(r), `Habilidad: ${r.skill}${r.rank ? ` (necesitas rango ${r.rank}, tienes ${rank(r)})` : ''} · dificultad ${r.dc}`);
-        if (r.item) html += line(true, `Obtienes: ${cat()[r.item]?.name ?? r.item}`);
-        if (r.place) html += line(true, 'Se construye en una casilla vecina (pide la dirección)');
-        if (r.fire) html += line(true, 'Junto a una fogata encendida');
-        if (r.stationName) html += line(true, `Junto a: ${r.stationName}`);
-        if (r.tool) html += line(hasTool(r.tool), `Herramienta: ${r.tool}${hasTool(r.tool) ? '' : ' (no tienes ni hay cerca)'}`);
+        const line = (ok, text) => `<div class="${ok ? 'craft-ok' : 'craft-missing'}">${esc(text)}</div>`;
+        let d = '<div class="menu-group">Detalle</div>';
+        d += line(!locked(r), `Habilidad: ${r.skill}${r.rank ? ` (necesitas rango ${r.rank}, tienes ${rank(r)})` : ''} · dificultad ${r.dc}`);
+        if (r.item) d += line(true, `Obtienes: ${cat()[r.item]?.name ?? r.item}`);
+        if (r.place) d += line(true, 'Se construye en una casilla vecina (pide la dirección)');
+        if (r.fire) d += line(true, 'Junto a una fogata encendida');
+        if (r.stationName) d += line(true, `Junto a: ${r.stationName}`);
+        if (r.tool) d += line(hasTool(r.tool), `Herramienta: ${r.tool}${hasTool(r.tool) ? '' : ' (no tienes ni hay cerca)'}`);
         for (const [b, n] of Object.entries(r.needs)) {
-          html += line(have(b) >= n, `${named(b, n)} — llevas ${carried(b)}, cerca ${nearCount(b)}`);
+          d += line(have(b) >= n, `${named(b, n)} — llevas ${carried(b)}, cerca ${nearCount(b)}`);
         }
+        info = d;
       }
+      html += `<div class="split"><div class="split-list">${left}</div><div class="split-info">${info}</div></div>`;
       return html + '<div class="menu-help">letra o Enter: hacer · ←→ / Tab / numpad 4 6 / Ctrl+h l: pestaña · ↑↓ / numpad 8 2 / Ctrl+j k: mover · Esc: cerrar</div>';
     },
   };

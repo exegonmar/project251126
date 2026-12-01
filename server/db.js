@@ -82,6 +82,15 @@ db.exec(`
     since INTEGER NOT NULL,
     PRIMARY KEY (x, y)
   ) WITHOUT ROWID;
+  -- Rebrote (genérico): la casilla agotada (spent) vuelve a ser tile a partir de at (ms).
+  CREATE TABLE IF NOT EXISTS regrow (
+    x     INTEGER NOT NULL,
+    y     INTEGER NOT NULL,
+    tile  TEXT NOT NULL,
+    spent TEXT NOT NULL,
+    at    INTEGER NOT NULL,
+    PRIMARY KEY (x, y)
+  ) WITHOUT ROWID;
   -- Industria, fase 2: quién construyó cada casilla (muros, puertas, muebles, estaciones). Solo el dueño desmonta (rápido,
   -- recupera material) y abre sus puertas; los demás tienen que derribar. Sin fila = de nadie (arena, /colocar).
   CREATE TABLE IF NOT EXISTS builds (
@@ -139,6 +148,9 @@ const q = {
   setBuild: db.prepare('INSERT OR REPLACE INTO builds (x, y, owner) VALUES (?, ?, ?)'),
   deleteBuild: db.prepare('DELETE FROM builds WHERE x = ? AND y = ?'),
   builds: db.prepare('SELECT x, y, owner FROM builds'),
+  setRegrow: db.prepare('INSERT OR REPLACE INTO regrow (x, y, tile, spent, at) VALUES (?, ?, ?, ?, ?)'),
+  deleteRegrow: db.prepare('DELETE FROM regrow WHERE x = ? AND y = ?'),
+  regrow: db.prepare('SELECT x, y, tile, spent, at FROM regrow'),
   faunaArea: db.prepare('SELECT kind, n, t FROM fauna WHERE cx = ? AND cy = ?'),
   saveFauna: db.prepare('INSERT OR REPLACE INTO fauna (cx, cy, kind, n, t) VALUES (?, ?, ?, ?, ?)'),
 };
@@ -158,6 +170,7 @@ export function saveWorld(w) {
     db.exec('DELETE FROM fires');
     db.exec('DELETE FROM traps');
     db.exec('DELETE FROM builds');
+    db.exec('DELETE FROM regrow');
     db.exec('DELETE FROM fauna');
     db.exec('COMMIT');
   } catch (err) {
@@ -231,6 +244,11 @@ export const loadTraps = () => q.traps.all();
 export const setBuild = (x, y, owner) => q.setBuild.run(x, y, owner);
 export const deleteBuild = (x, y) => q.deleteBuild.run(x, y);
 export const loadBuilds = () => q.builds.all();
+
+// ---------- Rebrote (tiles agotados que vuelven) ----------
+export const setRegrow = (x, y, tile, spent, at) => q.setRegrow.run(x, y, tile, spent, at);
+export const deleteRegrow = (x, y) => q.deleteRegrow.run(x, y);
+export const loadRegrow = () => q.regrow.all();
 
 // ---------- Ecología (fauna por área) ----------
 export const loadArea = (cx, cy) => q.faunaArea.all(cx, cy);

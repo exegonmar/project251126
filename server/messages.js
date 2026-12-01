@@ -223,8 +223,8 @@ const FORMAT = {
   // Pesca, fase 1: inspeccionar (tecla e, Buscar), atrapar critters (chocando contra ellos, Pesca) y leer la zona (tecla X).
   forage(e) {
     if (e.item) return { kind: 'hit', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): encuentras ${itemName(e.item)}.` };
-    if (e.missed) return { kind: 'miss', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): algo se mueve, pero se te escapa.` };
-    return { kind: 'info', text: `Inspeccionas (${e.tile}): no encuentras nada que sirva de carnada.` };
+    if (e.missed) return { kind: 'miss', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): ${e.live ? 'algo se mueve, pero se te escapa' : 'te parece ver algo, pero no lo encuentras'}.` };
+    return { kind: 'info', text: `Inspeccionas (${e.tile}): no encuentras nada que sirva.` };
   },
   catch: (e, v) => (v === e.a
     ? { kind: 'hit', text: `Atrapas ${e.bName} (Pesca ${tirada(e)}): tienes ${itemName(e.item)} para carnada.` }

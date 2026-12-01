@@ -118,6 +118,9 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 #overlay .cur { background: #333; }
 /* Construir / fabricar (industria, fase 4, como CDDA): pestañas y estado de cada receta. */
 #overlay .craft-tabs { margin-bottom: 6px; }
+/* Menús en dos columnas: | lista | info de lo seleccionado | (en pantallas angostas, la info baja). */
+#overlay .split { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: flex-start; }
+#overlay .split-info { white-space: pre-wrap; max-width: 60ch; min-width: 30ch; border-left: 1px solid #444; padding-left: 12px; }
 #overlay .tab { color: #888; }
 #overlay .tab-cur { color: #000; background: #ff0; }
 #overlay .craft-ok { color: #ddd; }

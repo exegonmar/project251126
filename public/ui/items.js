@@ -30,7 +30,7 @@ function stats(it) {
       : it.thrown ? [`Arrojadiza: incremento ${it.range} pies, alcance ${it.throwTiles} casillas`] : [];
     return [`Arma ${it.prof}, ${it.hands === 2 ? 'a dos manos' : it.light ? 'ligera' : 'a una mano'}`,
       `Daño ${it.dmg} (${it.dmgType}), crítico ${crit(it.crit)}`, ...reach,
-      ...(it.mwAtk ? [`Acero, obra maestra: ${sg(it.mwAtk)} al ataque`] : []),
+      ...(it.mwAtk ? [it.mwAtk > 0 ? `Acero, obra maestra: ${sg(it.mwAtk)} al ataque` : `Mala calidad: ${sg(it.mwAtk)} al ataque`] : []),
       ...(it.tool ? [`Herramienta (${it.tool}): sirve para ${TOOLS[it.tool]} con c, basta con llevarla`] : []),
       ...(it.entangle ? ['Red: ataque de toque arrojado, sin daño; si impacta, el blanco queda enredado (no se mueve, −2 al ataque y a la CA). También se tiende en el agua (C) para pescar'] : []),
       `Peso ${it.lb} lb, coste ${it.cost}`];
@@ -44,7 +44,9 @@ function stats(it) {
   if (it.cat === 'carnada') return ['Carnada para pescar (p): se encuentra inspeccionando (e) o atrapando bichos (chocando contra ellos). No se pudre', `Peso ${it.lb} lb`];
   if (it.cat === 'comida') return ['Comida: se come sola descansando junto a una fogata (z) y te cura más rápido', ...rot, `Peso ${it.lb} lb`];
   if (it.cat === 'cadaver') return ['Cadáver: despiézalo con un cuchillo (c hacia él) para sacar carne, piel y hueso', ...rot, `Peso ${it.lb} lb`];
-  if (it.cat === 'municion') return [`Munición (${it.ammo}): se dispara con f`, `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.cat === 'municion') return [`Munición (${it.ammo}): se dispara con f (desde aquí, con esta)`,
+    ...(it.ammoAtk ? [`${it.mw ? 'Acero, obra maestra' : 'Material'}: ${sg(it.ammoAtk)} al ataque`] : []),
+    ...(it.ammoDmg ? [`Daño ${it.ammoDmg} (en lugar del del arma)`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
   return [
     it.cat === 'armadura' ? `Armadura ${it.weight}` : 'Escudo',
     `Bono a la CA ${sg(it.ac)}, Des máx. ${it.maxDex ?? '—'}, penalizador ${it.penalty}, fallo arcano ${it.arcane} %`,
@@ -88,9 +90,10 @@ const ACTIONS = [
     when: (c, it, ctx) => built(ctx, it).length > 0, run: (ctx, it) => ctx.build((r) => built(ctx, it).includes(r)) },
   { key: 'p', label: () => 'pescar con esta carnada', when: (c) => c.cat === 'carnada', run: (ctx, it) => ctx.cast(it.id) },
   { key: 'p', label: () => 'pescar (elige la carnada)', when: (c) => c.tool === 'cana', run: (ctx) => ctx.fish() },
-  // Disparar: el arma a distancia empuñada, o su munición.
-  { key: 'f', label: () => 'disparar', when: (c, it, ctx) => (c.fireTiles > 0 && it.equipped) || (c.cat === 'municion' && wielded(ctx)?.ammo === c.ammo),
-    run: (ctx) => ctx.aim('fire') },
+  // Disparar: el arma a distancia empuñada, o su munición (dispara esa munición).
+  { key: 'f', label: (c) => (c.cat === 'municion' ? 'disparar esta munición' : 'disparar'),
+    when: (c, it, ctx) => (c.fireTiles > 0 && it.equipped) || (c.cat === 'municion' && wielded(ctx)?.ammo === c.ammo),
+    run: (ctx, it) => ctx.aim('fire', ctx.catalog()[it.base].cat === 'municion' ? it.id : undefined) },
   // Trabajar con la herramienta (talar, picar, despiezar o cortar juncos): pide la dirección como la tecla c.
   { key: 'c', label: (c) => `trabajar: ${TOOLS[c.tool]} (pide la dirección)`, when: (c) => WORK_TOOLS.has(c.tool), run: (ctx) => ctx.work() },
   // Guardar en un cofre vecino (industria, fase 2).

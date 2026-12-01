@@ -85,6 +85,7 @@ const FORGE = {
   hacha_de_batalla:    [{ barra_hierro: 2, mango: 1 }, 2, 13, 25],
   maza_ligera:         [{ barra_hierro: 2, mango: 1 }, 1, 12, 20],
   lanza:               [{ barra_hierro: 1, tabla_roble: 1 }, 1, 12, 20],
+  jabalina:            [{ barra_hierro: 1, tabla_roble: 1 }, 1, 11, 15],
   tridente:            [{ barra_hierro: 2, tabla_roble: 1 }, 2, 14, 25],
   espada_corta:        [{ barra_hierro: 2, correa: 1 }, 2, 14, 25],
   espada_larga:        [{ barra_hierro: 3, correa: 1 }, 3, 15, 30],
@@ -119,6 +120,36 @@ for (const [key, [needs, rank, dc]] of Object.entries(JEWELS)) {
     station: ['Z'], tool: 'cincel', ms: 20000, verb: 'labrar' };
 }
 
+// Armas a distancia: arcos, ballesta y munición por material. Supervivencia hace lo rústico (sin estación, con cuchillo:
+// rinde menos), el carpintero lo de madera en su mesa, el herrero las puntas y las balas en la fragua, y el flechero
+// (Artesanía de arcos 3.5) arcos, ballesta y flechas/virotes de hueso, hierro y acero en la mesa de carpintero.
+const SURV = { skill: 'supervivencia', tool: 'cuchillo', verb: 'tallar' };
+const CARP = { skill: 'carpintero', station: ['T'], tool: 'serrucho', verb: 'tallar' };
+const FLETCH = { skill: 'flechero', station: ['T'], tool: 'cuchillo', verb: 'tallar' };
+const SMITH = { skill: 'herrero', station: ['Z'], tool: 'martillo', verb: 'forjar' };
+Object.assign(RECIPES, {
+  arco_rustico:      { ...SURV, name: 'Arco rústico', dc: 12, needs: { tronco: 1, fibra: 2 }, lose: { fibra: 1 }, item: 'arco_rustico', ms: 15000 },
+  flechas_madera_s:  { ...SURV, name: 'Flechas de madera (rústicas)', dc: 8, needs: { tronco: 1, pluma: 1 }, item: 'flechas_madera', qty: 5, ms: 8000 },
+  flechas_piedra:    { ...SURV, name: 'Flechas de piedra', dc: 10, needs: { tronco: 1, pedernal: 1, pluma: 1 }, item: 'flechas_piedra', qty: 5, ms: 10000 },
+  piedras_de_honda:  { ...SURV, name: 'Piedras de honda', dc: 5, needs: { piedra: 1 }, item: 'piedras_de_honda', qty: 10, ms: 4000, verb: 'buscar' },
+  flechas_madera:    { ...CARP, name: 'Flechas de madera', dc: 8, needs: { tabla: 1, pluma: 2 }, item: 'flechas_madera', qty: 10, ms: 8000 },
+  virotes_madera:    { ...CARP, name: 'Virotes de madera', dc: 8, needs: { tabla: 1 }, item: 'virotes_madera', qty: 10, ms: 8000 },
+  puntas_hierro:     { ...SMITH, name: 'Puntas de flecha de hierro', rank: 1, dc: 11, needs: { barra_hierro: 1 }, item: 'puntas_hierro', qty: 10, ms: 15000 },
+  puntas_acero:      { ...SMITH, name: 'Puntas de flecha de acero', rank: 4, dc: 15, needs: { barra_acero: 1 }, item: 'puntas_acero', qty: 10, ms: 20000 },
+  balas_de_honda:    { ...SMITH, name: 'Balas de honda', dc: 8, needs: { barra_hierro: 1 }, item: 'balas_de_honda', qty: 10, ms: 10000, verb: 'fundir' },
+  arco_corto:        { ...FLETCH, name: 'Arco corto', dc: 12, needs: { tabla_roble: 1, fibra: 2 }, lose: { fibra: 1 }, item: 'arco_corto', ms: 20000 },
+  arco_largo:        { ...FLETCH, name: 'Arco largo', rank: 3, dc: 15, needs: { tabla_roble: 2, fibra: 3 }, lose: { fibra: 1 }, item: 'arco_largo', ms: 30000 },
+  ballesta_ligera:   { ...FLETCH, name: 'Ballesta ligera', rank: 2, dc: 14, needs: { tabla_roble: 1, barra_hierro: 1, fibra: 2 }, lose: { fibra: 1 },
+    item: 'ballesta_ligera', tool: 'martillo', ms: 30000, verb: 'montar' },
+  flechas_hueso:     { ...FLETCH, name: 'Flechas de hueso', dc: 10, needs: { tabla: 1, hueso: 2, pluma: 2 }, item: 'flechas_hueso', qty: 10, ms: 10000 },
+  virotes_hueso:     { ...FLETCH, name: 'Virotes de hueso', dc: 10, needs: { tabla: 1, hueso: 2 }, item: 'virotes_hueso', qty: 10, ms: 10000 },
+  flechas:           { ...FLETCH, name: 'Flechas de hierro', rank: 1, dc: 12, needs: { tabla: 1, puntas_hierro: 10, pluma: 2 }, item: 'flechas', qty: 10, ms: 12000 },
+  virotes:           { ...FLETCH, name: 'Virotes de hierro', rank: 1, dc: 12, needs: { tabla: 1, puntas_hierro: 10 }, item: 'virotes', qty: 10, ms: 12000 },
+  flechas_acero:     { ...FLETCH, name: 'Flechas de acero', rank: 4, dc: 16, needs: { tabla: 1, puntas_acero: 10, pluma: 2 }, item: 'flechas_acero', qty: 10, ms: 15000 },
+  virotes_acero:     { ...FLETCH, name: 'Virotes de acero', rank: 4, dc: 16, needs: { tabla: 1, puntas_acero: 10 }, item: 'virotes_acero', qty: 10, ms: 15000 },
+});
+// La jabalina se forja como el resto (FORGE, más arriba): hierro y acero.
+
 // Colocar un mueble (silla, mesa, cama, cofre): una receta por objeto con `place` que no tenga la suya (colocar_<clave>).
 for (const [key, it] of Object.entries(ITEMS)) {
   if (!it.place || RECIPES[`colocar_${key}`]) continue;
@@ -129,14 +160,14 @@ for (const [key, it] of Object.entries(ITEMS)) {
 // y herramientas del inventario y de los montones y cofres a la vista a ≤ CRAFT_R casillas (el PICKUP_RANGE de CDDA).
 export const CRAFT_R = 6;
 // Pestaña de cada receta según lo que se obtiene (como CDDA). Fabricar: por categoría del objeto; construir: por el tile.
-const CRAFT_TABS = { herramienta: 'Herramientas', arma: 'Armas', municion: 'Armas', armadura: 'Armaduras', escudo: 'Armaduras',
+const CRAFT_TABS = { herramienta: 'Herramientas', arma: 'Armas', municion: 'Munición', armadura: 'Armaduras', escudo: 'Armaduras',
   comida: 'Comida', material: 'Materiales', carnada: 'Materiales', mueble: 'Muebles', joya: 'Joyas' };
 const BUILD_TABS = { F: 'Fuego y estaciones', B: 'Fuego y estaciones', U: 'Fuego y estaciones', W: 'Fuego y estaciones', T: 'Fuego y estaciones',
   Q: 'Fuego y estaciones', Y: 'Fuego y estaciones', Z: 'Fuego y estaciones', h: 'Muebles', E: 'Muebles', R: 'Muebles', X: 'Muebles',
   V: 'Muros y suelos', P: 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', D: 'Puertas', N: 'Trampas', H: 'Trampas' };
 export const recipeTab = (r) => (r.place ? BUILD_TABS[r.place] ?? 'Otros' : CRAFT_TABS[ITEMS[r.item]?.cat] ?? 'Otros');
 // Orden de las pestañas en el cliente.
-export const TABS = { craft: ['Herramientas', 'Armas', 'Armaduras', 'Comida', 'Materiales', 'Muebles', 'Joyas', 'Otros'],
+export const TABS = { craft: ['Herramientas', 'Armas', 'Munición', 'Armaduras', 'Comida', 'Materiales', 'Muebles', 'Joyas', 'Otros'],
   build: ['Fuego y estaciones', 'Muebles', 'Muros y suelos', 'Puertas', 'Trampas', 'Otros'] };
 
 export const FIRE_MS = 30 * 60_000; // lo que arde una fogata (avivarla la renueva)

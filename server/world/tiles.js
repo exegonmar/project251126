@@ -5,12 +5,16 @@
 // que hay que llevar (`tool` en rules/items.js), dc = CD de la tirada (d20 + habilidad), ms = duración con
 // rango 0 (dnd.workMs), item/qty = lo que cae a los pies del jugador, into = tile en que se convierte,
 // left = si existe, cada extracción buena agota el tile con probabilidad 1/left (si no, se convierte siempre).
+// regrow = ms tras los que el tile agotado vuelve a ser el que era (rebrote, genérico: Map `regrow` + tabla `regrow` en
+// game.js/db.js). Vuelve solo si la casilla sigue siendo `into` (si se construyó encima, se olvida) y, si el tile original
+// no se pisa, si no hay nadie ni nada encima. En días de juego (DAY_MS de rules/time.js: 1 día = 5 min).
 // item puede ser una lista [[objeto, peso]]: se sortea uno por extracción (gemas).
 // Los tiles trabajados se guardan en el chunk (setTile en world/map.js): `npm run generate` los borra.
 //
 // anim: colores que el cliente alterna con el reloj de animación (fuego, agua viva…); color = el de la memoria.
 // fish: agua donde se pesca (pesca, fase 2) y donde viven los peces (`waters` de cada especie en rules/creatures.js).
 // Madera por especie (industria, fase 1): la conífera da pino (blanda, fácil), el árbol roble y la acacia madera dura (más CD).
+import { DAY_MS } from '../rules/time.js';
 const TREE = { skill: 'lenador', tool: 'hacha', verb: 'talar', dc: 10, ms: 12000, item: 'tronco', qty: 3 };
 const ROCK = { skill: 'minero', tool: 'pico', verb: 'picar', dc: 15, ms: 15000, item: 'piedra', qty: 2, into: 'S' };
 // Vetas (industria, fase 1): manchas dentro de las montañas (world/chunk.js, VEINS). Dan varias extracciones (left) y al
@@ -18,6 +22,10 @@ const ROCK = { skill: 'minero', tool: 'pico', verb: 'picar', dc: 15, ms: 15000, 
 const VEIN = (dc, item, left, qty = 1) => ({ ...ROCK, dc, ms: 18000, item, qty, left });
 // Juncos: se cortan con cuchillo para sacar fibra (cañas de pescar, pesca fase 2).
 const REEDS = { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 8, ms: 4000, item: 'fibra', qty: 2, into: 'b' };
+// Objetos sueltos a la vista (armas a distancia): ramas, piedras y plumas tiradas en el suelo (world/chunk.js, LOOSE). Se
+// recogen con c sobre la casilla (o la vecina), sin herramienta ni tirada (CD 0: no da XP), y queda el suelo de debajo.
+// Rebrotan (`regrow`): ramas a los 2 días de juego, plumas a los 3, piedras a los 4.
+const LOOSE = (item, into, days) => ({ skill: 'supervivencia', verb: 'recoger', dc: 0, ms: 1500, item, qty: 1, into, regrow: days * DAY_MS });
 // Trampas tendidas (pesca, fase 3): se revisan con c (sin herramienta); lo atrapado y la trampa vuelven al jugador y el
 // agua de debajo (tabla `traps`) reaparece. trap: es una trampa de TRAPS (rules/fishing.js).
 const CHECK = { skill: 'pescador', verb: 'revisar', dc: 8, ms: 3000, trap: true };
@@ -62,6 +70,15 @@ export const TILES = {
   q: { name: 'acacia',         glyph: 'T', color: '#9a3', walkable: false, work: { ...TREE, dc: 13, item: 'tronco_acacia', qty: 2, into: 'y' } },
   b: { name: 'barro',          glyph: '.', color: '#864', walkable: true },
   u: { name: 'juncos',         glyph: '|', color: '#7a5', walkable: true, opaque: true, work: REEDS },
+  // Sueltos (uno por suelo de debajo: el id de tile no guarda qué había). Ids 1–8.
+  1: { name: 'ramas caídas',    glyph: '/', color: '#a73', walkable: true, work: LOOSE('tronco', 'g', 2) },
+  2: { name: 'ramas caídas',    glyph: '/', color: '#a73', walkable: true, work: LOOSE('tronco', 'j', 2) },
+  3: { name: 'ramas caídas',    glyph: '/', color: '#a73', walkable: true, work: LOOSE('tronco', 'y', 2) },
+  4: { name: 'piedras sueltas', glyph: 'o', color: '#aaa', walkable: true, work: LOOSE('piedra', 'x', 4) },
+  5: { name: 'piedras sueltas', glyph: 'o', color: '#aaa', walkable: true, work: LOOSE('piedra', 's', 4) },
+  6: { name: 'piedras sueltas', glyph: 'o', color: '#aaa', walkable: true, work: LOOSE('piedra', 'n', 4) },
+  7: { name: 'plumas',          glyph: "'", color: '#eee', walkable: true, work: LOOSE('pluma', 'g', 3) },
+  8: { name: 'plumas',          glyph: "'", color: '#eee', walkable: true, work: LOOSE('pluma', 'p', 3) },
   z: { name: 'charco turbio',  glyph: '~', color: '#574', walkable: false, fish: true },
   // Construidos (la arena, server/world/arena.js) o excavados (S: montaña picada)
   S: { name: 'suelo de piedra', glyph: '.', color: '#999', walkable: true },

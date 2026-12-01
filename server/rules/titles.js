@@ -21,7 +21,7 @@ export const TIER_AT = [1, 5, 10, 15, 20]; // rango de la habilidad principal pa
 export const STYLES = {
   combatiente: { name: 'combatiente', skills: { cuerpo_a_cuerpo: 2, correr: 0.5 },
     titles: ['Pendenciero', 'Soldado', 'Veterano', 'Campeón', 'Señor de la guerra'] },
-  arquero: { name: 'arquero', skills: { tiro_con_arco: 2, esconderse: 0.5, correr: 0.5 },
+  arquero: { name: 'arquero', skills: { tiro_con_arco: 2, esconderse: 0.5, correr: 0.5, flechero: 0.5 },
     titles: ['Tirador', 'Arquero', 'Ojo de halcón', 'Flecha certera', 'Maestro arquero'] },
   hostigador: { name: 'hostigador', skills: { lanzar: 2, correr: 0.5 },
     titles: ['Lanzapiedras', 'Jabalinero', 'Hostigador', 'Mano certera', 'Maestro lanzador'] },
@@ -43,6 +43,8 @@ export const STYLES = {
     titles: ['Peón', 'Mampostero', 'Albañil', 'Maestro de obras', 'Señor de la piedra'] },
   herrero: { name: 'herrero', skills: { herrero: 2, minero: 0.5 },
     titles: ['Aprendiz de herrero', 'Herrero', 'Forjador', 'Maestro herrero', 'Señor del yunque'] },
+  flechero: { name: 'flechero', skills: { flechero: 2, tiro_con_arco: 0.5 },
+    titles: ['Tallador de astiles', 'Flechero', 'Arquero artesano', 'Maestro flechero', 'Señor del arco'] },
   curtidor: { name: 'curtidor', skills: { curtidor: 2, cazador: 0.5 },
     titles: ['Desollador', 'Curtidor', 'Talabartero', 'Maestro curtidor', 'Señor del cuero'] },
   cazador: { name: 'cazador', skills: { cazador: 2, tiro_con_arco: 0.5, supervivencia: 0.5 },

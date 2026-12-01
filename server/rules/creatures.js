@@ -17,8 +17,11 @@
 //            deja cadáver (meat 0). Dieta `insectivoro`: come lo que no se simula (no pasta ni come carne del suelo).
 //   pez (pesca, fase 2; rasgo `acuatico`): waters = tiles donde vive (con `fish` en world/tiles.js); eats = carnadas
 //            que lo atraen al anzuelo (no `bait`: eso marca a los critters atrapables); fishDc = CD de Pesca al picar; meatItem = lo que da al despiezarlo ('pescado');
-//            hide/bone = piel y hueso al despiezar (si no, los de BUTCHER por tamaño); corpse = [nombre, plural] de su
+//            feathers = plumas al despiezar (aves); hide/bone = piel y hueso al despiezar (si no, los de BUTCHER por tamaño); corpse = [nombre, plural] de su
 //            cadáver (el pez entero) en lugar de "cadáver de …".
+
+// MÁXIMA (regla del usuario): si un animal no existe en D&D 3.5, su ficha sale del más parecido que sí exista (se anota
+// "Adaptado: ficha del …" encima de la entrada).
 
 export const CREATURES = {
   perro: {
@@ -321,6 +324,72 @@ export const CREATURES = {
     cr: 2, treasure: 'ninguno', alignment: 'siempre neutral',
   },
 };
+
+// Aves (armas a distancia): Manual de Monstruos 3.5 (halcón, búho, cuervo, águila). Dan plumas al despiezarlas
+// (`feathers`), para emplumar flechas. ADAPTACIÓN: todavía no hay vuelo. Mientras tanto se mueven por tierra a su
+// velocidad de vuelo y son nadadoras y trepadoras excepcionales (rasgos `nadar` y `trepar`, Nadar/Trepar +16): así
+// cruzan el agua y se suben a los árboles como lo haría un ave volando. Cuando exista el vuelo, esto se reemplaza.
+const bird = (name, article, color, extra) => ({
+  name, article, glyph: 'v', color, perception: 12, traits: ['nadar', 'trepar'],
+  diet: 'carnivoro', temper: 'asustadizo', wary: 5, prey: ['conejo', 'rata'], pack: false, courage: 1, hungerMin: 6, meat: 1,
+  size: 'diminuto', type: 'animal', hd: '1d8', hpAvg: 4, init: 3,
+  ac: { total: 17, size: 2, dex: 3, natural: 2, touch: 15, flat: 14 },
+  bab: 0, grapple: -10,
+  space: 2.5, reach: 0, special: ['visión en la penumbra', 'vuela (adaptado: nada y trepa)'],
+  saves: { fort: 2, ref: 5, vol: 2 },
+  feats: ['Alerta', 'Sutileza con arma'], treasure: 'ninguno', alignment: 'siempre neutral',
+  ...extra,
+  skills: { avistar: 14, escuchar: 2, nadar: 16, trepar: 16, ...extra.skills },
+});
+
+Object.assign(CREATURES, {
+  halcon: bird('halcón', 'el', '#b85', {
+    feathers: 3, speed: { land: 60, swim: 60, climb: 60 }, // vuelo 60 pies
+    attacks: [{ name: 'garras', verb: 'araña', bonus: 5, dmg: '1d4-2', crit: [20, 2], dmgType: 'perforante' }],
+    abilities: { fue: 6, des: 17, con: 10, int: 2, sab: 14, car: 6 },
+    environment: 'bosques, colinas y llanuras templados', organization: 'solitario o pareja', cr: 1 / 3,
+  }),
+  buho: bird('búho', 'el', '#a98', {
+    feathers: 3, speed: { land: 40, swim: 40, climb: 40 }, // vuelo 40 pies
+    attacks: [{ name: 'garras', verb: 'araña', bonus: 5, dmg: '1d4-3', crit: [20, 2], dmgType: 'perforante' }],
+    abilities: { fue: 4, des: 17, con: 10, int: 2, sab: 14, car: 4 },
+    skills: { avistar: 6, escuchar: 14, moverse_sigilosamente: 17 },
+    environment: 'bosques templados', organization: 'solitario', cr: 1 / 4,
+  }),
+  cuervo: bird('cuervo', 'el', '#557', {
+    feathers: 2, diet: 'carronero', prey: [], hd: '1d2', hpAvg: 1, init: 2, speed: { land: 40, swim: 40, climb: 40 }, // vuelo 40 pies
+    ac: { total: 14, size: 2, dex: 2, touch: 14, flat: 12 }, grapple: -13,
+    attacks: [{ name: 'garras', verb: 'picotea', bonus: 4, dmg: '1d2-5', crit: [20, 2], dmgType: 'perforante' }],
+    saves: { fort: 2, ref: 4, vol: 2 }, abilities: { fue: 1, des: 15, con: 10, int: 2, sab: 14, car: 6 },
+    skills: { avistar: 5, escuchar: 3 }, environment: 'bosques templados', organization: 'solitario o bandada', cr: 1 / 6,
+  }),
+  aguila: bird('águila', 'el', '#753', {
+    feathers: 6, size: 'pequeño', hd: '1d8+1', hpAvg: 5, init: 2, speed: { land: 80, swim: 80, climb: 80 }, // vuelo 80 pies
+    ac: { total: 14, size: 1, dex: 2, natural: 1, touch: 13, flat: 12 }, grapple: -4, space: 5,
+    attacks: [{ name: 'garras', verb: 'araña', bonus: 3, dmg: '1d4', crit: [20, 2], dmgType: 'perforante' },
+      { name: 'pico', verb: 'picotea', bonus: -2, dmg: '1d4', crit: [20, 2], dmgType: 'perforante' }],
+    saves: { fort: 3, ref: 4, vol: 2 }, abilities: { fue: 10, des: 15, con: 12, int: 2, sab: 14, car: 6 },
+    environment: 'montañas y llanuras templadas', organization: 'solitario o pareja', cr: 1 / 2,
+  }),
+  // Adaptado (no está en el Manual de Monstruos 3.5; ficha del más parecido: el águila llevada a tamaño Mediano, sin vuelo
+  // ni garras de rapaz): ave corredora de la pradera, sin vuelo. Fácil de cazar: pocos PG, CA baja y no se defiende (huye
+  // en bandada). Da muchas plumas.
+  nandu: {
+    name: 'ñandú', article: 'el', glyph: 'v', color: '#bba', perception: 10, traits: [],
+    diet: 'omnivoro', temper: 'asustadizo', wary: 7, prey: [], pack: true, courage: 1, hungerMin: 4, meat: 2, feathers: 8,
+    size: 'mediano', type: 'animal', hd: '1d8+1', hpAvg: 5, init: 2,
+    speed: { land: 50 },
+    ac: { total: 12, dex: 2, touch: 12, flat: 10 },
+    bab: 0, grapple: 0,
+    attacks: [{ name: 'picotazo', verb: 'picotea', bonus: 0, dmg: '1d3', crit: [20, 2], dmgType: 'perforante' }],
+    space: 5, reach: 5, special: ['visión en la penumbra', 'no vuela'],
+    saves: { fort: 3, ref: 4, vol: 2 },
+    abilities: { fue: 10, des: 15, con: 12, int: 2, sab: 14, car: 6 },
+    skills: { avistar: 10, escuchar: 4 },
+    feats: ['Alerta'], environment: 'praderas templadas', organization: 'bandada (3–8)',
+    cr: 1 / 4, treasure: 'ninguno', alignment: 'siempre neutral',
+  },
+});
 
 // Critters (pesca, fase 1): adaptados (no están en el Manual de Monstruos 3.5), animales Diminutos e inofensivos que
 // huyen de la gente. Aparecen por bioma con su propio cupo (CRITTERS en fauna.js) y se atrapan para carnada chocando contra ellos.

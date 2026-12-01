@@ -35,7 +35,7 @@ function entText(p, catalog) {
 // Lo que se hace en un tile (oficios y si se pisa).
 function tileText(t) {
   const out = [t.name];
-  if (t.work) out.push(`se puede ${t.work.verb} con ${t.work.tool}`);
+  if (t.work) out.push(`se puede ${t.work.verb}${t.work.tool ? ` con ${t.work.tool}` : ' (c)'}`);
   if (t.fish) out.push('se pesca (p)');
   if (!t.walkable) out.push('no se pisa');
   return out.join(', ');

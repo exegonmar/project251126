@@ -49,6 +49,7 @@ export const SKILLS = {
   carpintero:      { name: 'Carpintero', ab: 'int', group: 'Oficios' },    // tablas, muebles, muros de madera (industria, fase 2)
   mampostero:      { name: 'Mampostero', ab: 'int', group: 'Oficios' },    // bloques, muros de piedra, puertas (industria, fase 2)
   herrero:         { name: 'Herrero', ab: 'int', group: 'Oficios' },       // fundir, forjar, joyería (industria, fase 3)
+  flechero:        { name: 'Flechero', ab: 'int', group: 'Oficios' },      // arcos, ballesta, flechas y virotes (Artesanía de arcos 3.5)
 };
 // Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
 // lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).
@@ -123,5 +124,10 @@ export const ARCHETYPES = {
   herrero: {
     name: 'Herrero', text: 'martillo, cincel, maza ligera y armadura de cuero; sabe fundir y forjar metal',
     order: ['int', 'fue', 'con', 'des', 'sab', 'car'], kit: ['martillo', 'cincel', 'maza_ligera', 'cuero'], skills: ['herrero'],
+  },
+  // Armas a distancia: arco corto para cazar aves (plumas) y cuchillo para tallar; el arco es marcial (−4 sin rango).
+  flechero: {
+    name: 'Flechero', text: 'arco corto, flechas, cuchillo de cazador, plumas y armadura de cuero; sabe hacer arcos y flechas',
+    order: ['int', 'des', 'sab', 'con', 'fue', 'car'], kit: ['arco_corto', 'flechas', 'cuchillo_de_cazador', ['pluma', 10], 'cuero'], skills: ['flechero'],
   },
 };

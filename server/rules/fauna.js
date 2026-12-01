@@ -7,16 +7,17 @@ import { B } from '../world/generate.js';
 
 const f = (kind, weight, group = [1, 1], near) => ({ kind, weight, group, ...(near ? { near } : {}) });
 
+// Aves (armas a distancia): halcón, búho, cuervo y águila con peso bajo; dan plumas para las flechas.
 export const FAUNA = {
-  [B.FOREST]: [f('ciervo', 4, [2, 4]), f('conejo', 4, [1, 3]), f('jabali', 2), f('lobo', 1, [2, 4]), f('oso', 1), f('serpiente', 1), f('rata', 1, [2, 4])],
-  [B.TAIGA]: [f('ciervo', 3, [2, 4]), f('conejo', 3), f('lobo', 2, [3, 5]), f('oso', 1)],
-  [B.TUNDRA]: [f('conejo', 3), f('lobo', 2, [2, 4]), f('oso_polar', 1), f('ciervo', 2, [2, 5])],
+  [B.FOREST]: [f('ciervo', 4, [2, 4]), f('conejo', 4, [1, 3]), f('jabali', 2), f('lobo', 1, [2, 4]), f('oso', 1), f('serpiente', 1), f('rata', 1, [2, 4]), f('buho', 1), f('cuervo', 1, [1, 3]), f('halcon', 1)],
+  [B.TAIGA]: [f('ciervo', 3, [2, 4]), f('conejo', 3), f('lobo', 2, [3, 5]), f('oso', 1), f('buho', 1), f('cuervo', 1, [1, 3])],
+  [B.TUNDRA]: [f('conejo', 3), f('lobo', 2, [2, 4]), f('oso_polar', 1), f('ciervo', 2, [2, 5]), f('cuervo', 1, [1, 3])],
   [B.GLACIER]: [f('oso_polar', 1)],
-  [B.GRASS]: [f('conejo', 4, [1, 3]), f('caballo', 3, [3, 6]), f('bisonte', 2, [3, 6]), f('ciervo', 2), f('perro', 1, [3, 6]), f('serpiente', 1)],
-  [B.SAVANNA]: [f('caballo', 3, [3, 6]), f('bisonte', 2, [3, 5]), f('leon', 1, [2, 4]), f('hiena', 2, [3, 5]), f('serpiente', 1)],
-  [B.DESERT]: [f('camello', 2, [1, 3]), f('serpiente', 3), f('hiena', 1, [2, 3]), f('rata', 1)],
+  [B.GRASS]: [f('conejo', 4, [1, 3]), f('caballo', 3, [3, 6]), f('bisonte', 2, [3, 6]), f('ciervo', 2), f('perro', 1, [3, 6]), f('serpiente', 1), f('halcon', 1), f('aguila', 1), f('nandu', 2, [3, 6])],
+  [B.SAVANNA]: [f('caballo', 3, [3, 6]), f('bisonte', 2, [3, 5]), f('leon', 1, [2, 4]), f('hiena', 2, [3, 5]), f('serpiente', 1), f('aguila', 1), f('halcon', 1)],
+  [B.DESERT]: [f('camello', 2, [1, 3]), f('serpiente', 3), f('hiena', 1, [2, 3]), f('rata', 1), f('halcon', 1)],
   [B.SWAMP]: [f('cocodrilo', 2), f('serpiente', 3), f('rata', 2, [2, 5]), f('jabali', 1)],
-  [B.PASS]: [f('lobo', 1, [2, 3]), f('oso', 1), f('conejo', 2)],
+  [B.PASS]: [f('lobo', 1, [2, 3]), f('oso', 1), f('conejo', 2), f('aguila', 1)],
 };
 
 // Critters (pesca, fase 1): bichos diminutos que se atrapan para carnada. Tabla aparte con su propio cupo, en la

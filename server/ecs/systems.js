@@ -29,7 +29,7 @@ import { RECIPES, REST_R, REST_MULT, CRAFT_R } from '../rules/recipes.js';
 import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, FAUNA_R, SPAWN_MIN, SPAWN_MAX, SPAWN_MS, DESPAWN_R, DESPAWN_MS, SAFE_R, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
-  BAIT, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
+  BAIT, FIND, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
 } from '../rules/fishing.js';
 import { BIOME_NAMES } from '../world/generate.js';
 
@@ -482,7 +482,7 @@ export function rangedAttack(world, a, tx, ty, shot, now) {
     events.push({ type: 'missile', a, weapon: shot.weapon.name, ...fx });
     return { events, land, broke: false };
   }
-  const p = dnd.rangedProfile(Actor.stats[a], gear(world, a), shot.weapon, shot.mode, dist(a, b));
+  const p = dnd.rangedProfile(Actor.stats[a], gear(world, a), shot.weapon, shot.mode, dist(a, b), shot.mode === 'fire' ? look : null);
   // Disparar a alguien trabado en cuerpo a cuerpo con otro: −4 (D&D 3.5).
   const engaged = [...world.occupancy.values()].some((o) => o !== a && o !== b && targetable(world, o) && dist(o, b) <= 1);
   if (engaged) p.atk -= 4;
@@ -1688,7 +1688,7 @@ export function workSystem(world, now) {
       events.push({
         type: 'butcher', a: eid, aName: label(world, eid), tile, ok, ...check, pile: pileAt(world, x, y), corpseId: w.corpse.id,
         px: Position.x[eid], py: Position.y[eid],
-        yields: { [c.meatItem ?? 'carne']: ok ? c.meat : Math.floor(c.meat / 2), piel: ok ? (c.hide ?? b.hide) : 0, hueso: c.bone ?? b.bone },
+        yields: { [c.meatItem ?? 'carne']: ok ? c.meat : Math.floor(c.meat / 2), piel: ok ? (c.hide ?? b.hide) : 0, hueso: c.bone ?? b.bone, pluma: c.feathers ?? 0 },
       });
       continue;
     }
@@ -1704,6 +1704,7 @@ export function workSystem(world, now) {
     events.push({
       type: 'harvest', a: eid, aName: label(world, eid), verb: w.verb, tile, x, y, ...check, siege: !!w.siege, at: [x, y],
       item: Array.isArray(w.item) ? weighted(w.item) : w.item, qty: w.qty, into: spent ? w.into : null, px: Position.x[eid], py: Position.y[eid],
+      ...(spent && w.regrow && !w.siege ? { regrow: { from: tileAt(x, y), ms: w.regrow } } : {}), // rebrote (game.js, regrowth)
     });
   }
   return events;
@@ -1734,9 +1735,9 @@ function search(world, eid, x, y) {
     events.unshift({ type: 'forage', a: eid, tile, item: null, at, private: true });
     return events;
   }
-  const dc = BAIT[pick].dc, bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'buscar'), roll = dnd.d20(), ok = roll + bonus >= dc;
+  const dc = BAIT[pick]?.dc ?? FIND[pick], bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'buscar'), roll = dnd.d20(), ok = roll + bonus >= dc;
   trainSkill(world, eid, 'buscar', dnd.rollXp(dc - bonus, ok), events);
-  events.unshift({ type: 'forage', a: eid, tile, item: ok ? pick : null, missed: ok ? null : pick, roll, bonus, dc, at, private: true });
+  events.unshift({ type: 'forage', a: eid, tile, item: ok ? pick : null, missed: ok ? null : pick, live: !!BAIT[pick], roll, bonus, dc, at, private: true });
   return events;
 }
 
@@ -1793,7 +1794,7 @@ export function survey(world, eid, pop, now) {
     const rows = [...(FAUNA[b] ?? []), ...(CRITTERS[b] ?? []), ...fish].filter((r) => !r.near || nearTile(x, y, r.near, SURVEY_R));
     life = [...new Set(rows.map((r) => r.kind))].filter((k) => a?.K[k])
       .map((k) => [CREATURES[k].name, abundance(a.n[k] / a.K[k])]);
-    bait = [...new Set(forageList(tileAt, x, y).map(([k]) => k).filter(Boolean))].map((k) => BAIT[k].plural);
+    bait = [...new Set(forageList(tileAt, x, y).map(([k]) => k).filter((k) => BAIT[k]))].map((k) => BAIT[k].plural);
   }
   events.unshift({
     type: 'survey', a: eid, biome: b == null ? null : BIOME_NAMES[b], waters: [...waters], ok, roll, bonus, dc: SURVEY_DC, life, bait, private: true,

@@ -361,19 +361,21 @@ export function characterProfile(s, eq) {
 // objeto arrojado (Lanzar). tiles = distancia al objetivo en casillas. Ataque = rangos de la habilidad + Des,
 // −2 por incremento completo de distancia, −4 con un objeto improvisado (1d4) o un arma marcial sin rangos,
 // penalizadores de armadura sin competencia.
-export function rangedProfile(s, eq, w, mode, tiles) {
+// ammo: la munición disparada (modo fire), con ammoAtk/ammoDmg según su material (items.js).
+export function rangedProfile(s, eq, w, mode, tiles, ammo = null) {
   const base = characterProfile(s, eq); // ya ajusta por el entrenamiento: no ajustar dos veces
   eq = fitted(s, eq);
   const improvised = isImprovised(w, mode);
   const skill = weaponSkill(mode), str = mod(eff(s, 'fue'));
   let atk = ranks(s, skill) + mod(eff(s, 'des')) - 2 * Math.floor((tiles - 1) / rangeIncrement(w, mode));
   if (improvised || untrained(s, w, skill)) atk -= 4;
-  if (!improvised) atk += w.mwAtk ?? 0; // arma de acero: obra maestra
+  if (!improvised) atk += w.mwAtk ?? 0; // arma de acero: obra maestra (el arco rústico, −1)
+  atk += ammo?.ammoAtk ?? 0;            // munición: madera −2, piedra/hueso −1, acero +1
   if (base.missing.armor) atk += eq.armor.penalty;
   if (base.missing.shield) atk += eq.shield.penalty;
   const strDmg = w.strDmg === 'none' ? 0 : w.strDmg === 'penalty' ? Math.min(0, str) : str;
   return {
-    atk, skill, dmg: withBonus(improvised ? '1d4' : w.dmg, strDmg), crit: improvised ? [20, 2] : w.crit,
+    atk, skill, dmg: withBonus(improvised ? '1d4' : ammo?.ammoDmg ?? w.dmg, strDmg), crit: improvised ? [20, 2] : w.crit,
     weapon: w.name, verb: null, missing: {},
   };
 }

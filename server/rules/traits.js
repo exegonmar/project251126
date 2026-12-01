@@ -30,8 +30,7 @@ export const TRAITS = {
 };
 export const hasTrait = (creature, key) => !!creature.traits?.includes(key);
 
-// Tiempo de juego para venenos, enfermedades y curación de características: 1 "día" = 5 min reales.
-export const DAY_MS = 5 * 60_000;
+export { DAY_MS } from './time.js'; // tiempo de juego: rules/time.js
 export const ABILITY_HEAL_FIRE = 5; // junto a la fogata se recuperan las características 5 veces más rápido
 
 // Agua que se puede nadar (CD de Nadar por tile; la lava no) y árboles que se pueden trepar (CD de Trepar).

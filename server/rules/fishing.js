@@ -20,20 +20,27 @@ export const BAIT = {
 export const SEA = new Set(['w']);
 export const FRESH = new Set(['l', 'r', 'a', 'v', 'z']);
 
-// Qué se puede encontrar inspeccionando: [carnada | null (nada), peso]. Por tile (cada bioma tiene los suyos:
+// Materiales que también se encuentran inspeccionando (armas a distancia), con su CD de Buscar: plumas entre la hierba y
+// bajo los árboles, ramas (un tronco) bajo los árboles, piedras en el suelo pelado. Pocos: peso bajo en FORAGE.
+export const FIND = { pluma: 12, tronco: 10, piedra: 6 };
+
+// Qué se puede encontrar inspeccionando: [carnada | material de FIND | null (nada), peso]. Por tile (cada bioma tiene los suyos:
 // el pantano barro y juncos, el bosque hierba y árboles…); en la orilla, la lista de su agua. Sin fila: nada
 // (arena del desierto, nieve, hielo, roca, ceniza).
 export const FORAGE = {
-  g: [['gusano', 5], ['caracol', 2], [null, 3]],             // hierba (bosque)
-  p: [['gusano', 4], ['mariposa', 1], [null, 4]],            // pasto (pradera)
+  g: [['gusano', 5], ['caracol', 2], ['pluma', 1], [null, 3]],             // hierba (bosque)
+  p: [['gusano', 4], ['mariposa', 1], ['pluma', 1], [null, 4]],            // pasto (pradera)
   f: [['mariposa', 3], ['gusano', 2], [null, 3]],            // flores
-  y: [['gusano', 1], ['mosca', 1], [null, 6]],               // pasto seco (sabana)
+  y: [['gusano', 1], ['mosca', 1], ['piedra', 1], [null, 6]],               // pasto seco (sabana)
   j: [['gusano', 3], ['caracol', 3], [null, 3]],             // musgo (taiga)
-  t: [['caracol', 2], ['mosca', 1], [null, 4]],              // árbol (corteza)
-  A: [['caracol', 1], [null, 4]],                            // conífera
-  q: [['mosca', 1], [null, 5]],                              // acacia
+  t: [['caracol', 2], ['mosca', 1], ['tronco', 1], ['pluma', 1], [null, 4]],              // árbol (corteza)
+  A: [['caracol', 1], ['tronco', 1], ['pluma', 1], [null, 4]],                            // conífera
+  q: [['mosca', 1], ['tronco', 1], [null, 5]],                              // acacia
   b: [['gusano', 5], ['caracol', 2], ['rana', 1], [null, 2]], // barro (pantano)
   u: [['caracol', 3], ['rana', 3], ['mosca', 2], [null, 2]],  // juncos
+  s: [['piedra', 1], [null, 6]],                             // arena
+  x: [['piedra', 2], [null, 4]],                             // paso / tierra
+  n: [['piedra', 1], [null, 6]],                             // nieve
 };
 export const SHORE_SEA = [['mejillon', 4], ['cangrejo', 3], ['camaron', 2], [null, 2]];
 export const SHORE_FRESH = [['camaron', 3], ['caracol', 2], ['rana', 2], ['gusano', 2], [null, 2]];

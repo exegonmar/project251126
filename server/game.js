@@ -220,6 +220,11 @@ function harvest(ev) {
     setOwner(ev.x, ev.y, null);           // lo desmontado o derribado ya no es de nadie
     changeTile(ev.x, ev.y, ev.into);
   }
+  if (ev.regrow) { // rebrote: vuelve a ser `from` dentro de `ms` (regrowth)
+    const at = Date.now() + ev.regrow.ms;
+    regrow.set(`${ev.x},${ev.y}`, { tile: ev.regrow.from, into: ev.into, at });
+    db.setRegrow(ev.x, ev.y, ev.regrow.from, ev.into, at);
+  }
   if (!ev.item) return; // derribar lo de otro no deja nada
   const { px: x, py: y, item: base, qty } = ev;
   addToPile(world, x, y, [{ id: db.createItem(null, base, { x, y, qty }), base, qty }]);
@@ -713,6 +718,26 @@ function eatMeal(eid, meal, now, events) {
   world.dirtySelf.add(eid);
 }
 
+// Rebrote (genérico, campo `regrow` del `work` de un tile): "x,y" → {tile, into, at}, en la tabla `regrow`. Cada 10 s
+// vuelve lo vencido si la casilla sigue siendo `into` (si no, se olvida: se construyó o cambió encima); si el tile que
+// vuelve no se pisa (un árbol), espera a que no haya nadie ni montón encima.
+const regrow = new Map();
+let regrowAt = 0;
+function regrowth(now) {
+  if (now < regrowAt) return;
+  regrowAt = now + 10_000;
+  for (const [k, r] of regrow) {
+    if (now < r.at) continue;
+    const [x, y] = k.split(',').map(Number);
+    if (tileAt(x, y) === r.into) {
+      if (!TILES[r.tile].walkable && (world.occupancy.has(k) || world.piles.has(k))) continue; // ocupada: más tarde
+      changeTile(x, y, r.tile);
+    }
+    regrow.delete(k);
+    db.deleteRegrow(x, y);
+  }
+}
+
 // Fogatas vencidas → ceniza (quien descansaba deja de hacerlo en regenSystem).
 function burnOut(now) {
   for (const [k, until] of fires) {
@@ -1156,12 +1181,13 @@ const HANDLERS = {
     handleEvents([r]);
   },
 
-  // Disparar el arma a distancia empuñada con la primera pila de su munición.
+  // Disparar el arma a distancia empuñada con la munición elegida (`ammo`, id; desde su ficha) o la primera pila de su tipo.
   fire(eid, msg) {
     if (!canHandle(eid) || !notRunning(eid)) return;
     const items = Inventory.items[eid], w = equipped(items).weapon;
     if (!w?.ammo) return log(eid, 'warn', 'No empuñas un arma a distancia (arco, ballesta u honda).');
-    const ammo = items.find((i) => ITEMS[i.base].cat === 'municion' && ITEMS[i.base].ammo === w.ammo);
+    const fits = (i) => ITEMS[i.base].cat === 'municion' && ITEMS[i.base].ammo === w.ammo;
+    const ammo = items.find((i) => i.id === msg.ammo && fits(i)) ?? items.find(fits);
     if (!ammo) return log(eid, 'warn', `No tienes munición para ${w.name}.`);
     launch(eid, msg, 'fire', w, ammo);
   },
@@ -1200,6 +1226,7 @@ function tick() {
   events.push(...regenSystem(world, now), ...fatigueSystem(world, now), ...conditionSystem(world, now), ...toxinSystem(world, now));
   burnOut(now);
   rot(now);
+  regrowth(now);
   camp(now);
 
   const movedPlayers = moved.filter((e) => hasComponent(world, e, Player));
@@ -1229,6 +1256,7 @@ export function startLoop() {
   for (const f of db.loadFires()) fires.set(`${f.x},${f.y}`, f.until); // las vencidas se apagan en el primer tick
   for (const t of db.loadTraps()) traps.set(`${t.x},${t.y}`, { kind: t.kind, under: t.under, since: t.since });
   for (const b of db.loadBuilds()) world.builds.set(`${b.x},${b.y}`, b.owner); // dueños de lo construido
+  for (const r of db.loadRegrow()) regrow.set(`${r.x},${r.y}`, { tile: r.tile, into: r.spent, at: r.at }); // rebrotes pendientes
   world.dirty.clear();
   setInterval(tick, TICK_MS);
 }

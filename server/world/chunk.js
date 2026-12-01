@@ -31,6 +31,26 @@ function vein(t, x, y, seed) {
   return t;
 }
 
+// Objetos sueltos a la vista (armas a distancia): sobre el suelo base de un bioma, muy pocas casillas tienen ramas,
+// piedras o plumas (tiles 1–8 de world/tiles.js, se recogen con c). Suelo → [[tile, probabilidad], …].
+const LOOSE = {
+  g: [['1', 0.006], ['7', 0.002]], // hierba (bosque): ramas, plumas
+  j: [['2', 0.006]],               // musgo (taiga): ramas
+  y: [['3', 0.004]],               // pasto seco (sabana): ramas
+  p: [['8', 0.002]],               // pasto (pradera): plumas
+  x: [['4', 0.01]],                // paso de montaña: piedras
+  s: [['5', 0.003]],               // arena: piedras
+  n: [['6', 0.003]],               // nieve: piedras
+};
+function loose(t, x, y, seed) {
+  let r = hash2(x, y, seed + 9900);
+  for (const [id, p] of LOOSE[t] ?? []) {
+    if (r < p) return id;
+    r -= p;
+  }
+  return t;
+}
+
 const key = (cx, cy) => cy * 65536 + cx;
 
 // Índice por chunk de los segmentos de río y los vados (se arma al cargar el mundo).
@@ -84,6 +104,7 @@ export function generateChunk(ctx, cx, cy) {
       const biome = macro[my * mw + mx];
       const [base, deco, prob] = LOOK.get(biome);
       let t = deco && hash2(x, y, seed + 3000) < prob ? deco : base;
+      if (t === base) t = loose(t, x, y, seed);
       if (biome === B.SWAMP && fbm(x / 6, y / 6, seed + 9300, 2) > 0.68) t = 'z'; // charcos turbios
 
       // Ríos: distancia al segmento más cercano menos su medio ancho.
