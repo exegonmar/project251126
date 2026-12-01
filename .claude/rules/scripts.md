@@ -12,3 +12,8 @@ paths:
 - Los scripts que sirven una página la abren con `open`/`xdg-open`/`start` (mismo patrón en `viewer.js` y `arena.js`).
 - `data/` y `backups/` nunca van a git.
 - `db.js role [usuario rol]`: cambia `users.role` (jugador, mod, admin) o lista mods y admins; exige que el servidor ya haya migrado la columna. Vale desde el próximo inicio de sesión.
+
+## Trampas (movidas de CLAUDE.md: solo se cargan al tocar esta área)
+- `scripts/db.js` no importa `server/db.js` porque ese módulo abre la base al cargarse (y `restore` la reemplaza).
+- El visor (`scripts/viewer.js`) es de solo lectura: nunca llamar a `saveChunk`/`saveWorld` desde ahí.
+- `db.js` y `map.js` leen `DB_FILE`/`ARENA` al cargarse: `scripts/arena.js` los pone antes de un `import()` dinámico.

@@ -28,3 +28,9 @@ paths:
 - Industria, fase 3: estaciones `Y` (horno de fundición) y `Z` (fragua), construidas; no van en `LOOK`.
 - **Sueltos** (armas a distancia): `LOOSE` en `chunk.js` pone, sobre el suelo base de cada bioma (no sobre la decoración), muy pocas ramas (`1` hierba, `2` musgo, `3` pasto seco), piedras (`4` paso, `5` arena, `6` nieve) y plumas (`7` hierba, `8` pasto) con `hash2` (seed + 9900). Un id por suelo de debajo (su `work.into`). Cambiar la tabla exige `npm run generate`.
 - Los sueltos rebrotan (`regrow` en su `work`, tiles.js) sin tocar el generador: el rebrote vive en la tabla `regrow`, que `npm run generate` borra.
+
+## Ids de tile (byte del chunk: ASCII de 1 carácter)
+- **Usados** (64): todas las letras `a`–`z` y `A`–`Z`, los dígitos `0`–`9` (`1`–`8` sueltos, `9`/`0` tranquera) y `#` (cerca) y `$` (comedero).
+- **Libres**: `! % & ( ) * + , - . / : ; < = > ? @ [ ] ^ _ { | } ~`. Evitar `"`, `'`, `\` y la comilla invertida (piden escapar la clave en JS y en el SQL del esquema) y el espacio.
+- Un tile nuevo: elegir de los libres, sacarlo de esta lista y agregarlo a "Usados" en el mismo cambio. El id no es el glifo: el glifo se elige aparte (`glyph`).
+
