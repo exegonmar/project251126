@@ -14,6 +14,23 @@ export const LOOK = new Map([
   [B.DESERT, ['s', 'c', 0.02]], [B.SWAMP, ['b', 'u', 0.20]],
 ]);
 
+// Vetas (industria, fase 1): dentro de la montaña (m) y la cumbre (K), manchas de ruido por mineral. La primera fila
+// que cumple gana (lo raro primero). [tile, seed, escala (m), umbral en la montaña, umbral en la cumbre (null = no hay)].
+const VEINS = [
+  ['J', 9700, 4, null, 0.83],  // gemas: solo en las cumbres, muy raras
+  ['G', 9600, 5, 0.84, 0.80],  // oro: raro, más en las cumbres
+  ['I', 9500, 7, 0.76, 0.78],  // hierro
+  ['d', 9400, 7, 0.77, 0.80],  // cobre
+  ['k', 9800, 9, 0.72, 0.78],  // carbón: el más común, menos en la cumbre
+];
+function vein(t, x, y, seed) {
+  for (const [id, s, scale, inM, inK] of VEINS) {
+    const th = t === 'm' ? inM : inK;
+    if (th !== null && fbm(x / scale, y / scale, seed + s, 2) > th) return id;
+  }
+  return t;
+}
+
 const key = (cx, cy) => cy * 65536 + cx;
 
 // Índice por chunk de los segmentos de río y los vados (se arma al cargar el mundo).
@@ -85,6 +102,7 @@ export function generateChunk(ctx, cx, cy) {
         t = 'x'; // garganta: orillas caminables
       }
 
+      if (t === 'm' || t === 'K') t = vein(t, x, y, seed);
       if (vols.some(([vx, vy, r]) => (px - vx) ** 2 + (py - vy) ** 2 <= r * r)) t = 'L';
       out[ly * CHUNK + lx] = t.charCodeAt(0);
     }

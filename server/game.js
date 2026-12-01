@@ -10,15 +10,15 @@ import {
   isOccupied, updateVision, raiseAbility, toggleLock,
   perceives, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
   startWork, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
-  conditionSystem, toxinSystem, inTree, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
+  conditionSystem, toxinSystem, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
 } from './ecs/systems.js';
 import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, CHUNK, ARENA } from './world/map.js';
 import { TILES } from './world/tiles.js';
-import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool } from './rules/items.js';
+import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches } from './rules/items.js';
 import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, ROUND_MS, ABILITIES, canRun } from './rules/dnd.js';
 import { limits, fatigueState } from './rules/load.js';
 import { ARCHETYPES, SKILLS } from './rules/progression.js';
-import { RECIPES, FIRE_MS } from './rules/recipes.js';
+import { RECIPES, FIRE_MS, recipeTab, TABS } from './rules/recipes.js';
 import { TRAPS } from './rules/fishing.js';
 import { CREATURES } from './rules/creatures.js';
 import * as ecology from './ecology.js';
@@ -36,7 +36,7 @@ const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 
 const world = createWorld({
-  occupancy: new Map(), vision: new Map(), piles: new Map(), spotted: new Map(), study: new Map(), nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
+  occupancy: new Map(), vision: new Map(), piles: new Map(), builds: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
 });
 const sockets = new Map(); // eid -> ws
 const byUser = new Map();  // userId -> eid
@@ -47,6 +47,10 @@ const muted = new Map();   // userId -> hasta cuándo no puede chatear (ms; /sil
 const rotting = new Map(); // id de objeto perecedero (suelo o inventario) -> cuándo se creó (items.born, ms)
 const fires = new Map();   // "x,y" -> hasta cuándo arde la fogata (copia en memoria de la tabla `fires`)
 const traps = new Map();   // "x,y" -> {kind, under, since}: trampas tendidas (copia en memoria de la tabla `traps`, pesca fase 3)
+// Cofres (industria, fase 2): "x,y" -> [{id, base, qty}]. En la DB son objetos del suelo (owner NULL) en la casilla del cofre:
+// al arrancar, los que caen sobre un tile con `chest` vienen aquí en vez de a un montón.
+const chests = world.chests; // también lo leen los sistemas (fabricar con lo cercano)
+const CHEST_MAX = 30;      // filas (objetos o pilas) por cofre
 
 function send(ws, msg) {
   if (ws?.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
@@ -211,7 +215,12 @@ function butcher(ev) {
 
 // Un trabajo terminado (workSystem): el tile cambia y lo obtenido cae a los pies del jugador.
 function harvest(ev) {
-  if (ev.into) changeTile(ev.x, ev.y, ev.into);
+  if (ev.into) {
+    spillChest(ev.x, ev.y, ev.px, ev.py); // desmontar un cofre vuelca lo que tenía a los pies
+    setOwner(ev.x, ev.y, null);           // lo desmontado o derribado ya no es de nadie
+    changeTile(ev.x, ev.y, ev.into);
+  }
+  if (!ev.item) return; // derribar lo de otro no deja nada
   const { px: x, py: y, item: base, qty } = ev;
   addToPile(world, x, y, [{ id: db.createItem(null, base, { x, y, qty }), base, qty }]);
 }
@@ -277,6 +286,12 @@ const FLASH = {
   cast: () => 'splash',
   fishCatch: () => 'found',
   fishLost: () => 'miss',
+  // Industria, fase 2: derribar lo de otro hace ruido (destello en la casilla al empezar y al caer).
+  workStart: (ev) => (ev.siege ? 'hit' : null),
+  harvest: (ev) => (ev.siege ? 'hit' : null),
+  // Industria: fabricar terminado (destello en la estación o la casilla donde se colocó, `at`).
+  craft: () => 'found',
+  craftFail: () => 'miss',
 };
 
 function handleEvents(events) {
@@ -314,6 +329,8 @@ function handleEvents(events) {
     else if (ev.type === 'catch') caught(ev, now);
     else if (ev.type === 'fishCatch' || ev.type === 'fishLost') fished(ev, now);
     else if (ev.type === 'trapCheck') checkTrap(ev, now);
+    else if (ev.type === 'craft' || ev.type === 'craftFail') crafted(ev);
+    else if (ev.type === 'door' && TILES[tileAt(ev.x, ev.y)]?.door) changeTile(ev.x, ev.y, ev.into); // chocar abre la puerta
     if (['forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'harvest', 'butcher', 'meal', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
       for (const e of [ev.a, ev.b]) {
         if (e >= 0 && entityExists(world, e) && hasComponent(world, e, Player)) db.saveStats(Player.userId[e], Actor.stats[e]);
@@ -374,7 +391,12 @@ export function joinPlayer(ws, user) {
   send(ws, {
     t: 'init', selfId: Net.id[eid], width: gameMap.width, height: gameMap.height,
     chunk: CHUNK, keep: KEEP_R, fov: FOV_RADIUS, tileset: TILES, items: ITEMS, arena: ARENA,
-    recipes: Object.entries(RECIPES).map(([key, r]) => ({ key, name: r.name, needs: r.needs, place: !!r.place, fire: !!r.fire, skill: SKILLS[r.skill].name, on: r.on ?? null })),
+    recipes: Object.entries(RECIPES).map(([key, r]) => ({
+      key, name: r.name, needs: r.needs, place: !!r.place, fire: !!r.fire, skill: SKILLS[r.skill].name, skillKey: r.skill, on: r.on ?? null,
+      rank: r.rank ?? 0, tool: r.tool ?? null, station: r.station ?? null, stationName: r.station?.map((id) => TILES[id].name).join(' o ') ?? null,
+      tab: recipeTab(r), dc: r.dc, item: r.item ?? null, verb: r.verb ?? 'fabricar', // menús de construir/fabricar (fase 4)
+    })),
+    tabs: TABS,
     ents: [entView(eid)],
   });
   sendSelf(eid);
@@ -457,12 +479,13 @@ function launchOne(eid, it, { x, y }, broke) {
 }
 
 // Gasta materiales del inventario: needs = {objeto: cantidad} (ya se comprobó que alcanzan). Baja la cantidad
-// de las pilas o borra la fila cuando se acaba.
+// de las pilas o borra la fila cuando se acaba. Un grupo (`tronco`) gasta primero el objeto exacto y luego los de su grupo.
 function consume(eid, needs) {
   const inv = Inventory.items[eid];
   for (const [base, n] of Object.entries(needs)) {
     let left = n;
-    for (const it of inv.filter((i) => i.base === base)) {
+    const mine = inv.filter((i) => matches(i.base, base)).sort((a, b) => (b.base === base) - (a.base === base));
+    for (const it of mine) {
       const take = Math.min(left, it.qty);
       it.qty -= take;
       left -= take;
@@ -489,12 +512,95 @@ function giveOrDrop(eid, base, qty) {
   log(eid, 'warn', `No te cabe: ${itemName(base, qty)} queda a tus pies.`);
 }
 
+// Gasta materiales para fabricar (industria, fase 4): del inventario y, si no alcanza, de los montones y cofres cercanos
+// (craftSources: a la vista a ≤ CRAFT_R). En cada fuente, primero el objeto exacto y luego los de su grupo.
+function consumeNear(eid, needs) {
+  const left = { ...needs };
+  for (const src of craftSources(world, eid)) {
+    for (const [need, n] of Object.entries(left)) {
+      if (!n) continue;
+      const mine = src.items.filter((i) => i.qty > 0 && matches(i.base, need)).sort((a, b) => (b.base === need) - (a.base === need));
+      for (const it of mine) {
+        const take = Math.min(left[need], it.qty);
+        it.qty -= take;
+        left[need] -= take;
+        if (it.qty > 0) db.setQty(it.id, it.qty);
+        else {
+          db.deleteItem(it.id);
+          if (src.pile !== undefined) takeFromPile(world, src.pile, [it.id]);
+          else src.items.splice(src.items.indexOf(it), 1); // inventario o cofre
+        }
+        if (!left[need]) break;
+      }
+    }
+    if (src.pile !== undefined) {
+      if (!Pile.items[src.pile].length) despawn(src.pile);
+      else updatePileLook(world, src.pile);
+    }
+  }
+  world.dirtySelf.add(eid);
+}
+
+// Fabricación terminada (finishCraft en systems.js): gasta lo que toca y da el objeto o coloca el tile.
+function crafted(ev) {
+  if (!entityExists(world, ev.a) || !hasComponent(world, ev.a, Player)) return;
+  consumeNear(ev.a, ev.spend);
+  if (ev.type !== 'craft') return;
+  if (ev.item) giveOrDrop(ev.a, ev.item, ev.qty);
+  if (ev.place) place(ev.place.x, ev.place.y, ev.place.id, Player.userId[ev.a]);
+}
+
 // Coloca el tile `id` en (x, y) por la vía que le toca: la fogata se enciende (tabla fires), una trampa se tiende (tabla
 // traps, recuerda el agua de debajo) y el resto cambia sin más. La usan fabricar (place) y el comando /colocar.
-function place(x, y, id) {
+// owner = id de usuario de quien lo construye (fabricar); /colocar no le pone dueño.
+function place(x, y, id, owner = null) {
+  if (!TILES[id].chest) spillChest(x, y, x, y); // /colocar encima de un cofre: lo que tenía queda en el suelo
+  else chestAt(x, y);
+  setOwner(x, y, TILES[id].work?.built ? owner : null);
   if (id === 'F') lightFire(x, y);
   else if (TILES[id].trap) setTrap(x, y, id);
   else changeTile(x, y, id);
+}
+
+// Dueño de lo construido en (x, y) (world.builds + tabla `builds`); null = de nadie.
+function setOwner(x, y, owner) {
+  const k = `${x},${y}`;
+  if (owner === null) {
+    if (world.builds.delete(k)) db.deleteBuild(x, y);
+    return;
+  }
+  world.builds.set(k, owner);
+  db.setBuild(x, y, owner);
+}
+
+// Contenido del cofre de (x, y) (lo crea vacío si no existía).
+function chestAt(x, y) {
+  const k = `${x},${y}`;
+  if (!chests.has(k)) chests.set(k, []);
+  return chests.get(k);
+}
+
+// Si había un cofre en (x, y), su contenido pasa a un montón en (tx, ty) y el cofre deja de existir.
+function spillChest(x, y, tx, ty) {
+  const list = chests.get(`${x},${y}`);
+  if (!list) return;
+  chests.delete(`${x},${y}`);
+  if (!list.length) return;
+  db.groundItems(list.map((i) => i.id), tx, ty);
+  addToPile(world, tx, ty, list);
+}
+
+// Manda el contenido del cofre de la casilla vecina (dx, dy) (ventana del cofre del cliente).
+function sendChest(eid, dx, dy) {
+  const x = Position.x[eid] + dx, y = Position.y[eid] + dy;
+  send(sockets.get(eid), { t: 'chest', dx, dy, items: chestAt(x, y).map(({ id, base, qty }) => ({ id, base, qty })), max: CHEST_MAX });
+}
+
+// Casilla vecina {dx, dy} de un mensaje con un cofre, o null (con aviso).
+function chestDir(eid, msg) {
+  const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
+  if (!TILES[tileAt(Position.x[eid] + dx, Position.y[eid] + dy)]?.chest) return log(eid, 'warn', 'Ahí no hay ningún cofre.'), null;
+  return { dx, dy };
 }
 
 // Tiende la trampa `kind` (tile N/H) en (x, y): guarda el agua que tapa para devolverla al revisarla.
@@ -561,6 +667,13 @@ function rot(now) {
     for (const it of gone) db.deleteItem(it.id);
     log(eid, 'warn', `Se te pudre: ${names(gone)}.`);
     world.dirtySelf.add(eid);
+  }
+  for (const [k, list] of chests) { // lo guardado en un cofre también se pudre
+    for (const it of list) if (ITEMS[it.base]?.rotMin) seen.add(it.id);
+    const gone = list.filter((it) => rotten(it, now));
+    if (!gone.length) continue;
+    chests.set(k, list.filter((it) => !gone.includes(it)));
+    for (const it of gone) db.deleteItem(it.id);
   }
   for (const id of rotting.keys()) if (!seen.has(id)) rotting.delete(id); // comido, gastado o borrado
 }
@@ -951,12 +1064,88 @@ const HANDLERS = {
     if (RECIPES[msg.key].place && !dx && !dy) return;
     const x = Position.x[eid] + dx, y = Position.y[eid] + dy;
     if (RECIPES[msg.key].place && !inBounds(x, y)) return;
-    const r = craft(world, eid, msg.key, x, y, Date.now());
+    const r = craft(world, eid, msg.key, x, y, Date.now()); // empieza el trabajo; al terminar, crafted()
     if (typeof r === 'string') return log(eid, 'warn', r);
-    consume(eid, r.spend);
-    if (r.item) giveOrDrop(eid, r.item, ITEMS[r.item].stack ?? 1);
-    if (r.place) place(r.place.x, r.place.y, r.place.id);
-    handleEvents(r.events);
+    handleEvents([r]);
+  },
+
+  // Abrir o cerrar la puerta de la casilla vecina {dx, dy} (tecla o; chocar contra una cerrada también la abre). Para
+  // cerrarla tiene que estar libre (nadie encima ni objetos).
+  door(eid, msg) {
+    if (!canHandle(eid)) return;
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0), x = Position.x[eid] + dx, y = Position.y[eid] + dy;
+    const t = TILES[tileAt(x, y)];
+    if ((!dx && !dy) || !t?.door) return log(eid, 'warn', 'Ahí no hay ninguna puerta.');
+    if (t.walkable && (isOccupied(world, x, y) || pileAt(world, x, y) !== undefined)) return log(eid, 'warn', 'Algo bloquea la puerta: no se puede cerrar.');
+    handleEvents([{ type: 'door', a: eid, x, y, into: t.door, private: true }]); // handleEvents cambia el tile
+  },
+
+  // Lo que hay cerca para fabricar (industria, fase 4): {base: cantidad} de los montones y cofres a la vista a ≤ CRAFT_R
+  // (sin el inventario, que el cliente ya conoce). Lo pide el cliente al abrir los menús de construir/fabricar.
+  near(eid) {
+    const items = {};
+    for (const src of craftSources(world, eid).slice(1)) for (const i of src.items) items[i.base] = (items[i.base] ?? 0) + i.qty;
+    send(sockets.get(eid), { t: 'near', items });
+  },
+
+  // Cofres (industria, fase 2): abrir (ver el contenido), guardar y sacar. Sin dueño todavía: cualquiera usa cualquiera.
+  chest(eid, msg) {
+    if (!canHandle(eid)) return;
+    const d = chestDir(eid, msg);
+    if (d) sendChest(eid, d.dx, d.dy);
+  },
+  stash(eid, msg) {
+    if (!canHandle(eid)) return;
+    const d = chestDir(eid, msg);
+    if (!d) return;
+    const x = Position.x[eid] + d.dx, y = Position.y[eid] + d.dy, list = chestAt(x, y), want = new Set(itemIds(msg.ids));
+    const put = Inventory.items[eid].filter((i) => want.has(i.id));
+    if (!put.length) return;
+    const stored = [];
+    for (const it of put) {
+      const same = ITEMS[it.base].stack && !ITEMS[it.base].rotMin && list.find((i) => i.base === it.base); // las pilas se juntan
+      if (!same && list.length >= CHEST_MAX) {
+        log(eid, 'warn', `El cofre está lleno (${CHEST_MAX} cosas).`);
+        break;
+      }
+      Inventory.items[eid].splice(Inventory.items[eid].indexOf(it), 1);
+      if (same) {
+        same.qty += it.qty;
+        db.setQty(same.id, same.qty);
+        db.deleteItem(it.id);
+      } else {
+        db.groundItems([it.id], x, y);
+        list.push({ id: it.id, base: it.base, qty: it.qty });
+      }
+      stored.push(it);
+    }
+    if (!stored.length) return;
+    log(eid, 'info', `Guardas en el cofre: ${names(stored)}.`);
+    world.dirtySelf.add(eid);
+    sendChest(eid, d.dx, d.dy);
+  },
+  unstash(eid, msg) {
+    if (!canHandle(eid)) return;
+    const d = chestDir(eid, msg);
+    if (!d) return;
+    const x = Position.x[eid] + d.dx, y = Position.y[eid] + d.dy, list = chestAt(x, y);
+    let free = INVENTORY_MAX - Inventory.items[eid].length, lb = weightOf(Inventory.items[eid]);
+    const max = limits(Actor.stats[eid].ab.fue).heavy, taken = [];
+    for (const id of itemIds(msg.ids)) {
+      const it = list.find((i) => i.id === id);
+      if (!it) continue;
+      const w = ITEMS[it.base].lb * it.qty, joins = ITEMS[it.base].stack && !ITEMS[it.base].rotMin && Inventory.items[eid].some((i) => i.base === it.base);
+      if (lb + w > max) { log(eid, 'warn', `Demasiado peso: no puedes cargar ${itemName(it.base, it.qty)}.`); continue; }
+      if (!joins && free <= 0) { log(eid, 'warn', 'Llevas demasiadas cosas.'); break; }
+      lb += w;
+      if (!joins) free--;
+      list.splice(list.indexOf(it), 1);
+      taken.push(it);
+    }
+    if (!taken.length) return;
+    addToInventory(eid, taken);
+    log(eid, 'info', `Sacas del cofre: ${names(taken)}.`);
+    sendChest(eid, d.dx, d.dy);
   },
 
   // Descansar junto a una fogata (tecla z): activa/desactiva.
@@ -1032,11 +1221,14 @@ export function startLoop() {
   // Objetos del suelo guardados → montones.
   for (const r of db.loadGroundItems()) {
     if (!ITEMS[r.base]) continue;
-    addToPile(world, r.x, r.y, [{ id: r.id, base: r.base, qty: r.qty }]);
+    const it = { id: r.id, base: r.base, qty: r.qty };
+    if (TILES[tileAt(r.x, r.y)]?.chest) chestAt(r.x, r.y).push(it); // dentro de un cofre
+    else addToPile(world, r.x, r.y, [it]);
     if (r.born !== null) rotting.set(r.id, r.born); // lo perecedero sigue envejeciendo (rot)
   }
   for (const f of db.loadFires()) fires.set(`${f.x},${f.y}`, f.until); // las vencidas se apagan en el primer tick
   for (const t of db.loadTraps()) traps.set(`${t.x},${t.y}`, { kind: t.kind, under: t.under, since: t.since });
+  for (const b of db.loadBuilds()) world.builds.set(`${b.x},${b.y}`, b.owner); // dueños de lo construido
   world.dirty.clear();
   setInterval(tick, TICK_MS);
 }

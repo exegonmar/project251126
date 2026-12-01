@@ -9,6 +9,7 @@ import { targetView } from './ui/target.js';
 import { menu } from './ui/menu.js';
 import { craftMenu } from './ui/craft.js';
 import { lookView } from './ui/look.js';
+import { chestView } from './ui/chest.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -43,7 +44,14 @@ const lastTarget = { id: null }; // objetivo recordado entre disparos
 let windedEnd = 0;   // hasta cuándo estás sin aliento (reloj local)
 let work = null;     // trabajo en curso (oficios): {verb, end} (reloj local)
 let fedEnd = 0;      // hasta cuándo dura la comida de campamento (reloj local)
-let recipes = [];    // recetas de fabricación (init): [{key, name, needs, place}]
+let chest = null;    // cofre abierto (industria, fase 2): {dx, dy, items, max} del último `chest`
+let chestWin = null; // su ventana
+let recipes = [];
+let tabs = { craft: [], build: [] }; // pestañas de los menús de fabricar y construir (init)
+let near = {};       // lo que hay cerca para fabricar (montones y cofres a la vista): {base: n} (mensaje `near`)
+let craftWin = null; // ventana de construir/fabricar abierta (para pedir `near` de nuevo cuando cambia algo)
+let lastCraft = null; // última receta fabricada (tecla -) y última construcción {key, dx, dy} (tecla _)
+let lastBuild = null;    // recetas de fabricación (init): [{key, name, needs, place}]
 
 // ---------- Animaciones ----------
 // Todo se deriva del estado + un reloj (sin animaciones CSS: render() regenera el HTML a menudo y las
@@ -115,6 +123,7 @@ const ON = {
     tileset = msg.tileset;
     catalog = msg.items;
     recipes = msg.recipes ?? [];
+    tabs = msg.tabs ?? tabs;
     selfId = msg.selfId;
     msg.ents.forEach((p) => ents.set(p.id, p));
     $('login').hidden = true;
@@ -126,6 +135,7 @@ const ON = {
     windedEnd = Date.now() + (msg.winded ?? 0);
     work = msg.work ? { verb: msg.work.verb, end: Date.now() + msg.work.ms } : null;
     fedEnd = Date.now() + (msg.fed ?? 0); // comida de campamento
+    if (craftWin && overlay === craftWin) send({ t: 'near' }); // cambió el inventario: lo cercano también pudo cambiar
   },
   online(msg) { online = msg.names; },
   chunks(msg) { msg.list.forEach((c) => chunks.set(`${c.cx},${c.cy}`, c.data)); },
@@ -137,6 +147,12 @@ const ON = {
     chunks.set(k, c.slice(0, i) + msg.id + c.slice(i + 1));
   },
   ents(msg) { msg.list.forEach((p) => ents.set(p.id, p)); },
+  near(msg) { near = msg.items ?? {}; },
+  // Contenido de un cofre vecino (al abrirlo, guardar o sacar): abre su ventana si no estaba abierta.
+  chest(msg) {
+    chest = msg;
+    if (overlay !== chestWin || !chestWin) ui.open(chestWin = chestView(ui));
+  },
   gone(msg) { msg.ids.forEach((id) => ents.delete(id)); },
   // Personaje nuevo (o del formato anterior): elegir arquetipo; el servidor tira los atributos y envía `init`.
   create(msg) {
@@ -317,8 +333,7 @@ function render() {
   const winded = Math.ceil((windedEnd - Date.now()) / 1000);
   const run = self?.running ? `<span class="run-on">[CORRIENDO · aliento ${left}/${self.breath.max}${left ? '' : ', tirando Con'}]</span> `
     : winded > 0 ? `<span class="log-warn">[SIN ALIENTO ${winded} s]</span> ` : '';
-  // Verbo en -ar → gerundio: talar → TALANDO, picar → PICANDO.
-  const working = work ? `<span class="work-on">[${work.verb.slice(0, -2).toUpperCase()}ANDO ${Math.max(0, Math.ceil((work.end - Date.now()) / 1000))} s]</span> ` : '';
+  const working = work ? `<span class="work-on">[${gerund(work.verb)} ${Math.max(0, Math.ceil((work.end - Date.now()) / 1000))} s]</span> ` : '';
   const fishing = !self?.fishing ? '' : self.fishing.lured ? '<span class="log-warn">[PESCANDO · ¡ALGO SE ACERCA!]</span> '
     : `<span class="work-on">[PESCANDO · ${esc(catalog[self.fishing.bait]?.name ?? '')}]</span> `;
   const fedMin = Math.ceil((fedEnd - Date.now()) / 60_000);
@@ -351,6 +366,13 @@ const ui = {
   self: () => self,
   recipes: () => recipes,
   catalog: () => catalog,
+  chest: () => chest,
+  // Casilla vecina con un cofre ({dx, dy}) o null (guardar desde la ficha de un objeto).
+  chestNear: () => {
+    const me = ents.get(selfId);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (me && tileset[tileAt(me.x + dx, me.y + dy)]?.chest) return { dx, dy };
+    return null;
+  },
   send,
   open: (view) => { overlay = view; render(); },
   // Apuntar para disparar (mode 'fire', con el arma empuñada) o arrojar (mode 'throw', el objeto itemId).
@@ -368,12 +390,31 @@ const ui = {
   },
   // Pescar (p): elegir carnada (si llevas más de una) y apuntar el anzuelo al agua.
   // Trabajar (c): pide la dirección (o tu casilla) y manda `work`.
-  work: () => ui.open(directionPrompt('¿Trabajar en qué dirección? (hacha: árboles · pico: rocas y montaña · cuchillo: cadáveres, peces y juncos)', (dx, dy) => send({ t: 'work', dx, dy }), true)),
+  work: () => ui.open(directionPrompt('¿Trabajar en qué dirección? (hacha: árboles · pico: rocas, montaña y vetas · cuchillo: cadáveres, peces y juncos · martillo: desmontar lo construido)', (dx, dy) => send({ t: 'work', dx, dy }), true)),
   // Fabricar (C): menú de recetas (solo las que cumplen `filter`, p. ej. las que usan un objeto); las que colocan algo
   // (fogata) piden después la dirección.
-  craft: (filter = () => true) => ui.open(craftMenu(ui, () => recipes.filter(filter), (r) => (r.place
-    ? directionPrompt(`¿Dónde: ${r.name.toLowerCase()}?`, (dx, dy) => send({ t: 'craft', key: r.key, dx, dy }))
-    : send({ t: 'craft', key: r.key })))),
+  near: () => near,
+  tabs: () => tabs,
+  // Fabricar (C) y construir (B), como CDDA: ventanas con pestañas (ui/craft.js) de las recetas sin `place` / con `place`
+  // (solo las que cumplen `filter`, p. ej. las que usan un objeto). Al abrir se pide lo que hay cerca (`near`).
+  craft: (filter = () => true) => {
+    send({ t: 'near' });
+    ui.open(craftWin = craftMenu(ui, 'craft', () => recipes.filter((r) => !r.place && filter(r)), (r) => {
+      lastCraft = r.key;
+      send({ t: 'craft', key: r.key });
+    }));
+  },
+  build: (filter = () => true) => {
+    send({ t: 'near' });
+    ui.open(craftWin = craftMenu(ui, 'build', () => recipes.filter((r) => r.place && filter(r)), (r) =>
+      directionPrompt(`¿Dónde: ${r.name.toLowerCase()}?`, (dx, dy) => {
+        lastBuild = { key: r.key, dx, dy };
+        send({ t: 'craft', key: r.key, dx, dy });
+      })));
+  },
+  // Repetir lo último (teclas - y _): la misma receta; construir, en la misma dirección respecto de donde estés ahora.
+  recraft: () => (lastCraft ? send({ t: 'craft', key: lastCraft }) : addLog('warn', 'Todavía no fabricaste nada (C).')),
+  rebuild: () => (lastBuild ? send({ t: 'craft', key: lastBuild.key, dx: lastBuild.dx, dy: lastBuild.dy }) : addLog('warn', 'Todavía no construiste nada (B).')),
   // Pescar (p): elegir carnada (si llevas más de una) y apuntar el anzuelo; con (x, y) (mirar), lanzarlo ahí.
   fish: (x, y) => {
     const baits = (self?.items ?? []).filter((i) => catalog[i.base].cat === 'carnada');
@@ -438,6 +479,19 @@ function directionPrompt(title, onDir, self = false) {
   return view;
 }
 
+// Abrir/cerrar lo de la casilla vecina (dx, dy): un cofre muestra su contenido; una puerta se abre o se cierra.
+function openAt(dx, dy) {
+  const me = ents.get(selfId), t = tileset[tileAt(me.x + dx, me.y + dy)];
+  if (t?.chest) return send({ t: 'chest', dx, dy });
+  send({ t: 'door', dx, dy });
+}
+
+// Verbo → gerundio en mayúsculas: talar → TALANDO, curtir → CURTIENDO, construir → CONSTRUYENDO.
+function gerund(verb) {
+  const stem = verb.slice(0, -2).toUpperCase();
+  return stem + (verb.endsWith('ar') ? 'ANDO' : /[AEIOU]$/.test(stem) ? 'YENDO' : 'IENDO');
+}
+
 // Acciones sobre la casilla (x, y): lo que se puede hacer ahí según lo que hay (mirar x → Enter). Misma máxima que la
 // ficha de un objeto: lo que ves te ofrece lo que puedes hacer con ello. Una acción nueva sobre casillas = un push aquí.
 // Cada una: {name, run}; run manda el mensaje o abre otra ventana. Lo que pide estar al lado exige distancia ≤ 1.
@@ -450,8 +504,16 @@ function tileActions(x, y) {
   const corpse = pile?.items?.some((i) => catalog[i.base]?.cat === 'cadaver');
   if (near && pile) out.push({ name: `recoger (${pile.items.length === 1 ? catalog[pile.items[0].base].name : `${pile.items.length} cosas`})`, run: () => pickupAt(dx, dy) });
   if (near && corpse) out.push({ name: 'despiezar (hace falta un cuchillo)', run: () => send({ t: 'work', dx, dy }) });
-  else if (near && t.work) out.push({ name: t.work.trap ? `revisar la ${t.name} (recoges lo atrapado y la trampa)` : `${t.work.verb} (${t.work.tool})`, run: () => send({ t: 'work', dx, dy }) });
+  else if (near && t.work) {
+    const name = t.work.trap ? `revisar la ${t.name} (recoges lo atrapado y la trampa)`
+      : t.work.built ? `desmontar (martillo; si no es tuyo, derribarlo con ${t.work.built === 'piedra' ? 'pico' : 'hacha'})` : `${t.work.verb} (${t.work.tool})`;
+    out.push({ name, run: () => send({ t: 'work', dx, dy }) });
+  }
   for (const r of recipes) if (near && d && r.on?.includes(id)) out.push({ name: r.name.toLowerCase(), run: () => send({ t: 'craft', key: r.key, dx, dy }) });
+  // Estaciones (industria): mirar una carbonera, una tina… ofrece sus recetas (se fabrican a su lado).
+  for (const r of recipes) if (near && r.station?.includes(id)) out.push({ name: `${r.name.toLowerCase()} (${r.skill}${r.rank ? ` ${r.rank}` : ''})`, run: () => send({ t: 'craft', key: r.key }) });
+  if (d === 1 && t.chest) out.push({ name: 'abrir el cofre (o)', run: () => send({ t: 'chest', dx, dy }) });
+  if (d === 1 && t.door) out.push({ name: `${t.walkable ? 'cerrar' : 'abrir'} la puerta (o)`, run: () => send({ t: 'door', dx, dy }) });
   if (near) out.push({ name: 'inspeccionar (busca carnada y lo oculto)', run: () => send({ t: 'search', dx, dy }) });
   if (t.fish && d) out.push({ name: 'pescar aquí', run: () => ui.fish(x, y) });
   if (d === 1 && who?.kind === 'creature') out.push({ name: 'moverte contra él (atrapa un bicho; con modo combate, ataca)', run: () => send({ t: 'move', dx, dy }) });
@@ -522,7 +584,11 @@ const MAP_KEYS = {
   c: () => ui.work(),
   p: () => ui.fish(), // pesca, fase 2
   C: () => ui.craft(),
+  B: () => ui.build(),   // industria, fase 4 (como CDDA)
+  '-': () => ui.recraft(),
+  _: () => ui.rebuild(),
   z: () => send({ t: 'rest' }),
+  o: () => ui.open(directionPrompt('¿Abrir o cerrar qué? (puerta o cofre)', openAt)), // industria, fase 2
   // Pesca, fase 1: mirar (cursor y lista, solo cliente), leer la zona e inspeccionar una casilla (los critters se
   // atrapan chocando contra ellos sin modo combate).
   x: () => ui.open(lookView(lookCtx)),

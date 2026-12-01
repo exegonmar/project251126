@@ -35,9 +35,12 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `X` | **leer la zona**: en qué bioma estás, qué agua hay cerca y, si sabes leerla, qué animales abundan y qué carnada hay aquí |
 | `p` | **pescar**: con una caña, eliges la carnada y apuntas el anzuelo al agua (§5, Pesca) |
 | `e` | **inspeccionar** una casilla al lado (o la tuya con `.` o `5`): buscas carnada y lo que esté escondido ahí |
-| `c` | **trabajar**: talar un árbol, picar roca y montaña, cortar juncos, o despiezar un cadáver o un pez al lado tuyo o **a tus pies** (pide la dirección; `.` o `5` = tu casilla) |
-| `C` | **fabricar**: pedernal, fogata, avivar el fuego, asar carne o pescado, caña de pescar (§5) |
-| `z` | **descansar** junto a una fogata encendida / dejar de descansar |
+| `c` | **trabajar**: talar un árbol, picar roca y montaña, cortar juncos, desmontar lo construido (martillo), o despiezar un cadáver o un pez al lado tuyo o **a tus pies** (pide la dirección; `.` o `5` = tu casilla) |
+| `C` | **fabricar**: tablas, barras, herramientas, armas, armaduras, comida, joyas… por pestañas (§5) |
+| `B` | **construir**: fogata, estaciones, muebles, muros, suelos, puertas, trampas, por pestañas (§5) |
+| `-` / `_` | **repetir** lo último que fabricaste / construiste (construir: en la misma dirección) |
+| `z` | **descansar** junto a una fogata encendida o una cama / dejar de descansar |
+| `o` | **abrir / cerrar** (pide dirección): una puerta, o un cofre para ver lo que tiene (§5, Carpintería y mampostería) |
 | `@` | hoja de personaje |
 | `i` | inventario (cada objeto, con sus acciones) |
 | `w` | empuñar un arma (o guardarla si eliges la que ya tienes en la mano) |
@@ -96,6 +99,9 @@ Al crear el personaje eliges un punto de partida. Se tiran 6 veces 4 dados de 6 
 | Cazador | Sabiduría, Destreza, Constitución, Fuerza, Inteligencia, Carisma | 3 jabalinas (empuñada una), cuchillo de cazador, armadura de cuero | Cazador |
 | Pescador | Sabiduría, Destreza, Constitución, Inteligencia, Fuerza, Carisma | caña de pescar, 6 gusanos, daga, armadura acolchada | Pesca |
 | Reciario | Destreza, Fuerza, Constitución, Sabiduría, Inteligencia, Carisma | tridente (empuñado), red, daga, armadura acolchada | Cuerpo a cuerpo y Lanzar |
+| Carpintero | Inteligencia, Fuerza, Constitución, Destreza, Sabiduría, Carisma | serrucho, martillo, hachuela, armadura de cuero | Carpintero |
+| Mampostero | Inteligencia, Fuerza, Constitución, Sabiduría, Destreza, Carisma | cincel, martillo, pico ligero, armadura de cuero | Mampostero |
+| Herrero | Inteligencia, Fuerza, Constitución, Destreza, Sabiduría, Carisma | martillo, cincel, maza ligera, armadura de cuero | Herrero |
 
 Todos empiezan además con **Armadura 1**. El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero, el cuchillo de cazador con el cazador y la caña con el pescador (la daga del pícaro, el asesino y el arquero también despieza, peor). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
 
@@ -119,6 +125,10 @@ Tu título dice **quién eres según tus habilidades**, y sube a medida que te v
 | Leñador | Leñador | Hachero, Leñador, Talador, Señor del bosque, Gigante de los bosques |
 | Minero | Minero | Picapedrero, Minero, Cantero, Maestro minero, Corazón de la montaña |
 | Superviviente | Supervivencia (y algo de Leñador) | Acampante, Superviviente, Guardián del fuego, Hijo de la intemperie, Señor de lo salvaje |
+| Curtidor | Curtidor (y algo de Cazador) | Desollador, Curtidor, Talabartero, Maestro curtidor, Señor del cuero |
+| Carpintero | Carpintero (y algo de Leñador) | Aprendiz de carpintero, Carpintero, Ebanista, Maestro carpintero, Señor de la madera |
+| Mampostero | Mampostero (y algo de Minero) | Peón, Mampostero, Albañil, Maestro de obras, Señor de la piedra |
+| Herrero | Herrero (y algo de Minero) | Aprendiz de herrero, Herrero, Forjador, Maestro herrero, Señor del yunque |
 
 - Gana el estilo en el que más rangos tienes (contando la principal el doble). El título sube con el rango de la habilidad principal: 1, 5, 10, 15 y 20.
 - Sin rangos en ninguna habilidad principal, el título sale de tu característica más alta y cambia cada 5 niveles (por ejemplo, con Fuerza: Camorrista, Combatiente, Azote del campo, Coloso, Leyenda de acero).
@@ -156,6 +166,10 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Cazador | Sabiduría | despiezar cadáveres más rápido y con menos fallos | despiezando (`c`) |
 | Pesca | Sabiduría | pescar y atrapar bichos para carnada | pescando (`p`) y atrapando bichos (moverte contra ellos) |
 | Buscar | Inteligencia | encontrar carnada y lo escondido al inspeccionar una casilla | inspeccionando (`e`) |
+| Curtidor | Inteligencia | curtir pieles y hacer cosas de cuero (correas, honda, armadura de cuero) | fabricando sus recetas (`C`) |
+| Carpintero | Inteligencia | tablas, muebles, cofres, puertas, muros y suelos de madera | fabricando y construyendo (`C`), desmontando lo de madera (`c`) |
+| Mampostero | Inteligencia | bloques de piedra, muros, suelos, columnas; colocar puertas | fabricando y construyendo (`C`), desmontando lo de piedra (`c`) |
+| Herrero | Inteligencia | fundir barras, forjar herramientas, armas y armaduras, joyería | fundiendo y forjando (`C`) |
 
 - **El rango** sube con la XP de la habilidad, con la misma tabla que el nivel: si entrenas una sola cosa, su rango es igual a tu nivel. Repartirte entre muchas cuesta más.
 - **La tirada**: d20 + rango + modificador de la característica. En Esconderse y Robar, la armadura y el escudo restan su penalizador.
@@ -163,16 +177,24 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - **Avistar y Escuchar** no son habilidades: tu **percepción** es tu modificador de Sabiduría + la mitad de tu nivel.
 
 ### Oficios: talar y picar
-- Pulsa **`c`** y una dirección junto a un árbol (`T`, `A`), una roca (`O`) o la montaña (`^`). Necesitas **llevar** la herramienta (no hace falta empuñarla): un **hacha** (hachuela o hacha de batalla) para talar y un **pico** (ligero o pesado) para picar.
+- Pulsa **`c`** y una dirección junto a un árbol (`T`, `A`), una roca (`O`), la montaña (`^`) o una veta (`%`, `$`, `*`). Necesitas **llevar** la herramienta (no hace falta empuñarla): un **hacha** (hachuela o hacha de batalla) para talar y un **pico** (ligero o pesado) para picar.
 - El trabajo lleva un tiempo que se ve en la barra (`[TALANDO 12 s]`). **Moverte o pelear lo interrumpe.** Cuantos más rangos tengas en el oficio, más rápido: con rango 5 tardas la mitad, con rango 20 la quinta parte.
 - Al terminar tiras d20 + rango + Fuerza contra la dificultad. Si sale, lo obtenido **cae a tus pies** (recógelo con `g`); si falla, puedes volver a intentarlo.
 
 | Qué | Oficio | Dificultad | Tiempo (sin rangos) | Obtienes | Queda |
 |---|---|---|---|---|---|
-| Árbol, conífera | Leñador | 10 | 12 s | 3 troncos | el suelo del bosque |
-| Acacia | Leñador | 10 | 12 s | 2 troncos | pasto seco |
+| Conífera (`A`, verde) | Leñador | 10 | 12 s | 3 troncos de pino (madera blanda) | musgo |
+| Roble (`T`, verde oscuro) | Leñador | 14 | 15 s | 3 troncos de roble (madera dura) | hierba |
+| Acacia (`T`, verde amarillento) | Leñador | 13 | 12 s | 2 troncos de acacia (madera dura) | pasto seco |
 | Roca | Minero | 12 | 8 s | 1 piedra | la roca aguanta unas 3 extracciones |
 | Montaña / cumbre nevada | Minero | 15 / 18 | 15 s | 2 piedras | suelo de piedra: **abres un túnel** |
+| Veta de carbón (`%` gris) | Minero | 14 | 18 s | 2 trozos de carbón | aguanta unas 6 extracciones |
+| Veta de cobre (`%` verde) / de hierro (`%` óxido) | Minero | 15 / 17 | 18 s | 1 mineral | unas 5 extracciones |
+| Veta de oro (`$` amarillo) | Minero | 20 | 18 s | 1 mineral de oro | unas 3 extracciones |
+| Vena de gemas (`*` rosa) | Minero | 22 | 18 s | 1 gema en bruto (granate, esmeralda o, rara vez, diamante) | unas 2 extracciones |
+
+- **Vetas**: están **dentro de las montañas**, así que para encontrarlas hay que abrir túneles. El carbón es lo más común; el oro abunda más en las cumbres nevadas y las gemas solo están ahí.
+- **Madera**: cualquier tronco sirve donde una receta pide "troncos" (fogata, caña, carbón…). El roble y la acacia son **madera dura**, más difícil de talar: más adelante algunas recetas la pedirán.
 
 - Lo talado y lo picado **no vuelve a crecer**. Como siempre, lo fácil deja de enseñar: cuando los árboles ya no te dan XP, toca picar montaña.
 
@@ -246,7 +268,10 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - Cualquiera puede revisar una trampa ajena… y quedarse lo que haya.
 
 ### Supervivencia: fabricar, fogata y descanso
-- Pulsa **`C`** para abrir el menú de fabricación: cada receta dice qué materiales pide y cuántos llevas. Fabricar tira d20 + Supervivencia + Sabiduría contra la dificultad y gasta un asalto.
+- **`C` fabricar** y **`B` construir** abren ventanas con **pestañas** (como en Cataclysm DDA): cámbialas con ←→, Tab o 4/6 del numpad; muévete con ↑↓ y elige con la letra o `Enter`. Arriba aparece primero lo que puedes hacer ya, después lo que te falta (en rojo) y al final lo que pide más rango (gris). Debajo, el **detalle** de la receta marcada: habilidad y dificultad, junto a qué hay que estar, la herramienta y cada material con **cuánto llevas y cuánto hay cerca**.
+- **Se usa lo que tengas cerca**: además de lo que llevas, valen los materiales y herramientas que estén **en el suelo o en cofres a 6 casillas o menos y a la vista** (se gasta primero lo tuyo). Así un taller con un cofre al lado funciona sin cargar nada.
+- **Repetir**: `-` vuelve a fabricar lo último y `_` vuelve a construir lo último en la misma dirección (sirve para levantar un muro: das un paso y pulsas `_`).
+- Fabricar o construir **lleva un rato** (la barra dice `[FABRICANDO n s]`, `[CURTIENDO n s]`…; más rangos, más rápido) y, como talar, **moverte o pelear lo interrumpe** y **cansa**. Al terminar tiras d20 + la habilidad de la receta contra la dificultad.
 
 | Receta | Materiales | Dificultad | Si sale | Si falla |
 |---|---|---|---|---|
@@ -261,9 +286,79 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Tender una nasa / la red (Pesca) | 1 nasa / 1 red, junto al agua | 5 | queda tendida en el agua (§5, Trampas) | no pierdes nada |
 
 - Una fogata **arde 30 minutos** y queda en ceniza; avívala con un tronco para que siga. No se puede pisar.
-- **Descansar** (`z`): a **2 casillas o menos** de una fogata encendida, te sientas junto al fuego y **se te pasa el agotamiento** (unos 3 minutos de 100 a 0). **Moverte, pelear o trabajar lo interrumpe**, y si el fuego se apaga dejas de descansar.
+- **Descansar** (`z`): a **2 casillas o menos** de una fogata encendida **o de una cama**, te sientas junto al fuego y **se te pasa el agotamiento** (unos 3 minutos de 100 a 0). **Moverte, pelear o trabajar lo interrumpe**, y si el fuego se apaga dejas de descansar.
 - **Comer cuando quieras**: desde el inventario (`i`, la comida, `e`) comes una ración en cualquier momento (gasta un asalto). Quedas **comido** un rato (`[COMIDO n min]`; se suma a lo que te quede, hasta 15 min), así que al descansar junto al fuego ya curas rápido. Lo crudo puede contagiarte la fiebre.
 - **Campamento**: descansando, tu personaje **come solo** lo que lleve cuando se le acaba la comida anterior: primero **carne asada** (alimenta 5 min) y, si no hay, **cruda** (2 min, y puede contagiarte la fiebre). Mientras estás comido **te curas 6 veces más rápido** (tu nivel en PG cada 10 s, fuera de combate); **sin comida, el descanso cura al ritmo normal**. La barra muestra `[CAMPAMENTO · comida n min]` o `[DESCANSANDO · SIN COMIDA]`.
+
+### Industria: carbón y curtido
+- **Carbón vegetal** (Leñador): con **rango 3 en Leñador** puedes construir una **carbonera** (`O` anaranjado que titila) y, a su lado, convertir troncos en carbón. También se saca carbón de las vetas.
+- **Curtir** (Curtidor): construye una **tina de curtido** (`u`) y, a su lado, curte las **pieles** del despiece. Con el cuero curtido y un **cuchillo** cortas correas y coses una honda o una armadura de cuero.
+- Desde **mirar** (`x`) → `Enter` sobre una carbonera o una tina te ofrece sus recetas.
+
+| Receta | Habilidad | Materiales | Dónde / con qué | Dificultad | Tiempo (sin rangos) | Si sale | Si falla |
+|---|---|---|---|---|---|---|---|
+| Carbonera | Leñador 3 | 6 piedras + 2 troncos | en la casilla que elijas | 12 | 10 s | queda construida | no pierdes nada |
+| Carbón vegetal | Leñador 3 | 3 troncos | junto a una carbonera | 12 | 20 s | 2 trozos de carbón | pierdes 1 tronco |
+| Tina de curtido | Curtidor | 3 troncos + 2 piedras | en la casilla que elijas | 10 | 8 s | queda construida | no pierdes nada |
+| Cuero curtido | Curtidor | 2 pieles | junto a una tina | 10 | 30 s | 1 cuero curtido | pierdes 1 piel |
+| Correas | Curtidor | 1 cuero curtido | con cuchillo | 8 | 5 s | 4 correas | no pierdes nada |
+| Honda | Curtidor | 1 cuero curtido + 1 correa | con cuchillo | 8 | 6 s | 1 honda | no pierdes nada |
+| Armadura de cuero | Curtidor 2 | 4 cueros curtidos + 2 correas | con cuchillo | 14 | 20 s | 1 armadura de cuero | pierdes 1 correa |
+
+- Los minerales y las gemas los aprovecha la herrería.
+
+### Carpintería y mampostería: construir
+- **Herramientas**: el **serrucho** y el **martillo** (carpintero), el **cincel** y el martillo (mampostero). Basta con llevarlos. Vienen con esos comienzos o los forja el herrero.
+- **Estaciones**: el **banco de sierra** (`\`) convierte troncos en tablas; la **mesa de carpintero** (`n`) hace mangos y muebles; el **banco de cantero** (`n` gris) labra bloques de piedra. Se construyen con `C` en la casilla que elijas y se trabaja a su lado.
+- **Muebles**: se fabrican como objetos (pesan) y se **colocan** con `C` → *Colocar…* (o desde su ficha del inventario) en una casilla libre. La **silla** y la **cama** se pisan; la mesa y el cofre no. **Junto a una cama se descansa** (`z`) como junto a una fogata (para cocinar sigue haciendo falta fuego).
+- **Muros y suelos** se construyen directamente en la casilla de al lado (libre y sin objetos). Los muros tapan la vista.
+- **Puertas**: el carpintero hace la puerta y el **mampostero la coloca** (en el hueco de un muro, por ejemplo). Para **abrirla, camina contra ella**; para **cerrarla, `o`** y la dirección (tiene que estar libre). Cualquier persona puede abrirlas (todavía no hay cerraduras), pero **los animales no**: una casa cerrada te protege de la fauna.
+- **Cofres**: colócalo y ábrelo con `o` (o mirar → `Enter`). Ves lo que tiene; **Tab** cambia a tu inventario para **guardar**. Marca varias cosas con su letra y confirma con `Enter`. Caben 30 cosas (las pilas cuentan como una). Desde la ficha de un objeto, `s` lo guarda en el cofre de al lado. **Ojo: los cofres no tienen cerradura**: cualquiera que llegue a él puede abrirlo. Lo que se pudre, se pudre también dentro.
+- **Lo que construyes es tuyo.** **Desmontar**: con un **martillo**, `c` hacia algo que construiste (estaciones, muebles, muros, suelos, puertas, columnas): recuperas parte del material (los muebles y las puertas, enteros). Desmontar un cofre deja su contenido a tus pies.
+- **Derribar** lo de otro: `c` hacia ello con un **hacha** (madera, puertas) o un **pico** (piedra). Es **lento y difícil** y **no te deja nada**; además **hace ruido**: quien esté cerca ve que estás derribando. Cansa por todo el tiempo que dura y moverte o pelear lo interrumpe.
+
+| Derribar | Herramienta y oficio | Dificultad | Tiempo (sin rangos) |
+|---|---|---|---|
+| Madera (muros, muebles, estaciones de madera) | hacha, Leñador | 18 | 1 min |
+| Puerta | hacha, Leñador | 20 | 2 min |
+| Piedra (muros, columnas, estaciones de piedra) | pico, Minero | 22 | 3 min |
+
+| Receta | Habilidad | Materiales | Dónde / con qué | Dificultad |
+|---|---|---|---|---|
+| Banco de sierra | Carpintero | 4 troncos + 2 piedras | serrucho; se construye | 10 |
+| Tablas | Carpintero | 1 tronco → 3 tablas | junto al banco de sierra | 8 |
+| Tablas de roble | Carpintero | 1 tronco de roble → 3 tablas de roble | junto al banco de sierra | 12 |
+| Mesa de carpintero | Carpintero | 4 tablas | martillo; se construye | 10 |
+| Mangos de roble | Carpintero 2 | 1 tabla de roble → 2 mangos | mesa de carpintero, serrucho | 12 |
+| Silla / Mesa | Carpintero | 3 / 5 tablas | mesa de carpintero, martillo | 10 / 12 |
+| Cama | Carpintero 2 | 4 tablas + 2 pieles | mesa de carpintero, martillo | 12 |
+| Cofre | Carpintero 2 | 5 tablas + 2 correas | mesa de carpintero, martillo | 12 |
+| Puerta | Carpintero 3 | 4 tablas + 2 correas | mesa de carpintero, martillo | 14 |
+| Muro / Suelo de madera | Carpintero | 4 / 2 tablas | martillo; en la casilla de al lado | 8 / 5 |
+| Banco de cantero | Mampostero | 4 piedras + 2 troncos | cincel; se construye | 10 |
+| Bloque de piedra | Mampostero | 2 piedras → 1 bloque | junto al banco de cantero, cincel | 10 |
+| Muro / Suelo de piedra | Mampostero | 3 / 1 bloques | martillo; en la casilla de al lado | 10 / 5 |
+| Columna | Mampostero 3 | 4 bloques | martillo | 14 |
+| Colocar una puerta | Mampostero | 1 puerta | martillo; en la casilla de al lado | 8 |
+| Colocar un mueble | Carpintero | el mueble | en la casilla de al lado | 5 |
+
+- Cualquier tronco sirve para las tablas comunes; las **tablas de roble** cuentan como tablas para todo, y además sirven para los mangos (que usa la herrería).
+
+### Herrería: fundir y forjar
+- El herrero necesita un **horno de fundición** (`0` rojo) y una **fragua** (`&` roja), las dos titilan. Se construyen con `C` y **bloques de piedra** del mampostero. Para forjar hace falta un **martillo**; para las joyas, un **cincel**.
+- **Fundir** (junto al horno): minerales y carbón dan **barras**. Si falla, se pierde carbón.
+
+| Barra | Materiales | Rango | Dificultad |
+|---|---|---|---|
+| Cobre | 2 minerales de cobre + 1 carbón | — | 10 |
+| Hierro | 2 minerales de hierro + 2 carbones | — | 13 |
+| Oro | 2 minerales de oro + 1 carbón | Herrero 2 | 14 |
+| **Acero** | 1 barra de hierro + 2 carbones | Herrero 4 | 16 |
+
+- **Forjar** (junto a la fragua): herramientas (martillo, cincel, serrucho, cuchillo de cazador, hachuela, picos), armas (daga, maza ligera, lanza, tridente, hacha de batalla, espadas, espadón), escudos de hierro y armaduras de metal (camisote, cota de mallas, armadura de bandas). Cada cosa pide **barras de hierro** y, según qué, **mangos de roble** (del carpintero), **tablas de roble**, **correas** o **cuero curtido** (del curtidor). Las mejores piden más rango (la armadura de bandas, Herrero 7). El menú `C` te dice qué pide cada una.
+- **Acero = obra maestra**: cada pieza se puede forjar también **de acero** (barras de acero, 3 rangos más y más difícil). Las **armas de acero dan +1 al ataque**, las **armaduras y escudos de acero penalizan 1 menos** y las **herramientas de acero dan +2** a su oficio.
+- **Cuero tachonado**: una armadura de cuero + 1 barra de hierro (Herrero 2).
+- **Joyería** (fragua + cincel): brazalete de cobre; anillo y collar de oro; anillos con granate, esmeralda o diamante. Por ahora **solo valen su precio**, para comerciar.
 
 ### Carga y agotamiento
 **Carga**: lo que llevas pesa (todo, también lo que tienes puesto; mira el peso en el título del inventario `i` o en la hoja `@`). Tu Fuerza marca los límites:
@@ -434,7 +529,19 @@ La munición viene en pilas (`20 flechas`).
 ### Materiales
 | Material | Peso | Se obtiene |
 |---|---|---|
-| Tronco | 10 lb | talando |
+| Tronco de pino | 10 lb | talando coníferas |
+| Tronco de roble / de acacia | 12 / 10 lb | talando robles / acacias (madera dura) |
+| Carbón | 1 lb | vetas de carbón o la carbonera |
+| Mineral de cobre / hierro / oro | 5 lb | vetas de las montañas |
+| Granate, esmeralda, diamante (en bruto) | 0,1 lb | vena de gemas (cumbres) |
+| Cuero curtido | 2 lb | curtiendo pieles junto a una tina |
+| Correa | 0,5 lb | cortando cuero curtido |
+| Tabla de pino / de roble | 4 / 5 lb | aserrando troncos junto a un banco de sierra |
+| Mango de roble | 1 lb | tallando tablas de roble en la mesa de carpintero |
+| Bloque de piedra | 15 lb | labrando piedras junto a un banco de cantero |
+| Barra de cobre / hierro / acero / oro | 2 lb | fundiendo junto a un horno de fundición |
+
+**Muebles** (se colocan con `C`): silla 8 lb, mesa 30 lb, cama 40 lb, cofre 25 lb, puerta 30 lb. **Herramientas de oficio**: serrucho y martillo (2 lb), cincel (1 lb).
 | Piedra | 5 lb | picando roca o montaña |
 | Pedernal | 1 lb | fabricándolo con 2 piedras (`C`) |
 | Piel | 3 lb | despiezando (si el despiece sale bien) |

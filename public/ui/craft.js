@@ -1,29 +1,98 @@
-// Menú de fabricación (tecla C): recetas que manda el servidor en `init` (server/rules/recipes.js).
-// Muestra los materiales y cuántos llevas; el servidor valida y tira (d20 + Supervivencia).
-import { menu } from './menu.js';
+// Menús de construir (B) y fabricar (C) al estilo CDDA (industria, fase 4): pestañas por lo que se obtiene, lista de la
+// pestaña y debajo el detalle de la receta del cursor (habilidad, dificultad, estación, herramienta y materiales con lo que
+// llevas y lo que hay cerca). Las recetas llegan en `init` (server/rules/recipes.js, con `tab`); lo cercano (montones y
+// cofres a la vista a ≤ 6 casillas) lo manda el servidor en `near` al abrir. El servidor valida y lo hace como un trabajo.
+import { menuDir, esc } from './keys.js';
+import { letterFor } from './menu.js';
 
-// ctx: { self(), catalog(), open(view) }; list(): recetas [{key, name, needs, place, fire, skill}] (agrupadas por habilidad);
-// pick(receta): envía el mensaje y no devuelve nada, o devuelve una ventana a abrir (pedir dirección).
-export function craftMenu(ctx, list, pick) {
-  const have = (base) => (ctx.self()?.items ?? []).reduce((n, i) => n + (i.base === base ? i.qty : 0), 0);
+// ctx: { self(), catalog(), near() → {base: n}, tabs() → {craft: [...], build: [...]} }; mode: 'craft' | 'build';
+// list(): recetas a mostrar; pick(receta): manda el mensaje o devuelve una ventana a abrir (pedir dirección).
+export function craftMenu(ctx, mode, list, pick) {
+  const cat = () => ctx.catalog();
+  const counts = (items, need) => items.reduce((n, i) => n + (i.base === need || cat()[i.base]?.is === need ? i.qty : 0), 0);
+  const nearCount = (need) => Object.entries(ctx.near() ?? {}).reduce((n, [b, q]) => n + (b === need || cat()[b]?.is === need ? q : 0), 0);
+  const carried = (need) => counts(ctx.self()?.items ?? [], need);
+  const have = (need) => carried(need) + nearCount(need);
   const named = (base, n) => {
-    const c = ctx.catalog()[base];
-    return `${n} ${n > 1 ? c.plural ?? c.name : c.name}`;
+    const c = cat()[base];
+    return `${n} ${c.group?.[n > 1 ? 1 : 0] ?? (n > 1 ? c.plural ?? c.name : c.name)}`;
   };
-  const row = (r) => {
-    const needs = Object.entries(r.needs);
-    const ok = needs.every(([base, n]) => have(base) >= n);
-    const mats = needs.map(([base, n]) => `${named(base, n)} (tienes ${have(base)})`).join(', ');
-    return { id: r.key, name: `${r.name}: ${mats}${r.fire ? ' (junto a una fogata)' : ''}${ok ? '' : ' — faltan materiales'}`, group: r.skill ?? 'Supervivencia', recipe: r };
+  // ¿Hay una herramienta de tipo `tool` encima o cerca?
+  const hasTool = (tool) => [...(ctx.self()?.items ?? []).map((i) => i.base), ...Object.keys(ctx.near() ?? {})].some((b) => cat()[b]?.tool === tool);
+  const rank = (r) => ctx.self()?.sheet?.skills?.find((k) => k.key === r.skillKey)?.ranks ?? 0;
+  const locked = (r) => rank(r) < (r.rank ?? 0);
+  const ready = (r) => !locked(r) && Object.entries(r.needs).every(([b, n]) => have(b) >= n) && (!r.tool || hasTool(r.tool));
+
+  let tab = 0, cursor = 0;
+  const tabs = () => ctx.tabs()[mode].filter((t) => list().some((r) => r.tab === t));
+  // La pestaña actual: primero lo que puedes hacer ya, luego lo que te falta, al final lo bloqueado por rango.
+  const rows = () => {
+    const t = tabs()[tab];
+    const score = (r) => (ready(r) ? 0 : locked(r) ? 2 : 1);
+    return list().filter((r) => r.tab === t).sort((a, b) => score(a) - score(b));
   };
-  return menu({
-    title: 'Fabricar',
-    items: () => list().map(row),
-    onPick: (it) => {
-      const next = pick(it.recipe);
-      if (!next) return 'close';
-      ctx.open(next);
+  const choose = (r) => {
+    if (!r) return;
+    const next = pick(r);
+    if (!next) return 'close';
+    ctx.open(next); // pedir dirección (construir)
+  };
+
+  const view = {
+    onKey: (e) => {
+      if (e.key === 'Escape') return 'close';
+      const n = tabs().length;
+      if (e.key === 'Tab') { // Tab / Shift+Tab: pestaña siguiente / anterior (como CDDA)
+        e.preventDefault?.();
+        tab = (tab + (e.shiftKey ? n - 1 : 1)) % Math.max(1, n);
+        cursor = 0;
+        return;
+      }
+      const dir = menuDir(e);
+      if (dir) {
+        if (dir[0] && !dir[1]) { // ← → / numpad 4 6 / Ctrl+h l: cambiar de pestaña
+          tab = (tab + dir[0] + n) % Math.max(1, n);
+          cursor = 0;
+        } else if (dir[1]) {
+          const len = rows().length;
+          if (len) cursor = (cursor + dir[1] + len) % len;
+        }
+        return;
+      }
+      const list2 = rows();
+      if (e.key === 'Enter') return choose(list2[cursor]);
+      if (e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1) return;
+      const i = list2.findIndex((r, idx) => letterFor(idx) === e.key);
+      if (i >= 0) return choose(list2[i]);
     },
-    help: 'letra o Enter: fabricar (tirada d20 + la habilidad de su grupo) · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
-  });
+    render: () => {
+      const ts = tabs();
+      tab = Math.min(tab, Math.max(0, ts.length - 1));
+      const list2 = rows();
+      cursor = Math.max(0, Math.min(cursor, list2.length - 1));
+      let html = `<div class="menu-title">${mode === 'build' ? 'Construir' : 'Fabricar'}</div>`;
+      html += `<div class="craft-tabs">${ts.map((t, i) => `<span class="${i === tab ? 'tab-cur' : 'tab'}">${esc(t)}</span>`).join(' ')}</div>`;
+      if (!list2.length) html += '<div class="menu-empty">(nada)</div>';
+      list2.forEach((r, i) => {
+        const cls = [i === cursor ? 'cur' : '', ready(r) ? 'craft-ok' : locked(r) ? 'craft-locked' : 'craft-missing'].join(' ');
+        html += `<div class="${cls}">${letterFor(i)} - ${esc(r.name)} <span class="craft-skill">(${esc(r.skill)}${r.rank ? ` ${r.rank}` : ''})</span></div>`;
+      });
+      const r = list2[cursor];
+      if (r) {
+        const line = (ok, text) => `<div class="${ok ? 'craft-ok' : 'craft-missing'}">  ${esc(text)}</div>`;
+        html += '<div class="menu-group">Detalle</div>';
+        html += line(!locked(r), `Habilidad: ${r.skill}${r.rank ? ` (necesitas rango ${r.rank}, tienes ${rank(r)})` : ''} · dificultad ${r.dc}`);
+        if (r.item) html += line(true, `Obtienes: ${cat()[r.item]?.name ?? r.item}`);
+        if (r.place) html += line(true, 'Se construye en una casilla vecina (pide la dirección)');
+        if (r.fire) html += line(true, 'Junto a una fogata encendida');
+        if (r.stationName) html += line(true, `Junto a: ${r.stationName}`);
+        if (r.tool) html += line(hasTool(r.tool), `Herramienta: ${r.tool}${hasTool(r.tool) ? '' : ' (no tienes ni hay cerca)'}`);
+        for (const [b, n] of Object.entries(r.needs)) {
+          html += line(have(b) >= n, `${named(b, n)} — llevas ${carried(b)}, cerca ${nearCount(b)}`);
+        }
+      }
+      return html + '<div class="menu-help">letra o Enter: hacer · ←→ / Tab / numpad 4 6 / Ctrl+h l: pestaña · ↑↓ / numpad 8 2 / Ctrl+j k: mover · Esc: cerrar</div>';
+    },
+  };
+  return view;
 }

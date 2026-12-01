@@ -8,6 +8,8 @@
 //   dirtySelf  Set de jugadores cuya hoja/inventario cambió (se les manda `self`)
 //   spotted    Map eid oculto → Set de observadores que lo detectaron (sigilo)
 //   study      Map eid oculto → Map objetivo → asaltos estudiándolo sin ser detectado (golpe mortal)
+//   chests     Map "x,y" → [{id, base, qty}] contenido de cada cofre (industria, fase 2; game.js lo carga y escribe)
+//   builds     Map "x,y" → id de usuario que construyó esa casilla (industria, fase 2; game.js lo carga y escribe)
 //   hooks      Map eid del pez → eid del pescador cuyo anzuelo persigue (pesca, fase 2; lo crea fishingSystem)
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
@@ -15,15 +17,15 @@ import {
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled,
 } from './components.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, CHUNK } from '../world/map.js';
-import { TILES } from '../world/tiles.js';
+import { TILES, SIEGE } from '../world/tiles.js';
 import { computeFov, line } from '../../public/fov.js';
-import { ITEMS, equipped, itemName, bestTool, weightOf } from '../rules/items.js';
+import { ITEMS, equipped, itemName, bestTool, weightOf, matches, needName } from '../rules/items.js';
 import { BUTCHER, CORPSE_FOOD } from '../rules/hunting.js';
 import { loadOf, FATIGUE, fatigueState, conFactor, FATIGUE_PENALTY } from '../rules/load.js';
 import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
-import { SNEAK_RANGE, STUDY_ROUNDS, WINDED_ROUNDS, RUN_XP } from '../rules/progression.js';
-import { RECIPES, REST_R, REST_MULT } from '../rules/recipes.js';
+import { SNEAK_RANGE, STUDY_ROUNDS, WINDED_ROUNDS, RUN_XP, SKILLS } from '../rules/progression.js';
+import { RECIPES, REST_R, REST_MULT, CRAFT_R } from '../rules/recipes.js';
 import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, FAUNA_R, SPAWN_MIN, SPAWN_MAX, SPAWN_MS, DESPAWN_R, DESPAWN_MS, SAFE_R, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
@@ -162,7 +164,7 @@ function label(world, eid) {
 }
 
 // ---------- Montones de objetos en el suelo ----------
-function updatePileLook(world, eid) {
+export function updatePileLook(world, eid) {
   const items = Pile.items[eid], last = items[items.length - 1], top = ITEMS[last.base];
   Look.glyph[eid] = top.glyph;
   Look.color[eid] = items.length > 1 ? '#fff' : top.color; // blanco = varios objetos
@@ -823,6 +825,14 @@ function msPerStep(world, eid) {
 function tryStep(world, eid, dx, dy, now, events) {
   const actor = hasComponent(world, eid, Actor);
   const nx = Position.x[eid] + dx, ny = Position.y[eid] + dy;
+  // Puerta cerrada (industria, fase 2): un jugador que choca contra ella la abre (game.js cambia el tile); las criaturas no.
+  const door = TILES[tileAt(nx, ny)];
+  if (door?.door && !door.walkable && isPlayer(world, eid) && canAct(world, eid) && !hasComponent(world, eid, Prone)
+    && !hasComponent(world, eid, Grappled) && !hasComponent(world, eid, Entangled)) {
+    events.push({ type: 'door', a: eid, x: nx, y: ny, into: door.door, private: true }); // sin cerradura: cualquiera la abre
+    Actor.nextMove[eid] = now + msPerStep(world, eid);
+    return false;
+  }
   if (hasComponent(world, eid, Dying) || hasComponent(world, eid, Prone) || !canEnter(world, eid, nx, ny)) return false;
   if (hasComponent(world, eid, Grappled)) return escape(world, eid, now, events), false; // moverse = intentar soltarse
   if (hasComponent(world, eid, Entangled)) return escapeNet(world, eid, now, events), false; // enredado: intentar soltarse de la red
@@ -1374,7 +1384,7 @@ export function regenSystem(world, now) {
     if (hasComponent(world, eid, Ghost)) continue;
     const s = Actor.stats[eid], max = dnd.hpMax(s);
     const resting = hasComponent(world, eid, Resting);
-    if (resting && !nearFire(Position.x[eid], Position.y[eid])) { // la fogata se apagó
+    if (resting && !nearRest(Position.x[eid], Position.y[eid])) { // la fogata se apagó (o desmontaron la cama)
       removeComponent(world, eid, Resting);
       world.dirty.add(eid);
       world.dirtySelf.add(eid);
@@ -1579,16 +1589,27 @@ export function steal(world, a, b, now) {
 // ---------- Oficios (trabajar tiles) ----------
 // Lo que se puede hacer en el tile (x, y): su `work` (world/tiles.js) o undefined.
 // Si hay un cadáver en el montón de (x, y), el trabajo es despiezarlo (Cazador, con cuchillo; fauna, fase 5).
-export function workOf(world, x, y) {
+// Lo construido por otro (world.builds) no se desmonta: se derriba (SIEGE de tiles.js, sin devolver nada).
+export function workOf(world, x, y, eid = -1) {
   const pile = pileAt(world, x, y), corpse = pile === undefined ? null : Pile.items[pile].find((i) => ITEMS[i.base].cat === 'cadaver');
-  if (!corpse) return TILES[tileAt(x, y)]?.work;
+  if (!corpse) {
+    const w = TILES[tileAt(x, y)]?.work, owner = world.builds.get(key(x, y));
+    if (!w?.built || owner === undefined || (eid >= 0 && Player.userId[eid] === owner)) return w;
+    return { ...w, ...SIEGE[w.built], verb: 'derribar', item: null, qty: 0, siege: true };
+  }
   const c = CREATURES[ITEMS[corpse.base].kind], b = BUTCHER[c.size];
   return { skill: 'cazador', tool: 'cuchillo', verb: 'despiezar', dc: b.dc, ms: b.ms, corpse, name: ITEMS[corpse.base].name };
 }
 // Inspeccionar la casilla (x, y) (tecla e, pesca fase 1): un trabajo sin herramienta que tira Buscar al terminar.
 const searchOf = () => ({ skill: 'buscar', verb: 'inspeccionar', ms: SEARCH_MS, search: true });
-// El trabajo en curso de eid (inspeccionar o el oficio de la casilla), o undefined.
-const currentWork = (world, eid) => (Working.search[eid] ? searchOf() : workOf(world, Working.x[eid], Working.y[eid]));
+// Fabricar la receta `key` (tecla C, industria): un trabajo más, con la habilidad, verbo, herramienta y duración de la receta.
+const recipeWork = (key) => {
+  const r = RECIPES[key];
+  return { skill: r.skill, verb: r.verb ?? 'fabricar', tool: r.tool, dc: r.dc, ms: r.ms ?? dnd.ROUND_MS, recipe: key, name: r.name.toLowerCase() };
+};
+// El trabajo en curso de eid (fabricar, inspeccionar o el oficio de la casilla), o undefined.
+const currentWork = (world, eid) => (Working.recipe[eid] ? recipeWork(Working.recipe[eid])
+  : Working.search[eid] ? searchOf() : workOf(world, Working.x[eid], Working.y[eid], eid));
 // Verbo del trabajo en curso (barra de estado del cliente: TALANDO, INSPECCIONANDO…).
 export const workVerb = (world, eid) => currentWork(world, eid)?.verb ?? 'trabajar';
 // Nombre de lo que se trabaja en (x, y): el tile, o el cadáver.
@@ -1598,9 +1619,14 @@ const workName = (w, x, y) => w.name ?? TILES[tileAt(x, y)].name;
 // dnd.workMs según el rango de la habilidad; moverse o pelear lo interrumpe (stopWork). Devuelve el evento
 // `workStart` o un texto de error.
 export function startWork(world, eid, x, y, now, search = false) {
-  const w = search ? searchOf() : workOf(world, x, y);
-  if (!w) return 'Ahí no hay nada que trabajar (árboles, rocas, montaña, juncos, cadáveres).';
-  const tool = w.tool ? bestTool(Inventory.items[eid], w.tool) : {};
+  const w = search ? searchOf() : workOf(world, x, y, eid);
+  if (!w) return 'Ahí no hay nada que trabajar (árboles, rocas, montaña, vetas, juncos, cadáveres, lo construido).';
+  return beginWork(world, eid, x, y, w, now);
+}
+
+// Pone a eid a hacer el trabajo `w` con foco en (x, y) (oficio, inspeccionar o receta). Devuelve `workStart` o un error.
+function beginWork(world, eid, x, y, w, now) {
+  const tool = toolFor(world, eid, w);
   if (!tool) return `Necesitas un ${w.tool} para ${w.verb}.`;
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
   if (fatigueState(Actor.stats[eid]) === 2) return 'Estás exhausto: no puedes trabajar. Descansa junto a una fogata (z).';
@@ -1612,10 +1638,13 @@ export function startWork(world, eid, x, y, now, search = false) {
   Working.x[eid] = x;
   Working.y[eid] = y;
   Working.until[eid] = now + ms;
-  Working.search[eid] = search;
+  Working.search[eid] = !!w.search;
+  Working.recipe[eid] = w.recipe ?? null;
   world.dirty.add(eid); // los que lo ven reciben `work` (el tile trabajado parpadea)
   world.dirtySelf.add(eid);
-  return { type: 'workStart', a: eid, verb: w.verb, tile: workName(w, x, y), secs: Math.round(ms / 100) / 10, private: true };
+  // Derribar lo de otro hace ruido: lo oyen los testigos (y destella la casilla).
+  return { type: 'workStart', a: eid, aName: label(world, eid), verb: w.verb, tile: workName(w, x, y), secs: Math.round(ms / 100) / 10,
+    private: !w.siege, siege: !!w.siege, at: [x, y] };
 }
 
 // Interrumpe el trabajo (si trabajaba) y la pesca (si pescaba): moverse, pelear, agotarse.
@@ -1638,11 +1667,15 @@ export function workSystem(world, now) {
     removeComponent(world, eid, Working);
     world.dirty.add(eid);
     world.dirtySelf.add(eid);
-    const x = Working.x[eid], y = Working.y[eid], w = currentWork(world, eid), tool = w && (w.tool ? bestTool(Inventory.items[eid], w.tool) : {});
+    const x = Working.x[eid], y = Working.y[eid], w = currentWork(world, eid), tool = w && toolFor(world, eid, w);
     if (!canAct(world, eid) || !w || !tool) continue;
     if (w.search) { // inspeccionar: la tirada depende de lo que haya (search)
       tire(world, eid, dnd.workMs(w.ms, dnd.ranks(Actor.stats[eid], w.skill)) / 1000 / FATIGUE.workSecs, events);
       events.push(...search(world, eid, x, y));
+      continue;
+    }
+    if (w.recipe) { // fabricar (industria): game.js aplica lo que devuelve (crafted)
+      events.push(...finishCraft(world, eid, w.recipe, x, y, tool));
       continue;
     }
     const s = Actor.stats[eid], bonus = dnd.skillBonus(s, gear(world, eid), w.skill) + (tool.toolBonus ?? 0);
@@ -1669,8 +1702,8 @@ export function workSystem(world, now) {
     }
     const spent = !w.left || Math.random() < 1 / w.left;
     events.push({
-      type: 'harvest', a: eid, aName: label(world, eid), verb: w.verb, tile, x, y, ...check,
-      item: w.item, qty: w.qty, into: spent ? w.into : null, px: Position.x[eid], py: Position.y[eid],
+      type: 'harvest', a: eid, aName: label(world, eid), verb: w.verb, tile, x, y, ...check, siege: !!w.siege, at: [x, y],
+      item: Array.isArray(w.item) ? weighted(w.item) : w.item, qty: w.qty, into: spent ? w.into : null, px: Position.x[eid], py: Position.y[eid],
     });
   }
   return events;
@@ -1931,7 +1964,15 @@ export function trapHaul(kind, under, x, y, minutes, pop) {
 }
 
 // ---------- Supervivencia: fabricar y descansar ----------
-// ¿Hay una fogata encendida (tile F) a ≤ REST_R casillas de (x, y)?
+// ¿Hay donde descansar (tile con `rest`: fogata encendida o cama) a ≤ REST_R casillas de (x, y)?
+export function nearRest(x, y) {
+  for (let dy = -REST_R; dy <= REST_R; dy++) {
+    for (let dx = -REST_R; dx <= REST_R; dx++) if (TILES[tileAt(x + dx, y + dy)]?.rest) return true;
+  }
+  return false;
+}
+
+// ¿Hay una fogata encendida (tile F) a ≤ REST_R casillas de (x, y)? (cocinar)
 export function nearFire(x, y) {
   for (let dy = -REST_R; dy <= REST_R; dy++) {
     for (let dx = -REST_R; dx <= REST_R; dx++) if (tileAt(x + dx, y + dy) === 'F') return true;
@@ -1948,7 +1989,7 @@ export function toggleRest(world, eid) {
     return events[0];
   }
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
-  if (!nearFire(Position.x[eid], Position.y[eid])) return `Necesitas una fogata encendida a ${REST_R} casillas o menos para descansar.`;
+  if (!nearRest(Position.x[eid], Position.y[eid])) return `Necesitas una fogata encendida o una cama a ${REST_R} casillas o menos para descansar.`;
   if (hasComponent(world, eid, MoveIntent)) removeComponent(world, eid, MoveIntent);
   removeComponent(world, eid, Working);
   addComponent(world, eid, Resting);
@@ -1965,37 +2006,85 @@ function stopRest(world, eid, events) {
   events.push({ type: 'restStop', a: eid, private: true });
 }
 
-// Cuántas unidades de `base` lleva en el inventario.
-const count = (items, base) => items.reduce((n, i) => n + (i.base === base ? i.qty : 0), 0);
+// Cuántas unidades de `need` hay en una lista de objetos (el objeto o los de su grupo: matches).
+const count = (items, need) => items.reduce((n, i) => n + (matches(i.base, need) ? i.qty : 0), 0);
 
-// Fabricar la receta `key` (RECIPES); (x, y) = casilla vecina donde colocar si la receta tiene `place`.
-// Tira d20 + habilidad contra la CD (XP antigrind con rollXp) y gasta 1 asalto. No toca la DB ni el
-// inventario: devuelve { events, spend: {objeto: cantidad}, item?, place?: {x, y, id} } y game.js lo aplica.
-// Si no se puede, devuelve un texto de error.
-export function craft(world, eid, key, x, y, now) {
-  const r = RECIPES[key], items = Inventory.items[eid];
+// De dónde se fabrica (industria, fase 4, como CDDA): el inventario primero y después los montones y cofres a ≤ CRAFT_R
+// casillas que el jugador ve. [{items, pile?, chest?, x, y}]; game.js gasta en ese orden (consumeNear).
+export function craftSources(world, eid) {
+  const out = [{ items: Inventory.items[eid] }], px = Position.x[eid], py = Position.y[eid], vis = world.vision.get(eid);
+  for (let y = py - CRAFT_R; y <= py + CRAFT_R; y++) {
+    for (let x = px - CRAFT_R; x <= px + CRAFT_R; x++) {
+      if (!inBounds(x, y) || !vis?.has(y * gameMap.width + x)) continue;
+      const pile = world.piles.get(key(x, y)), chest = world.chests.get(key(x, y));
+      if (pile !== undefined) out.push({ items: Pile.items[pile], pile, x, y });
+      if (chest?.length) out.push({ items: chest, chest: key(x, y), x, y });
+    }
+  }
+  return out;
+}
+const nearItems = (world, eid) => craftSources(world, eid).flatMap((src) => src.items);
+// La herramienta para el trabajo w: la del inventario (oficios) o también la que haya cerca (fabricar); {} si no pide.
+const toolFor = (world, eid, w) => (!w.tool ? {} : bestTool(w.recipe ? nearItems(world, eid) : Inventory.items[eid], w.tool));
+
+// La casilla de una estación de `ids` (tiles) a ≤ 1 de (x, y), o null.
+function stationNear(x, y, ids) {
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) if (ids.includes(tileAt(x + dx, y + dy))) return { x: x + dx, y: y + dy };
+  }
+  return null;
+}
+
+// ¿Puede eid hacer la receta r con (x, y) como casilla donde colocar? Texto de error o null. Se mira al empezar y al terminar
+// (pudo soltar materiales, alguien pudo pisar la casilla o desmontarse la estación).
+function craftCheck(world, eid, r, x, y) {
+  const items = nearItems(world, eid), px = Position.x[eid], py = Position.y[eid];
+  if (r.rank && dnd.ranks(Actor.stats[eid], r.skill) < r.rank) return `Necesitas ${SKILLS[r.skill].name} ${r.rank} para ${r.name.toLowerCase()}.`;
   const missing = Object.entries(r.needs).filter(([base, n]) => count(items, base) < n);
-  if (missing.length) return `Te falta: ${missing.map(([base, n]) => itemName(base, n - count(items, base))).join(', ')}.`;
-  if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
-  if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
-  if (r.fire && !nearFire(Position.x[eid], Position.y[eid])) return `Necesitas una fogata encendida a ${REST_R} casillas o menos para ${r.name.toLowerCase()}.`;
+  if (missing.length) return `Te falta: ${missing.map(([base, n]) => needName(base, n - count(items, base))).join(', ')}.`;
+  if (r.fire && !nearFire(px, py)) return `Necesitas una fogata encendida a ${REST_R} casillas o menos para ${r.name.toLowerCase()}.`;
+  if (r.station && !stationNear(px, py, r.station)) return `Necesitas estar junto a: ${r.station.map((id) => TILES[id].name).join(' o ')}.`;
   if (r.place) {
     const t = tileAt(x, y);
     const ok = r.on ? r.on.includes(t) && !isOccupied(world, x, y)
       : (isWalkable(x, y) || t === 'e') && !isOccupied(world, x, y) && pileAt(world, x, y) === undefined;
     if (!ok) return r.on ? `Ahí no hay nada que ${r.name.toLowerCase()}.` : 'Ahí no cabe: elige una casilla libre, sin objetos.';
   }
-  Actor.nextAttack[eid] = now + dnd.ROUND_MS;
-  const s = Actor.stats[eid], bonus = dnd.skillBonus(s, gear(world, eid), r.skill);
-  const roll = dnd.d20(), ok = roll + bonus >= r.dc, events = [];
+  return null;
+}
+
+// Fabricar la receta `key` (RECIPES); (x, y) = casilla vecina donde colocar si la receta tiene `place`. Es un trabajo
+// (Working con `recipe`) que dura la `ms` de la receta acortada por el rango: el foco es la estación, la casilla donde se
+// coloca o la propia. Devuelve el evento `workStart` o un texto de error; al terminar, workSystem llama a finishCraft.
+export function craft(world, eid, key, x, y, now) {
+  const r = RECIPES[key], why = craftCheck(world, eid, r, x, y);
+  if (why) return why;
+  const st = r.station ? stationNear(Position.x[eid], Position.y[eid], r.station) : null;
+  const at = r.place ? { x, y } : st ?? { x: Position.x[eid], y: Position.y[eid] };
+  return beginWork(world, eid, at.x, at.y, recipeWork(key), now);
+}
+
+// Termina de fabricar: vuelve a comprobar, tira d20 + habilidad (+ herramienta) contra la CD (XP antigrind con rollXp) y
+// cansa por lo que duró. No toca la DB ni el inventario: el evento `craft`/`craftFail` lleva `spend` (lo que se gasta),
+// `item`/`qty` y `place` ({x, y, id}) y game.js lo aplica (crafted). Si ya no se puede, `craftStop`.
+function finishCraft(world, eid, key, x, y, tool) {
+  const r = RECIPES[key], why = craftCheck(world, eid, r, x, y), events = [];
+  if (why) return [{ type: 'craftStop', a: eid, text: why, private: true }];
+  const s = Actor.stats[eid], bonus = dnd.skillBonus(s, gear(world, eid), r.skill) + (tool.toolBonus ?? 0);
+  const roll = dnd.d20(), ok = roll + bonus >= r.dc;
   trainSkill(world, eid, r.skill, dnd.rollXp(r.dc - bonus, ok), events);
-  const check = { roll, bonus, dc: r.dc, key, name: r.name };
+  tire(world, eid, dnd.workMs(r.ms ?? dnd.ROUND_MS, dnd.ranks(s, r.skill)) / 1000 / FATIGUE.workSecs, events); // fabricar cansa
+  const check = { roll, bonus, dc: r.dc, key, name: r.name, at: [x, y] };
   if (!ok) {
-    events.unshift({ type: 'craftFail', a: eid, ...check, lost: r.lose ?? null, private: true });
-    return { events, spend: r.lose ?? {} };
+    events.unshift({ type: 'craftFail', a: eid, ...check, lost: r.lose ?? null, spend: r.lose ?? {}, private: true });
+    return events;
   }
-  events.unshift({ type: 'craft', a: eid, aName: label(world, eid), ...check, item: r.item ?? null, placed: r.place ? TILES[r.place].name : null, trap: !!TILES[r.place]?.trap });
-  return { events, spend: r.needs, item: r.item, place: r.place ? { x, y, id: r.place } : null };
+  events.unshift({
+    type: 'craft', a: eid, aName: label(world, eid), ...check, spend: r.needs,
+    item: r.item ?? null, qty: r.item ? r.qty ?? ITEMS[r.item].stack ?? 1 : 0,
+    place: r.place ? { x, y, id: r.place } : null, placed: r.place ? TILES[r.place].name : null, art: TILES[r.place]?.art ?? 'una', trap: !!TILES[r.place]?.trap, fire: r.place === 'F', verb: r.verb ?? 'fabricar',
+  });
+  return events;
 }
 
 // ---------- Visión ----------

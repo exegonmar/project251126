@@ -45,6 +45,10 @@ export const SKILLS = {
   supervivencia:   { name: 'Supervivencia', ab: 'sab', group: 'Oficios' }, // fabricar (tecla C, RECIPES)
   cazador:         { name: 'Cazador', ab: 'sab', group: 'Oficios' },       // despiezar cadáveres (tecla c, con cuchillo)
   pescador:        { name: 'Pesca', ab: 'sab', group: 'Oficios' },         // atrapar critters (chocando); pescar (fase 2)
+  curtidor:        { name: 'Curtidor', ab: 'int', group: 'Oficios' },      // curtir pieles y trabajar el cuero (industria, fase 1)
+  carpintero:      { name: 'Carpintero', ab: 'int', group: 'Oficios' },    // tablas, muebles, muros de madera (industria, fase 2)
+  mampostero:      { name: 'Mampostero', ab: 'int', group: 'Oficios' },    // bloques, muros de piedra, puertas (industria, fase 2)
+  herrero:         { name: 'Herrero', ab: 'int', group: 'Oficios' },       // fundir, forjar, joyería (industria, fase 3)
 };
 // Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
 // lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).
@@ -105,5 +109,19 @@ export const ARCHETYPES = {
     // Pesca, fase 3: el gladiador romano de la red y el tridente. Empuña el tridente; arroja la red (Lanzar) para enredar.
     name: 'Reciario', text: 'tridente, red, daga y armadura acolchada; enreda con la red y remata con el tridente',
     order: ['des', 'fue', 'con', 'sab', 'int', 'car'], kit: ['tridente', 'red', 'daga', 'acolchada'], skills: ['cuerpo_a_cuerpo', 'lanzar'],
+  },
+  // Industria, fase 2: traen sus herramientas (la hachuela y el pico ligero son marciales: −4 en combate hasta tener rango).
+  carpintero: {
+    name: 'Carpintero', text: 'serrucho, martillo, hachuela y armadura de cuero; sabe aserrar y hacer muebles',
+    order: ['int', 'fue', 'con', 'des', 'sab', 'car'], kit: ['serrucho', 'martillo', 'hachuela', 'cuero'], skills: ['carpintero'],
+  },
+  mampostero: {
+    name: 'Mampostero', text: 'cincel, martillo, pico ligero y armadura de cuero; sabe labrar piedra y levantar muros',
+    order: ['int', 'fue', 'con', 'sab', 'des', 'car'], kit: ['cincel', 'martillo', 'pico_ligero', 'cuero'], skills: ['mampostero'],
+  },
+  // Industria, fase 3: martillo y cincel para forjar y labrar; la maza ligera es sencilla (sin −4).
+  herrero: {
+    name: 'Herrero', text: 'martillo, cincel, maza ligera y armadura de cuero; sabe fundir y forjar metal',
+    order: ['int', 'fue', 'con', 'des', 'sab', 'car'], kit: ['martillo', 'cincel', 'maza_ligera', 'cuero'], skills: ['herrero'],
   },
 };

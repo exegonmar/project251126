@@ -7,7 +7,16 @@
 //   place   id de tile que se coloca en una casilla vecina (pide dirección)
 //   on      tiles sobre los que se puede colocar (sin nadie encima); sin `on`, una casilla transitable, libre y sin objetos
 //   fire    hace falta una fogata encendida a REST_R casillas o menos (cocinar)
+//   qty     cuántos `item` salen (si no, la pila nueva del objeto o 1)
+// Industria (fase 1): fabricar es un trabajo con duración (Working, como talar): moverse o pelear lo corta y cansa.
+//   ms      duración con rango 0 (dnd.workMs la acorta con el rango; por defecto un asalto)
+//   verb    verbo del trabajo ('fabricar' por defecto): barra [CURTIENDO n s]
+//   rank    rango mínimo en `skill` para poder hacerla ("desbloquea")
+//   station tiles de la estación que hace falta a ≤ 1 casilla (la carbonera, la tina…); el foco parpadea en ella
+//   tool    herramienta que hay que llevar (`tool` de rules/items.js; suma su toolBonus y aplica su toolSlow)
+// En `needs` vale un grupo: `tronco` acepta cualquier objeto con `is: 'tronco'` (matches en rules/items.js).
 import { TRAP_WATERS } from './fishing.js';
+import { ITEMS } from './items.js';
 
 export const RECIPES = {
   pedernal: { name: 'Pedernal', skill: 'supervivencia', dc: 10, needs: { piedra: 2 }, lose: { piedra: 1 }, item: 'pedernal' },
@@ -22,7 +31,113 @@ export const RECIPES = {
   red:      { name: 'Red', skill: 'supervivencia', dc: 14, needs: { fibra: 6 }, lose: { fibra: 2 }, item: 'red' },
   tender_nasa: { name: 'Tender una nasa', skill: 'pescador', dc: 5, needs: { nasa: 1 }, place: 'N', on: TRAP_WATERS },
   tender_red:  { name: 'Tender la red', skill: 'pescador', dc: 5, needs: { red: 1 }, place: 'H', on: TRAP_WATERS },
+  // Industria, fase 1: carbón vegetal (Leñador 3 desbloquea la carbonera) y curtido de pieles (Curtidor).
+  carbonera:  { name: 'Carbonera', skill: 'lenador', rank: 3, dc: 12, needs: { piedra: 6, tronco: 2 }, place: 'B', ms: 10000, verb: 'construir' },
+  carbon:     { name: 'Carbón vegetal', skill: 'lenador', rank: 3, dc: 12, needs: { tronco: 3 }, lose: { tronco: 1 }, item: 'carbon', qty: 2,
+    station: ['B'], ms: 20000, verb: 'carbonear' },
+  tina:       { name: 'Tina de curtido', skill: 'curtidor', dc: 10, needs: { tronco: 3, piedra: 2 }, place: 'U', ms: 8000, verb: 'construir' },
+  cuero_curtido: { name: 'Cuero curtido', skill: 'curtidor', dc: 10, needs: { piel: 2 }, lose: { piel: 1 }, item: 'cuero_curtido',
+    station: ['U'], ms: 30000, verb: 'curtir' },
+  correas:    { name: 'Correas', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 1 }, item: 'correa', qty: 4, tool: 'cuchillo', ms: 5000, verb: 'cortar' },
+  honda:      { name: 'Honda', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 1, correa: 1 }, item: 'honda', tool: 'cuchillo', ms: 6000, verb: 'coser' },
+  armadura_cuero: { name: 'Armadura de cuero', skill: 'curtidor', rank: 2, dc: 14, needs: { cuero_curtido: 4, correa: 2 }, lose: { correa: 1 },
+    item: 'cuero', tool: 'cuchillo', ms: 20000, verb: 'coser' },
+  // Industria, fase 2: carpintería (banco de sierra → tablas; mesa de carpintero → mangos y muebles; muros y suelos de madera).
+  banco_sierra: { name: 'Banco de sierra', skill: 'carpintero', dc: 10, needs: { tronco: 4, piedra: 2 }, tool: 'serrucho', place: 'W', ms: 10000, verb: 'construir' },
+  tablas:     { name: 'Tablas', skill: 'carpintero', dc: 8, needs: { tronco: 1 }, item: 'tabla', qty: 3, station: ['W'], ms: 8000, verb: 'aserrar' },
+  tablas_roble: { name: 'Tablas de roble', skill: 'carpintero', dc: 12, needs: { tronco_roble: 1 }, item: 'tabla_roble', qty: 3, station: ['W'], ms: 10000, verb: 'aserrar' },
+  mesa_carpintero: { name: 'Mesa de carpintero', skill: 'carpintero', dc: 10, needs: { tabla: 4 }, tool: 'martillo', place: 'T', ms: 10000, verb: 'construir' },
+  mango:      { name: 'Mangos de roble', skill: 'carpintero', rank: 2, dc: 12, needs: { tabla_roble: 1 }, item: 'mango', qty: 2, station: ['T'], tool: 'serrucho', ms: 8000, verb: 'tallar' },
+  silla:      { name: 'Silla', skill: 'carpintero', dc: 10, needs: { tabla: 3 }, item: 'silla', station: ['T'], tool: 'martillo', ms: 10000 },
+  mesa:       { name: 'Mesa', skill: 'carpintero', dc: 12, needs: { tabla: 5 }, item: 'mesa', station: ['T'], tool: 'martillo', ms: 15000 },
+  cama:       { name: 'Cama', skill: 'carpintero', rank: 2, dc: 12, needs: { tabla: 4, piel: 2 }, item: 'cama', station: ['T'], tool: 'martillo', ms: 15000 },
+  cofre:      { name: 'Cofre', skill: 'carpintero', rank: 2, dc: 12, needs: { tabla: 5, correa: 2 }, lose: { correa: 1 }, item: 'cofre', station: ['T'], tool: 'martillo', ms: 15000 },
+  puerta:     { name: 'Puerta', skill: 'carpintero', rank: 3, dc: 14, needs: { tabla: 4, correa: 2 }, lose: { correa: 1 }, item: 'puerta', station: ['T'], tool: 'martillo', ms: 15000 },
+  muro_madera: { name: 'Muro de madera', skill: 'carpintero', dc: 8, needs: { tabla: 4 }, tool: 'martillo', place: 'V', ms: 8000, verb: 'construir' },
+  suelo_madera: { name: 'Suelo de madera', skill: 'carpintero', dc: 5, needs: { tabla: 2 }, tool: 'martillo', place: 'P', ms: 5000, verb: 'construir' },
+  // Mampostería (banco de cantero → bloques; muros, suelos y columnas de piedra; colocar puertas).
+  banco_cantero: { name: 'Banco de cantero', skill: 'mampostero', dc: 10, needs: { piedra: 4, tronco: 2 }, tool: 'cincel', place: 'Q', ms: 10000, verb: 'construir' },
+  bloque:     { name: 'Bloque de piedra', skill: 'mampostero', dc: 10, needs: { piedra: 2 }, lose: { piedra: 1 }, item: 'bloque_piedra', station: ['Q'], tool: 'cincel', ms: 8000, verb: 'labrar' },
+  muro_piedra: { name: 'Muro de piedra', skill: 'mampostero', dc: 10, needs: { bloque_piedra: 3 }, tool: 'martillo', place: 'M', ms: 10000, verb: 'construir' },
+  suelo_piedra: { name: 'Suelo de piedra', skill: 'mampostero', dc: 5, needs: { bloque_piedra: 1 }, tool: 'martillo', place: 'S', ms: 5000, verb: 'construir' },
+  columna:    { name: 'Columna', skill: 'mampostero', rank: 3, dc: 14, needs: { bloque_piedra: 4 }, tool: 'martillo', place: 'C', ms: 12000, verb: 'construir' },
+  colocar_puerta: { name: 'Colocar una puerta', skill: 'mampostero', dc: 8, needs: { puerta: 1 }, tool: 'martillo', place: 'D', ms: 6000, verb: 'colocar' },
+  // Industria, fase 3: herrería. Estaciones (bloques del mampostero) y fundir barras; forjar y joyería, más abajo (FORGE, JEWELS).
+  horno_fundicion: { name: 'Horno de fundición', skill: 'herrero', dc: 12, needs: { bloque_piedra: 6, piedra: 2 }, tool: 'martillo', place: 'Y', ms: 15000, verb: 'construir' },
+  fragua:     { name: 'Fragua', skill: 'herrero', dc: 12, needs: { bloque_piedra: 4, barra_hierro: 2 }, tool: 'martillo', place: 'Z', ms: 15000, verb: 'construir' },
+  barra_cobre: { name: 'Barra de cobre', skill: 'herrero', dc: 10, needs: { mineral_cobre: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_cobre', station: ['Y'], ms: 15000, verb: 'fundir' },
+  barra_hierro: { name: 'Barra de hierro', skill: 'herrero', dc: 13, needs: { mineral_hierro: 2, carbon: 2 }, lose: { carbon: 1 }, item: 'barra_hierro', station: ['Y'], ms: 20000, verb: 'fundir' },
+  barra_oro:  { name: 'Barra de oro', skill: 'herrero', rank: 2, dc: 14, needs: { mineral_oro: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_oro', station: ['Y'], ms: 20000, verb: 'fundir' },
+  barra_acero: { name: 'Barra de acero', skill: 'herrero', rank: 4, dc: 16, needs: { barra_hierro: 1, carbon: 2 }, lose: { carbon: 2 }, item: 'barra_acero', station: ['Y'], ms: 30000, verb: 'fundir' },
 };
+
+// Forjar (fragua + martillo): objeto → [materiales con barras de hierro, rango, CD, segundos]. Cada fila da dos recetas: la de
+// hierro (`<objeto>`) y la de acero (`<objeto>_acero`: barras de acero, +3 al rango y +4 a la CD; obra maestra, ver STEEL).
+const FORGE = {
+  martillo:            [{ barra_hierro: 1, mango: 1 }, 0, 10, 15],
+  cincel:              [{ barra_hierro: 1 }, 0, 10, 10],
+  serrucho:            [{ barra_hierro: 1, mango: 1 }, 1, 12, 15],
+  cuchillo_de_cazador: [{ barra_hierro: 1, mango: 1 }, 0, 10, 15],
+  daga:                [{ barra_hierro: 1 }, 0, 10, 15],
+  hachuela:            [{ barra_hierro: 1, mango: 1 }, 1, 12, 20],
+  pico_ligero:         [{ barra_hierro: 1, mango: 1 }, 1, 12, 20],
+  pico_pesado:         [{ barra_hierro: 2, mango: 1 }, 2, 13, 25],
+  hacha_de_batalla:    [{ barra_hierro: 2, mango: 1 }, 2, 13, 25],
+  maza_ligera:         [{ barra_hierro: 2, mango: 1 }, 1, 12, 20],
+  lanza:               [{ barra_hierro: 1, tabla_roble: 1 }, 1, 12, 20],
+  tridente:            [{ barra_hierro: 2, tabla_roble: 1 }, 2, 14, 25],
+  espada_corta:        [{ barra_hierro: 2, correa: 1 }, 2, 14, 25],
+  espada_larga:        [{ barra_hierro: 3, correa: 1 }, 3, 15, 30],
+  espadon:             [{ barra_hierro: 5, correa: 1 }, 5, 17, 40],
+  escudo_ligero_de_hierro: [{ barra_hierro: 2, correa: 1 }, 1, 12, 20],
+  escudo_pesado_de_hierro: [{ barra_hierro: 4, correa: 2 }, 3, 14, 30],
+  camisote_de_mallas:  [{ barra_hierro: 4, correa: 1 }, 3, 16, 40],
+  cota_de_mallas:      [{ barra_hierro: 6, correa: 2 }, 5, 18, 50],
+  armadura_de_bandas:  [{ barra_hierro: 8, correa: 4, cuero_curtido: 2 }, 7, 20, 60],
+};
+for (const [key, [needs, rank, dc, secs]] of Object.entries(FORGE)) {
+  const steel = Object.fromEntries(Object.entries(needs).map(([b, n]) => [b === 'barra_hierro' ? 'barra_acero' : b, n]));
+  const base = { skill: 'herrero', station: ['Z'], tool: 'martillo', ms: secs * 1000, verb: 'forjar' };
+  RECIPES[key] = { ...base, name: ITEMS[key].name[0].toUpperCase() + ITEMS[key].name.slice(1), rank, dc, needs, item: key };
+  RECIPES[`${key}_acero`] = { ...base, name: `${ITEMS[`${key}_acero`].name[0].toUpperCase()}${ITEMS[`${key}_acero`].name.slice(1)}`, rank: rank + 3, dc: dc + 4,
+    needs: steel, item: `${key}_acero` };
+}
+// Cuero tachonado: la armadura de cuero con remaches de hierro.
+RECIPES.cuero_tachonado = { name: 'Armadura de cuero tachonado', skill: 'herrero', rank: 2, dc: 13, needs: { cuero: 1, barra_hierro: 1 }, item: 'cuero_tachonado',
+  station: ['Z'], tool: 'martillo', ms: 20000, verb: 'remachar' };
+// Joyería (fragua + cincel): por ahora solo valen su coste (comercio).
+const JEWELS = {
+  brazalete_cobre:  [{ barra_cobre: 1 }, 0, 10],
+  anillo_oro:       [{ barra_oro: 1 }, 3, 14],
+  collar_oro:       [{ barra_oro: 2 }, 3, 15],
+  anillo_granate:   [{ barra_oro: 1, granate: 1 }, 4, 16],
+  anillo_esmeralda: [{ barra_oro: 1, esmeralda: 1 }, 5, 17],
+  anillo_diamante:  [{ barra_oro: 1, diamante: 1 }, 6, 18],
+};
+for (const [key, [needs, rank, dc]] of Object.entries(JEWELS)) {
+  RECIPES[key] = { name: ITEMS[key].name[0].toUpperCase() + ITEMS[key].name.slice(1), skill: 'herrero', rank, dc, needs, item: key,
+    station: ['Z'], tool: 'cincel', ms: 20000, verb: 'labrar' };
+}
+
+// Colocar un mueble (silla, mesa, cama, cofre): una receta por objeto con `place` que no tenga la suya (colocar_<clave>).
+for (const [key, it] of Object.entries(ITEMS)) {
+  if (!it.place || RECIPES[`colocar_${key}`]) continue;
+  RECIPES[`colocar_${key}`] = { name: `Colocar ${it.name}`, skill: it.placeSkill ?? 'carpintero', dc: 5, needs: { [key]: 1 }, place: it.place, ms: 3000, verb: 'colocar' };
+}
+
+// Industria, fase 4 (menús como CDDA): construir (`B`) = las recetas con `place`; fabricar (`C`) = el resto. Se usan los materiales
+// y herramientas del inventario y de los montones y cofres a la vista a ≤ CRAFT_R casillas (el PICKUP_RANGE de CDDA).
+export const CRAFT_R = 6;
+// Pestaña de cada receta según lo que se obtiene (como CDDA). Fabricar: por categoría del objeto; construir: por el tile.
+const CRAFT_TABS = { herramienta: 'Herramientas', arma: 'Armas', municion: 'Armas', armadura: 'Armaduras', escudo: 'Armaduras',
+  comida: 'Comida', material: 'Materiales', carnada: 'Materiales', mueble: 'Muebles', joya: 'Joyas' };
+const BUILD_TABS = { F: 'Fuego y estaciones', B: 'Fuego y estaciones', U: 'Fuego y estaciones', W: 'Fuego y estaciones', T: 'Fuego y estaciones',
+  Q: 'Fuego y estaciones', Y: 'Fuego y estaciones', Z: 'Fuego y estaciones', h: 'Muebles', E: 'Muebles', R: 'Muebles', X: 'Muebles',
+  V: 'Muros y suelos', P: 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', D: 'Puertas', N: 'Trampas', H: 'Trampas' };
+export const recipeTab = (r) => (r.place ? BUILD_TABS[r.place] ?? 'Otros' : CRAFT_TABS[ITEMS[r.item]?.cat] ?? 'Otros');
+// Orden de las pestañas en el cliente.
+export const TABS = { craft: ['Herramientas', 'Armas', 'Armaduras', 'Comida', 'Materiales', 'Muebles', 'Joyas', 'Otros'],
+  build: ['Fuego y estaciones', 'Muebles', 'Muros y suelos', 'Puertas', 'Trampas', 'Otros'] };
 
 export const FIRE_MS = 30 * 60_000; // lo que arde una fogata (avivarla la renueva)
 export const REST_R = 2;            // casillas hasta la fogata para poder descansar

@@ -345,7 +345,7 @@ export function characterProfile(s, eq) {
   };
   const skill = 'cuerpo_a_cuerpo', base = ranks(s, skill);
   // Sin competencia, el penalizador de armadura/escudo se aplica al ataque.
-  let atk = base + str;
+  let atk = base + str + (w.mwAtk ?? 0); // arma de acero: obra maestra, +1 (industria, fase 3)
   if (untrained(s, w, skill)) atk -= 4;
   if (missing.armor) atk += armor.penalty;
   if (missing.shield) atk += shield.penalty;
@@ -368,6 +368,7 @@ export function rangedProfile(s, eq, w, mode, tiles) {
   const skill = weaponSkill(mode), str = mod(eff(s, 'fue'));
   let atk = ranks(s, skill) + mod(eff(s, 'des')) - 2 * Math.floor((tiles - 1) / rangeIncrement(w, mode));
   if (improvised || untrained(s, w, skill)) atk -= 4;
+  if (!improvised) atk += w.mwAtk ?? 0; // arma de acero: obra maestra
   if (base.missing.armor) atk += eq.armor.penalty;
   if (base.missing.shield) atk += eq.shield.penalty;
   const strDmg = w.strDmg === 'none' ? 0 : w.strDmg === 'penalty' ? Math.min(0, str) : str;

@@ -279,7 +279,7 @@ export const COMMANDS = {
     },
   },
   colocar: {
-    role: 'admin', args: '<tile> [n|s|e|o|ne|no|se|so]', help: 'pone un tile en la casilla vecina (por defecto al este): fogata, árbol, roca, muro… (sin argumentos, la lista)',
+    role: 'admin', args: '<tile> [n|s|e|o|ne|no|se|so]', help: 'pone un tile en la casilla vecina (por defecto al este): fogata, roble, roca, veta_de_hierro, carbonera, muro… (sin argumentos, la lista)',
     run: (ctx, [name, dir]) => {
       const id = tileId(name);
       if (!id) return ctx.reply('warn', `Uso: /colocar <tile> [dirección]. Tiles: ${Object.entries(TILES).map(([k, t]) => `${slug(t.name)} (${k})`).join(', ')}.`);

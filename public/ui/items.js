@@ -3,9 +3,11 @@
 import { menu, letterFor } from './menu.js';
 import { esc } from './keys.js';
 
-const GROUPS = { arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', herramienta: 'Herramientas', comida: 'Comida', carnada: 'Carnada', material: 'Materiales', cadaver: 'Cadáveres' };
-const ORDER = ['arma', 'armadura', 'escudo', 'municion', 'herramienta', 'comida', 'carnada', 'material', 'cadaver'];
-const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña', cuchillo: 'despiezar cadáveres y peces y cortar juncos', cana: 'pescar (p) con carnada' };
+const GROUPS = { arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', herramienta: 'Herramientas', mueble: 'Muebles', joya: 'Joyas', comida: 'Comida', carnada: 'Carnada', material: 'Materiales', cadaver: 'Cadáveres' };
+const ORDER = ['arma', 'armadura', 'escudo', 'municion', 'herramienta', 'mueble', 'joya', 'comida', 'carnada', 'material', 'cadaver'];
+const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña', cuchillo: 'despiezar cadáveres y peces y cortar juncos', cana: 'pescar (p) con carnada',
+  martillo: 'construir y desmontar lo construido (c)', serrucho: 'aserrar y tallar madera (recetas de carpintería)', cincel: 'labrar piedra (recetas de mampostería)' };
+const WORK_TOOLS = new Set(['hacha', 'pico', 'cuchillo', 'martillo']); // las que trabajan casillas con c
 
 // Nombre con cantidad ("20 flechas").
 const named = (c, qty) => (qty > 1 ? `${qty} ${c.plural ?? c.name}` : c.name);
@@ -28,6 +30,7 @@ function stats(it) {
       : it.thrown ? [`Arrojadiza: incremento ${it.range} pies, alcance ${it.throwTiles} casillas`] : [];
     return [`Arma ${it.prof}, ${it.hands === 2 ? 'a dos manos' : it.light ? 'ligera' : 'a una mano'}`,
       `Daño ${it.dmg} (${it.dmgType}), crítico ${crit(it.crit)}`, ...reach,
+      ...(it.mwAtk ? [`Acero, obra maestra: ${sg(it.mwAtk)} al ataque`] : []),
       ...(it.tool ? [`Herramienta (${it.tool}): sirve para ${TOOLS[it.tool]} con c, basta con llevarla`] : []),
       ...(it.entangle ? ['Red: ataque de toque arrojado, sin daño; si impacta, el blanco queda enredado (no se mueve, −2 al ataque y a la CA). También se tiende en el agua (C) para pescar'] : []),
       `Peso ${it.lb} lb, coste ${it.cost}`];
@@ -35,7 +38,9 @@ function stats(it) {
   const rot = it.rotMin ? [`Se pudre a los ${it.rotMin >= 60 ? `${it.rotMin / 60} h` : `${it.rotMin} min`} (también encima)`] : [];
   if (it.cat === 'material') return [`Material: se obtiene con los oficios (c) o fabricando (C)`, `Peso ${it.lb} lb`];
   if (it.trap) return ['Trampa: tiéndela en el agua vecina (C, tender) y vuelve a revisarla con c: cuanto más tiempo, más atrapa', `Peso ${it.lb} lb, coste ${it.cost}`];
-  if (it.cat === 'herramienta') return [`Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`, ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.cat === 'herramienta') return [`Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`, ...(it.mw ? [`Acero, obra maestra: ${sg(it.toolBonus)} a las tiradas`] : []), ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.cat === 'joya') return ['Joya: por ahora solo vale su coste (para comerciar)', `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.cat === 'mueble') return ['Mueble: colócalo en una casilla libre con C (colocar); se desmonta con martillo (c)', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'carnada') return ['Carnada para pescar (p): se encuentra inspeccionando (e) o atrapando bichos (chocando contra ellos). No se pudre', `Peso ${it.lb} lb`];
   if (it.cat === 'comida') return ['Comida: se come sola descansando junto a una fogata (z) y te cura más rápido', ...rot, `Peso ${it.lb} lb`];
   if (it.cat === 'cadaver') return ['Cadáver: despiézalo con un cuchillo (c hacia él) para sacar carne, piel y hueso', ...rot, `Peso ${it.lb} lb`];
@@ -44,6 +49,7 @@ function stats(it) {
     it.cat === 'armadura' ? `Armadura ${it.weight}` : 'Escudo',
     `Bono a la CA ${sg(it.ac)}, Des máx. ${it.maxDex ?? '—'}, penalizador ${it.penalty}, fallo arcano ${it.arcane} %`,
     ...(it.speed ? [`Velocidad ${it.speed} pies`] : []),
+    ...(it.mw ? ['Acero, obra maestra: 1 menos de penalizador'] : []),
     `Peso ${it.lb} lb, coste ${it.cost}`,
   ];
 }
@@ -74,20 +80,31 @@ const ACTIONS = [
     run: (ctx, it) => (ctx.send({ t: 'butcher', id: it.id }), 'close') },
   { key: 'e', label: () => 'comer (si descansas junto a una fogata, mientras dure curas más rápido)', when: (c) => c.cat === 'comida',
     run: (ctx, it) => void ctx.send({ t: 'eat', id: it.id }) },
-  // Cocinar o fabricar: las recetas que lo usan (asar carne o pescado junto a una fogata, pedernal, fogata, caña…).
-  { key: 'C', label: (c, it, ctx) => `${usedIn(ctx, it).some((r) => r.fire) ? 'cocinar / fabricar' : 'fabricar o usar'}: ${usedIn(ctx, it).map((r) => r.name.toLowerCase()).join(', ')}`,
-    when: (c, it, ctx) => usedIn(ctx, it).length > 0, run: (ctx, it) => ctx.craft((r) => !!r.needs[it.base]) },
+  // Cocinar o fabricar: las recetas sin `place` que lo usan (asar, pedernal, tablas, forjar…); construir: las que colocan algo
+  // (fogata, estaciones, muros, colocar muebles, tender trampas). Abren los menús de C / B filtrados.
+  { key: 'C', label: (c, it, ctx) => `${made(ctx, it).some((r) => r.fire) ? 'cocinar / fabricar' : 'fabricar'}: ${few(made(ctx, it))}`,
+    when: (c, it, ctx) => made(ctx, it).length > 0, run: (ctx, it) => ctx.craft((r) => made(ctx, it).includes(r)) },
+  { key: 'B', label: (c, it, ctx) => `construir / colocar: ${few(built(ctx, it))}`,
+    when: (c, it, ctx) => built(ctx, it).length > 0, run: (ctx, it) => ctx.build((r) => built(ctx, it).includes(r)) },
   { key: 'p', label: () => 'pescar con esta carnada', when: (c) => c.cat === 'carnada', run: (ctx, it) => ctx.cast(it.id) },
   { key: 'p', label: () => 'pescar (elige la carnada)', when: (c) => c.tool === 'cana', run: (ctx) => ctx.fish() },
   // Disparar: el arma a distancia empuñada, o su munición.
   { key: 'f', label: () => 'disparar', when: (c, it, ctx) => (c.fireTiles > 0 && it.equipped) || (c.cat === 'municion' && wielded(ctx)?.ammo === c.ammo),
     run: (ctx) => ctx.aim('fire') },
   // Trabajar con la herramienta (talar, picar, despiezar o cortar juncos): pide la dirección como la tecla c.
-  { key: 'c', label: (c) => `trabajar: ${TOOLS[c.tool]} (pide la dirección)`, when: (c) => !!c.tool && c.tool !== 'cana', run: (ctx) => ctx.work() },
+  { key: 'c', label: (c) => `trabajar: ${TOOLS[c.tool]} (pide la dirección)`, when: (c) => WORK_TOOLS.has(c.tool), run: (ctx) => ctx.work() },
+  // Guardar en un cofre vecino (industria, fase 2).
+  { key: 's', label: () => 'guardar en el cofre de al lado', when: (c, it, ctx) => !!ctx.chestNear(),
+    run: (ctx, it) => { const d = ctx.chestNear(); ctx.send({ t: 'stash', ids: [it.id], dx: d.dx, dy: d.dy }); } },
   { key: 'F', label: () => 'arrojar', when: () => true, run: (ctx, it) => ctx.aim('throw', it.id) },
   { key: 'd', label: () => 'soltar', when: () => true, run: (ctx, it) => (ctx.send({ t: 'drop', ids: [it.id] }), 'back') },
 ];
-const usedIn = (ctx, it) => ctx.recipes().filter((r) => r.needs[it.base]);
+// Recetas que lo usan: como material (o su grupo) o como herramienta (serrucho, martillo, cincel, cuchillo…).
+const usedIn = (ctx, it) => ctx.recipes().filter((r) => r.needs[it.base] || r.needs[ctx.catalog()[it.base]?.is] || (r.tool && r.tool === ctx.catalog()[it.base]?.tool));
+// Hasta 4 nombres de recetas ("…y 12 más": el martillo sirve para muchas).
+const few = (list) => list.slice(0, 4).map((r) => r.name.toLowerCase()).join(', ') + (list.length > 4 ? ` y ${list.length - 4} más` : '');
+const made = (ctx, it) => usedIn(ctx, it).filter((r) => !r.place);
+const built = (ctx, it) => usedIn(ctx, it).filter((r) => r.place);
 const wielded = (ctx) => ctx.catalog()[(ctx.self()?.items ?? []).find((i) => i.equipped && ctx.catalog()[i.base].cat === 'arma')?.base];
 const actionsFor = (ctx, it) => ACTIONS.filter((a) => a.when(ctx.catalog()[it.base], it, ctx));
 

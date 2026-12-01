@@ -5,7 +5,7 @@
 // Tipos de log: sys, info, warn, combat, hit, miss, hurt, dodge, kill, death, xp, level.
 import { signed, ABILITY_NAMES } from './rules/dnd.js';
 import { COMPETENCE_NAMES, SKILLS, FEATS, STUDY_ROUNDS, SKILL_CAP } from './rules/progression.js';
-import { itemName } from './rules/items.js';
+import { itemName, needName } from './rules/items.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const tirada = (e) => `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
@@ -111,10 +111,15 @@ const FORMAT = {
     ? { kind: 'warn', text: `Te quedas sin aliento (Con ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}): descansa ${e.secs} s antes de volver a correr.` }
     : { kind: 'info', text: `${cap(e.bName)} se detiene, jadeando.` }),
   // Oficios (tecla c). La tirada: d20 + oficio contra la CD del tile.
-  workStart: (e) => ({ kind: 'info', text: `Empiezas a ${e.verb} (${e.tile}): ${e.secs} s. Moverte o pelear lo interrumpe.` }),
+  workStart: (e, v) => (v === e.a
+    ? { kind: e.siege ? 'warn' : 'info', text: `Empiezas a ${e.verb} (${e.tile}): ${e.secs} s.${e.siege ? ' No es tuyo: derribarlo no te deja nada y hace ruido.' : ''} Moverte o pelear lo interrumpe.` }
+    : { kind: 'warn', text: `${cap(e.aName)} empieza a derribar: ${e.tile}.` }), // solo se oye derribar (siege)
   workStop: () => ({ kind: 'warn', text: 'Dejas de trabajar.' }),
   workFail: (e) => ({ kind: 'miss', text: `No logras ${e.verb} (${e.tile}): ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}. Puedes volver a intentarlo.` }),
   harvest(e, v) {
+    if (e.siege) return v === e.a // derribar lo de otro: no deja nada
+      ? { kind: 'hit', text: `Derribas (${e.tile}, ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}).` }
+      : { kind: 'warn', text: `${cap(e.aName)} derriba: ${e.tile}.` };
     const got = itemName(e.item, e.qty);
     const did = e.verb.slice(0, -1); // talar → tala, picar → pica, cortar → corta
     if (v !== e.a) return { kind: 'info', text: `${cap(e.aName)} ${did} (${e.tile}) y obtiene ${got}.` };
@@ -124,21 +129,27 @@ const FORMAT = {
   },
   // Supervivencia: fabricar (tecla C, rules/recipes.js) y descansar junto a la fogata (tecla z).
   craft(e, v) {
-    const what = e.item ? itemName(e.item) : e.placed;
-    if (v !== e.a) return e.placed ? { kind: 'info', text: `${cap(e.aName)} ${e.trap ? 'tiende' : 'enciende'} una ${e.placed}.` } : null;
+    const what = e.item ? itemName(e.item, e.qty) : e.placed;
+    const colocar = e.verb === 'colocar';
+    if (v !== e.a) return e.placed ? { kind: 'info', text: `${cap(e.aName)} ${e.trap ? 'tiende' : e.fire ? 'enciende' : colocar ? 'coloca' : 'construye'} ${e.art} ${e.placed}.` } : null;
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
     return { kind: 'hit', text: e.key === 'avivar'
       ? `Avivas el fuego (${tirada}): arderá un buen rato más.`
       : e.trap ? `Tiendes la ${e.placed} (${tirada}). Vuelve en un rato y revísala con c.`
-        : `Fabricas ${what} (${tirada}).${e.placed ? ' Pulsa z a su lado para descansar.' : ''}` };
+        : e.fire ? `Enciendes una ${e.placed} (${tirada}). Pulsa z a su lado para descansar.`
+          : e.placed ? `${colocar ? 'Colocas' : 'Construyes'} ${e.art} ${e.placed} (${tirada}).${e.placed === 'cama' ? ' Pulsa z a su lado para descansar.' : ''}`
+            : `Fabricas ${what} (${tirada}).` };
   },
   craftFail(e) {
-    const lost = e.lost ? ` Pierdes ${Object.entries(e.lost).map(([b, n]) => itemName(b, n)).join(', ')}.` : ' No pierdes nada.';
+    const lost = e.lost ? ` Pierdes ${Object.entries(e.lost).map(([b, n]) => needName(b, n)).join(', ')}.` : ' No pierdes nada.';
     return { kind: 'miss', text: `No logras ${e.name.toLowerCase()}: ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}.${lost}` };
   },
+  craftStop: (e) => ({ kind: 'warn', text: `Dejas de fabricar: ${e.text}` }),
   restStart: (e, v) => (v === e.a
-    ? { kind: 'info', text: 'Te sientas junto al fuego a descansar: te curas más rápido. Moverte o pelear lo interrumpe.' }
-    : { kind: 'info', text: `${cap(e.aName)} se sienta junto al fuego.` }),
+    ? { kind: 'info', text: 'Te pones a descansar: te curas más rápido. Moverte o pelear lo interrumpe.' }
+    : { kind: 'info', text: `${cap(e.aName)} se pone a descansar.` }),
+  // Industria, fase 2: puertas (chocar abre, tecla o cierra) y cofres.
+  door: (e) => ({ kind: 'info', text: e.into === 'O' ? 'Abres la puerta.' : 'Cierras la puerta.' }),
   // Rasgos (fauna, fase 4): agua, árboles, ataques especiales, veneno y enfermedad.
   sink: (e, v) => (v === e.a
     ? { kind: 'death', text: `¡Te hundes! (Nadar ${tirada(e)}). Te queda aire para ${e.air} asaltos: muévete para intentar salir.` }
@@ -260,7 +271,7 @@ const FORMAT = {
     if (e.state === 1) return { kind: 'info', text: 'Ya no estás exhausto, pero sigues fatigado.' };
     return { kind: 'info', text: 'Ya no estás fatigado.' };
   },
-  restStop: (e) => ({ kind: 'warn', text: e.fireOut ? 'La fogata se apagó: dejas de descansar.' : 'Dejas de descansar.' }),
+  restStop: (e) => ({ kind: 'warn', text: e.fireOut ? 'Ya no hay fuego ni cama cerca: dejas de descansar.' : 'Dejas de descansar.' }),
 };
 
 // Mensaje {kind, text} del evento para el jugador `viewer`, o null.

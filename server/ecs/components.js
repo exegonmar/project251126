@@ -35,7 +35,9 @@ export const Pile = { items: [] };                  // objetos en el suelo: [{id
 export const Sneaking = { nextCheck: [] };          // modo sigilo (tecla s): mitad de velocidad, intenta ocultarse
 export const Running = {};                          // corriendo (tecla R): ×4 velocidad, sin atacar, desprevenido
 export const Hidden = {};                           // oculto: solo lo ven quienes lo detectaron (world.spotted)
-export const Working = { x: [], y: [], until: [], search: [] }; // trabajando el tile (x, y) (tecla c) hasta `until` (ms); search: inspeccionándolo (tecla e)
+// Trabajando el tile (x, y) (tecla c) hasta `until` (ms); search: inspeccionándolo (tecla e); recipe: fabricando esa receta
+// (tecla C; x, y = la estación, la casilla donde se coloca o la propia).
+export const Working = { x: [], y: [], until: [], search: [], recipe: [] };
 // Fauna, fase 4 (rasgos): derribado hasta `until`; agarrado por `by` (próximo daño y escape, ms); bajo el agua
 // con `air` asaltos de aire, `extra` asaltos ahogándose y el próximo asalto en `next`.
 export const Prone = { until: [] };

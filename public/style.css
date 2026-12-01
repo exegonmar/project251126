@@ -116,3 +116,11 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 #overlay .menu-help, #overlay .menu-empty { color: #777; margin-top: 8px; }
 #overlay .eq { color: #4f4; }
 #overlay .cur { background: #333; }
+/* Construir / fabricar (industria, fase 4, como CDDA): pestañas y estado de cada receta. */
+#overlay .craft-tabs { margin-bottom: 6px; }
+#overlay .tab { color: #888; }
+#overlay .tab-cur { color: #000; background: #ff0; }
+#overlay .craft-ok { color: #ddd; }
+#overlay .craft-missing { color: #a66; }
+#overlay .craft-locked { color: #555; }
+#overlay .craft-skill { color: #777; }

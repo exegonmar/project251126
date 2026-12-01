@@ -13,8 +13,11 @@
 // Comida:    cat 'comida' (se come descansando en el campamento: rules/hunting.js). rotMin: se pudre (también encima)
 // Cadáveres: cat 'cadaver', uno por especie con carne (`cadaver_<especie>`, generados de CREATURES); se despiezan
 // Materiales: cat 'material', stack 1 (se juntan en una pila al recogerlos)
+// Grupos (industria): `group` en el objeto base da el nombre del grupo en las recetas ("3 troncos", sirve cualquiera); `is: 'tronco'` hace que el objeto cuente como `tronco` en las recetas (matches); la calidad sale
+//            del material (tronco de roble = madera dura). Minerales, carbón, gemas y cuero curtido: materiales.
 // Red: arma con `entangle` (enreda en vez de dañar) y alcance de un solo incremento; también se tiende (trampa H).
-// Herramientas que no son armas: cat 'herramienta' con `tool`, o `trap` (nasa: el tile de su trampa) (caña de pescar: tool 'cana', cast = alcance del anzuelo)
+// Muebles:  cat 'mueble' con `place` (tile que se coloca) y `placeSkill` (habilidad de colocarlo; carpintero por defecto)
+// Herramientas que no son armas: cat 'herramienta' con `tool` (serrucho, martillo, cincel: carpintería y mampostería), o `trap` (nasa: el tile de su trampa) (caña de pescar: tool 'cana', cast = alcance del anzuelo)
 // Carnada:   cat 'carnada', una por critter (gusano, rana, cangrejo…), generadas de BAIT (rules/fishing.js); no se pudre
 // rotMin: se pudre en el suelo a los N minutos (y no sobrevive a un reinicio del servidor). En el inventario no.
 
@@ -67,14 +70,54 @@ export const ITEMS = {
 
   escudo_ligero_de_madera: S('escudo ligero de madera', 1, null, -1, 5, '3 po', 5),
   escudo_pesado_de_madera: S('escudo pesado de madera', 2, null, -2, 15, '7 po', 10),
+  // Industria, fase 3: escudos de metal (3.5: "de acero"; aquí de hierro, y la variante de acero es la obra maestra).
+  escudo_ligero_de_hierro: { ...S('escudo ligero de hierro', 1, null, -1, 5, '9 po', 6), color: '#bbb' },
+  escudo_pesado_de_hierro: { ...S('escudo pesado de hierro', 2, null, -2, 15, '20 po', 15), color: '#bbb' },
 
-  tronco:             R('tronco', 'troncos', '=', '#a73', 10),
+  tronco:             { ...R('tronco de pino', 'troncos de pino', '=', '#a73', 10), group: ['tronco', 'troncos'] }, // madera blanda (conífera); la clave se conserva
+  tronco_roble:       { ...R('tronco de roble', 'troncos de roble', '=', '#862', 12), is: 'tronco' }, // madera dura (árbol)
+  tronco_acacia:      { ...R('tronco de acacia', 'troncos de acacia', '=', '#b94', 10), is: 'tronco' }, // madera dura (acacia)
   piedra:             R('piedra', 'piedras', '*', '#aaa', 5),
   pedernal:           R('pedernal', 'pedernales', '*', '#ddc', 1),
   carne:              { ...R('trozo de carne cruda', 'trozos de carne cruda', '%', '#c44', 1), cat: 'comida', rotMin: 30 }, // del despiece; se asa en la fogata
   carne_asada:        { ...R('trozo de carne asada', 'trozos de carne asada', '%', '#c84', 1), cat: 'comida', rotMin: 180 },
   piel:               R('piel', 'pieles', '"', '#a75', 3), // del despiece (la clave `cuero` es la armadura)
   hueso:              R('hueso', 'huesos', '/', '#eed', 1),
+  // Industria, fase 1: vetas de las montañas (world/tiles.js), carbonera y curtido (rules/recipes.js)
+  carbon:             R('trozo de carbón', 'trozos de carbón', '*', '#777', 1),
+  mineral_cobre:      R('mineral de cobre', 'minerales de cobre', '*', '#4b9', 5),
+  mineral_hierro:     R('mineral de hierro', 'minerales de hierro', '*', '#c64', 5),
+  mineral_oro:        R('mineral de oro', 'minerales de oro', '*', '#fd0', 5),
+  granate:            R('granate en bruto', 'granates en bruto', '*', '#c23', 0.1),
+  esmeralda:          R('esmeralda en bruto', 'esmeraldas en bruto', '*', '#2c6', 0.1),
+  diamante:           R('diamante en bruto', 'diamantes en bruto', '*', '#eff', 0.1),
+  cuero_curtido:      R('cuero curtido', 'cueros curtidos', '"', '#b84', 2),
+  correa:             R('correa', 'correas', '~', '#a63', 0.5),
+  // Industria, fase 2: carpintería y mampostería
+  tabla:              { ...R('tabla de pino', 'tablas de pino', '=', '#da6', 4), group: ['tabla', 'tablas'] },
+  tabla_roble:        { ...R('tabla de roble', 'tablas de roble', '=', '#a74', 5), is: 'tabla' }, // madera dura: mangos (herrería)
+  mango:              R('mango de roble', 'mangos de roble', '/', '#a74', 1),
+  bloque_piedra:      R('bloque de piedra', 'bloques de piedra', '=', '#ccc', 15),
+  // Industria, fase 3: barras (horno de fundición) y joyas (fragua; por ahora solo valen su coste).
+  barra_cobre:        R('barra de cobre', 'barras de cobre', '-', '#d84', 2),
+  barra_hierro:       R('barra de hierro', 'barras de hierro', '-', '#aaa', 2),
+  barra_acero:        R('barra de acero', 'barras de acero', '-', '#dde', 2),
+  barra_oro:          R('barra de oro', 'barras de oro', '-', '#fd0', 2),
+  brazalete_cobre:    { name: 'brazalete de cobre', plural: 'brazaletes de cobre', cat: 'joya', glyph: '"', color: '#d84', cost: '5 po', lb: 0.2 },
+  anillo_oro:         { name: 'anillo de oro', plural: 'anillos de oro', cat: 'joya', glyph: '=', color: '#fd0', cost: '25 po', lb: 0.1 },
+  collar_oro:         { name: 'collar de oro', plural: 'collares de oro', cat: 'joya', glyph: '"', color: '#fd0', cost: '50 po', lb: 0.2 },
+  anillo_granate:     { name: 'anillo con granate', plural: 'anillos con granate', cat: 'joya', glyph: '=', color: '#c23', cost: '75 po', lb: 0.1 },
+  anillo_esmeralda:   { name: 'anillo con esmeralda', plural: 'anillos con esmeralda', cat: 'joya', glyph: '=', color: '#2c6', cost: '150 po', lb: 0.1 },
+  anillo_diamante:    { name: 'anillo con diamante', plural: 'anillos con diamante', cat: 'joya', glyph: '=', color: '#eff', cost: '400 po', lb: 0.1 },
+  serrucho:           { name: 'serrucho', cat: 'herramienta', glyph: '/', color: '#ccc', tool: 'serrucho', cost: '1 po', lb: 2 },
+  martillo:           { name: 'martillo', cat: 'herramienta', glyph: '/', color: '#bbb', tool: 'martillo', cost: '1 po', lb: 2 },
+  cincel:             { name: 'cincel', cat: 'herramienta', glyph: '/', color: '#ddd', tool: 'cincel', cost: '1 po', lb: 1 },
+  // Muebles (cat 'mueble'): se fabrican en la mesa de carpintero y se colocan (`place`: tile; receta colocar_<clave> en recipes.js).
+  silla:              { name: 'silla', plural: 'sillas', cat: 'mueble', glyph: 'h', color: '#a73', place: 'h', cost: '1 po', lb: 8 },
+  mesa:               { name: 'mesa', plural: 'mesas', cat: 'mueble', glyph: 'n', color: '#a73', place: 'E', cost: '2 po', lb: 30 },
+  cama:               { name: 'cama', plural: 'camas', cat: 'mueble', glyph: '8', color: '#c66', place: 'R', cost: '3 po', lb: 40 },
+  cofre:              { name: 'cofre', plural: 'cofres', cat: 'mueble', glyph: '=', color: '#b85', place: 'X', cost: '2 po', lb: 25 },
+  puerta:             { name: 'puerta', plural: 'puertas', cat: 'mueble', glyph: '+', color: '#a73', place: 'D', placeSkill: 'mampostero', cost: '2 po', lb: 30 },
   // Pesca (fase 2)
   fibra:              R('fibra', 'fibras', '~', '#9b6', 0.5),  // cortando juncos con cuchillo
   nasa:               { name: 'nasa', plural: 'nasas', cat: 'herramienta', glyph: '0', color: '#c96', trap: 'N', cost: '1 po', lb: 5 },
@@ -82,6 +125,24 @@ export const ITEMS = {
   pescado:            { ...R('trozo de pescado crudo', 'trozos de pescado crudo', '%', '#f99', 0.5), cat: 'comida', rotMin: 20 },
   pescado_asado:      { ...R('trozo de pescado asado', 'trozos de pescado asado', '%', '#fb7', 0.5), cat: 'comida', rotMin: 120 },
 };
+
+// Acero (industria, fase 3): cada objeto de metal de STEEL tiene su variante `<clave>_acero`, de calidad de obra maestra (3.5):
+// armas +1 al ataque (`mw`, lo suma dnd.js), armaduras y escudos 1 menos de penalizador, herramientas +2 a la tirada del
+// oficio (`toolBonus`). Las versiones normales son de hierro. Las forja el herrero (rules/recipes.js, FORGE).
+export const STEEL = [
+  'daga', 'cuchillo_de_cazador', 'maza_ligera', 'lanza', 'espada_corta', 'espada_larga', 'hacha_de_batalla', 'tridente', 'hachuela',
+  'pico_ligero', 'pico_pesado', 'espadon', 'camisote_de_mallas', 'cota_de_mallas', 'armadura_de_bandas',
+  'escudo_ligero_de_hierro', 'escudo_pesado_de_hierro', 'serrucho', 'martillo', 'cincel',
+];
+for (const key of STEEL) {
+  const it = ITEMS[key], name = `${it.name.replace(' de hierro', '')} de acero`;
+  ITEMS[`${key}_acero`] = {
+    ...it, name, plural: undefined, color: '#dde', mw: true, cost: `${it.cost} + 300 po`,
+    ...(it.cat === 'arma' ? { mwAtk: 1 } : {}),
+    ...(it.penalty !== undefined ? { penalty: Math.min(0, it.penalty + 1) } : {}),
+    ...(it.tool ? { toolBonus: (it.toolBonus ?? 0) + 2 } : {}),
+  };
+}
 
 // Un cadáver por especie con carne (fauna, fase 5): pesa según su tamaño (BUTCHER) y se pudre.
 for (const [kind, c] of Object.entries(CREATURES)) {
@@ -112,13 +173,18 @@ for (const it of Object.values(ITEMS)) {
 export const rangeIncrement = (it, mode) => (mode === 'fire' || it.thrown ? it.range : IMPROVISED_RANGE) / 5; // casillas
 export const isImprovised = (it, mode) => mode === 'throw' && !it.thrown;
 
+// ¿El objeto `base` sirve donde una receta pide `need`? El mismo objeto o uno de su grupo (`is`).
+export const matches = (base, need) => base === need || ITEMS[base]?.is === need;
+// Nombre de lo que pide una receta: el del grupo si `need` es la base de uno ("3 troncos"), si no itemName.
+export const needName = (need, n = 1) => (ITEMS[need].group ? (n > 1 ? `${n} ${ITEMS[need].group[1]}` : ITEMS[need].group[0]) : itemName(need, n));
+
 // Peso total (lb) de una lista de objetos [{base, qty}].
 export const weightOf = (items) => items.reduce((t, i) => t + (ITEMS[i.base]?.lb ?? 0) * i.qty, 0);
 
 // Nombre con cantidad: "flecha", "20 flechas".
 export const itemName = (base, qty = 1) => (qty > 1 ? `${qty} ${ITEMS[base].plural ?? ITEMS[base].name}` : ITEMS[base].name);
 
-export const CATEGORY_ORDER = ['arma', 'armadura', 'escudo', 'municion', 'herramienta', 'comida', 'carnada', 'material', 'cadaver'];
+export const CATEGORY_ORDER = ['arma', 'armadura', 'escudo', 'municion', 'herramienta', 'mueble', 'joya', 'comida', 'carnada', 'material', 'cadaver'];
 const SLOT = { arma: 'weapon', armadura: 'armor', escudo: 'shield' };
 export const slotOf = (base) => SLOT[ITEMS[base]?.cat];
 // La mejor herramienta de tipo `tool` que lleva (equipada o no; la de mayor toolBonus), del catálogo, o null.
