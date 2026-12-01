@@ -45,10 +45,27 @@ db.exec(`
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created INTEGER NOT NULL DEFAULT (unixepoch())
   );
-  -- owner NULL = en el suelo en (x, y). base = id del catálogo (server/rules/items.js).
+  -- Personajes de cada cuenta (hasta CHAR_MAX, ver server/index.js). name es el nombre en el juego (único).
+  -- stats = JSON del personaje D&D (server/rules/dnd.js); x, y = última posición (NULL = aparece en el spawn).
+  CREATE TABLE IF NOT EXISTS characters (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    x       INTEGER,
+    y       INTEGER,
+    stats   TEXT,
+    created INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE INDEX IF NOT EXISTS characters_user ON characters(user_id);
+  -- Récords del servidor para el lobby (online_max).
+  CREATE TABLE IF NOT EXISTS records (
+    key TEXT PRIMARY KEY,
+    n   INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  -- owner = personaje que lo lleva; NULL = en el suelo en (x, y). base = id del catálogo (server/rules/items.js).
   CREATE TABLE IF NOT EXISTS items (
     id       INTEGER PRIMARY KEY AUTOINCREMENT,
-    owner    INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    owner    INTEGER REFERENCES characters(id) ON DELETE CASCADE,
     x        INTEGER,
     y        INTEGER,
     base     TEXT NOT NULL,
@@ -117,16 +134,68 @@ if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'qty'))
   db.exec('ALTER TABLE items ADD COLUMN qty INTEGER NOT NULL DEFAULT 1');
 }
 
+// Migración: varios personajes por cuenta. Antes el personaje vivía en users (stats, x, y) y items.owner era el
+// id de la cuenta. Cada cuenta con personaje pasa a tener uno con el mismo id y su usuario como nombre (así los
+// objetos ya apuntan bien) y items se reconstruye con owner -> characters. users.x/y/stats quedan sin uso.
+if (db.prepare('PRAGMA foreign_key_list(items)').all().some((f) => f.table === 'users')) {
+  db.exec('PRAGMA foreign_keys = OFF');
+  db.exec('BEGIN');
+  try {
+    db.exec(`
+      INSERT INTO characters (id, user_id, name, x, y, stats, created)
+        SELECT id, id, username, x, y, stats, created FROM users WHERE stats IS NOT NULL;
+      CREATE TABLE items_new (
+        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+        owner    INTEGER REFERENCES characters(id) ON DELETE CASCADE,
+        x        INTEGER,
+        y        INTEGER,
+        base     TEXT NOT NULL,
+        equipped INTEGER NOT NULL DEFAULT 0,
+        qty      INTEGER NOT NULL DEFAULT 1,
+        born     INTEGER
+      );
+      INSERT INTO items_new (id, owner, x, y, base, equipped, qty, born)
+        SELECT id, owner, x, y, base, equipped, qty, born FROM items
+        WHERE owner IS NULL OR owner IN (SELECT id FROM characters);
+      DROP TABLE items;
+      ALTER TABLE items_new RENAME TO items;
+      CREATE INDEX IF NOT EXISTS items_owner ON items(owner);
+    `);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+}
+
 const q = {
   insertUser: db.prepare('INSERT INTO users (username, pass_hash, salt) VALUES (?, ?, ?)'),
   userByName: db.prepare('SELECT * FROM users WHERE username = ?'),
   userById: db.prepare('SELECT * FROM users WHERE id = ?'),
-  savePos: db.prepare('UPDATE users SET x = ?, y = ? WHERE id = ?'),
+  savePos: db.prepare('UPDATE characters SET x = ?, y = ? WHERE id = ?'),
   insertSession: db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)'),
+  deleteSessionsOf: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
+  deleteSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
+  insertChar: db.prepare('INSERT INTO characters (user_id, name, stats) VALUES (?, ?, ?)'),
+  charsOf: db.prepare('SELECT * FROM characters WHERE user_id = ? ORDER BY id'),
+  charById: db.prepare('SELECT * FROM characters WHERE id = ?'),
+  charByName: db.prepare('SELECT * FROM characters WHERE name = ?'),
+  deleteChar: db.prepare('DELETE FROM characters WHERE id = ?'),
+  allChars: db.prepare('SELECT name, stats FROM characters WHERE stats IS NOT NULL'),
+  counts: db.prepare(`SELECT
+    (SELECT COUNT(*) FROM users) AS accounts,
+    (SELECT COUNT(*) FROM characters) AS characters,
+    (SELECT COUNT(*) FROM characters WHERE json_extract(stats, '$.ghost')) AS ghosts,
+    (SELECT COUNT(*) FROM chunks) AS chunks,
+    (SELECT COUNT(*) FROM builds) AS builds`),
+  record: db.prepare('SELECT n FROM records WHERE key = ?'),
+  setRecord: db.prepare('INSERT OR REPLACE INTO records (key, n) VALUES (?, ?)'),
   userByToken: db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?'),
   chunk: db.prepare('SELECT data FROM chunks WHERE cx = ? AND cy = ?'),
   saveChunk: db.prepare('INSERT OR REPLACE INTO chunks (cx, cy, data) VALUES (?, ?, ?)'),
-  saveStats: db.prepare('UPDATE users SET stats = ? WHERE id = ?'),
+  saveStats: db.prepare('UPDATE characters SET stats = ? WHERE id = ?'),
   setRole: db.prepare('UPDATE users SET role = ? WHERE id = ?'),
   insertItem: db.prepare('INSERT INTO items (owner, x, y, base, equipped, qty, born) VALUES (?, ?, ?, ?, ?, ?, ?)'),
   inventory: db.prepare('SELECT id, base, equipped, qty, born FROM items WHERE owner = ? ORDER BY id'),
@@ -156,7 +225,7 @@ const q = {
 };
 
 // Guarda el mundo (meta + mapa macro comprimido), borra los chunks y resetea las posiciones
-// de todos los jugadores (las cuentas se conservan).
+// de todos los personajes (las cuentas y los personajes se conservan).
 export function saveWorld(w) {
   db.exec('BEGIN');
   try {
@@ -165,7 +234,7 @@ export function saveWorld(w) {
       .run(w.seed, w.width, w.height, JSON.stringify(w.params), deflateSync(w.macro),
         deflateSync(JSON.stringify(w.features)), w.spawn.x, w.spawn.y);
     db.exec('DELETE FROM chunks');
-    db.exec('UPDATE users SET x = NULL, y = NULL');
+    db.exec('UPDATE characters SET x = NULL, y = NULL');
     db.exec('DELETE FROM items WHERE owner IS NULL'); // los objetos del suelo quedaban en el mundo viejo
     db.exec('DELETE FROM fires');
     db.exec('DELETE FROM traps');
@@ -201,24 +270,36 @@ export const createUser =(username, hash, salt) =>
   Number(q.insertUser.run(username, hash, salt).lastInsertRowid);
 export const getUserByName = (username) => q.userByName.get(username);
 export const getUserById = (id) => q.userById.get(id);
-export const savePosition = (id, x, y) => q.savePos.run(x, y, id);
 export const createSession = (token, userId) => q.insertSession.run(token, userId);
+export const deleteSessionsOf = (userId) => q.deleteSessionsOf.run(userId); // una sesión por cuenta (login)
+export const deleteSession = (token) => q.deleteSession.run(token);
 export const getUserByToken = (token) => q.userByToken.get(token);
 
-// ---------- Personaje e items ----------
+// ---------- Personajes (varios por cuenta) e items. Los ids de abajo son del personaje, no de la cuenta. ----------
+export const createChar = (userId, name, stats) =>
+  Number(q.insertChar.run(userId, name, stats == null ? null : JSON.stringify(stats)).lastInsertRowid);
+export const charactersOf = (userId) => q.charsOf.all(userId);
+export const getCharacter = (id) => q.charById.get(id);
+export const getCharacterByName = (name) => q.charByName.get(name);
+export const deleteCharacter = (id) => q.deleteChar.run(id); // sus objetos se borran en cascada
+export const allCharacterStats = () => q.allChars.all();
+export const counts = () => q.counts.get();
+export const getRecord = (key) => q.record.get(key)?.n ?? 0;
+export const setRecord = (key, n) => q.setRecord.run(key, n);
+export const savePosition = (id, x, y) => q.savePos.run(x, y, id);
 export const saveStats = (id, stats) => q.saveStats.run(JSON.stringify(stats), id);
 export const setRole = (id, role) => q.setRole.run(role, id);
-// Crea un objeto: de un jugador (owner) o en el suelo (owner = null, con x, y). Devuelve el id.
+// Crea un objeto: de un personaje (owner) o en el suelo (owner = null, con x, y). Devuelve el id.
 export const createItem = (owner, base, { x = null, y = null, equipped = false, qty = 1 } = {}) =>
   Number(q.insertItem.run(owner, x, y, base, equipped ? 1 : 0, qty, Date.now()).lastInsertRowid);
 // Fecha de creación de un objeto viejo (sin `born`): la primera vez que se lo revisa.
 export const setBorn = (id, born) => q.setBorn.run(born, id);
 export const getBorn = (id) => q.born.get(id)?.born ?? null;
-export const loadInventory = (userId) =>
-  q.inventory.all(userId).map((r) => ({ id: r.id, base: r.base, equipped: r.equipped === 1, qty: r.qty, born: r.born }));
+export const loadInventory = (charId) =>
+  q.inventory.all(charId).map((r) => ({ id: r.id, base: r.base, equipped: r.equipped === 1, qty: r.qty, born: r.born }));
 export const setQty = (id, qty) => q.setQty.run(qty, id);
 export const deleteItem = (id) => q.deleteItem.run(id);
-export const deleteInventory = (userId) => q.deleteInventory.run(userId);
+export const deleteInventory = (charId) => q.deleteInventory.run(charId);
 export const loadGroundItems = () => q.ground.all();
 // Varios cambios en una transacción (recoger/soltar/morir mueven varios objetos a la vez).
 function tx(fn) {

@@ -1,0 +1,55 @@
+/* Lobby y personajes: estética de las portadas WebTiles de crawl (negro, monoespaciada blanca, líneas de 1 px). */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body, input, button { font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; }
+body { background: black; color: white; font-size: 16px; }
+a:link, a:visited, a:active { color: white; font-weight: bold; text-decoration: none; }
+a:hover { color: lightgrey; }
+h1 { font-size: 1.4em; margin: 0.4em 0; }
+h2 { font-size: 1em; margin: 1.6em 0 0.4em; border-bottom: 1px solid #626262; padding-bottom: 2px; text-align: left; }
+input { background: black; color: white; border: 1px solid white; padding: 2px 4px; font-size: 1em; }
+button { background: #DDDDDD; color: black; border: 1px solid white; padding: 1px 8px; font-size: 1em; cursor: pointer; }
+button:hover { background: white; }
+.dim { color: #A2A2A2; }
+.err { color: rgb(255, 48, 0); min-height: 1.2em; margin: 4px 0; }
+.ok { color: rgb(100, 185, 70); }
+.ghost { color: #626262; }
+
+#lobby { padding: 8px; max-width: 72em; margin: 0 auto; }
+#lobby-body { text-align: center; }
+#auth { float: right; text-align: right; }
+#auth form { display: flex; flex-wrap: wrap; gap: 4px 8px; justify-content: flex-end; align-items: center; }
+#auth label { white-space: nowrap; }
+#auth input { width: 10em; }
+.links { margin: 0.2em 0 1em; }
+.stats { margin: 0.3em 0; line-height: 1.5; }
+.stats b { font-weight: normal; color: white; }
+.stats span { color: #A2A2A2; white-space: nowrap; }
+
+/* Tablas como #player_list de crawl */
+.scroll { overflow-x: auto; }
+table { width: 100%; text-align: left; line-height: 1.1em; border-collapse: collapse; }
+th { font-weight: bold; padding: 2px 17px 2px 1px; border-bottom: 1px solid #626262; white-space: nowrap; }
+td { padding: 3px 17px 3px 1px; white-space: nowrap; }
+tr:hover td { background-color: #101010; }
+th.num, td.num { text-align: right; width: 3em; }
+td.empty { color: #A2A2A2; text-align: center; }
+
+/* Personajes: | lista | info de lo seleccionado | */
+#chars { padding: 8px; max-width: 64em; margin: 0 auto; }
+#chars header { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.split { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: flex-start; margin-top: 1em; }
+.split-list { flex: 0 1 26em; min-width: 18em; }
+.split-info { flex: 1 1 24em; min-width: 18em; white-space: pre-wrap; border-left: 1px solid #626262; padding-left: 12px; min-height: 8em; }
+.row { padding: 2px 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row:hover { background: #101010; }
+.row.cur { background: white; color: black; }
+.row.cur .dim, .row.cur .ghost { color: #333; }
+.help { color: #A2A2A2; margin-top: 1.2em; font-size: 0.9em; }
+#name { width: 16em; margin: 0.4em 0 0.8em; }
+
+@media (max-width: 40em) {
+  #auth { float: none; text-align: center; margin-bottom: 0.5em; }
+  #auth form { justify-content: center; }
+  .split-info { border-left: none; padding-left: 0; border-top: 1px solid #626262; padding-top: 8px; margin-top: 8px; }
+}

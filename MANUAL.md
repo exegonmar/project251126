@@ -5,8 +5,10 @@ Un mundo enorme en ASCII que se juega en el navegador, con otros jugadores, en t
 ---
 
 ## 1. Primeros pasos
-- **Cuenta**: al entrar por primera vez te registras con un usuario y una contraseña. Una cuenta solo puede estar conectada en un lugar a la vez.
-- **Personaje**: la primera vez que entras eliges **cómo quieres empezar** (guerrero, arquero, pícaro, asesino, leñador, minero, cazador, pescador o reciario) y se tiran tus características (ver §3). Recibes el equipo de ese comienzo ya puesto. No es una clase: después entrenas lo que quieras.
+- **Portada (lobby)**: muestra quién está jugando ahora (nivel, título, dónde anda, hace cuánto entró y si está inactivo), los totales del servidor (cuentas, personajes, fantasmas, conectados y el récord), datos del mundo (tamaño, zonas exploradas, construcciones, fogatas encendidas, criaturas vivas) y el **ranking** de los 10 personajes de mayor nivel (los fantasmas llevan †). Se actualiza sola.
+- **Cuenta**: arriba a la derecha te registras o entras con tu usuario y contraseña. **Una cuenta tiene una sola sesión**: si entras desde otro navegador o ventana (también una privada), la sesión anterior se cierra y quien estuviera jugando con ella sale del mundo ("Sesión iniciada en otro lugar"). Tu usuario no lo ve nadie: en el juego se ve el nombre del personaje.
+- **Personajes**: una cuenta puede tener **hasta 5 personajes**, cada uno con su **nombre** (único en el servidor), su hoja, su inventario y su lugar en el mundo. En la página de personajes eliges con cuál jugar (letra o `Enter`; cursor con flechas, numpad o `Ctrl+j`/`Ctrl+k`), creas uno nuevo (`n`: nombre y **cómo quieres empezar**: guerrero, arquero, pícaro, asesino, leñador, minero, cazador, pescador, reciario…; se tiran tus características, ver §3, y recibes el equipo de ese comienzo ya puesto; no es una clase: después entrenas lo que quieras) o borras uno (`D`, pide confirmar con `s`; se pierde con todo lo que lleva, y no se puede borrar mientras juega). Un personaje de una versión anterior del juego aparece "a recrear": eliges de nuevo su comienzo (pierde lo que llevaba). Solo un personaje de la cuenta juega a la vez. Lo que **construyes** es de tu cuenta: cualquiera de tus personajes lo desmonta y abre.
+- **Cambiar de personaje**: en el juego, el enlace **Cambiar personaje** (arriba a la derecha) vuelve a la lista; tu personaje sale del mundo donde estaba.
 - **Pantalla**: el mapa ocupa casi todo; a la derecha está el **chat y registro**, donde también aparece todo lo que pasa en combate, con colores según el tipo de mensaje.
 - **Lo que ves**: solo ves lo que está en tu campo de visión (unos 20 m). Lo que ya viste y ahora no ves queda dibujado en gris. Montañas, árboles, rocas, juncos y muros tapan la vista. Tú eres `@`.
 - **Barra de estado**: tu nombre, PG (verde, amarillo o rojo según cuánto te queda), nivel, y avisos: `[COMBATE]` si el modo combate está activo, `[EN EL SUELO]` si caíste, `[FANTASMA]` si moriste, `[FATIGADO n]`/`[EXHAUSTO n]` según tu agotamiento y `[CARGA MEDIA]`/`[CARGA PESADA]` con el peso que llevas; mientras trabajas, `[TALANDO n s]`, `[PICANDO n s]`, `[INSPECCIONANDO n s]`… con la cuenta atrás.
@@ -713,7 +715,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/colocar <tile> [n\|s\|e\|o\|ne\|no\|se\|so]` | admin | pone un tile en la casilla vecina (por defecto al este): `fogata` (encendida), `nasa` y `red_tendida` (tendidas sobre el agua que haya), `arbol`, `roca`, `muro_de_piedra`, `columna`, `suelo_de_piedra`… o su letra; sin argumentos, la lista. Queda guardado en el mundo |
 | `/hambre <criatura\|todas> <0-100>` | admin | fija el hambre de las criaturas (desde 50 los depredadores cazan) |
 | `/reset [radio]` | admin | borra criaturas y objetos del suelo a ese radio (30 m por defecto; en la arena, toda) |
-| `/rol <usuario> <jugador\|mod\|admin>` | admin | cambia el rol de una cuenta (conectada o no) |
+| `/rol <personaje\|usuario> <jugador\|mod\|admin>` | admin | cambia el rol de una cuenta, por el nombre de uno de sus personajes o por su usuario (conectada o no) |
 
 Si te expulsan, el juego te muestra el motivo; puedes volver a entrar.
 

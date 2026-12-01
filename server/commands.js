@@ -6,7 +6,7 @@
 //
 // ctx (lo arma game.js): { world, eid (autor), role, arena, target, reply(kind, text), tell(eid, kind, text),
 //   emit(events), despawn(eid), giveItem(base, eid), teleport(eid, x, y), findPlayer(nombre), kick(eid, motivo),
-//   mute(eid, ms), setRole(usuario, rol), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
+//   mute(eid, ms), setRole(personaje o usuario, rol), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
 //   placeTile(x, y, id) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player } from './ecs/components.js';
@@ -324,9 +324,9 @@ export const COMMANDS = {
     },
   },
   rol: {
-    role: 'admin', args: '<usuario> <jugador|mod|admin>', help: 'cambia el rol de una cuenta (conectada o no)',
+    role: 'admin', args: '<personaje|usuario> <jugador|mod|admin>', help: 'cambia el rol de una cuenta (por un personaje suyo o su usuario; conectada o no)',
     run: (ctx, [user, role]) => {
-      if (!user || !Object.hasOwn(ROLES, role ?? '')) return ctx.reply('warn', 'Uso: /rol <usuario> <jugador|mod|admin>.');
+      if (!user || !Object.hasOwn(ROLES, role ?? '')) return ctx.reply('warn', 'Uso: /rol <personaje|usuario> <jugador|mod|admin>.');
       ctx.reply(...ctx.setRole(user, role));
     },
   },

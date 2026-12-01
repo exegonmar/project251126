@@ -4,37 +4,50 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ASCII MMO</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="lobby.css">
 </head>
 <body>
-  <section id="login">
-    <form id="login-form">
-      <h1>ASCII MMO</h1>
-      <input id="username" placeholder="usuario" autocomplete="username" required>
-      <input id="password" type="password" placeholder="contraseña" autocomplete="current-password" required>
-      <div class="buttons">
+  <div id="lobby">
+    <div id="auth">
+      <form id="login-form">
+        <label>Usuario: <input id="username" autocomplete="username" required></label>
+        <label>Contraseña: <input id="password" type="password" autocomplete="current-password" required></label>
         <button type="submit" data-action="login">Entrar</button>
         <button type="submit" data-action="register">Registrarse</button>
+      </form>
+      <div id="session" hidden></div>
+      <p id="login-error" class="err"></p>
+    </div>
+
+    <div id="lobby-body">
+      <h1>ASCII MMO</h1>
+      <p class="links">Un mundo persistente en ASCII · <a href="#conectados">Conectados</a> · <a href="#servidor">Servidor</a> · <a href="#mundo">Mundo</a> · <a href="#ranking">Ranking</a></p>
+
+      <h2 id="conectados">Jugando ahora</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Personaje</th><th class="num">Nv</th><th>Título</th><th>Lugar</th><th>Conectado</th><th>Inactivo</th></tr></thead>
+          <tbody id="online"><tr><td colspan="6" class="empty">Cargando…</td></tr></tbody>
+        </table>
       </div>
-      <p id="login-error"></p>
-    </form>
-  </section>
 
-  <section id="game" hidden>
-    <main>
-      <pre id="map"></pre>
-      <div id="overlay" hidden></div>
-      <div id="status"></div>
-    </main>
-    <aside>
-      <h2>Chat y registro</h2>
-      <div id="chat-log"></div>
-      <input id="chat-input" maxlength="200" placeholder="t para escribir · Enter enviar · Esc cancelar" disabled>
-      <h2>Conectados</h2>
-      <ul id="players"></ul>
-    </aside>
-  </section>
+      <h2 id="servidor">Servidor</h2>
+      <p class="stats" id="server-stats"></p>
 
-  <script type="module" src="client.js"></script>
+      <h2 id="mundo">Mundo</h2>
+      <p class="stats" id="world-stats"></p>
+
+      <h2 id="ranking">Ranking</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th class="num">#</th><th>Personaje</th><th class="num">Nv</th><th>Título</th></tr></thead>
+          <tbody id="ranking-list"></tbody>
+        </table>
+      </div>
+      <p class="dim" id="updated"></p>
+    </div>
+  </div>
+
+  <script type="module" src="lobby.js"></script>
 </body>
 </html>

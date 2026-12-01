@@ -12,10 +12,11 @@ import {
   startWork, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
   conditionSystem, toxinSystem, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
 } from './ecs/systems.js';
-import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, CHUNK, ARENA } from './world/map.js';
+import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, biomeAt, CHUNK, ARENA } from './world/map.js';
+import { BIOME_NAMES } from './world/generate.js';
 import { TILES } from './world/tiles.js';
 import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches } from './rules/items.js';
-import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, ROUND_MS, ABILITIES, canRun } from './rules/dnd.js';
+import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun } from './rules/dnd.js';
 import { limits, fatigueState } from './rules/load.js';
 import { ARCHETYPES, SKILLS } from './rules/progression.js';
 import { RECIPES, FIRE_MS, recipeTab, TABS } from './rules/recipes.js';
@@ -39,11 +40,14 @@ const world = createWorld({
   occupancy: new Map(), vision: new Map(), piles: new Map(), builds: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
 });
 const sockets = new Map(); // eid -> ws
-const byUser = new Map();  // userId -> eid
+const byUser = new Map();  // id de cuenta -> eid (una conexión por cuenta)
 // eid -> {cx, cy, sent: Set<"cx,cy">, ents: Set<eid>}: chunks y entidades que tiene dibujados ese cliente.
 const views = new Map();
 const hintAt = new Map();  // eid -> último aviso de modo combate
-const muted = new Map();   // userId -> hasta cuándo no puede chatear (ms; /silenciar)
+const since = new Map();   // eid -> cuándo entró (lobby: conectado)
+const lastSeen = new Map(); // eid -> último mensaje recibido (lobby: inactivo)
+const newChars = new Map(); // id de personaje -> {archetype, rolls}: tirada recién hecha, joinPlayer la cuenta en el log
+const muted = new Map();   // id de cuenta -> hasta cuándo no puede chatear (ms; /silenciar)
 const rotting = new Map(); // id de objeto perecedero (suelo o inventario) -> cuándo se creó (items.born, ms)
 const fires = new Map();   // "x,y" -> hasta cuándo arde la fogata (copia en memoria de la tabla `fires`)
 const traps = new Map();   // "x,y" -> {kind, under, since}: trampas tendidas (copia en memoria de la tabla `traps`, pesca fase 3)
@@ -338,60 +342,120 @@ function handleEvents(events) {
     else if (ev.type === 'door' && TILES[tileAt(ev.x, ev.y)]?.door) changeTile(ev.x, ev.y, ev.into); // chocar abre la puerta
     if (['forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'harvest', 'butcher', 'meal', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
       for (const e of [ev.a, ev.b]) {
-        if (e >= 0 && entityExists(world, e) && hasComponent(world, e, Player)) db.saveStats(Player.userId[e], Actor.stats[e]);
+        if (e >= 0 && entityExists(world, e) && hasComponent(world, e, Player)) db.saveStats(Player.charId[e], Actor.stats[e]);
       }
     }
   }
 }
 
 // ---------- Conexión ----------
-// Creación del personaje (index.js la pide antes de joinPlayer): sin personaje o con el formato anterior.
-export const needsCharacter = (user) => needsNew(user.stats);
+// Personajes (varios por cuenta, hasta CHAR_MAX): se listan, crean y borran por HTTP (index.js, página de
+// personajes) y se entra al mundo con uno por WebSocket. Una cuenta = una conexión: entrar con otro personaje
+// (o desde otro lugar) expulsa la anterior.
+export const CHAR_MAX = 5;
+const NAME_RE = /^[a-zA-Z0-9_]{3,16}$/;
+export const needsCharacter = (char) => needsNew(char.stats);
 export const archetypeList = () => Object.entries(ARCHETYPES).map(([key, a]) => ({ key, name: a.name, text: a.text }));
+const placeName = (x, y) => (x == null ? null : BIOME_NAMES[biomeAt(x, y)] ?? null);
+// ¿Está jugando ese personaje ahora?
+const onlineEid = (char) => {
+  const eid = byUser.get(char.user_id);
+  return eid !== undefined && Player.charId[eid] === char.id ? eid : undefined;
+};
 
-// Mensaje {t:'create', archetype} del cliente: tira los atributos, reemplaza el inventario por el kit del
-// arquetipo (armas, armaduras y escudos equipados) y guarda. Devuelve false si el mensaje no sirve.
-export function createCharacter(user, raw) {
-  let msg;
-  try { msg = JSON.parse(raw); } catch { return false; }
-  if (msg?.t !== 'create' || typeof msg.archetype !== 'string' || !Object.hasOwn(ARCHETYPES, msg.archetype)) return false;
-  const { s, rolls } = newCharacter(msg.archetype);
-  db.deleteInventory(user.id);
+// Personajes de la cuenta para la página de personajes (los conectados, con su estado en memoria).
+export function listCharacters(user) {
+  return db.charactersOf(user.id).map((c) => {
+    if (needsNew(c.stats)) return { id: c.id, name: c.name, recreate: true };
+    const eid = onlineEid(c);
+    const s = eid !== undefined ? Actor.stats[eid] : migrateCharacter(JSON.parse(c.stats));
+    const [x, y] = eid !== undefined ? [Position.x[eid], Position.y[eid]] : [c.x, c.y];
+    return {
+      id: c.id, name: c.name, level: s.level, title: title(s), ghost: !!s.ghost, ab: s.ab, place: placeName(x, y),
+      online: eid !== undefined,
+    };
+  });
+}
+
+// Tira los atributos y reemplaza el inventario por el kit del arquetipo (armas, armaduras y escudos equipados).
+function rollCharacter(charId, archetype) {
+  const { s, rolls } = newCharacter(archetype);
+  db.deleteInventory(charId);
   const slots = new Set(); // se equipa el primero de cada ranura (el arquero empuña el arco, no la daga)
-  for (const entry of ARCHETYPES[msg.archetype].kit) { // 'objeto' o ['objeto', cantidad] (apilables)
+  for (const entry of ARCHETYPES[archetype].kit) { // 'objeto' o ['objeto', cantidad] (apilables)
     const [base, qty] = Array.isArray(entry) ? entry : [entry, ITEMS[entry].stack ?? 1];
     const slot = slotOf(base), equip = !!slot && !slots.has(slot);
     if (equip) slots.add(slot);
-    db.createItem(user.id, base, { equipped: equip, qty });
+    db.createItem(charId, base, { equipped: equip, qty });
   }
-  db.saveStats(user.id, s);
-  user.stats = JSON.stringify(s);
-  user.newChar = { archetype: msg.archetype, rolls }; // joinPlayer lo cuenta en el log
-  return true;
+  db.saveStats(charId, s);
+  newChars.set(charId, { archetype, rolls }); // joinPlayer lo cuenta en el log
 }
 
-export function joinPlayer(ws, user) {
-  // Un usuario = una sesión activa: expulsa la conexión anterior.
-  const prev = byUser.get(user.id);
-  if (prev !== undefined) {
-    const oldWs = sockets.get(prev);
-    leavePlayer(prev, oldWs, true);
-    oldWs.close(4000, 'Sesión iniciada en otro lugar');
+// POST /api/characters {name, archetype} crea uno; con {id, archetype} recrea uno propio del formato anterior
+// (pierde el inventario). Devuelve {id} o {error}.
+export function createCharacter(user, body) {
+  const { name, archetype, id } = body ?? {};
+  if (typeof archetype !== 'string' || !Object.hasOwn(ARCHETYPES, archetype)) return { error: 'Elige un arquetipo' };
+  if (id !== undefined) {
+    const c = Number.isInteger(id) && db.getCharacter(id);
+    if (!c || c.user_id !== user.id || !needsNew(c.stats)) return { error: 'Ese personaje no se puede recrear' };
+    rollCharacter(c.id, archetype);
+    return { id: c.id };
   }
+  if (typeof name !== 'string' || !NAME_RE.test(name)) return { error: 'Nombre inválido (3-16 caracteres: letras, números, _)' };
+  if (db.charactersOf(user.id).length >= CHAR_MAX) return { error: `Una cuenta tiene como mucho ${CHAR_MAX} personajes` };
+  if (db.getCharacterByName(name)) return { error: 'Ese nombre ya existe' };
+  const charId = db.createChar(user.id, name, null);
+  rollCharacter(charId, archetype);
+  return { id: charId };
+}
 
-  const stats = migrateCharacter(JSON.parse(user.stats)); // createCharacter ya pasó si hacía falta
-  const items = db.loadInventory(user.id).filter((i) => ITEMS[i.base]);
+// DELETE /api/characters/<id>: solo uno propio y que no esté jugando. Sus objetos se borran en cascada.
+export function deleteCharacter(user, id) {
+  const c = db.getCharacter(id);
+  if (!c || c.user_id !== user.id) return { error: 'No existe ese personaje' };
+  if (onlineEid(c) !== undefined) return { error: 'Está jugando: sal del mundo primero' };
+  db.deleteCharacter(c.id);
+  newChars.delete(c.id);
+  return { ok: true };
+}
 
-  let pos = { x: user.x, y: user.y };
+// Personaje con el que se puede entrar (de la cuenta y ya creado), o null.
+export function playable(user, charId) {
+  const c = Number.isInteger(charId) && db.getCharacter(charId);
+  return c && c.user_id === user.id && !needsNew(c.stats) ? c : null;
+}
+
+// Login nuevo de la cuenta: expulsa la conexión que tenga en el mundo.
+export function kickUser(userId) {
+  const prev = byUser.get(userId);
+  if (prev === undefined) return;
+  const oldWs = sockets.get(prev);
+  leavePlayer(prev, oldWs, true);
+  oldWs.close(4000, 'Sesión iniciada en otro lugar');
+}
+
+export function joinPlayer(ws, user, char) {
+  kickUser(user.id); // una cuenta = una conexión activa (aunque sea con otro personaje)
+
+  const stats = migrateCharacter(JSON.parse(char.stats));
+  const items = db.loadInventory(char.id).filter((i) => ITEMS[i.base]);
+
+  let pos = { x: char.x, y: char.y };
   if (pos.x == null || !isWalkable(pos.x, pos.y) || (!stats.ghost && isOccupied(world, pos.x, pos.y))) {
     pos = findSpawn((x, y) => isOccupied(world, x, y));
   }
 
-  const eid = spawnPlayer(world, user, pos.x, pos.y, stats, items);
+  const eid = spawnPlayer(world, user, char, pos.x, pos.y, stats, items);
   Player.role[eid] = ARENA ? 'admin' : Object.hasOwn(ROLES, user.role) ? user.role : 'jugador'; // en la arena todos son admin
   sockets.set(eid, ws);
   byUser.set(user.id, eid);
   views.set(eid, { cx: 0, cy: 0, sent: new Set(), ents: new Set() });
+  since.set(eid, Date.now());
+  lastSeen.set(eid, Date.now());
+  const online = byUser.size;
+  if (online > db.getRecord('online_max')) db.setRecord('online_max', online);
 
   send(ws, {
     t: 'init', selfId: Net.id[eid], width: gameMap.width, height: gameMap.height,
@@ -409,15 +473,16 @@ export function joinPlayer(ws, user) {
   updateVision(world, eid);
   syncVisibility(new Set([eid])); // el nuevo recibe lo que ve y quienes lo ven, a él
   broadcastOnline();
-  systemChat(`${user.username} ha entrado al mundo.`);
+  systemChat(`${char.name} ha entrado al mundo.`);
   if (ARENA) log(eid, 'sys', 'Arena de pruebas: escribe /ayuda en el chat para ver los comandos.');
   if (stats.ghost) log(eid, 'death', 'Eres un fantasma.');
-  if (user.newChar) {
-    const { archetype, rolls } = user.newChar;
+  const fresh = newChars.get(char.id);
+  if (fresh) {
+    const { archetype, rolls } = fresh;
     log(eid, 'level', `Empiezas como ${ARCHETYPES[archetype].name.toLowerCase()}. Tirada (4d6, sin el menor): ${rolls.join(', ')} → `
       + ABILITIES.map((a) => `${a.toUpperCase()} ${stats.ab[a]}`).join(' ') + '.');
     log(eid, 'sys', 'Mejoras lo que practicas: tus habilidades suben con el uso y te dan el nivel. Pulsa @ para ver tu hoja.');
-    delete user.newChar;
+    newChars.delete(char.id);
   }
   return eid;
 }
@@ -425,17 +490,51 @@ export function joinPlayer(ws, user) {
 // Se compara el ws para ignorar conexiones ya expulsadas (los eid se reciclan).
 export function leavePlayer(eid, ws, silent = false) {
   if (sockets.get(eid) !== ws) return;
-  const userId = Player.userId[eid];
+  const charId = Player.charId[eid];
   const name = Player.name[eid];
-  db.savePosition(userId, Position.x[eid], Position.y[eid]);
-  db.saveStats(userId, Actor.stats[eid]);
+  db.savePosition(charId, Position.x[eid], Position.y[eid]);
+  db.saveStats(charId, Actor.stats[eid]);
   despawn(eid);
   sockets.delete(eid);
   views.delete(eid);
-  byUser.delete(userId);
+  byUser.delete(Player.userId[eid]);
   hintAt.delete(eid);
+  since.delete(eid);
+  lastSeen.delete(eid);
   broadcastOnline();
   if (!silent) systemChat(`${name} ha salido del mundo.`);
+}
+
+// ---------- Lobby (GET /api/lobby, público) ----------
+// Conectados, totales, mundo y ranking. Sin coordenadas ni cuentas: solo nombres de personaje y el bioma.
+const LOBBY_MS = 10_000;
+let lobby = null, lobbyAt = 0;
+export function lobbyInfo() {
+  const now = Date.now();
+  if (lobby && now - lobbyAt < LOBBY_MS) return lobby;
+  const online = query(world, [Player]).map((eid) => {
+    const s = Actor.stats[eid];
+    return {
+      name: Player.name[eid], level: s.level, title: title(s), ghost: !!s.ghost,
+      place: placeName(Position.x[eid], Position.y[eid]), since: since.get(eid) ?? now, idle: now - (lastSeen.get(eid) ?? now),
+    };
+  }).sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
+  const ranking = db.allCharacterStats().flatMap((c) => {
+    if (needsNew(c.stats)) return [];
+    const s = migrateCharacter(JSON.parse(c.stats));
+    return [{ name: c.name, level: s.level, xp: s.xp, title: title(s), ghost: !!s.ghost }];
+  }).sort((a, b) => b.level - a.level || b.xp - a.xp).slice(0, 10).map(({ xp, ...r }) => r);
+  const c = db.counts();
+  lobby = {
+    online, ranking, now,
+    server: { ...c, online: online.length, onlineMax: Math.max(online.length, db.getRecord('online_max')) },
+    world: {
+      width: gameMap.width, height: gameMap.height, seed: gameMap.seed, arena: ARENA,
+      fires: fires.size, creatures: query(world, [Creature]).length,
+    },
+  };
+  lobbyAt = now;
+  return lobby;
 }
 
 // ---------- Mensajes del cliente ----------
@@ -460,7 +559,7 @@ function addToInventory(eid, items) {
       fresh.push(it.id);
     }
   }
-  db.giveItems(fresh, Player.userId[eid]);
+  db.giveItems(fresh, Player.charId[eid]);
   world.dirtySelf.add(eid);
 }
 
@@ -509,7 +608,7 @@ function consume(eid, needs) {
 function giveOrDrop(eid, base, qty) {
   const mine = ITEMS[base].stack && !ITEMS[base].rotMin && Inventory.items[eid].some((i) => i.base === base);
   if ((mine || Inventory.items[eid].length < INVENTORY_MAX) && fits(eid, ITEMS[base].lb * qty)) {
-    addToInventory(eid, [{ id: db.createItem(Player.userId[eid], base, { qty }), base, qty }]);
+    addToInventory(eid, [{ id: db.createItem(Player.charId[eid], base, { qty }), base, qty }]);
     return;
   }
   const [x, y] = here(eid);
@@ -800,7 +899,7 @@ function teleport(eid, x, y) {
   notePile(eid);
   world.dirty.add(eid);
   world.dirtySelf.add(eid);
-  db.savePosition(Player.userId[eid], pos.x, pos.y);
+  db.savePosition(Player.charId[eid], pos.x, pos.y);
   return pos;
 }
 
@@ -817,7 +916,7 @@ function commandCtx(eid) {
       const stacks = ITEMS[base].stack && Inventory.items[to].some((i) => i.base === base);
       if (!stacks && Inventory.items[to].length >= INVENTORY_MAX) return false;
       const qty = ITEMS[base].stack ?? 1;
-      addToInventory(to, [{ id: db.createItem(Player.userId[to], base, { qty }), base, qty }]);
+      addToInventory(to, [{ id: db.createItem(Player.charId[to], base, { qty }), base, qty }]);
       return true;
     },
     findPlayer: (name) => query(world, [Player]).find((p) => Player.name[p].toLowerCase() === name.toLowerCase()),
@@ -840,16 +939,18 @@ function commandCtx(eid) {
       return hours ? ecology.skip(cx, cy, hours, now) : ecology.area(cx, cy, now);
     },
     // Cambia el rol en la DB y, si está conectado, al momento. Devuelve [kind, texto] para el autor.
+    // `name` es un personaje (cambia el rol de su cuenta) o, si no hay ninguno con ese nombre, el usuario de la cuenta.
     setRole: (name, role) => {
-      const user = db.getUserByName(name);
-      if (!user) return ['warn', `No existe la cuenta ${name}.`];
+      const char = db.getCharacterByName(name);
+      const user = char ? db.getUserById(char.user_id) : db.getUserByName(name);
+      if (!user) return ['warn', `No existe el personaje ni la cuenta ${name}.`];
       db.setRole(user.id, role);
       const p = byUser.get(user.id);
       if (p !== undefined) {
         Player.role[p] = role;
         log(p, 'sys', `Ahora eres ${role}.`);
       }
-      return ['sys', `${user.username} ahora es ${role}.`];
+      return ['sys', `${char ? char.name : user.username} ahora es ${role}.`];
     },
   };
 }
@@ -990,7 +1091,7 @@ const HANDLERS = {
     if (typeof msg.skill !== 'string' || !Object.hasOwn(SKILLS, msg.skill)) return;
     const locked = toggleLock(world, eid, msg.skill);
     log(eid, 'info', `${SKILLS[msg.skill].name}: ${locked ? 'bloqueada (no perderá rangos)' : 'desbloqueada'}.`);
-    db.saveStats(Player.userId[eid], Actor.stats[eid]);
+    db.saveStats(Player.charId[eid], Actor.stats[eid]);
   },
 
   // Robar a un jugador adyacente en la dirección {dx, dy}.
@@ -1205,6 +1306,7 @@ export function handleMessage(eid, ws, raw) {
   let msg;
   try { msg = JSON.parse(raw); } catch { return; }
   if (!msg || typeof msg !== 'object' || !Object.hasOwn(HANDLERS, msg.t)) return;
+  lastSeen.set(eid, Date.now()); // lobby: inactivo
   HANDLERS[msg.t](eid, msg);
 }
 
@@ -1263,7 +1365,7 @@ export function startLoop() {
 
 export function saveAll() {
   for (const eid of sockets.keys()) {
-    db.savePosition(Player.userId[eid], Position.x[eid], Position.y[eid]);
-    db.saveStats(Player.userId[eid], Actor.stats[eid]);
+    db.savePosition(Player.charId[eid], Position.x[eid], Position.y[eid]);
+    db.saveStats(Player.charId[eid], Actor.stats[eid]);
   }
 }

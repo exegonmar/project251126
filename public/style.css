@@ -7,22 +7,14 @@ body {
   font-size: 16px;
 }
 
-/* Login */
-#login { display: flex; align-items: center; justify-content: center; height: 100%; }
-#login form { display: flex; flex-direction: column; gap: 8px; width: 260px; }
-#login h1 { color: #ff0; text-align: center; font-size: 22px; }
 input, button {
   font: inherit; background: #111; color: #ddd;
   border: 1px solid #444; padding: 6px 8px;
 }
-button { cursor: pointer; flex: 1; }
-button:hover { border-color: #ff0; }
-.buttons { display: flex; gap: 8px; }
-#login-error { color: #f55; min-height: 1em; margin: 0; }
 
 /* Juego */
 #game { display: flex; height: 100%; }
-#game[hidden], #login[hidden] { display: none; }
+#game[hidden] { display: none; }
 main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; position: relative; }
 #map, #probe { font: inherit; line-height: 1.2; white-space: pre; }
 #map { flex: 1; min-height: 0; margin: 0; overflow: hidden; }
@@ -33,6 +25,9 @@ aside {
   width: 320px; border-left: 1px solid #333; padding: 8px;
   display: flex; flex-direction: column; gap: 6px;
 }
+aside .nav { margin: 0; font-size: 13px; }
+aside .nav a { color: #888; }
+aside .nav a:hover { color: #ff0; }
 aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercase; }
 #chat-log { flex: 1; overflow-y: auto; font-size: 14px; word-wrap: break-word; }
 #chat-log .from { color: #ff0; }

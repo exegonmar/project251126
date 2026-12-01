@@ -7,7 +7,7 @@ paths:
 
 - JS vanilla en módulos ES, sin bundler ni frameworks: `client.js` (red, estado, mapa), `fov.js` (compartido con el servidor) y `ui/` (keys, log, menu, items, sheet, target, craft).
 - Todo texto que venga del servidor (nombres, chat) se pasa por `esc()` antes de `innerHTML`, o se usa `textContent`.
-- El cliente no decide nada del juego: envía intenciones (`move`, `chat`, `combat`, `pickup`, `drop`, `equip`, `fire`, `throw`, `sneak`, `steal`, `run`, `create`, `raise`, `lock`, `work`, `craft`, `rest`) y dibuja lo que el servidor confirma (hoja e inventario llegan calculados en `self`).
+- El cliente no decide nada del juego: envía intenciones (`move`, `chat`, `combat`, `pickup`, `drop`, `equip`, `fire`, `throw`, `sneak`, `steal`, `run`, `raise`, `lock`, `work`, `craft`, `rest`) y dibuja lo que el servidor confirma (hoja e inventario llegan calculados en `self`).
 - La vista se calcula del tamaño de la ventana (`measure()`, dimensiones impares para centrar al jugador); no fijar tamaños de vista a mano.
 - El render agrupa casillas del mismo color en un solo `<span>`; mantenerlo para no crear miles de nodos por frame.
 - Teclas: vi-keys de DCSS (`hjklyubn`) + flechas + numpad (tabla única en `ui/keys.js`); acciones del mapa en `MAP_KEYS`. Si se añade una tecla, documentarla en la tabla de controles del README.
@@ -18,7 +18,7 @@ paths:
 - Oficios: `c` pide dirección y manda `work`; `ON.tile` reemplaza el carácter en el chunk (el FOV del cliente se recalcula solo en el render). Barra: `[TALANDO n s]`/`[PICANDO n s]` (gerundio del `verb` del tile) con cuenta atrás.
 - Peticiones de dirección (robar con `r`, trabajar con `c`) con `directionPrompt` en `client.js`: misma forma que el apuntado (`marks`/`hint`), no tapa el mapa.
 - La hoja (`@`, `ui/sheet.js`, recibe `ui`) muestra título, estilo, nivel, características, habilidades (rango, bono, % y bloqueo, total/tope), dotes y competencias (las que dan los rangos de Armadura y Escudo, y su entrenamiento), nunca nombres de clase. Cursor de habilidades con `menuDir`; `L` bloquea (`lock`), `+` abre el menú de característica (`raise`) y al cerrarlo vuelve a la hoja.
-- Creación (`ON.create`): menú de arquetipo que ignora `Esc`; antes de `init` no hay jugador y `render()` solo dibuja `#overlay`.
+- Páginas: `/` lobby (`index.html` + `lobby.js`, estética crawl WebTiles en `lobby.css`), `personajes.html` (`chars.js`: menú `| lista | info |`, `menuDir`, letras `a`–`e`, `n` nuevo, `D` borrar; crear = nombre + arquetipo por `POST /api/characters`) y `juego.html?pj=<id>` (`client.js`, sin login ni creación). Token en `sessionStorage`; 401 o cierre 4001 → `/`. Antes de `init` `render()` no dibuja nada.
 - Supervivencia: `C` abre `ui/craft.js` (recetas de `init.recipes`); las que tienen `place` piden dirección con `directionPrompt` y mandan `craft {key, dx, dy}`. `z` manda `rest`. Barra: `[DESCANSANDO]`.
 
 ## Animaciones (estilo Dwarf Fortress): foco y estado

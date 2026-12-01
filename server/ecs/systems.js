@@ -138,11 +138,13 @@ export function spawnCreature(world, kind, x, y) {
 }
 
 // Jugador: stats de dnd.js, items del inventario. Un fantasma no ocupa casilla.
-export function spawnPlayer(world, user, x, y, stats, items) {
-  const eid = spawnEntity(world, x, y, { glyph: '@', color: '#fff', name: user.username });
+// user = cuenta (rol, dueño de construcciones), char = personaje (nombre, ficha, inventario).
+export function spawnPlayer(world, user, char, x, y, stats, items) {
+  const eid = spawnEntity(world, x, y, { glyph: '@', color: '#fff', name: char.name });
   addComponent(world, eid, Player);
   Player.userId[eid] = user.id;
-  Player.name[eid] = user.username;
+  Player.charId[eid] = char.id;
+  Player.name[eid] = char.name;
   addActor(world, eid, stats);
   addComponent(world, eid, Inventory);
   Inventory.items[eid] = items;

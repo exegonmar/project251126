@@ -1,13 +1,15 @@
 import { scryptSync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { createUser, getUserByName, createSession } from './db.js';
+import { createUser, getUserByName, createSession, deleteSessionsOf } from './db.js';
 
-const USERNAME_RE = /^[a-zA-Z0-9_]{3,16}$/;
+export const USERNAME_RE = /^[a-zA-Z0-9_]{3,16}$/; // también para nombres de personaje
 
 function hash(password, salt) {
   return scryptSync(password, salt, 64).toString('hex');
 }
 
+// Una sesión por cuenta: el login nuevo invalida los tokens anteriores (index.js además expulsa al que juega).
 function newSession(userId) {
+  deleteSessionsOf(userId);
   const token = randomUUID();
   createSession(token, userId);
   return token;
@@ -21,7 +23,7 @@ export function register(username, password) {
   if (getUserByName(username)) return { error: 'El usuario ya existe' };
   const salt = randomBytes(16).toString('hex');
   const id = createUser(username, hash(password, salt), salt);
-  return { token: newSession(id), username };
+  return { token: newSession(id), username, id };
 }
 
 export function login(username, password) {
@@ -33,5 +35,5 @@ export function login(username, password) {
   const b = Buffer.from(user.pass_hash, 'hex');
   if (a.length !== b.length || !timingSafeEqual(a, b))
     return { error: 'Usuario o contraseña incorrectos' };
-  return { token: newSession(user.id), username: user.username };
+  return { token: newSession(user.id), username: user.username, id: user.id };
 }

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ASCII MMO</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <section id="game">
+    <main>
+      <pre id="map"></pre>
+      <div id="overlay" hidden></div>
+      <div id="status"></div>
+    </main>
+    <aside>
+      <p class="nav"><a href="personajes.html">Cambiar personaje</a> · <a href="/">Lobby</a></p>
+      <h2>Chat y registro</h2>
+      <div id="chat-log"></div>
+      <input id="chat-input" maxlength="200" placeholder="t para escribir · Enter enviar · Esc cancelar" disabled>
+      <h2>Conectados</h2>
+      <ul id="players"></ul>
+    </aside>
+  </section>
+
+  <script type="module" src="client.js"></script>
+</body>
+</html>

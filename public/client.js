@@ -93,21 +93,6 @@ let worldW = 0, worldH = 0, fovR = 20;
 let visible = new Set();
 const memory = new Set();
 
-// ---------- Login ----------
-$('login-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const action = e.submitter?.dataset.action ?? 'login';
-  const res = await fetch(`/api/${action}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: $('username').value, password: $('password').value }),
-  });
-  const data = await res.json();
-  if (data.error) return ($('login-error').textContent = data.error);
-  sessionStorage.setItem('token', data.token);
-  connect(data.token);
-});
-
 // ---------- Red ----------
 // Un handler por mensaje del servidor (agregar un mensaje = agregar una entrada).
 const ON = {
@@ -126,8 +111,6 @@ const ON = {
     tabs = msg.tabs ?? tabs;
     selfId = msg.selfId;
     msg.ents.forEach((p) => ents.set(p.id, p));
-    $('login').hidden = true;
-    $('game').hidden = false;
     measure();
   },
   self(msg) {
@@ -154,18 +137,6 @@ const ON = {
     if (overlay !== chestWin || !chestWin) ui.open(chestWin = chestView(ui));
   },
   gone(msg) { msg.ids.forEach((id) => ents.delete(id)); },
-  // Personaje nuevo (o del formato anterior): elegir arquetipo; el servidor tira los atributos y envía `init`.
-  create(msg) {
-    $('login').hidden = true;
-    $('game').hidden = false;
-    const m = menu({
-      title: '¿Cómo quieres empezar?',
-      items: () => msg.archetypes.map((a) => ({ id: a.key, name: `${a.name}: ${a.text}`, group: 'Punto de partida (no es una clase: luego entrenas lo que quieras)' })),
-      onPick: (it) => { send({ t: 'create', archetype: it.id }); return 'close'; },
-      help: 'letra o Enter: elegir · al elegir se tiran tus características (4d6, sin el menor)',
-    });
-    overlay = { ...m, onKey: (e) => (e.key === 'Escape' ? undefined : m.onKey(e)) }; // no se puede saltar
-  },
   log(msg) { addLog(msg.kind, msg.text); return false; },
   chat(msg) { addLog(msg.from ? 'chat' : 'sys', msg.text, msg.from); return false; },
   fx(msg) {
@@ -194,16 +165,22 @@ function animate({ path, glyph, color }) {
   }, 25);
 }
 
-function connect(token) {
+// El token lo guarda el lobby (sessionStorage, por pestaña) y el personaje viene en la URL (juego.html?pj=<id>).
+// 4001: el token ya no sirve (otro login de la cuenta lo invalidó) → lobby. 4000: otra conexión de la cuenta
+// tomó el control; 4003: personaje no disponible → se queda aquí con el motivo y el enlace a personajes.
+function connect(token, pj) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
+  ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}&pj=${encodeURIComponent(pj)}`);
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (Object.hasOwn(ON, msg.t) && ON[msg.t](msg) !== false) render();
   };
   ws.onclose = (e) => {
-    if (e.code === 4001) sessionStorage.removeItem('token');
-    addLog('sys', `Desconectado${e.reason ? ': ' + e.reason : ''}.`);
+    if (e.code === 4001) {
+      sessionStorage.removeItem('token');
+      return location.replace('/');
+    }
+    addLog('sys', `Desconectado${e.reason ? ': ' + e.reason : ''}. Vuelve a personajes para entrar de nuevo.`);
   };
 }
 
@@ -267,11 +244,7 @@ function hpColor(hp, max) {
 
 function render() {
   const me = ents.get(selfId);
-  if (!me) { // todavía sin entrar al mundo (creación del personaje): solo la ventana
-    $('overlay').hidden = !overlay;
-    if (overlay) $('overlay').innerHTML = overlay.render();
-    return;
-  }
+  if (!me) return; // todavía sin `init`
   evictChunks(me);
   updateFov(me);
 
@@ -653,6 +626,9 @@ chatInput.addEventListener('keydown', (e) => {
   chatInput.disabled = true;
 });
 
-// Reconexión automática si ya hay token en la pestaña.
+// Entrar: sin token o sin personaje elegido, a la página que falta.
 const saved = sessionStorage.getItem('token');
-if (saved) connect(saved);
+const pj = new URLSearchParams(location.search).get('pj');
+if (!saved) location.replace('/');
+else if (!pj) location.replace('/personajes.html');
+else connect(saved, pj);

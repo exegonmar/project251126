@@ -1,6 +1,7 @@
 // Componentes bitECS 0.4 (Structure of Arrays). Los arrays pueden guardar objetos (stats, items).
 export const Position = { x: [], y: [] };
-export const Player = { userId: [], name: [], role: [] }; // role: jugador | mod | admin (commands.js)
+// userId = cuenta (rol, silencio, dueño de construcciones); charId = personaje (ficha, inventario, posición en la DB).
+export const Player = { userId: [], charId: [], name: [], role: [] }; // role: jugador | mod | admin (commands.js)
 export const MoveIntent = { queue: [] }; // pasos pendientes [[dx, dy], …] (1, o 2 corriendo)
 export const Collider = {}; // tag: bloquea el paso (y ocupa world.occupancy)
 
