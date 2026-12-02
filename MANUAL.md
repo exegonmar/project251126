@@ -106,7 +106,7 @@ Al crear el personaje eliges un punto de partida. Se tiran 6 veces 4 dados de 6 
 |---|---|---|---|
 | Guerrero | Fuerza, Constitución, Destreza, Sabiduría, Inteligencia, Carisma | maza ligera, escudo ligero de madera, armadura de cuero | Cuerpo a cuerpo |
 | Arquero | Destreza, Sabiduría, Constitución, Fuerza, Inteligencia, Carisma | arco corto, 20 flechas, daga, armadura de cuero | Tiro con arco |
-| Pícaro | Destreza, Inteligencia, Carisma, Constitución, Sabiduría, Fuerza | daga, armadura de cuero | Robar y Esconderse |
+| Pícaro | Destreza, Inteligencia, Carisma, Constitución, Sabiduría, Fuerza | daga, armadura de cuero | Juego de manos y Esconderse |
 | Asesino | Destreza, Fuerza, Inteligencia, Constitución, Sabiduría, Carisma | daga, armadura de cuero | Apuñalar y Esconderse |
 | Leñador | Fuerza, Constitución, Destreza, Sabiduría, Inteligencia, Carisma | hacha de batalla, armadura de cuero | Leñador |
 | Minero | Fuerza, Constitución, Sabiduría, Destreza, Inteligencia, Carisma | pico pesado, armadura de cuero | Minero |
@@ -131,7 +131,7 @@ Tu título dice **quién eres según tus habilidades**, y sube a medida que te v
 | Combatiente | Cuerpo a cuerpo (Correr) | Pendenciero, Soldado, Veterano, Campeón, Señor de la guerra |
 | Arquero | Tiro con arco (Esconderse, Correr, Flechero) | Tirador, Arquero, Ojo de halcón, Flecha certera, Maestro arquero |
 | Hostigador | Lanzar (Correr) | Lanzapiedras, Jabalinero, Hostigador, Mano certera, Maestro lanzador |
-| Pícaro | Robar (Esconderse) | Ratero, Pícaro, Sombra, Maestro ladrón, Príncipe de los ladrones |
+| Pícaro | Juego de manos (Esconderse) | Ratero, Pícaro, Sombra, Maestro ladrón, Príncipe de los ladrones |
 | Asesino | Apuñalar (Esconderse) | Matón a sueldo, Asesino, Daga silenciosa, Segador, La muerte misma |
 | Corredor | Correr (y algo de Nadar y Trepar) | Andariego, Corredor, Mensajero veloz, Pies alados, Viento del camino |
 | Cazador | Cazador (y algo de Tiro con arco y Supervivencia) | Trampero, Cazador, Rastreador, Montero, Señor de la caza |
@@ -179,7 +179,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Nadar | Fuerza | cruzar lagos, ríos y el mar | nadando |
 | Trepar | Fuerza | subir a los árboles | trepando |
 | Esconderse | Destreza | que no te vean ni te oigan en sigilo | estando oculto mientras alguien intenta descubrirte |
-| Robar | Destreza | quitarle cosas a otro jugador | robando |
+| Juego de manos | Destreza | quitarle cosas a otro jugador (tecla `r`, robar) | robando |
 | Leñador | Fuerza | talar árboles más rápido y con menos fallos | talando |
 | Minero | Fuerza | picar roca y montaña más rápido y con menos fallos | picando |
 | Supervivencia | Sabiduría | fabricar pedernal, fogatas y asar carne con menos fallos | fabricando (`C`) |
@@ -196,7 +196,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Demolición | Fuerza | demoler lo que construyó otro (muros, puertas, muebles): más daño por golpe y golpes más seguidos | demoliendo (`c` hacia algo que no es tuyo) |
 
 - **El rango** sube con la XP de la habilidad, con la misma tabla que el nivel: si entrenas una sola cosa, su rango es igual a tu nivel. Repartirte entre muchas cuesta más.
-- **La tirada**: d20 + rango + modificador de la característica. En Esconderse y Robar, la armadura y el escudo restan su penalizador.
+- **La tirada**: d20 + rango + modificador de la característica. En Esconderse y Juego de manos, la armadura y el escudo restan su penalizador.
 - **Lo fácil no enseña**: cada intento da XP según lo difícil que era (lo que necesitabas sacar en el d20, hasta 20). Si no podías fallar, no aprendes nada; si fallas, aprendes la mitad. Pegarle a algo indefenso o correr por el campo sin peligro no sirve para entrenar.
 - **Avistar y Escuchar** no son habilidades: tu **percepción** es tu modificador de Sabiduría + la mitad de tu nivel.
 
@@ -495,7 +495,7 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 | 16 | 76 lb | 153 lb | 230 lb |
 | 18 | 100 lb | 200 lb | 300 lb |
 
-- **Media**: vas a 20 pies, tu Destreza a la CA no pasa de +3 y Esconderse y Robar tienen −3. **Pesada**: 20 pies, Destreza máx. +1, −6, y corres a ×3. Si tu armadura ya es peor, cuenta la armadura (no se suman).
+- **Media**: vas a 20 pies, tu Destreza a la CA no pasa de +3 y Esconderse y Juego de manos tienen −3. **Pesada**: 20 pies, Destreza máx. +1, −6, y corres a ×3. Si tu armadura ya es peor, cuenta la armadura (no se suman).
 - **No puedes pasar del máximo**: lo que no quepa no se recoge (y lo que robes o fabriques cae a tus pies). Sigue habiendo como mucho 52 objetos distintos (lo apilable, como los troncos, cuenta como uno).
 - Ojo con los troncos: pesan 10 lb cada uno.
 

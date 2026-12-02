@@ -37,7 +37,7 @@ export const SKILLS = {
   nadar:           { name: 'Nadar', ab: 'fue', armor: 2, group: 'Movimiento' },  // armor 2: penalizador ×2 (3.5), y la carga
   trepar:          { name: 'Trepar', ab: 'fue', armor: true, group: 'Movimiento' },
   esconderse:      { name: 'Esconderse', ab: 'des', armor: true, group: 'Sigilo' },
-  robar:           { name: 'Robar', ab: 'des', armor: true, group: 'Criminalidad' },
+  robar:           { name: 'Juego de manos', ab: 'des', armor: true, group: 'Criminalidad' }, // clave estable: robar (skillXp)
   buscar:          { name: 'Buscar', ab: 'int', group: 'Percepción' },     // inspeccionar casillas (tecla e): carnada y ocultos
   // Oficios: se usan trabajando el mundo (tecla c) con la herramienta del tile (`work` en world/tiles.js).
   lenador:         { name: 'Leñador', ab: 'fue', group: 'Oficios' },
