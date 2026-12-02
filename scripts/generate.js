@@ -44,7 +44,8 @@ const rows = [
 console.log(`Mundo generado: seed=${seed} tamaño=${world.width}x${world.height} m ` +
   `(${(world.width * world.height).toLocaleString('es')} m²) spawn=(${world.spawn.x},${world.spawn.y})`);
 console.log(`Mapa macro ${world.width / ZONE}x${world.height / ZONE} (celdas de ${ZONE} m), ` +
-  `${world.features.rivers.length} ríos, ${world.features.fords.length / 3} vados, ${world.features.volcanoes.length / 3} volcanes`);
+  `${world.features.rivers.length} ríos, ${world.features.fords.length / 3} vados, ${world.features.volcanoes.length / 3} volcanes, ` +
+  `ciudad ${world.features.town ? `en (${world.features.town.x},${world.features.town.y})` : 'NO CABE (sin tierra llana libre)'}`);
 console.log('  rasgo                           objetivo  obtenido  (% de)');
 for (const [name, want, got, of] of rows) {
   console.log(`  ${name.padEnd(30)} ${want.toFixed(2).padStart(8)}  ${got.toFixed(2).padStart(8)}  ${of}`);

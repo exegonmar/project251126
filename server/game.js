@@ -17,6 +17,7 @@ import {
 import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, biomeAt, CHUNK, ARENA } from './world/map.js';
 import { BIOME_NAMES } from './world/generate.js';
 import { TILES } from './world/tiles.js';
+import { townTile, TOWN_W, TOWN_H } from './world/town.js';
 import { maxHp, stage } from './rules/structures.js';
 import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches } from './rules/items.js';
 import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks } from './rules/dnd.js';
@@ -1091,6 +1092,32 @@ function regrowth(now) {
   }
 }
 
+// Ciudad de arranque (hoja de ruta de la ciudad): una vez por día de juego (y al arrancar) se repara sola. Lo dañado
+// vuelve a estar entero y lo demolido o cambiado vuelve a ser lo del plano (world/town.js) con place(), que maneja los
+// cofres y la integridad; una puerta abierta o cerrada se respeta. Lo que no se pisa espera si hay alguien o un montón
+// encima (al día siguiente). Devuelve cuántas casillas arregló (comando /reparar_ciudad).
+let townRepairAt = 0;
+function repairTown(now, force = false) {
+  const town = gameMap.town;
+  if (!town || (!force && now < townRepairAt)) return 0;
+  townRepairAt = now + DAY_MS;
+  let fixed = 0;
+  for (let y = town.y; y < town.y + TOWN_H; y++) {
+    for (let x = town.x; x < town.x + TOWN_W; x++) {
+      const k = `${x},${y}`, want = townTile(town, x, y), t = tileAt(x, y);
+      if (t !== want && TILES[want].door !== t) {
+        if (!TILES[want].walkable && (world.occupancy.has(k) || world.piles.has(k))) continue;
+        place(x, y, want);
+        fixed++;
+      } else if (world.integrity.has(k)) {
+        setIntegrity(x, y, null);
+        fixed++;
+      }
+    }
+  }
+  return fixed;
+}
+
 // Fogatas vencidas → ceniza (quien descansaba deja de hacerlo en regenSystem).
 function burnOut(now) {
   for (const [k, until] of fires) {
@@ -1190,6 +1217,8 @@ function commandCtx(eid) {
     },
     // Integridad de lo construido en (x, y) (comando /integridad; null = intacto).
     setIntegrity,
+    // Repara ya la ciudad de arranque (comando /reparar_ciudad): cuántas casillas arregló.
+    repairTown: () => repairTown(Date.now(), true),
     // Crea un objeto en el suelo en (x, y) (comando /cadaver).
     dropItem: (base, x, y, qty) => addToPile(world, x, y, [{ id: db.createItem(null, base, { x, y, qty }), base, qty }]),
     // Ecología del área (chunk) donde está `to`; con hours, antes adelanta su reloj (/ecologia avanzar).
@@ -1722,6 +1751,7 @@ function tick() {
   burnOut(now);
   rot(now);
   regrowth(now);
+  repairTown(now);
   camp(now);
 
   const movedPlayers = moved.filter((e) => hasComponent(world, e, Player));

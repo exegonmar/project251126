@@ -34,6 +34,7 @@ Lista corta para no olvidar lo que ya existe; el detalle está en la sección in
 - **Estructuras, fase 3** (probada; hoja de ruta de estructuras cerrada): defensas de metal del Herrero: **puerta reforzada** (puerta + 2 barras), **puerta de hierro** (6 barras) y **reja de hierro** (4 barras, deja ver), con materiales `reforzada` y `metal` (contra el metal sirven la maza y el pico) → "Combate y personaje" (Estructuras, fase 3), "Tiles".
 - **Ir y hacer, fase 1** (probada; hoja de ruta *ir y hacer*, cerrada y en main): mirar (`x`) → `Enter` ofrece **todas** las acciones de la casilla a cualquier distancia (recoger, trabajar, demoler, reparar, construir o colocar ahí, abrir, inspeccionar, dar de comer, soltar ahí, robar, **ir hasta aquí**…); si hace falta estar más cerca, el personaje camina solo (A*) y la hace al llegar. Mensaje `goto`, `travelSystem` (systems.js) + `server/ecs/path.js`, tabla `TILE_ACTIONS` (`public/ui/actions.js`); destino que parpadea y barra `[YENDO · n m]` → "Cliente", "Protocolo".
 - **Ir y hacer, fase 2** (probada): **atacar** desde mirar (enciende el modo combate, va y sigue atacando mientras lo vea hasta que cae; `goto` con `chase`, handler `attack` → `startMelee`), barra `[PERSIGUIENDO · nombre]`; las acciones de tu mascota son la tabla `PET_ACTIONS` (`ui/actions.js`), la misma en mirar → Enter sobre ella, en `m` → Enter y en las mayúsculas de `m` (`ui.petKey`): lo que pide estar a su lado (montar, silla, alforjas, ordeñar, atar, entrenar) va hasta ella → "Cliente", "Protocolo".
+- **Ciudad, fase 1** (probada; hoja de ruta de la ciudad, rama `ciudad`): **ciudad de arranque** de 56×47 m junto al punto de aparición (plano fijo en `server/world/town.js`, `features.town` del mundo, `placeTown` en generate.js; `generateChunk` y la arena la estampan): foso (se nada) con puente en el portón, muralla, calles de 2 m o más entre la muralla y los edificios y entre edificios; herrería, carpintería, cantería y curtiembre con sus estaciones; **plaza** central con robles, flores, bancos, fuente y el puesto del buhonero; casa de la guardia junto a la calle del portón (celdas con reja, garito, camas) y taberna (hogar `&` que no se apaga y sirve para cocinar, mesas, sillas, camas); se aparece en la calle del portón. Lo de la ciudad no es de nadie (`inTown` en `isMine`): no se desmonta ni se construye dentro, no se tala ni se siega (`workOf`), se puede asediar y se repara sola cada día de juego (`repairTown` en game.js). Visor: la marca y `c` va a ella. Arena: la ciudad al este del círculo (pasillo al portón), `/ciudad`, `/reparar_ciudad`. Pide `npm run generate` → "Generación procedural", "Tiles", "Arena".
 - **Ir y hacer, fase 3** (probada; hoja de ruta de ir y hacer cerrada y en main): a distancia desde mirar: **atacar** con un arma a distancia empuñada y munición **dispara** (persigue a tiro y dispara cada asalto hasta que cae; sin munición, cuerpo a cuerpo), **enlazarlo** (si llevas un lazo) y **arrojar algo** (eliges el objeto), una vez; se para donde lo tenga a tiro **y a la vista** (`goto` con el `reach` del arma u objeto tal cual —un arco, 1–120— y `sight`; A* con condición de llegada `ok`); robar ya iba hasta el jugador (fase 1). La persecución se corta sola si el ataque no se pudo (sin munición, corriendo…) → "Cliente", "Protocolo".
 
 ## Requisitos
@@ -76,9 +77,10 @@ Abre el navegador con cuatro columnas (Región → Chunk → Zona → Tile) cent
 | `h j k l y u b n` / flechas / numpad | mover el cursor 1 casilla de la columna activa |
 | las mismas con `Shift` | mover 10 casillas |
 | `s` | volver al spawn |
+| `c` | ir a la ciudad de arranque (en las vistas gruesas es un `#` dorado) |
 
 ### Arena (`npm run arena`)
-Servidor del juego con un mundo fijo de 64×64 m (`server/world/arena.js`): círculo de piedra rodeado de muro con columnas (tapan vista y paso), un estanque (bloquea el paso, no la vista), juncos (tapan la vista, caminables), árboles, un bosquecillo, rocas sueltas, un macizo de montaña (para probar los oficios), un parche de hierba y otro de barro junto a los juncos (para inspeccionar), un **río** de 3 m que la cruza de oeste a este con **dos vados** (`v`, x 20–22 y 40–42; el resto se nada), **mar con playa** al sur (`w` desde y = 55, arena `s` en y 53–54), un charco de **lava** junto a la montaña y un pasillo estrecho. Usa `data/arena.db`, que **se borra en cada arranque** (hay que registrarse de nuevo), y el puerto 3002 para no mezclar la sesión del navegador con el juego. Abre el navegador solo.
+Servidor del juego con un mundo fijo de 128×128 m (`server/world/arena.js`): al este, la **ciudad de arranque** (`ARENA_TOWN`, x 70–125, y 4–50) unida al círculo por un pasillo (y 51–53) que llega al puente de su portón; el resto es muro. Círculo de piedra rodeado de muro con columnas (tapan vista y paso), un estanque (bloquea el paso, no la vista), juncos (tapan la vista, caminables), árboles, un bosquecillo, rocas sueltas, un macizo de montaña (para probar los oficios), un parche de hierba y otro de barro junto a los juncos (para inspeccionar), un **río** de 3 m que la cruza de oeste a este con **dos vados** (`v`, x 20–22 y 40–42; el resto se nada), **mar con playa** al sur (`w` desde y = 55, arena `s` en y 53–54), un charco de **lava** junto a la montaña y un pasillo estrecho. Usa `data/arena.db`, que **se borra en cada arranque** (hay que registrarse de nuevo), y el puerto 3002 para no mezclar la sesión del navegador con el juego. Abre el navegador solo.
 
 En la arena **todos son admin**: se pueden usar todos los comandos de chat (ver "Roles y comandos").
 
@@ -118,6 +120,8 @@ Cada cuenta tiene un rol (`users.role`: `jugador`, `mod` o `admin`). Los jugador
 | `/domar [criatura]` | admin | domestica al animal más cercano (igual que `/confianza 100`) |
 | `/sexo <m\|h> [criatura]` | admin | fija el sexo del animal más cercano (para probar la crianza) |
 | `/truco <truco\|todos> [no] [criatura]` | admin | enseña al instante a tu mascota más cercana un truco (atacar, defender, guardar, traer, rastrear) o todos los que puede aprender; con `no` lo olvida |
+| `/ciudad [@j]` | admin | a la ciudad de arranque (dentro del portón) |
+| `/reparar_ciudad` | admin | repara ya la ciudad (lo que hace sola cada día de juego): lo dañado vuelve a estar entero y lo demolido vuelve a ser lo del plano |
 | `/reset [radio]` | admin | borra criaturas y objetos del suelo a ese radio (30 m por defecto; en la arena, toda) |
 | `/rol <personaje\|usuario> <jugador\|mod\|admin>` | admin | cambia el rol de una cuenta, por el nombre de uno de sus personajes o por su usuario (conectada o no) |
 
@@ -282,7 +286,7 @@ No hay clases: el código es funcional y los datos viven en componentes ECS (arr
   - `dyingSystem`: PG 0 = incapacitado; PG < 0 pierde 1 por asalto (10 % de estabilizarse); −10 = muerte. `regenSystem`: +nivel PG cada 60 s sin combatir (10 s).
   - Muerte de un jugador → fantasma (`makeGhost`): suelta todo el inventario en un montón y pierde `Collider`. Las criaturas mueren a 0 PG y `game.js` las borra.
   - Montones: `addToPile`/`takeFromPile`/`pileAt` (una entidad `Pile` por casilla, `world.piles`). Ocupación: `occupy/vacate/isOccupied/freeTileNear`. `updateVision` (solo jugadores) y `sees(a, b)` como antes.
-- **`world/map.js`**: objeto `world {seed,width,height,spawn}`. Con `ARENA=1` no lee ni genera `world_meta`: mundo de 64×64 y `getChunk` usa `arenaChunk()`. `getChunk(cx,cy)` busca en una caché LRU (4096 chunks ≈ 16 MB), si no en la DB y si no lo genera y lo guarda. `isWalkable(x,y)` lee el byte del chunk y lo consulta en una tabla `WALK[código]`. `tileAt(x,y)` devuelve el id del tile; `setTile(x,y,id)` lo cambia en el chunk en caché y lo guarda (solo lo llama `game.js`). `findSpawn` busca en anillos una casilla libre cerca del spawn.
+- **`world/map.js`**: objeto `world {seed,width,height,spawn,town}` (`town` = ciudad de arranque o null; `inTown(x,y)`). Con `ARENA=1` no lee ni genera `world_meta`: mundo de 128×128 y `getChunk` usa `arenaChunk()`. `getChunk(cx,cy)` busca en una caché LRU (4096 chunks ≈ 16 MB), si no en la DB y si no lo genera y lo guarda. `isWalkable(x,y)` lee el byte del chunk y lo consulta en una tabla `WALK[código]`. `tileAt(x,y)` devuelve el id del tile; `setTile(x,y,id)` lo cambia en el chunk en caché y lo guarda (solo lo llama `game.js`). `findSpawn` busca en anillos una casilla libre cerca del spawn.
 - `index.js` usa `perMessageDeflate` en el WebSocket: los chunks viajan comprimidos.
 
 ### Protocolo WebSocket (JSON)
@@ -375,8 +379,9 @@ El token se guarda en `sessionStorage` (por pestaña) y las páginas lo mandan c
 6. **Pasos**: conectan los valles encerrados (≥ 30 celdas) con la región principal. Los ríos cuentan como caminables (tienen vados). Las islas quedan como tierra (no se sellan).
 7. **Volcanes**: `volcanoes` celdas de montaña rodeadas de montaña, con cráter de lava de 5–12 m de radio.
 8. **Spawn**: celda de la región principal más cercana al centro.
+9. **Ciudad de arranque** (`placeTown`): el bloque de zonas que cubre el plano de `town.js` (56×47 m → 4×3 zonas) más cercano al spawn, de tierra de la región principal, sin río y con un anillo de una zona de tierra alrededor; se guarda en `features.town` (`{x, y}`, esquina noroeste) y el spawn pasa al punto `@` del plano (dentro del portón). Si no cabe, no hay ciudad (lo dice `npm run generate`).
 
-**Tiles por chunk** (`chunk.js`, 64×64, bajo demanda): cada tile toma el bioma del macro con *domain warp* (bordes orgánicos), su tile base y una decoración por hash; los pantanos tienen charcos turbios (fbm fino). Luego se rasterizan los ríos por distancia a sus segmentos (≤ medio ancho → `a`/`r`, disco de vado → `v`, montaña a ≤ 3 m del río → paso `x`) y la lava de los volcanes. El byte de cada tile es el código ASCII de su id. Se guardan en la tabla `chunks` la primera vez que alguien los necesita.
+**Tiles por chunk** (`chunk.js`, 64×64, bajo demanda): cada tile toma el bioma del macro con *domain warp* (bordes orgánicos), su tile base y una decoración por hash; los pantanos tienen charcos turbios (fbm fino). Luego se rasterizan los ríos por distancia a sus segmentos (≤ medio ancho → `a`/`r`, disco de vado → `v`, montaña a ≤ 3 m del río → paso `x`) y la lava de los volcanes. Por último, dentro del rectángulo de la ciudad, el plano (`townTile`) pisa todo lo anterior. El byte de cada tile es el código ASCII de su id. Se guardan en la tabla `chunks` la primera vez que alguien los necesita.
 
 ### Tiles
 | id | tile | glifo | caminable | opaco | bioma |
@@ -415,6 +420,10 @@ El token se guarda en `sessionStorage` (por pestaña) y las páginas lo mandan c
 | `9` / `0` | tranquera / tranquera abierta | `-` / `'` | no / sí | no | una puerta (`door`): las criaturas no la abren, así que el corral las encierra |
 | `%` | escombros | `;` | sí | no | lo que queda al demoler algo de piedra (estructuras, fase 1); se recogen con `c` |
 | `$` | comedero | `u` | no | no | `chest` + `feeder`: se llena como un cofre (`o`) y los animales a ≤ 8 comen de él lo de su dieta |
+| `&` | hogar | `&` | no | no | solo en la ciudad (taberna): `rest` y `fire` (descansar y cocinar), titila, nunca se apaga (no va en `fires`); sin `work` |
+| `:` | empedrado | `.` | sí | no | calles de la ciudad; sin `work` |
+| `~` / `=` | foso / puente | `~` / `=` | no / sí | no | foso de la ciudad (se nada: `WATER`, CD 10; sin peces) y su puente en el portón |
+| `{` / `-` | fuente / banco | `{` / `-` | no / sí | no | adornos de la plaza; la fuente titila (`anim`) |
 
 `opaco` = bloquea la visión (campo `opaque`).
 
@@ -438,6 +447,8 @@ El token se guarda en `sessionStorage` (por pestaña) y las páginas lo mandan c
 | lo construido (`BUILT`): estaciones, muebles, muros, suelos, puertas, columnas | su oficio (Carpintero, Mampostero, Leñador, Curtidor) / martillo | 8 | 6 s | parte del material (o el mueble/la puerta entera) | tierra `x` (la piedra deja `S`); un cofre vuelca su contenido a los pies |
 | lo construido por **otro** (demoler, por ciclos) | Demolición / hacha, pico, maza o martillo | puerta 10, madera 12, piedra 18 | 6 s por golpe | nada | a cero de integridad: escombros `%` (piedra) o tierra `x`; un cofre vuelca su contenido |
 | `%` escombros | Supervivencia / — (verbo recoger) | 0 | 3 s | 2 piedras | tierra `x` |
+
+El campo `fire` marca fuego encendido para cocinar (`nearFire`): la fogata `F` y el hogar `&`.
 
 **Agua donde se pesca** (campo `fish`): `w` océano, `l` lago, `r` río, `a` arroyo, `v` vado, `z` charco turbio. Los peces viven en las de su `waters` (creatures.js); `DEEP` (`w l r`, traits.js) es el agua donde se esconden.
 

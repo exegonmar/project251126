@@ -19,7 +19,7 @@ import {
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel,
 } from './components.js';
 import { findPath } from './path.js';
-import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, CHUNK } from '../world/map.js';
+import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, inTown, CHUNK } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
 import { computeFov, line } from '../../public/fov.js';
@@ -2072,7 +2072,9 @@ export function steal(world, a, b, now) {
 // Lo construido por otro (world.builds) no se desmonta: se demuele por ciclos (Demolición, rules/structures.js).
 // ¿Lo construido en (x, y) es de los suyos para eid? Sí si no tiene dueño o si es de su cuenta. Única puerta de la
 // pertenencia: cuando haya facciones o ciudades, se suman acá (estructuras, fase 2).
+// Lo de la ciudad de arranque (inTown) no es de nadie: no se desmonta, solo se asedia (hoja de ruta de la ciudad).
 export function isMine(world, eid, x, y) {
+  if (inTown(x, y)) return false;
   const owner = world.builds.get(key(x, y));
   return owner === undefined || (eid >= 0 && hasComponent(world, eid, Player) && Player.userId[eid] === owner);
 }
@@ -2081,6 +2083,7 @@ export function workOf(world, x, y, eid = -1) {
   const pile = pileAt(world, x, y), corpse = pile === undefined ? null : Pile.items[pile].find((i) => ITEMS[i.base].cat === 'cadaver');
   if (!corpse) {
     const w = TILES[tileAt(x, y)]?.work;
+    if (inTown(x, y) && !w?.built) return undefined; // en la ciudad no se tala, siega ni pica: solo se asedia lo construido
     if (!w?.built || isMine(world, eid, x, y)) return w;
     return { skill: 'demolicion', verb: 'demoler', dc: STRUCT[w.built].dc, ms: DEMOLISH_MS, built: w.built, siege: true,
       hp: maxHp(TILES[tileAt(x, y)]), into: w.built === 'piedra' ? '%' : 'x' };
@@ -2989,10 +2992,10 @@ export function nearRest(x, y) {
   return false;
 }
 
-// ¿Hay una fogata encendida (tile F) a ≤ REST_R casillas de (x, y)? (cocinar)
+// ¿Hay fuego encendido (tile con `fire`: fogata F u hogar de la ciudad) a ≤ REST_R casillas de (x, y)? (cocinar)
 export function nearFire(x, y) {
   for (let dy = -REST_R; dy <= REST_R; dy++) {
-    for (let dx = -REST_R; dx <= REST_R; dx++) if (tileAt(x + dx, y + dy) === 'F') return true;
+    for (let dx = -REST_R; dx <= REST_R; dx++) if (TILES[tileAt(x + dx, y + dy)]?.fire) return true;
   }
   return false;
 }
@@ -3063,6 +3066,7 @@ function craftCheck(world, eid, r, x, y) {
   if (r.fire && !nearFire(px, py)) return `Necesitas una fogata encendida a ${REST_R} casillas o menos para ${r.name.toLowerCase()}.`;
   if (r.station && !stationNear(px, py, r.station)) return `Necesitas estar junto a: ${r.station.map((id) => TILES[id].name).join(' o ')}.`;
   if (r.place) {
+    if (inTown(x, y)) return 'Dentro de la ciudad no se construye.';
     const t = tileAt(x, y);
     const ok = r.on ? r.on.includes(t) && !isOccupied(world, x, y)
       : (isWalkable(x, y) || t === 'e') && !isOccupied(world, x, y) && pileAt(world, x, y) === undefined;

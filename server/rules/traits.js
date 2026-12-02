@@ -34,7 +34,7 @@ export { DAY_MS } from './time.js'; // tiempo de juego: rules/time.js
 export const ABILITY_HEAL_FIRE = 5; // junto a la fogata se recuperan las características 5 veces más rápido
 
 // Agua que se puede nadar (CD de Nadar por tile; la lava no) y árboles que se pueden trepar (CD de Trepar).
-export const WATER = { l: 10, z: 10, r: 15, w: 20 };
+export const WATER = { l: 10, z: 10, r: 15, w: 20, '~': 10 }; // '~' = foso de la ciudad (agua quieta)
 export const DEEP = new Set(['w', 'l', 'r']); // agua profunda: los peces (acuatico) se esconden en ella
 export const TREES = new Set(['t', 'A', 'q']);
 export const CLIMB_DC = 15;

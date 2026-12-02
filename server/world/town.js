@@ -1,0 +1,99 @@
+// Ciudad de arranque (hoja de ruta de la ciudad, fase 1): plano fijo que se estampa sobre el mundo generado (chunk.js)
+// y sobre la arena (arena.js). Función pura: el mismo `town` ({x, y}: esquina noroeste) da siempre los mismos tiles.
+// Lo que hay dentro del rectángulo es de la ciudad (inTown en map.js): nadie lo desmonta ni construye encima; se puede
+// asediar (crimen, fase 4) y se repara solo cada día de juego (repairTown en game.js).
+//
+// Plano: un carácter por casilla. LEGEND traduce el carácter a un id de tile (world/tiles.js); MARKS además guardan un
+// punto con nombre (SPOTS: aparición, guardias, celdas, garito, puestos de los vendedores de la fase 3).
+//   ~ foso   = puente   g hierba   f flores   t roble   { fuente   - banco
+//   # muro de piedra   w muro de madera   . empedrado   , suelo de madera   _ suelo de piedra   + puerta   ! reja
+//   & hogar   E mesa   h silla   R cama   Y horno   Z fragua   T mesa de carpintero   W banco de sierra
+//   Q banco de cantero   U tina de curtido   B carbonera
+//   @ aparición   G guardia   k celda   x cofre del garito   1-5 y 9 puestos de vendedores
+// De afuera hacia adentro: foso de 2 m (se cruza nadando o por el puente del portón, al sur), un borde de hierba, la
+// muralla y una calle de 2 m antes de los edificios (ninguno toca la muralla ni a otro: calles de 2 m o más). Edificios:
+// herrería (noroeste), carpintería (norte), cantería y curtiembre (noreste); en el centro la plaza (robles, flores,
+// bancos, la fuente y el puesto del buhonero, cruzada por dos caminos); al sur, junto a la calle del portón, la casa de
+// la guardia (celdas, garito, camas) y la taberna (hogar, mesas, barra, camas).
+const PLAN = [
+  '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+  '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+  '~~gggggggggggggggggggggggggggggggggggggggggggggggggggg~~',
+  '~~g##################################################g~~',
+  '~~g#................................................#g~~',
+  '~~g#................................................#g~~',
+  '~~g#..############...wwwwwwwwwwwww...#############..#g~~',
+  '~~g#..#Y__Y__Z__Z#...wT,,T,,W,,W,w...#Q__Q___U__U#..#g~~',
+  '~~g#..#__________#...w,,,,,,,,,,,w...#___________#..#g~~',
+  '~~g#..#__________#...w,,,,,,,,,,,w...#___________#..#g~~',
+  '~~g#..#Z________Z#...wT,,,,,,,,,Tw...#B_________B#..#g~~',
+  '~~g#..#__________#...w,,,,,,,,,,,w...#___________#..#g~~',
+  '~~g#..#_____2____#...w,,,,,3,,,,,w...#_____4_____#..#g~~',
+  '~~g#..#__________#...w,,,,,,,,,,,w...#___________#..#g~~',
+  '~~g#..#####+######...wwwwww+wwwwww...######+######..#g~~',
+  '~~g#................................................#g~~',
+  '~~g#................................................#g~~',
+  '~~g#..tggfffgggtgggfffggg......gggfffgggtgggfffggt..#g~~',
+  '~~g#..ggggggggggggggE5Egg......ggggggggggggggggggg..#g~~',
+  '~~g#..ggggggggggggggggggg......ggggggggggggggggggg..#g~~',
+  '~~g#..ggg-ggggg-ggggg-ggg......ggg-ggggg-ggggg-ggg..#g~~',
+  '~~g#......................{{{{......................#g~~',
+  '~~g#......................{{{{......................#g~~',
+  '~~g#......................{{{{......................#g~~',
+  '~~g#..ggg-ggggg-ggggg-ggg......ggg-ggggg-ggggg-ggg..#g~~',
+  '~~g#..ggggggggggggggggggg......ggggggggggggggggggg..#g~~',
+  '~~g#..ggggggggggggggggggg......ggggggggggggggggggg..#g~~',
+  '~~g#..tggfffgggtgggfffggg......gggfffgggtgggfffggt..#g~~',
+  '~~g#................................................#g~~',
+  '~~g#................................................#g~~',
+  '~~g#..################............#######+########..#g~~',
+  '~~g#..#kkk#kkk#______#............#,,,,,,,,,,,,,,#..#g~~',
+  '~~g#..#kkk#kkk#__G___#............#,hEh,,hEh,,,,,#..#g~~',
+  '~~g#..#kkk#kkk#______#............+,,,,,,,,,,,,,,#..#g~~',
+  '~~g#..#!!!#!!!#______+............#,hEh,,hEh,,,,&#..#g~~',
+  '~~g#..#______________#.....@......#,,,,,,,,,,,,,,#..#g~~',
+  '~~g#..#__G______E9E__#............#EEE1,,,,,,,,,,#..#g~~',
+  '~~g#..#__________x___#............#wwwww+wwwwwwww#..#g~~',
+  '~~g#..#R_R_R_________#............#R,R,R,R,R,R,R,#..#g~~',
+  '~~g#..#______________#............#,,,,,,,,,,,,,,#..#g~~',
+  '~~g#..################............################..#g~~',
+  '~~g#................................................#g~~',
+  '~~g#................................................#g~~',
+  '~~g#######################....#######################g~~',
+  '~~gggggggggggggggggggggggg....gggggggggggggggggggggggg~~',
+  '~~~~~~~~~~~~~~~~~~~~~~~~~~====~~~~~~~~~~~~~~~~~~~~~~~~~~',
+  '~~~~~~~~~~~~~~~~~~~~~~~~~~====~~~~~~~~~~~~~~~~~~~~~~~~~~',
+];
+const LEGEND = {
+  '~': '~', '=': '=', g: 'g', f: 'f', t: 't', '{': '{', '-': '-',
+  '#': 'M', w: 'V', '.': ':', ',': 'P', _: 'S', '+': 'D', '!': '!', '&': '&',
+  E: 'E', h: 'h', R: 'R', Y: 'Y', Z: 'Z', T: 'T', W: 'W', Q: 'Q', U: 'U', B: 'B',
+};
+// Marca → [tile, nombre del punto].
+const MARKS = {
+  '@': [':', 'aparicion'], G: ['S', 'guardia'], k: ['S', 'celda'], x: ['X', 'garito'],
+  1: ['P', 'tabernero'], 2: ['S', 'herrero'], 3: ['P', 'carpintero'], 4: ['S', 'curtidor'], 5: [':', 'buhonero'], 9: ['S', 'alguacil'],
+};
+
+export const TOWN_W = PLAN[0].length, TOWN_H = PLAN.length;
+if (PLAN.some((row) => row.length !== TOWN_W)) throw new Error('town.js: las filas del plano deben tener el mismo largo');
+
+// Puntos con nombre en coordenadas del plano: { nombre: [[x, y], …] }.
+const SPOTS = {};
+PLAN.forEach((row, y) => [...row].forEach((ch, x) => {
+  if (MARKS[ch]) (SPOTS[MARKS[ch][1]] ??= []).push([x, y]);
+  else if (!LEGEND[ch]) throw new Error(`town.js: carácter sin leyenda en el plano: ${ch}`);
+}));
+
+// ¿(x, y) cae dentro de la ciudad `town`? (null = no hay ciudad).
+export const inTownRect = (town, x, y) => !!town && x >= town.x && y >= town.y && x < town.x + TOWN_W && y < town.y + TOWN_H;
+
+// Id del tile del plano en (x, y) del mundo, o null fuera de la ciudad.
+export function townTile(town, x, y) {
+  if (!inTownRect(town, x, y)) return null;
+  const ch = PLAN[y - town.y][x - town.x];
+  return MARKS[ch]?.[0] ?? LEGEND[ch];
+}
+
+// Puntos `name` de la ciudad en coordenadas del mundo: [{x, y}, …] (vacío si no hay ciudad).
+export const townSpots = (town, name) => (town ? (SPOTS[name] ?? []).map(([x, y]) => ({ x: town.x + x, y: town.y + y })) : []);

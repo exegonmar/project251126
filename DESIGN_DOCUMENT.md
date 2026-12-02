@@ -54,6 +54,8 @@ Cada partida genera un mundo nuevo.
 
 No existe una ciudad central permanente que controle el mundo. Los jugadores pueden crear sus propios asentamientos, establecimientos y estructuras a medida que progresan.
 
+**Excepción (hecho, hoja de ruta de la ciudad):** existe una única **ciudad de arranque** amurallada donde aparecen los personajes nuevos, con talleres públicos, taberna y una guardia; no gobierna el mundo ni produce: sus vendedores solo ofrecen lo básico con stock diario y no compran.
+
 El mundo está compuesto por diferentes **biomas y ecosistemas**, cada uno con características propias.
 
 Se busca incorporar sistemas como:

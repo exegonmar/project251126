@@ -44,7 +44,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - **Acción a distancia** (ir y hacer): el handler de siempre con `dx, dy`; el cliente agrega la fila en `TILE_ACTIONS` y game.js su `t` en `GOTO_THEN`. Nada de caminar en el cliente ni handlers "de lejos".
 - **Trabajo con duración** (oficio, inspeccionar, fabricar, entrenar): `beginWork` + campo en `Working` + rama en `currentWork` y `workSystem`; se corta con `stopWork` (moverse, pelear, agotarse).
 - **Objeto fuera del mundo** (lo que carga una mascota, lo que va en alforjas, un lazo en la mano): al soltarlo vuelve al suelo **y** a la DB en el mismo paso (`dropCarried`/`dropCarry`, `dropPetGear`).
-- **Pertenencia de lo construido** (desmontar o demoler, más adelante facciones y ciudades): solo `isMine(world, eid, x, y)` de systems.js.
+- **Pertenencia de lo construido** (desmontar o demoler, más adelante facciones): solo `isMine(world, eid, x, y)` de systems.js. Lo de la ciudad de arranque (`inTown` de map.js) no es de nadie: `isMine` da falso y `craftCheck` no deja construir dentro; su plano es `server/world/town.js` y `repairTown` (game.js) lo restaura cada día.
 - **Relación "es de los suyos"** (mascota, dueño): `friend()` en todo lo que use `Creature.target` como hostilidad (flanqueo, `bump`, `inDanger`, reglas de `BEHAVIOR`).
 - **Evento nuevo**: texto en `FORMAT`, color `.log-<kind>` si es un tipo nuevo, destello en `FLASH` si tiene foco, y su efecto en `handleEvents`/`petEvent` (game.js) si toca la DB.
 - **Columna nueva en la DB**: migración con `ALTER TABLE` en db.js (nada de comillas invertidas en el SQL del esquema) y su línea en la sección "Base de datos" del README.

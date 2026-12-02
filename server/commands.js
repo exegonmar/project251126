@@ -7,7 +7,7 @@
 // ctx (lo arma game.js): { world, eid (autor), role, arena, target, reply(kind, text), tell(eid, kind, text),
 //   emit(events), despawn(eid), giveItem(base, eid), teleport(eid, x, y), findPlayer(nombre), kick(eid, motivo),
 //   mute(eid, ms), setRole(personaje o usuario, rol), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
-//   placeTile(x, y, id) }
+//   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown() }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player } from './ecs/components.js';
 import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setTame, setTricks, isMine } from './ecs/systems.js';
@@ -17,6 +17,7 @@ import { maxHp, STAGES, stage } from './rules/structures.js';
 import { B, BIOME_NAMES } from './world/generate.js';
 import { CREATURES } from './rules/creatures.js';
 import { TILES } from './world/tiles.js';
+import { townSpots } from './world/town.js';
 import { ITEMS, itemName } from './rules/items.js';
 import { ABILITIES, setAbility, MAX_LEVEL } from './rules/dnd.js';
 import { SKILLS } from './rules/progression.js';
@@ -355,6 +356,23 @@ export const COMMANDS = {
       if (!maxHp(t)) return ctx.reply('warn', 'Ahí no hay nada construido.');
       ctx.world.builds.set(`${x},${y}`, 0); // cuenta 0: no existe (solo en memoria, la arena se borra al arrancar)
       ctx.reply('sys', `${t.name} en (${x}, ${y}) ahora es de otro: demuélelo con c.`);
+    },
+  },
+  // Ciudad de arranque (hoja de ruta de la ciudad).
+  ciudad: {
+    role: 'admin', target: true, args: '', help: 'lleva a la ciudad de arranque (dentro del portón)',
+    run: (ctx) => {
+      const [at] = townSpots(gameMap.town, 'aparicion');
+      if (!at) return ctx.reply('warn', 'Este mundo no tiene ciudad: corre npm run generate.');
+      ctx.teleport(ctx.target, at.x, at.y);
+      ctx.reply('sys', `${nameOf(ctx.target)} está en la ciudad.`);
+    },
+  },
+  reparar_ciudad: {
+    role: 'admin', args: '', help: 'repara ya la ciudad (lo que hace sola cada día de juego): lo dañado y lo demolido',
+    run: (ctx) => {
+      if (!gameMap.town) return ctx.reply('warn', 'Este mundo no tiene ciudad.');
+      ctx.reply('sys', `Ciudad reparada: ${ctx.repairTown()} casillas.`);
     },
   },
   hambre: {

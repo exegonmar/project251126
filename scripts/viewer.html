@@ -38,6 +38,7 @@ const DIRS = {
 };
 const NAMES = ['Región', 'Chunk', 'Zona', 'Tile'];
 const VOLCANO = { glyph: '▲', color: '#f40' }, RIVER = { glyph: '~', color: '#5dd' }, EMPTY = { glyph: ' ', color: null };
+const TOWN = { glyph: '#', color: '#fd8' }; // ciudad de arranque (vistas gruesas)
 
 let W, units, zw, zh, active = 0, cur = { x: 0, y: 0 }, pres = [], heads = [];
 const chunks = new Map(), pending = new Set();
@@ -109,9 +110,13 @@ function block(level, bx, by) {
 const biomeLook = (code) => W.tileset[W.biomes[code].tile];
 
 // Glifo y color de la casilla (bx, by) del nivel dado.
+// ¿El bloque (bx, by) de u metros toca la ciudad de arranque?
+const hasTown = (u, bx, by) => W.town && bx * u < W.town.x + W.town.w && (bx + 1) * u > W.town.x && by * u < W.town.y + W.town.h && (by + 1) * u > W.town.y;
+
 function cell(level, bx, by) {
   const u = units[level];
   if (bx < 0 || by < 0 || bx * u >= W.width || by * u >= W.height) return EMPTY;
+  if (level < 3 && hasTown(u, bx, by)) return TOWN;
   if (level === 3) {
     const id = tileId(bx, by);
     if (id === undefined) {
@@ -176,14 +181,14 @@ function render() {
   const tid = tileId(cur.x, cur.y);
   const legend = Object.values(W.biomes)
     .map((b) => `<span><span style="color:${W.tileset[b.tile].color}">${esc(W.tileset[b.tile].glyph)}</span> ${esc(b.name)}</span>`)
-    .join('') + `<span><span style="color:${RIVER.color}">~</span> río</span><span><span style="color:${VOLCANO.color}">▲</span> volcán</span>`;
+    .join('') + `<span><span style="color:${RIVER.color}">~</span> río</span><span><span style="color:${VOLCANO.color}">▲</span> volcán</span><span><span style="color:${TOWN.color}">${TOWN.glyph}</span> ciudad</span>`;
   $('info').innerHTML =
     `${W.preview ? '<b>VISTA PREVIA (no guardada)</b> · ' : ''}seed ${W.seed} · mundo ${W.width}×${W.height} m\n` +
     `Posición (${cur.x}, ${cur.y}) m · región (${views[0].cx},${views[0].cy}) · chunk (${views[1].cx},${views[1].cy}) · ` +
     `zona (${views[2].cx},${views[2].cy}) · bioma: ${esc(W.biomes[W.macro[zone]].name)}` +
     `${W.rivers[zone] === '1' ? ' (río)' : ''} · tile: ${tid ? esc(W.tileset[tid].name) : '…'}\n` +
     `<span id="legend">${legend}</span>\n` +
-    `<span class="dim">Tab/Shift+Tab: columna · hjkl yubn / flechas / numpad: mover 1 casilla de la columna activa · con Shift: 10 · s: spawn</span>`;
+    `<span class="dim">Tab/Shift+Tab: columna · hjkl yubn / flechas / numpad: mover 1 casilla de la columna activa · con Shift: 10 · s: spawn · c: ciudad</span>`;
 }
 
 // ---------- Teclado ----------
@@ -194,6 +199,8 @@ document.addEventListener('keydown', (e) => {
     active = (active + (e.shiftKey ? NAMES.length - 1 : 1)) % NAMES.length;
   } else if (e.key === 's') {
     cur = { ...W.spawn };
+  } else if (e.key === 'c' && W.town) {
+    cur = { x: W.town.x + (W.town.w >> 1), y: W.town.y + (W.town.h >> 1) };
   } else {
     // e.code para el numpad (con Bloq Num apagado e.key sería una flecha o Home/End...).
     const d = DIRS[e.code] ?? DIRS[e.key] ?? DIRS[e.key.toLowerCase()];
