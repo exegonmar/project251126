@@ -10,6 +10,7 @@ import { menu } from './ui/menu.js';
 import { craftMenu } from './ui/craft.js';
 import { lookView } from './ui/look.js';
 import { chestView } from './ui/chest.js';
+import { shopView } from './ui/shop.js';
 import { petsView } from './ui/pets.js';
 import { tileRows, petRows } from './ui/actions.js';
 
@@ -53,6 +54,8 @@ let work = null;     // trabajo en curso (oficios): {verb, end} (reloj local)
 let fedEnd = 0;      // hasta cuándo dura la comida de campamento (reloj local)
 let chest = null;    // cofre abierto (industria, fase 2): {dx, dy, items, max} del último `chest`
 let chestWin = null; // su ventana
+let shop = null;     // tienda abierta (ciudad, fase 3): {dx, dy, name, items} del último `shop`
+let shopWin = null;  // su ventana
 let recipes = [];
 let tabs = { craft: [], build: [] }; // pestañas de los menús de fabricar y construir (init)
 let near = {};       // lo que hay cerca para fabricar (montones y cofres a la vista): {base: n} (mensaje `near`)
@@ -164,6 +167,11 @@ const ON = {
   chest(msg) {
     chest = msg;
     if (overlay !== chestWin || !chestWin) ui.open(chestWin = chestView(ui));
+  },
+  // Lo que vende un vendedor de la ciudad (al comerciar o tras comprar): abre su ventana si no estaba abierta.
+  shop(msg) {
+    shop = msg;
+    if (overlay !== shopWin || !shopWin) ui.open(shopWin = shopView(ui));
   },
   gone(msg) { msg.ids.forEach((id) => ents.delete(id)); },
   log(msg) { addLog(msg.kind, msg.text); return false; },
@@ -384,6 +392,7 @@ const ui = {
   recipes: () => recipes,
   catalog: () => catalog,
   chest: () => chest,
+  shop: () => shop,
   // Casilla vecina con un cofre ({dx, dy}) o null (guardar desde la ficha de un objeto).
   chestNear: () => {
     const me = ents.get(selfId);

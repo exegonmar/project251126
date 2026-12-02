@@ -52,6 +52,8 @@ Pedido del usuario: el jugador tiene que **ver dónde está su foco y qué le pa
 - Salir del juego: tecla `Q` (`quitPrompt`, confirma con `Q`/`Enter`/`s` en la barra de estado, `quitting` evita el aviso de desconexión) cierra el WebSocket y va a `personajes.html`; el servidor guarda en `leavePlayer`.
 - Mascotas, fase 4: `ui.petActions(p)` (hoy filas de `PET_ACTIONS`; Enter en `m` o mirar → Enter sobre tu mascota: montar, silla, alforjas, ordeñar, esquilar, desplumar, órdenes), `M` montar/bajarte; `o` abre las alforjas (también la propia casilla, la montura); `ui.petAt` (fichas de la silla, las alforjas `P` y el odre `O`); lazo: `F` lo arroja, ficha `u` lo suelta, `TILE_ACTIONS` "soltarlo del lazo". `STATUS`: jinete alterna con el glifo de su montura (`glyph` puede ser función), `st-lassoed` (&); la montura se dibuja debajo (`rank` con `ridden`). Barra `[MONTADO · …]`, `[ENLAZADO · …]`, `[TE ENLAZARON]`. La ventana del cofre muestra la carga de las alforjas (`maxLb`).
 
+- Ciudad, fase 3: `TILE_ACTIONS` *comerciar* (`c.who.vendor`, `trade`); `ON.shop` abre `ui/shop.js` (dos columnas con `.split`, Enter compra 1, `+` compra 5; `stats` y `purse`/`money` de `ui/items.js`). Inventario: grupo Monedas y la bolsa en el título.
+
 ## Trampas (movidas de CLAUDE.md: solo se cargan al tocar esta área)
 - `client.js` es un módulo ES (`<script type="module">`): no hay globales.
 - Una ventana con `marks()` (apuntado) no usa `#overlay`: marca casillas del mapa y pone su `hint()` en la barra de estado.

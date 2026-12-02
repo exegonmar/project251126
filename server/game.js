@@ -13,17 +13,19 @@ import {
   conditionSystem, toxinSystem, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee,
+  tire,
 } from './ecs/systems.js';
 import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, biomeAt, CHUNK, ARENA } from './world/map.js';
 import { BIOME_NAMES } from './world/generate.js';
 import { TILES } from './world/tiles.js';
-import { townTile, TOWN_W, TOWN_H } from './world/town.js';
+import { townTile, townSpots, TOWN_W, TOWN_H } from './world/town.js';
+import { SHOPS, dailyOf, salePrice } from './rules/shops.js';
 import { maxHp, stage } from './rules/structures.js';
-import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches } from './rules/items.js';
+import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches, coinsFor, money } from './rules/items.js';
 import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks } from './rules/dnd.js';
 import { petLimit, hdOf, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
 import { DAY_MS } from './rules/time.js';
-import { limits, fatigueState } from './rules/load.js';
+import { limits, fatigueState, FATIGUE } from './rules/load.js';
 import { ARCHETYPES, SKILLS, START_PURSE } from './rules/progression.js';
 import { RECIPES, FIRE_MS, recipeTab, TABS } from './rules/recipes.js';
 import { TRAPS } from './rules/fishing.js';
@@ -43,7 +45,7 @@ const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 // Ir y hacer (handler goto): acciones que se pueden pedir a distancia (el personaje va y al llegar se pasan a su handler)
 // y hasta dónde. Una acción nueva sobre una casilla o entidad = su `t` aquí y su fila en TILE_ACTIONS (public/ui/actions.js).
-const GOTO_THEN = new Set(['work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw']);
+const GOTO_THEN = new Set(['trade', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw']);
 const GOTO_MAX = FOV_RADIUS * 2;
 const CHASE = new Set(['attack', 'fire']); // acciones que se repiten persiguiendo (goto con chase)
 // Lo que corta el viaje si el jugador lo hace a mano mientras va (dar órdenes a una mascota no).
@@ -106,6 +108,7 @@ function entView(eid) {
     if (Creature.gear[eid].alforjas) v.bags = true;
     if (Creature.rider[eid] >= 0) v.ridden = true; // va bajo su jinete (el cliente dibuja al jinete encima)
   }
+  if (hasComponent(world, eid, Creature) && SHOPS[Creature.kind[eid]] && CREATURES[Creature.kind[eid]].npc) v.vendor = true; // vendedor de la ciudad (comerciar)
   if (hasComponent(world, eid, Lassoed)) v.lassoed = true; // enlazado (alterna con &)
   if (hasComponent(world, eid, Mounted)) { const m = Mounted.mount[eid]; v.mount = { glyph: Look.glyph[m], color: Look.color[m], name: Look.name[m] }; } // jinete: alterna con su montura
   // Rasgos y condiciones (fase 4 de fauna): el cliente los anima (STATUS).
@@ -446,6 +449,7 @@ function witnesses(ev) {
 
 // Destello en la casilla de `b` (animación del cliente: golpe, fallo, caída, muerte). null = sin destello.
 const FLASH = {
+  buy: () => 'found', // ciudad, fase 3: destello ámbar en el vendedor al comprarle
   attack: (ev) => (ev.hit ? 'hit' : 'miss'),
   bleed: () => 'hit',
   down: () => 'down',
@@ -1119,6 +1123,76 @@ function repairTown(now, force = false) {
   return fixed;
 }
 
+// Vendedores de la ciudad (fase 3, rules/shops.js): uno por puesto del plano (su clave de CREATURES = el nombre del punto),
+// no se guardan (como la fauna) y una vez por día de juego (y al arrancar) reaparece el que murió y la ciudad le repone el
+// cofre hasta el cupo de cada artículo. `vendors` = clave → eid (se comprueba que siga vivo y sea el mismo: los eid se reciclan).
+const vendors = new Map();
+let vendorDayAt = 0;
+function townDay(now, force = false) {
+  const town = gameMap.town;
+  if (!town || (!force && now < vendorDayAt)) return 0;
+  vendorDayAt = now + DAY_MS;
+  let made = 0;
+  for (const kind of Object.keys(SHOPS)) {
+    const e = vendors.get(kind);
+    if (e === undefined || !entityExists(world, e) || !hasComponent(world, e, Creature) || Creature.kind[e] !== kind) {
+      const [at] = townSpots(town, kind), pos = at && (isOccupied(world, at.x, at.y) ? spawnSpot(world, kind, at.x, at.y, 4) : at);
+      if (pos) {
+        const c = spawnCreature(world, kind, pos.x, pos.y);
+        Creature.homeX[c] = at.x; // su puesto, aunque aparezca al lado
+        Creature.homeY[c] = at.y;
+        vendors.set(kind, c);
+        made++;
+      }
+    }
+    restock(kind);
+  }
+  return made;
+}
+// Repone el cofre del vendedor `kind` hasta dailyOf de cada artículo (no más: lo que ya hay cuenta).
+function restock(kind) {
+  const [at] = townSpots(gameMap.town, `cofre_${kind}`);
+  if (!at || !TILES[tileAt(at.x, at.y)]?.chest) return; // el cofre cayó: la reparación diaria lo vuelve a poner
+  const list = chestAt(at.x, at.y);
+  for (const base of SHOPS[kind]) {
+    const it = ITEMS[base], want = dailyOf(kind, base, it), have = list.filter((i) => i.base === base).reduce((t, i) => t + i.qty, 0);
+    if (have >= want) continue;
+    const n = want - have, same = it.stack && !it.rotMin && list.find((i) => i.base === base);
+    if (same) {
+      same.qty += n;
+      db.setQty(same.id, same.qty);
+    } else if (it.stack) list.push({ id: db.createItem(null, base, { x: at.x, y: at.y, qty: n }), base, qty: n });
+    else for (let k = 0; k < n; k++) list.push({ id: db.createItem(null, base, { x: at.x, y: at.y }), base, qty: 1 });
+  }
+}
+// El vendedor vecino en {dx, dy} que está en su puesto y su cofre: {v, kind, x, y, list} o null (con aviso).
+function vendorAt(eid, msg) {
+  const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
+  const v = world.occupancy.get(`${Position.x[eid] + dx},${Position.y[eid] + dy}`);
+  const kind = v !== undefined && hasComponent(world, v, Creature) ? Creature.kind[v] : null;
+  if ((!dx && !dy) || !SHOPS[kind] || !CREATURES[kind].npc) return log(eid, 'warn', 'No tienes a ningún vendedor al lado.'), null;
+  if (Creature.state[v] !== 'puesto' || Position.x[v] !== Creature.homeX[v] || Position.y[v] !== Creature.homeY[v]) return log(eid, 'warn', `El ${CREATURES[kind].name} no está atendiendo ahora.`), null;
+  const [at] = townSpots(gameMap.town, `cofre_${kind}`);
+  if (!at || !TILES[tileAt(at.x, at.y)]?.chest) return log(eid, 'warn', `El ${CREATURES[kind].name} no tiene dónde guardar su mercancía: hoy no vende.`), null;
+  return { v, kind, dx, dy, list: chestAt(at.x, at.y) };
+}
+function sendShop(eid, s) {
+  const items = s.list.map((i) => ({ id: i.id, base: i.base, qty: i.qty, price: salePrice(i.base) })).filter((i) => i.price);
+  send(sockets.get(eid), { t: 'shop', dx: s.dx, dy: s.dy, name: CREATURES[s.kind].name, items });
+}
+// Monedas que lleva (en pc) y pagar `pc`: se juntan todas y vuelve el cambio en las menos monedas posibles (coinsFor).
+// Lo pagado desaparece (los vendedores no guardan monedas: no vuelven a la economía). false si no alcanza.
+const purse = (eid) => Inventory.items[eid].reduce((t, i) => t + (ITEMS[i.base].coin ?? 0) * i.qty, 0);
+function pay(eid, pc) {
+  const have = purse(eid);
+  if (have < pc) return false;
+  for (const i of Inventory.items[eid].filter((it) => ITEMS[it.base].coin)) db.deleteItem(i.id);
+  Inventory.items[eid] = Inventory.items[eid].filter((it) => !ITEMS[it.base].coin);
+  const change = coinsFor(have - pc).map(([base, qty]) => ({ id: db.createItem(Player.charId[eid], base, { qty }), base, qty }));
+  addToInventory(eid, change);
+  return true;
+}
+
 // Fogatas vencidas → ceniza (quien descansaba deja de hacerlo en regenSystem).
 function burnOut(now) {
   for (const [k, until] of fires) {
@@ -1219,6 +1293,8 @@ function commandCtx(eid) {
     setIntegrity,
     // Repara ya la ciudad de arranque (comando /reparar_ciudad): cuántas casillas arregló.
     repairTown: () => repairTown(Date.now(), true),
+    // Hace aparecer a los vendedores que faltan y les repone el cofre (comando /reponer): cuántos aparecieron.
+    townDay: () => townDay(Date.now(), true),
     // Crea un objeto en el suelo en (x, y) (comando /cadaver).
     dropItem: (base, x, y, qty) => addToPile(world, x, y, [{ id: db.createItem(null, base, { x, y, qty }), base, qty }]),
     // Ecología del área (chunk) donde está `to`; con hours, antes adelanta su reloj (/ecologia avanzar).
@@ -1410,6 +1486,39 @@ const HANDLERS = {
     const locked = toggleLock(world, eid, msg.skill);
     log(eid, 'info', `${SKILLS[msg.skill].name}: ${locked ? 'bloqueada (no perderá rangos)' : 'desbloqueada'}.`);
     db.saveStats(Player.charId[eid], Actor.stats[eid]);
+  },
+
+  // Ciudad, fase 3: comerciar con el vendedor vecino {dx, dy} (manda su tienda) y comprarle {id, qty} de su cofre.
+  trade(eid, msg) {
+    if (!canHandle(eid)) return;
+    const s = vendorAt(eid, msg);
+    if (s) sendShop(eid, s);
+  },
+  buy(eid, msg) {
+    if (!canHandle(eid)) return;
+    const s = vendorAt(eid, msg);
+    if (!s) return;
+    const it = s.list.find((i) => i.id === msg.id), qty = Number(msg.qty ?? 1), price = it && salePrice(it.base);
+    if (!it || !price) return sendShop(eid, s);
+    if (!Number.isInteger(qty) || qty < 1 || qty > it.qty) return log(eid, 'warn', 'No le quedan tantos.');
+    const total = price * qty, name = CREATURES[s.kind].name;
+    if (purse(eid) < total) return log(eid, 'warn', `No te alcanza: ${itemName(it.base, qty)} cuesta ${money(total)} y llevas ${money(purse(eid))}.`);
+    const stacks = ITEMS[it.base].stack && !ITEMS[it.base].rotMin && Inventory.items[eid].some((i) => i.base === it.base);
+    if (!stacks && Inventory.items[eid].length >= INVENTORY_MAX) return log(eid, 'warn', 'Llevas demasiadas cosas.');
+    if (!fits(eid, ITEMS[it.base].lb * qty)) return log(eid, 'warn', 'No puedes cargar con eso: pesa demasiado.');
+    pay(eid, total);
+    if (qty === it.qty) { // el objeto entero pasa del cofre al inventario
+      s.list.splice(s.list.indexOf(it), 1);
+      addToInventory(eid, [it]);
+    } else {
+      it.qty -= qty;
+      db.setQty(it.id, it.qty);
+      addToInventory(eid, [{ id: db.createItem(Player.charId[eid], it.base, { qty }), base: it.base, qty }]);
+    }
+    const events = [{ type: 'buy', a: eid, b: s.v, bName: name, item: it.base, qty, price: total, private: true }];
+    tire(world, eid, FATIGUE.trade, events);
+    handleEvents(events);
+    sendShop(eid, s);
   },
 
   // Robar a un jugador adyacente en la dirección {dx, dy}.
@@ -1752,6 +1861,7 @@ function tick() {
   rot(now);
   regrowth(now);
   repairTown(now);
+  townDay(now);
   camp(now);
 
   const movedPlayers = moved.filter((e) => hasComponent(world, e, Player));

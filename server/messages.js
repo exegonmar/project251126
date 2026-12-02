@@ -5,7 +5,7 @@
 // Tipos de log: sys, info, warn, combat, hit, miss, hurt, dodge, kill, death, xp, level.
 import { signed, ABILITY_NAMES } from './rules/dnd.js';
 import { COMPETENCE_NAMES, SKILLS, FEATS, STUDY_ROUNDS, SKILL_CAP } from './rules/progression.js';
-import { itemName, needName } from './rules/items.js';
+import { itemName, needName, money } from './rules/items.js';
 import { ORDERS, LOYAL_MAX } from './rules/pets.js';
 import { STAGES, stage } from './rules/structures.js';
 
@@ -180,6 +180,8 @@ const FORMAT = {
     const lost = e.lost ? ` Pierdes ${Object.entries(e.lost).map(([b, n]) => needName(b, n)).join(', ')}.` : ' No pierdes nada.';
     return { kind: 'miss', text: `No logras ${e.name.toLowerCase()}: ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}.${lost}` };
   },
+  // Ciudad, fase 3: comprarle a un vendedor (solo lo ve quien compra).
+  buy: (e) => ({ kind: 'info', text: `Le compras ${itemName(e.item, e.qty)} al ${e.bName} por ${money(e.price)}.` }),
   craftStop: (e) => ({ kind: 'warn', text: `Dejas de fabricar: ${e.text}` }),
   restStart: (e, v) => (v === e.a
     ? { kind: 'info', text: 'Te pones a descansar: te curas más rápido. Moverte o pelear lo interrumpe.' }

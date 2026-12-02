@@ -113,6 +113,8 @@ export const TILE_ACTIONS = [
   },
   { name: () => 'ver tus mascotas (m)', when: (c) => c.mine, reach: null, run: (c) => c.ui.pets() },
   { name: () => 'soltarlo del lazo', when: (c) => c.who?.lassoed && c.self?.lassoing, reach: null, run: (c) => c.ui.send({ t: 'unlasso' }) },
+  // Ciudad, fase 3: los vendedores venden lo de su cofre (ventana de la tienda, ui/shop.js).
+  { name: (c) => `comerciar con el ${c.who.name} (ver lo que vende)`, when: (c) => c.who?.vendor, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'trade' }) },
   { name: () => 'robar', when: (c) => c.who?.kind === 'player', reach: [1, 1], follow: true, run: (c, go) => go({ t: 'steal' }) },
   // Soltar algo del inventario en esa casilla (se elige qué antes de ir).
   {

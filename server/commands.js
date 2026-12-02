@@ -7,7 +7,7 @@
 // ctx (lo arma game.js): { world, eid (autor), role, arena, target, reply(kind, text), tell(eid, kind, text),
 //   emit(events), despawn(eid), giveItem(base, eid), teleport(eid, x, y), findPlayer(nombre), kick(eid, motivo),
 //   mute(eid, ms), setRole(personaje o usuario, rol), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
-//   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown() }
+//   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown(), townDay() }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player } from './ecs/components.js';
 import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setTame, setTricks, isMine } from './ecs/systems.js';
@@ -376,6 +376,13 @@ export const COMMANDS = {
       if (!at) return ctx.reply('warn', 'Este mundo no tiene ciudad: corre npm run generate.');
       ctx.teleport(ctx.target, at.x, at.y);
       ctx.reply('sys', `${nameOf(ctx.target)} está en la ciudad.`);
+    },
+  },
+  reponer: {
+    role: 'admin', args: '', help: 'lo que la ciudad hace sola cada día de juego con sus vendedores: aparece el que falta y les repone el cofre',
+    run: (ctx) => {
+      if (!gameMap.town) return ctx.reply('warn', 'Este mundo no tiene ciudad.');
+      ctx.reply('sys', `Cofres de los vendedores repuestos; aparecen ${ctx.townDay()} vendedores.`);
     },
   },
   reparar_ciudad: {

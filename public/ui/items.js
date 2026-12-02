@@ -27,7 +27,7 @@ export const money = (pc) => [[Math.floor(pc / 100), 'po'], [Math.floor(pc / 10)
   .filter(([n]) => n).map(([n, u]) => `${n} ${u}`).join(' ') || '0 pc';
 
 // Estadísticas D&D del objeto para la ficha.
-function stats(it) {
+export function stats(it) {
   const crit = (c) => `${c[0] < 20 ? `${c[0]}–20` : '20'}/×${c[1]}`;
   const sg = (n) => (n >= 0 ? `+${n}` : `${n}`);
   if (it.cat === 'arma') {

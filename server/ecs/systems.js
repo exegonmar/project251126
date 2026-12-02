@@ -1201,6 +1201,15 @@ const BEHAVIOR = [
       return a < 0 || !FIGHTERS.has(k.info.temper) ? null : { state: 'defender', target: a, mood: 'hostil', act: 'attack' };
     },
   },
+  { // Puesto (ciudad, fase 3): un vendedor de la ciudad (`npc`) vuelve a su puesto y se queda ahí atendiendo. Va después de
+    // huir y defenderse: si lo atacan, huye primero y después vuelve.
+    name: 'puesto',
+    decide(k) {
+      const { c } = k;
+      if (!k.info.npc) return null;
+      return homeDist(c, c) ? { state: 'puesto', x: Creature.homeX[c], y: Creature.homeY[c], mood: '', act: 'go' } : { state: 'puesto', mood: '', act: 'stay' };
+    },
+  },
   { // Arreado (mascotas, fase 2): si su dueño arrea (Herding) y la última tirada salió, se aleja de él (salvo atada o atacando)
     // y se queda donde la deje (orden quedarse): así se mete al rebaño en el corral.
     name: 'arreado',
@@ -1742,7 +1751,7 @@ const SPAWN_GROUPS = [
 // nada solo. Devuelve las criaturas a borrar.
 export function faunaSystem(world, now, pop) {
   // Las mascotas (con dueño) no desaparecen lejos de los jugadores ni ocupan el cupo de la fauna.
-  const players = query(world, [Player, Position]), creatures = query(world, [Creature, Position]).filter((c) => !Creature.owner[c]), gone = [];
+  const players = query(world, [Player, Position]), creatures = query(world, [Creature, Position]).filter((c) => !Creature.owner[c] && !CREATURES[Creature.kind[c]].npc), gone = []; // ni mascotas ni vendedores de la ciudad
   for (const c of creatures) {
     if (players.some((p) => dist(c, p) <= DESPAWN_R) || nearFeederTile(world, c)) Creature.awayFrom[c] = 0; // ganado de corral: no se va
     else if (!Creature.awayFrom[c]) Creature.awayFrom[c] = now;

@@ -520,3 +520,33 @@ Object.assign(CREATURES, {
   lubina: fish('lubina', 'lubinas', '#abc', 'pequeño', SEA, ['cangrejo', 'camaron'], 14),
   bacalao: fish('bacalao', 'bacalaos', '#998', 'pequeño', SEA, ['mejillon', 'cangrejo'], 15),
 });
+
+// Ciudad, fase 3: vendedores de la ciudad de arranque. Adaptado: ficha del experto humano de nivel 6 (Guía del Dungeon
+// Master 3.5, PNJ; un artesano veterano): 6d6 PG, CA 13 (armadura de cuero, Des 12), garrote; aguantan unos cuantos golpes
+// mientras huyen (la guardia, fase 4, los protege). No son animales (no se domestican) y no dejan cadáver (meat 0).
+//   npc   de la ciudad: aparece en su puesto del plano (world/town.js, punto con su misma clave), se queda ahí (regla `puesto`
+//         en BEHAVIOR), faunaSystem no lo borra y reaparece cada día de juego si murió (game.js). Vende lo de su cofre
+//         (rules/shops.js). Asustadizo con `wary` 0: no huye de quien se acerca, sí de quien lo ataca. Dieta `insectivoro`: no
+//         come nada del suelo (como los critters).
+const vendor = (name, color) => ({
+  name, article: 'el', glyph: '@', color, perception: 10, traits: [], npc: true,
+  diet: 'insectivoro', temper: 'asustadizo', wary: 0, prey: [], pack: false, courage: 1, hungerMin: 1e6, meat: 0,
+  size: 'mediano', type: 'humanoide (humano)', hd: '6d6+6', hpAvg: 27, init: 1,
+  speed: { land: 30 },
+  ac: { total: 13, size: 0, dex: 1, natural: 0, armor: 2, touch: 11, flat: 12 },
+  bab: 4, grapple: 5,
+  attacks: [{ name: 'garrote', verb: 'golpea con su garrote', bonus: 5, dmg: '1d6+1', crit: [20, 2], dmgType: 'contundente' }],
+  space: 5, reach: 5, special: [],
+  saves: { fort: 3, ref: 3, vol: 6 },
+  abilities: { fue: 12, des: 12, con: 12, int: 12, sab: 12, car: 12 },
+  skills: { avistar: 6, escuchar: 6 },
+  feats: ['Dureza', 'Alerta'], cr: 3, treasure: 'su cofre', alignment: 'cualquiera',
+  environment: 'ciudad', organization: 'solitario',
+});
+Object.assign(CREATURES, {
+  tabernero: vendor('tabernero', '#fc6'),
+  herrero: vendor('herrero', '#f84'),
+  carpintero: vendor('carpintero', '#c95'),
+  curtidor: vendor('curtidor', '#a86'),
+  buhonero: vendor('buhonero', '#6cf'),
+});
