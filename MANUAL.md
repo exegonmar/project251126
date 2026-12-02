@@ -136,6 +136,7 @@ Tu título dice **quién eres según tus habilidades**, y sube a medida que te v
 | Superviviente | Supervivencia (y algo de Leñador) | Acampante, Superviviente, Guardián del fuego, Hijo de la intemperie, Señor de lo salvaje |
 | Curtidor | Curtidor (y algo de Cazador) | Desollador, Curtidor, Talabartero, Maestro curtidor, Señor del cuero |
 | Carpintero | Carpintero (y algo de Leñador) | Aprendiz de carpintero, Carpintero, Ebanista, Maestro carpintero, Señor de la madera |
+| Demoledor | Demolición (y algo de Minero y Leñador) | Picador, Demoledor, Derribador, Maestro de asedio, Azote de murallas |
 | Mampostero | Mampostero (y algo de Minero) | Peón, Mampostero, Albañil, Maestro de obras, Señor de la piedra |
 | Jinete | Montar (y algo de Trato con animales) | Jinete novato, Jinete, Caballista, Señor de los caballos, Centauro |
 | Pastor | Trato con animales (y algo de Supervivencia) | Pastorcillo, Pastor, Domador, Señor de las bestias, Voz de la manada |
@@ -185,6 +186,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Flechero | Inteligencia | arcos, ballesta, flechas y virotes de hueso, hierro y acero | fabricando sus recetas (`C`) |
 | Montar | Destreza | subir a una montura y no caerse al recibir daño | montando y galopando en peligro |
 | Trato con animales | Carisma | domesticar animales, mantener tus mascotas y que te obedezcan | dándoles de comer y dándoles órdenes |
+| Demolición | Fuerza | demoler lo que construyó otro (muros, puertas, muebles): más daño por golpe y golpes más seguidos | demoliendo (`c` hacia algo que no es tuyo) |
 
 - **El rango** sube con la XP de la habilidad, con la misma tabla que el nivel: si entrenas una sola cosa, su rango es igual a tu nivel. Repartirte entre muchas cuesta más.
 - **La tirada**: d20 + rango + modificador de la característica. En Esconderse y Robar, la armadura y el escudo restan su penalizador.
@@ -333,14 +335,31 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - **Muros y suelos** se construyen directamente en la casilla de al lado (libre y sin objetos). Los muros tapan la vista.
 - **Puertas**: el carpintero hace la puerta y el **mampostero la coloca** (en el hueco de un muro, por ejemplo). Para **abrirla, camina contra ella**; para **cerrarla, `o`** y la dirección (tiene que estar libre). Cualquier persona puede abrirlas (todavía no hay cerraduras), pero **los animales no**: una casa cerrada te protege de la fauna.
 - **Cofres**: colócalo y ábrelo con `o` (o mirar → `Enter`). Ves lo que tiene; **Tab** cambia a tu inventario para **guardar**. Marca varias cosas con su letra y confirma con `Enter`. Caben 30 cosas (las pilas cuentan como una). Desde la ficha de un objeto, `s` lo guarda en el cofre de al lado. **Ojo: los cofres no tienen cerradura**: cualquiera que llegue a él puede abrirlo. Lo que se pudre, se pudre también dentro.
-- **Lo que construyes es tuyo.** **Desmontar**: con un **martillo**, `c` hacia algo que construiste (estaciones, muebles, muros, suelos, puertas, columnas): recuperas parte del material (los muebles y las puertas, enteros). Desmontar un cofre deja su contenido a tus pies.
-- **Derribar** lo de otro: `c` hacia ello con un **hacha** (madera, puertas) o un **pico** (piedra). Es **lento y difícil** y **no te deja nada**; además **hace ruido**: quien esté cerca ve que estás derribando. Cansa por todo el tiempo que dura y moverte o pelear lo interrumpe.
+- **Lo que construyes es tuyo.** **Desmontar**: con un **martillo**, `c` hacia algo que construiste (estaciones, muebles, muros, suelos, puertas, columnas): recuperas parte del material (los muebles y las puertas, enteros). Desmontar un cofre deja su contenido a tus pies. Desmontar enseña mucho menos que construir (¼ de la experiencia): construir y desmontar una y otra vez no sirve para subir el oficio.
+- **Demoler** lo de otro: `c` hacia ello (o mirar → `Enter`) con una herramienta de demolición. Usa la habilidad **Demolición** (Fuerza; quien la sube se gana el título de *demoledor*). Es un trabajo **por golpes**: cada 6 s (menos con rangos) tiras contra la dificultad del material; si sale, le quitas **integridad** según tu herramienta y tu Fuerza, y si falla, solo te cansas. Sigue golpeando solo hasta que **caiga**, te muevas, pelees o te **agotes** (cansa más que cualquier oficio). **El daño queda**: si te vas a descansar, al volver la estructura sigue igual de dañada. Al caer **no te deja nada**: la madera y las puertas dejan el paso libre y la piedra deja **escombros** (`;`), que se pisan y se recogen con `c` (2 piedras). Un cofre demolido tira su contenido al suelo.
+- **Se oye**: cada golpe lo oye en el chat quien esté a **15 casillas** o menos, aunque no te vea («Oyes golpes al noreste…»), y quien te ve, ve cuánto le queda a la estructura. El dueño tiene tiempo de reaccionar.
 
-| Derribar | Herramienta y oficio | Dificultad | Tiempo (sin rangos) |
-|---|---|---|---|
-| Madera (muros, muebles, estaciones de madera) | hacha, Leñador | 18 | 1 min |
-| Puerta | hacha, Leñador | 20 | 2 min |
-| Piedra (muros, columnas, estaciones de piedra) | pico, Minero | 22 | 3 min |
+| Material | Integridad | Dificultad por golpe |
+|---|---|---|
+| Puerta | 30 | 10 |
+| Madera (muros, cercas, muebles, estaciones de madera) | 50 | 12 |
+| Piedra (muros, estaciones de piedra) | 150 | 18 |
+| Columna | 200 | 18 |
+| Puerta reforzada | 60 | 14 |
+| Reja de hierro | 100 | 20 |
+| Puerta de hierro | 180 | 20 |
+
+| Herramienta | Contra madera y puertas | Contra piedra | Contra puerta reforzada | Contra metal (reja, puerta de hierro) |
+|---|---|---|---|---|
+| Hacha (hachuela, hacha de batalla) | daño completo | ¼ | ¾ | casi nada (un décimo) |
+| Pico (ligero, pesado) | ½ | daño completo | ½ | ¾ |
+| Maza (maza ligera) | ¾ | ¾ | ¾ | daño completo |
+| Martillo | ½ | ½ | ½ | ¼ |
+
+Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de acero suman +2 a la tirada.
+
+- **Ver el daño**: lo construido con daño cambia de color en el mapa: **dañada** (beige), **muy dañada** (naranja) y **crítica** (rojo que parpadea). Al mirar (`x`) se lee la etapa. Para ver los números, escribe **`/estado`** en el chat: muestra la integridad de todo lo construido a tu alrededor, de quién es (tuyo, de otro, de nadie); con una dirección (`/estado n`), solo esa casilla.
+- **Reparar**: mira la casilla (`x`) → `Enter` → *reparar*. **Cualquiera puede reparar**, no solo el dueño (puedes contratar a un albañil). Hace falta un **martillo** y el **material principal** de lo construido (tablas para muros de madera, puertas y muebles; bloques de piedra para muros y columnas; troncos o piedras para algunas estaciones), en el inventario o cerca, como al fabricar. **Reparar nunca sale más caro que construir**: dejarlo entero desde cero cuesta **la mitad** (redondeando hacia arriba) del material principal de su receta, y nada de lo secundario (correas, pieles). Por ejemplo, un muro de madera (4 tablas) se repara entero con 2 tablas, un muro de piedra (3 bloques) con 2 bloques y una puerta con 2 tablas. Usa el oficio de lo construido (Carpintero, Mampostero…): cada 6 s una tirada fácil (dificultad 10); si sale, gasta 1 unidad y devuelve su parte de integridad (más tu rango); si falla, no gasta nada. Sigue solo hasta dejarlo entero, quedarte sin material, moverte o agotarte.
 
 | Receta | Habilidad | Materiales | Dónde / con qué | Dificultad |
 |---|---|---|---|---|
@@ -377,6 +396,12 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - **Forjar** (junto a la fragua): herramientas (martillo, cincel, serrucho, cuchillo de cazador, hachuela, picos), armas (daga, maza ligera, lanza, tridente, hacha de batalla, espadas, espadón), escudos de hierro y armaduras de metal (camisote, cota de mallas, armadura de bandas). Cada cosa pide **barras de hierro** y, según qué, **mangos de roble** (del carpintero), **tablas de roble**, **correas** o **cuero curtido** (del curtidor). Las mejores piden más rango (la armadura de bandas, Herrero 7). El menú `C` te dice qué pide cada una.
 - **Acero = obra maestra**: cada pieza se puede forjar también **de acero** (barras de acero, 3 rangos más y más difícil). Las **armas de acero dan +1 al ataque**, las **armaduras y escudos de acero penalizan 1 menos** y las **herramientas de acero dan +2** a su oficio.
 - **Cuero tachonado**: una armadura de cuero + 1 barra de hierro (Herrero 2).
+- **Defensas de metal** (el material de lo que construyes es una decisión defensiva):
+  - **Puerta reforzada** (Herrero 2, en la fragua con martillo): una puerta de madera + 2 barras de hierro. Aguanta el doble que una de madera y el hacha le cuesta más.
+  - **Puerta de hierro** (Herrero 4, en la fragua): 6 barras de hierro. La más dura (180): contra ella hace falta una **maza** o un **pico**; el hacha casi no le hace nada.
+  - Las dos se **colocan** como la de madera (Mampostero, `B` → *Puertas*) y se abren igual: chocando contra ellas o con `o`. Los animales no las abren.
+  - **Reja de hierro** (Herrero 3, `B` → *Muros y suelos*, en su sitio con martillo): 4 barras de hierro. **Deja ver** a través pero no pasar.
+  - Se reparan con **barras de hierro** (de cero: 1 la puerta reforzada, 2 la reja, 3 la puerta de hierro).
 - **Joyería** (fragua + cincel): brazalete de cobre; anillo y collar de oro; anillos con granate, esmeralda o diamante. Por ahora **solo valen su precio**, para comerciar.
 
 ### Flechero: arcos, flechas y virotes
@@ -744,14 +769,16 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 
 **Leer el mapa**: un animal **hostil** (que va por algo) parpadea en **rojo**; uno que **avisa** alterna con `!` amarillo; uno que **huye** parpadea en amarillo claro.
 
-## 9. Comandos (moderadores y administradores) y arena de pruebas
-Los **moderadores** y **administradores** tienen comandos que se escriben en el chat. Casi todos se pueden usar sobre otro jugador conectado agregando `@nombre` (por ejemplo `/heal @Ana` o `/tp 100 200 @Ana`); sin `@`, actúan sobre ti. Un moderador no puede usarlos sobre otro moderador ni sobre un administrador. Los jugadores comunes no tienen comandos.
+## 9. Comandos y arena de pruebas
+Los **jugadores** tienen `/ayuda` y `/estado` (integridad de lo construido a tu alrededor). Los **moderadores** y **administradores** tienen además comandos que se escriben en el chat. Casi todos se pueden usar sobre otro jugador conectado agregando `@nombre` (por ejemplo `/heal @Ana` o `/tp 100 200 @Ana`); sin `@`, actúan sobre ti. Un moderador no puede usarlos sobre otro moderador ni sobre un administrador.
 
 La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra con columnas, un estanque, juncos, árboles, rocas, un macizo de montaña para picar, hierba, barro, un **río** que la cruza por el norte con **dos vados** para pasarlo a pie (o se cruza nadando), **mar** con playa al sur, un charco de **lava** junto a la montaña (no se pisa) y un pasillo estrecho. Los bichos y los peces no aparecen solos en la arena: tráelos con `/spawn rana` (o `cangrejo`, `mariposa`, `mosca`) y `/spawn trucha` (o `perca`, `carpa`, `caballa`…: aparecen en el agua más cercana donde vive su especie: el estanque es lago, el río del norte y sus vados son río, el sur es mar). En la arena solo pican los peces que haya cerca del anzuelo. Se reinicia cada vez que se levanta (hay que registrarse de nuevo) y allí **todos son administradores**.
 
 | Comando | Rol | Efecto |
 |---|---|---|
-| `/ayuda`, `/lista` | mod | comandos que puedes usar; criaturas, objetos y biomas |
+| `/ayuda` | jugador | comandos que puedes usar |
+| `/estado [dirección]` | jugador | integridad de lo construido a tu alrededor (o en esa dirección): puntos, etapa y de quién es |
+| `/lista` | mod | criaturas, objetos y biomas |
 | `/pos [@j]` | mod | coordenadas, bioma y chunk |
 | `/quien` | mod | jugadores conectados con su posición y rol |
 | `/tp <x> <y> [@j]` | mod | a esas coordenadas (o la casilla libre más cercana) |
@@ -773,6 +800,8 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/ecologia avanzar <horas> [@j]` | admin | adelanta el tiempo de esa zona (1–72 h) para ver cómo se recupera |
 | `/spawn <criatura> [n] [distancia]` | admin | criaturas junto a ti (máx. 20); con distancia, a esas casillas en una dirección al azar |
 | `/colocar <tile> [n\|s\|e\|o\|ne\|no\|se\|so]` | admin | pone un tile en la casilla vecina (por defecto al este): `fogata` (encendida), `nasa` y `red_tendida` (tendidas sobre el agua que haya), `arbol`, `roca`, `muro_de_piedra`, `columna`, `suelo_de_piedra`… o su letra; sin argumentos, la lista. Queda guardado en el mundo |
+| `/integridad <0-100> [dirección]` | admin | fija la integridad (en %) de lo construido en la casilla de al lado (por defecto al este); con 0 queda en 1 y el próximo golpe lo tira |
+| `/ajeno [dirección]` | admin | hace que lo construido en la casilla de al lado sea de otro, para probar la demolición solo |
 | `/hambre <criatura\|todas> <0-100>` | admin | fija el hambre de las criaturas (desde 50 los depredadores cazan) |
 | `/confianza <0-100> [criatura]` | admin | fija la confianza del animal más cercano a ≤ 8 casillas (o la lealtad, si es mascota de alguien); 100 a uno salvaje lo hace tuyo (sin mirar el límite), 0 a una mascota la asilvestra |
 | `/domar [criatura]` | admin | domestica al animal más cercano (igual que `/confianza 100`) |

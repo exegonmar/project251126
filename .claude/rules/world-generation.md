@@ -30,7 +30,7 @@ paths:
 - Los sueltos rebrotan (`regrow` en su `work`, tiles.js) sin tocar el generador: el rebrote vive en la tabla `regrow`, que `npm run generate` borra.
 
 ## Ids de tile (byte del chunk: ASCII de 1 carácter)
-- **Usados** (64): todas las letras `a`–`z` y `A`–`Z`, los dígitos `0`–`9` (`1`–`8` sueltos, `9`/`0` tranquera) y `#` (cerca) y `$` (comedero).
-- **Libres**: `! % & ( ) * + , - . / : ; < = > ? @ [ ] ^ _ { | } ~`. Evitar `"`, `'`, `\` y la comilla invertida (piden escapar la clave en JS y en el SQL del esquema) y el espacio.
+- **Usados** (70): todas las letras `a`–`z` y `A`–`Z`, los dígitos `0`–`9` (`1`–`8` sueltos, `9`/`0` tranquera), `#` (cerca), `$` (comedero), `%` (escombros, estructuras: lo deja la piedra demolida), `!` (reja de hierro), `(`/`)` (puerta de hierro) y `[`/`]` (puerta reforzada) (estructuras, fase 3). Ninguno de estructuras va en `LOOK`.
+- **Libres**: `& * + , - . / : ; < = > ? @ ^ _ { | } ~`. Evitar `"`, `'`, `\` y la comilla invertida (piden escapar la clave en JS y en el SQL del esquema) y el espacio.
 - Un tile nuevo: elegir de los libres, sacarlo de esta lista y agregarlo a "Usados" en el mismo cambio. El id no es el glifo: el glifo se elige aparte (`glyph`).
 

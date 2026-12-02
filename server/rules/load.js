@@ -30,6 +30,7 @@ export function loadOf(s, lb) {
 // Agotamiento: lo que suma cada esfuerzo y lo que se recupera. Ajustar aquí el balance.
 export const FATIGUE = {
   workSecs: 3,       // +1 por cada 3 s de trabajo terminado (talar, picar, inspeccionar)
+  demolishSecs: 2,   // +1 por cada 2 s demoliendo (estructuras: cansa más que cualquier oficio)
   catch: 0.5,        // +0,5 por intento de atrapar un critter (chocando contra él)
   survey: 0.2,       // +0,2 por leer la zona (tecla X)
   tame: 0.5,         // +0,5 por intento de alimentar/domesticar un animal (mascotas)

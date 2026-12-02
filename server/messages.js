@@ -7,6 +7,7 @@ import { signed, ABILITY_NAMES } from './rules/dnd.js';
 import { COMPETENCE_NAMES, SKILLS, FEATS, STUDY_ROUNDS, SKILL_CAP } from './rules/progression.js';
 import { itemName, needName } from './rules/items.js';
 import { ORDERS, LOYAL_MAX } from './rules/pets.js';
+import { STAGES, stage } from './rules/structures.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const tirada = (e) => `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
@@ -124,14 +125,28 @@ const FORMAT = {
     : { kind: 'info', text: `${cap(e.bName)} se detiene, jadeando.` }),
   // Oficios (tecla c). La tirada: d20 + oficio contra la CD del tile.
   workStart: (e, v) => (v === e.a
-    ? { kind: e.siege ? 'warn' : 'info', text: `Empiezas a ${e.verb} (${e.tile}): ${e.secs} s.${e.siege ? ' No es tuyo: derribarlo no te deja nada y hace ruido.' : ''} Moverte o pelear lo interrumpe.` }
-    : { kind: 'warn', text: `${cap(e.aName)} empieza a derribar: ${e.tile}.` }), // solo se oye derribar (siege)
+    ? (e.siege ? { kind: 'warn', text: `Empiezas a demoler (${e.tile}): un golpe cada ${e.secs} s hasta que caiga. No es tuyo: no te deja nada, cansa y se oye de lejos. Moverte o pelear lo interrumpe.` }
+      : { kind: 'info', text: `Empiezas a ${e.verb} (${e.tile}): ${e.secs} s. Moverte o pelear lo interrumpe.` })
+    : { kind: 'warn', text: `${cap(e.aName)} empieza a demoler: ${e.tile}.` }), // solo se ve demoler (siege)
+  // Estructuras: un ciclo de demolición (demolishHit). Lo oyen también los que no lo ven (noise).
+  demolish(e, v) {
+    const left = e.hp ? `queda ${e.hp}/${e.max} (${STAGES[stage(e.hp, e.max)]})` : '¡se viene abajo!';
+    if (v !== e.a) return e.hp ? { kind: 'warn', text: `${cap(e.aName)} golpea ${e.tile}: ${left}.` } : { kind: 'warn', text: `${cap(e.aName)} demuele ${e.tile}.` };
+    if (!e.ok) return { kind: 'miss', text: `Golpeas ${e.tile} con tu ${e.tool} sin hacerle mella (${tirada(e)}): queda ${e.hp}/${e.max}.` };
+    return { kind: 'hit', text: `Golpeas ${e.tile} con tu ${e.tool} (${tirada(e)}): −${e.dmg}, ${left}` + (e.hp ? '.' : ' No te deja nada.') };
+  },
+  // Estructuras, fase 2: un ciclo de reparación (repairHit). Lo ven los testigos.
+  repair(e, v) {
+    const left = e.hp >= e.max ? 'queda entero' : `queda ${e.hp}/${e.max} (${STAGES[stage(e.hp, e.max)]})`;
+    if (v !== e.a) return e.ok ? { kind: 'info', text: `${cap(e.aName)} repara ${e.tile}: ${left}.` } : null;
+    if (!e.ok) return { kind: 'miss', text: `No logras reparar ${e.tile} (${tirada(e)}): no gastas material.` };
+    return { kind: 'hit', text: `Reparas ${e.tile} (${tirada(e)}): +${e.heal}, ${left}.` };
+  },
+  repairStop: (e) => ({ kind: 'warn', text: `Dejas de reparar ${e.tile}: te falta ${e.need}.` }),
+  noise: (e) => ({ kind: 'warn', text: e.what === 'demolish' ? `Oyes golpes ${compass(e.dx, e.dy)}, como si alguien demoliera algo.` : `Oyes ruido ${compass(e.dx, e.dy)}.` }),
   workStop: () => ({ kind: 'warn', text: 'Dejas de trabajar.' }),
   workFail: (e) => ({ kind: 'miss', text: `No logras ${e.verb} (${e.tile}): ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}. Puedes volver a intentarlo.` }),
   harvest(e, v) {
-    if (e.siege) return v === e.a // derribar lo de otro: no deja nada
-      ? { kind: 'hit', text: `Derribas (${e.tile}, ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}).` }
-      : { kind: 'warn', text: `${cap(e.aName)} derriba: ${e.tile}.` };
     const got = itemName(e.item, e.qty);
     const did = e.verb.slice(0, -1); // talar → tala, picar → pica, cortar → corta
     if (v !== e.a) return { kind: 'info', text: `${cap(e.aName)} ${did} (${e.tile}) y obtiene ${got}.` };

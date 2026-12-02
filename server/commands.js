@@ -10,9 +10,10 @@
 //   placeTile(x, y, id) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player } from './ecs/components.js';
-import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setTame, setTricks } from './ecs/systems.js';
+import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setTame, setTricks, isMine } from './ecs/systems.js';
 import { TRICKS } from './rules/pets.js';
-import { world as gameMap, biomeAt, findBiome, CHUNK } from './world/map.js';
+import { world as gameMap, biomeAt, findBiome, CHUNK, tileAt } from './world/map.js';
+import { maxHp, STAGES, stage } from './rules/structures.js';
 import { B, BIOME_NAMES } from './world/generate.js';
 import { CREATURES } from './rules/creatures.js';
 import { TILES } from './world/tiles.js';
@@ -78,7 +79,7 @@ function move(ctx, x, y, what) {
 export const COMMANDS = {
   // ---------- Información ----------
   ayuda: {
-    role: 'mod', args: '', help: 'lista los comandos que puedes usar (@jugador = sobre otro)',
+    role: 'jugador', args: '', help: 'lista los comandos que puedes usar (@jugador = sobre otro)',
     run: (ctx) => {
       for (const [name, c] of Object.entries(COMMANDS)) {
         if (ROLES[ctx.role] < ROLES[c.role]) continue;
@@ -281,6 +282,25 @@ export const COMMANDS = {
     },
   },
 
+  // Estructuras, fase 2: integridad de lo construido a tu alrededor (o en una dirección), para quien ataca y para el dueño.
+  estado: {
+    role: 'jugador', args: '[n|s|e|o|ne|no|se|so]', help: 'integridad de lo construido en la casilla vecina (sin dirección: todo lo que te rodea)',
+    run: (ctx, [dir]) => {
+      if (dir && !DIRS[dir]) return ctx.reply('warn', `Uso: /estado [${Object.keys(DIRS).join('|')}].`);
+      const NAMES = { n: 'norte', s: 'sur', e: 'este', o: 'oeste', ne: 'noreste', no: 'noroeste', se: 'sureste', so: 'suroeste' };
+      const lines = [];
+      for (const k of dir ? [dir] : Object.keys(DIRS)) {
+        const x = Position.x[ctx.eid] + DIRS[k][0], y = Position.y[ctx.eid] + DIRS[k][1], t = TILES[tileAt(x, y)], max = maxHp(t);
+        if (!max) continue;
+        const hp = Math.min(ctx.world.integrity.get(`${x},${y}`) ?? max, max), owner = ctx.world.builds.get(`${x},${y}`);
+        const whose = owner === undefined ? 'de nadie' : isMine(ctx.world, ctx.eid, x, y) ? 'tuyo' : 'de otro';
+        lines.push(`${t.name} (${NAMES[k]}): ${hp}/${max}, ${STAGES[stage(hp, max)]}, ${whose}`);
+      }
+      if (!lines.length) return ctx.reply('warn', dir ? 'Ahí no hay nada construido.' : 'No hay nada construido a tu alrededor.');
+      lines.forEach((l) => ctx.reply('sys', l));
+    },
+  },
+
   // ---------- Solo admin ----------
   spawn: {
     role: 'admin', args: '<criatura> [n] [distancia]', help: 'hace aparecer criaturas (máx. 20) junto a ti; con distancia, a esas casillas en una dirección al azar',
@@ -311,6 +331,30 @@ export const COMMANDS = {
       const r = ctx.placeTile(x, y, id);
       if (r) return ctx.reply('warn', r);
       ctx.reply('sys', `${TILES[id].name} en (${x}, ${y}).`);
+    },
+  },
+  // Estructuras (arena): forzar el estado de lo construido de la casilla vecina para probar la demolición sin esperar.
+  integridad: {
+    role: 'admin', args: '<0-100> [n|s|e|o|ne|no|se|so]', help: 'fija la integridad (en %) de lo construido en la casilla vecina (por defecto al este)',
+    run: (ctx, [v, dir]) => {
+      const pct = int(v, undefined, 0, 100), d = DIRS[dir ?? 'e'];
+      if (pct === null || !d) return ctx.reply('warn', `Uso: /integridad <0-100> [${Object.keys(DIRS).join('|')}].`);
+      const x = Position.x[ctx.eid] + d[0], y = Position.y[ctx.eid] + d[1], t = TILES[tileAt(x, y)], max = maxHp(t);
+      if (!max) return ctx.reply('warn', 'Ahí no hay nada construido.');
+      const hp = Math.max(1, Math.round((max * pct) / 100)); // 0 % deja 1: el último golpe lo tira
+      ctx.setIntegrity(x, y, hp >= max ? null : hp);
+      ctx.reply('sys', `${t.name}: integridad ${hp}/${max} (${STAGES[stage(hp, max)]}).`);
+    },
+  },
+  ajeno: {
+    role: 'admin', args: '[n|s|e|o|ne|no|se|so]', help: 'hace que lo construido en la casilla vecina sea de otro (para demolerlo); no se guarda',
+    run: (ctx, [dir]) => {
+      const d = DIRS[dir ?? 'e'];
+      if (!d) return ctx.reply('warn', `Dirección: ${Object.keys(DIRS).join(', ')}.`);
+      const x = Position.x[ctx.eid] + d[0], y = Position.y[ctx.eid] + d[1], t = TILES[tileAt(x, y)];
+      if (!maxHp(t)) return ctx.reply('warn', 'Ahí no hay nada construido.');
+      ctx.world.builds.set(`${x},${y}`, 0); // cuenta 0: no existe (solo en memoria, la arena se borra al arrancar)
+      ctx.reply('sys', `${t.name} en (${x}, ${y}) ahora es de otro: demuélelo con c.`);
     },
   },
   hambre: {
@@ -397,7 +441,6 @@ export function runCommand(ctx, text) {
   const words = text.slice(1).trim().split(/\s+/).filter(Boolean);
   const name = (words.shift() ?? '').toLowerCase();
   const level = ROLES[ctx.role] ?? 0;
-  if (!level) return ctx.reply('warn', 'No tienes permiso para usar comandos.');
   const cmd = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : null;
   if (!cmd) return ctx.reply('warn', `Comando desconocido: /${name}. Prueba /ayuda.`);
   if (level < ROLES[cmd.role]) return ctx.reply('warn', `/${name} es solo para ${cmd.role === 'admin' ? 'administradores' : 'moderadores'}.`);

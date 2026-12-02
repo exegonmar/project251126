@@ -36,14 +36,9 @@ const CHECK = { skill: 'pescador', verb: 'revisar', dc: 8, ms: 3000, trap: true 
 // salvo la piedra, que deja suelo de piedra). Un cofre desmontado vuelca su contenido a los pies (game.js). `built` = material.
 const BUILT = (skill, item, qty, built, into = built === 'piedra' ? 'S' : 'x') =>
   ({ skill, tool: 'martillo', verb: 'desmontar', dc: 8, ms: 6000, item, qty, into, built });
-// Derribar lo que es de otro (workOf en systems.js): por material, con hacha o pico, CD alta, mucho tiempo (lo acorta el rango
-// y cansa por la duración), hace ruido (testigos y destello) y no devuelve nada. Lo construido sin dueño (arena, /colocar) se
-// desmonta sin más.
-export const SIEGE = {
-  madera: { skill: 'lenador', tool: 'hacha', dc: 18, ms: 60_000 },
-  puerta: { skill: 'lenador', tool: 'hacha', dc: 20, ms: 120_000 },
-  piedra: { skill: 'minero', tool: 'pico', dc: 22, ms: 180_000 },
-};
+// Lo construido por otro no se desmonta: se demuele por ciclos (Demolición; rules/structures.js, workOf en systems.js).
+// `hp` en un tile construido pisa la integridad de su material (STRUCT). Lo de piedra demolido deja escombros (`%`), que
+// se recogen con c y dan piedras.
 // door: tile en que se convierte al abrir/cerrar (chocar abre; la tecla o, cierra). rest: se descansa a su lado (z), como
 // junto a la fogata. chest: guarda objetos (Map `chests` de game.js). art: artículo indefinido en el log (por defecto "una").
 // feeder: comedero (mascotas, fase 2): un cofre del que los animales comen lo de su dieta (regla `comer` en systems.js).
@@ -87,7 +82,7 @@ export const TILES = {
   // Construidos (la arena, server/world/arena.js) o excavados (S: montaña picada)
   S: { name: 'suelo de piedra', glyph: '.', color: '#999', walkable: true },
   M: { name: 'muro de piedra',  glyph: '#', color: '#ccc', walkable: false, opaque: true, art: 'un', work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
-  C: { name: 'columna',         glyph: '#', color: '#fd8', walkable: false, opaque: true, work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
+  C: { name: 'columna',         glyph: '#', color: '#fd8', walkable: false, opaque: true, hp: 200, work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
   // Supervivencia (rules/recipes.js): la fogata encendida se apaga a ceniza (tabla `fires` de la DB).
   F: { name: 'fogata',          glyph: '&', color: '#f80', walkable: false, rest: true, anim: ['#f40', '#f80', '#fc0', '#f80'] },
   e: { name: 'ceniza',          glyph: ',', color: '#666', walkable: true },
@@ -120,6 +115,15 @@ export const TILES = {
   O: { name: 'puerta abierta',    glyph: "'", color: '#a73', walkable: true, door: 'D', work: BUILT('mampostero', 'puerta', 1, 'puerta') },
   // Mascotas, fase 2: corrales. Las letras ya están todas ocupadas: ids con signos y dígitos libres. La cerca no se pisa pero
   // deja ver; la tranquera es una puerta (solo la abren las personas: encierra a los animales); el comedero es un cofre.
+  // Estructuras: lo que queda al demoler algo de piedra. Se camina y se recoge (c) para sacar piedras.
+  '%': { name: 'escombros',          glyph: ';', color: '#998', walkable: true, work: { skill: 'supervivencia', verb: 'recoger', dc: 0, ms: 3000, item: 'piedra', qty: 2, into: 'x' } },
+  // Estructuras, fase 3: defensas de metal (Herrero). La reja deja ver pero no pasar; las puertas de hierro y reforzada
+  // son puertas (`door`) como la de madera, más duras de demoler (material `metal` y `reforzada` en rules/structures.js).
+  '!': { name: 'reja de hierro',            glyph: '#', color: '#9ab', walkable: false, hp: 100, work: BUILT('herrero', 'barra_hierro', 2, 'metal') },
+  '(': { name: 'puerta de hierro',          glyph: '+', color: '#9ab', walkable: false, opaque: true, hp: 180, door: ')', work: BUILT('mampostero', 'puerta_hierro', 1, 'metal') },
+  ')': { name: 'puerta de hierro abierta',  glyph: "'", color: '#9ab', walkable: true, hp: 180, door: '(', work: BUILT('mampostero', 'puerta_hierro', 1, 'metal') },
+  '[': { name: 'puerta reforzada',          glyph: '+', color: '#b86', walkable: false, opaque: true, door: ']', work: BUILT('mampostero', 'puerta_reforzada', 1, 'reforzada') },
+  ']': { name: 'puerta reforzada abierta',  glyph: "'", color: '#b86', walkable: true, door: '[', work: BUILT('mampostero', 'puerta_reforzada', 1, 'reforzada') },
   '#': { name: 'cerca',              glyph: '#', color: '#c95', walkable: false, work: BUILT('carpintero', 'tabla', 1, 'madera') },
   9: { name: 'tranquera',           glyph: '-', color: '#c95', walkable: false, door: '0', work: BUILT('carpintero', 'tabla', 2, 'madera') },
   0: { name: 'tranquera abierta',   glyph: "'", color: '#c95', walkable: true, door: '9', work: BUILT('carpintero', 'tabla', 2, 'madera') },

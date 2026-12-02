@@ -35,6 +35,10 @@ let quitting = false; // salir del juego (Q): el cierre de la conexión no es un
 // Chunks recibidos: "cx,cy" -> string de chunkSize² ids de tile. Se descartan los que quedan
 // a más de keepR chunks del jugador (la misma regla que aplica el servidor).
 const chunks = new Map();
+// Estructuras, fase 2: etapa de daño de lo construido ("x,y" → 1 dañada, 2 muy dañada, 3 crítica; sin entrada = intacto).
+// Llega con cada chunk (`dmg`) y con el mensaje `dmg` al cambiar.
+const damage = new Map();
+const DAMAGE_COLORS = [null, '#cb9', '#d84', '#e43']; // dañada → crítica (la crítica parpadea con el color del tile)
 let chunkSize = 64, keepR = 3;
 // Entidades que el servidor dice que vemos: id de red -> {id, kind, name, glyph, color, x, y, ghost?, down?, items?}
 const ents = new Map();
@@ -131,7 +135,21 @@ const ON = {
     if (craftWin && overlay === craftWin) send({ t: 'near' }); // cambió el inventario: lo cercano también pudo cambiar
   },
   online(msg) { online = msg.names; },
-  chunks(msg) { msg.list.forEach((c) => chunks.set(`${c.cx},${c.cy}`, c.data)); },
+  chunks(msg) {
+    for (const c of msg.list) {
+      chunks.set(`${c.cx},${c.cy}`, c.data);
+      for (const k of damage.keys()) { // lo que sabíamos de ese chunk puede estar viejo: manda lo que trae
+        const [x, y] = k.split(',').map(Number);
+        if (Math.floor(x / chunkSize) === c.cx && Math.floor(y / chunkSize) === c.cy) damage.delete(k);
+      }
+      for (const [x, y, st] of c.dmg ?? []) if (st) damage.set(`${x},${y}`, st);
+    }
+  },
+  // Cambió el daño de algo construido (demoler, reparar): 0 = intacto.
+  dmg(msg) {
+    if (msg.stage) damage.set(`${msg.x},${msg.y}`, msg.stage);
+    else damage.delete(`${msg.x},${msg.y}`);
+  },
   // Un tile cambió (oficios: árbol talado, montaña picada): se reemplaza en el chunk si lo tenemos.
   tile(msg) {
     const k = `${Math.floor(msg.x / chunkSize)},${Math.floor(msg.y / chunkSize)}`, c = chunks.get(k);
@@ -297,7 +315,8 @@ function render() {
       const k = y * worldW + x;
       const seen = visible.has(k), known = seen || memory.has(k);
       const tile = known && x >= 0 && y >= 0 && x < worldW ? tileset[tileAt(x, y)] : undefined;
-      const c = tile ? tileColor(tile, seen) : null;
+      const st = seen ? damage.get(key) : 0; // daño de lo construido (estructuras, fase 2): color por etapa; la crítica parpadea
+      const c = tile ? (st && !(st === 3 && blink()) ? DAMAGE_COLORS[st] : tileColor(tile, seen)) : null;
       const fx = seen ? fxAt.get(key) : null;
       if (p || m || mark || fx) {
         flush();
@@ -589,8 +608,12 @@ function tileActions(x, y) {
   if (near && corpse) out.push({ name: 'despiezar (hace falta un cuchillo)', run: () => send({ t: 'work', dx, dy }) });
   else if (near && t.work) {
     const name = t.work.trap ? `revisar la ${t.name} (recoges lo atrapado y la trampa)`
-      : t.work.built ? `desmontar (martillo; si no es tuyo, derribarlo con ${t.work.built === 'piedra' ? 'pico' : 'hacha'})` : `${t.work.verb}${t.work.tool ? ` (${t.work.tool})` : ''}`;
+      : t.work.built ? 'desmontar (martillo; si no es tuyo, demolerlo: hacha, pico, maza o martillo)' : `${t.work.verb}${t.work.tool ? ` (${t.work.tool})` : ''}`;
     out.push({ name, run: () => send({ t: 'work', dx, dy }) });
+  }
+  // Estructuras, fase 2: lo construido con daño lo repara cualquiera (martillo + su material, repairPlan en el servidor).
+  if (near && t.work?.built && damage.has(`${x},${y}`)) {
+    out.push({ name: 'reparar (martillo + su material principal; de cero cuesta la mitad de construirlo; sigue solo hasta dejarlo entero)', run: () => send({ t: 'repair', dx, dy }) });
   }
   for (const r of recipes) if (near && d && r.on?.includes(id)) out.push({ name: r.name.toLowerCase(), run: () => send({ t: 'craft', key: r.key, dx, dy }) });
   // Estaciones (industria): mirar una carbonera, una tina… ofrece sus recetas (se fabrican a su lado).
@@ -628,6 +651,7 @@ const lookCtx = {
   seen: (x, y) => visible.has(y * worldW + x),
   known: (x, y) => x >= 0 && y >= 0 && x < worldW && y < worldH && (visible.has(y * worldW + x) || memory.has(y * worldW + x)),
   catalog: () => catalog,
+  damage: (x, y) => damage.get(`${x},${y}`) ?? 0,
   act: (x, y) => ui.tileMenu(x, y),
 };
 

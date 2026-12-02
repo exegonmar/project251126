@@ -46,6 +46,8 @@ export const STYLES = {
     titles: ['Aprendiz de carpintero', 'Carpintero', 'Ebanista', 'Maestro carpintero', 'Señor de la madera'] },
   mampostero: { name: 'mampostero', skills: { mampostero: 2, minero: 0.5 },
     titles: ['Peón', 'Mampostero', 'Albañil', 'Maestro de obras', 'Señor de la piedra'] },
+  demoledor: { name: 'demoledor', skills: { demolicion: 2, minero: 0.5, lenador: 0.5 },
+    titles: ['Picador', 'Demoledor', 'Derribador', 'Maestro de asedio', 'Azote de murallas'] },
   herrero: { name: 'herrero', skills: { herrero: 2, minero: 0.5 },
     titles: ['Aprendiz de herrero', 'Herrero', 'Forjador', 'Maestro herrero', 'Señor del yunque'] },
   flechero: { name: 'flechero', skills: { flechero: 2, tiro_con_arco: 0.5 },

@@ -4,7 +4,7 @@
 // (marks()) en lugar de tapar el mapa; `side` pide que el panel de la lista vaya a la derecha.
 //
 // ctx: { me() → {x, y}, things() → entidades visibles (sin uno mismo), tile(x, y) → tile del catálogo o undefined,
-//        seen(x, y), known(x, y) (visible ahora / visto alguna vez), catalog(), act(x, y) (menú de acciones de esa casilla) }
+//        seen(x, y), known(x, y) (visible ahora / visto alguna vez), catalog(), damage(x, y) (etapa de daño 0-3), act(x, y) (menú de acciones de esa casilla) }
 // Enter: lo que se puede hacer en la casilla del cursor (recoger, talar, revisar una trampa, pescar…).
 import { dirOf, esc } from './keys.js';
 
@@ -42,9 +42,10 @@ function entText(p, catalog) {
   return `${p.name}${p.kind === 'player' ? ' (jugador)' : ''}${st.length ? ` (${st.join(', ')})` : ''}`;
 }
 
-// Lo que se hace en un tile (oficios y si se pisa).
-function tileText(t) {
-  const out = [t.name];
+// Lo que se hace en un tile (oficios y si se pisa). dmg: etapa de daño si es algo construido (estructuras, fase 2).
+const DAMAGE = ['', 'dañada', 'muy dañada', 'crítica'];
+function tileText(t, dmg = 0) {
+  const out = [dmg ? `${t.name} (${DAMAGE[dmg]}; /estado para ver cuánto)` : t.name];
   if (t.work) out.push(`se puede ${t.work.verb}${t.work.tool ? ` con ${t.work.tool}` : ' (c)'}`);
   if (t.fish) out.push('se pesca (p)');
   if (!t.walkable) out.push('no se pisa');
@@ -60,7 +61,7 @@ export function lookView(ctx) {
   const describe = (x, y) => {
     if (!ctx.known(x, y)) return 'no conoces ese lugar';
     const t = ctx.tile(x, y);
-    const parts = [t ? tileText(t) : '¿?'];
+    const parts = [t ? tileText(t, ctx.seen(x, y) ? ctx.damage?.(x, y) : 0) : '¿?'];
     if (!ctx.seen(x, y)) return `${parts[0]} (de memoria)`;
     if (x === me.x && y === me.y) parts.unshift('tú');
     for (const p of list) if (p.x === x && p.y === y) parts.push(entText(p, ctx.catalog()));

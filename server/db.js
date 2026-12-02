@@ -116,6 +116,13 @@ db.exec(`
     owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     PRIMARY KEY (x, y)
   ) WITHOUT ROWID;
+  -- Estructuras: integridad de lo construido que tiene daño (sin fila = intacto). La borra npm run generate.
+  CREATE TABLE IF NOT EXISTS integrity (
+    x  INTEGER NOT NULL,
+    y  INTEGER NOT NULL,
+    hp INTEGER NOT NULL,
+    PRIMARY KEY (x, y)
+  ) WITHOUT ROWID;
   -- Mascotas (rules/pets.js): owner = id de PERSONAJE. tame = lealtad (0-100), ord = orden (seguir, quedarse, atar, guardar).
   -- tricks (fase 3, migración más abajo) = JSON de trucos aprendidos.
   -- loose = 1: quedó en el mundo en (x, y) (orden quedarse; se carga al arrancar); 0: va con su dueño (aparece a su lado
@@ -249,6 +256,9 @@ const q = {
   setBuild: db.prepare('INSERT OR REPLACE INTO builds (x, y, owner) VALUES (?, ?, ?)'),
   deleteBuild: db.prepare('DELETE FROM builds WHERE x = ? AND y = ?'),
   builds: db.prepare('SELECT x, y, owner FROM builds'),
+  setIntegrity: db.prepare('INSERT OR REPLACE INTO integrity (x, y, hp) VALUES (?, ?, ?)'),
+  deleteIntegrity: db.prepare('DELETE FROM integrity WHERE x = ? AND y = ?'),
+  integrity: db.prepare('SELECT x, y, hp FROM integrity'),
   setRegrow: db.prepare('INSERT OR REPLACE INTO regrow (x, y, tile, spent, at) VALUES (?, ?, ?, ?, ?)'),
   deleteRegrow: db.prepare('DELETE FROM regrow WHERE x = ? AND y = ?'),
   regrow: db.prepare('SELECT x, y, tile, spent, at FROM regrow'),
@@ -277,6 +287,7 @@ export function saveWorld(w) {
     db.exec('DELETE FROM fires');
     db.exec('DELETE FROM traps');
     db.exec('DELETE FROM builds');
+    db.exec('DELETE FROM integrity');
     db.exec('DELETE FROM regrow');
     db.exec('DELETE FROM fauna');
     db.exec('UPDATE pets SET loose = 0, x = NULL, y = NULL'); // las que quedaron sueltas vuelven con su dueño
@@ -367,6 +378,11 @@ export const loadTraps = () => q.traps.all();
 export const setBuild = (x, y, owner) => q.setBuild.run(x, y, owner);
 export const deleteBuild = (x, y) => q.deleteBuild.run(x, y);
 export const loadBuilds = () => q.builds.all();
+
+// ---------- Estructuras: integridad de lo construido dañado ----------
+export const setIntegrity = (x, y, hp) => q.setIntegrity.run(x, y, hp);
+export const deleteIntegrity = (x, y) => q.deleteIntegrity.run(x, y);
+export const loadIntegrity = () => q.integrity.all();
 
 // ---------- Rebrote (tiles agotados que vuelven) ----------
 export const setRegrow = (x, y, tile, spent, at) => q.setRegrow.run(x, y, tile, spent, at);

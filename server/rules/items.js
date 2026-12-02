@@ -41,7 +41,7 @@ export const ITEMS = {
   garrote:            W('garrote', 'sencilla', 1, '1d6', [20, 2], 'contundente', '0 po', 3),
   daga:               W('daga', 'sencilla', 1, '1d4', [19, 2], 'perforante o cortante', '2 po', 1, true, { range: 10, thrown: true, tool: 'cuchillo', toolBonus: -2, toolSlow: 1.5 }),
   cuchillo_de_cazador: W('cuchillo de cazador', 'sencilla', 1, '1d4', [19, 2], 'cortante', '3 po', 1, true, { range: 10, thrown: true, tool: 'cuchillo', toolBonus: 2 }),
-  maza_ligera:        W('maza ligera', 'sencilla', 1, '1d6', [20, 2], 'contundente', '5 po', 4, true),
+  maza_ligera:        W('maza ligera', 'sencilla', 1, '1d6', [20, 2], 'contundente', '5 po', 4, true, { tool: 'maza' }), // maza: demoler (rules/structures.js)
   lanza:              W('lanza', 'sencilla', 2, '1d8', [20, 3], 'perforante', '2 po', 6, false, { range: 20, thrown: true }),
   jabalina:           W('jabalina', 'sencilla', 1, '1d6', [20, 2], 'perforante', '1 po', 2, false, { range: 30, thrown: true }),
   honda:              W('honda', 'sencilla', 1, '1d4', [20, 2], 'contundente', '0 po', 0, false, { range: 50, ammo: 'bala' }),
@@ -143,6 +143,9 @@ export const ITEMS = {
   cama:               { name: 'cama', plural: 'camas', cat: 'mueble', glyph: '8', color: '#c66', place: 'R', cost: '3 po', lb: 40 },
   cofre:              { name: 'cofre', plural: 'cofres', cat: 'mueble', glyph: '=', color: '#b85', place: 'X', cost: '2 po', lb: 25 },
   puerta:             { name: 'puerta', plural: 'puertas', cat: 'mueble', glyph: '+', color: '#a73', place: 'D', placeSkill: 'mampostero', cost: '2 po', lb: 30 },
+  // Estructuras, fase 3: puertas de defensa (las forja el herrero; las coloca el mampostero, como la de madera).
+  puerta_reforzada:   { name: 'puerta reforzada', plural: 'puertas reforzadas', cat: 'mueble', glyph: '+', color: '#b86', place: '[', placeSkill: 'mampostero', cost: '20 po', lb: 45 },
+  puerta_hierro:      { name: 'puerta de hierro', plural: 'puertas de hierro', cat: 'mueble', glyph: '+', color: '#9ab', place: '(', placeSkill: 'mampostero', cost: '60 po', lb: 80 },
   // Pesca (fase 2)
   fibra:              R('fibra', 'fibras', '~', '#9b6', 0.5),  // cortando juncos con cuchillo
   // Mascotas (fase 1): pasto segado con cuchillo (world/tiles.js); para domesticar y alimentar herbívoros.

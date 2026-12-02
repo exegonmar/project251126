@@ -77,6 +77,10 @@ export const RECIPES = {
   // Industria, fase 3: herrería. Estaciones (bloques del mampostero) y fundir barras; forjar y joyería, más abajo (FORGE, JEWELS).
   horno_fundicion: { name: 'Horno de fundición', skill: 'herrero', dc: 12, needs: { bloque_piedra: 6, piedra: 2 }, tool: 'martillo', place: 'Y', ms: 15000, verb: 'construir' },
   fragua:     { name: 'Fragua', skill: 'herrero', dc: 12, needs: { bloque_piedra: 4, barra_hierro: 2 }, tool: 'martillo', place: 'Z', ms: 15000, verb: 'construir' },
+  // Estructuras, fase 3: defensas de metal. La reja se levanta en su sitio; las puertas se forjan y se colocan (colocar_<clave>).
+  reja:       { name: 'Reja de hierro', skill: 'herrero', rank: 3, dc: 14, needs: { barra_hierro: 4 }, tool: 'martillo', place: '!', ms: 15000, verb: 'construir' },
+  puerta_reforzada: { name: 'Puerta reforzada', skill: 'herrero', rank: 2, dc: 13, needs: { puerta: 1, barra_hierro: 2 }, item: 'puerta_reforzada', station: ['Z'], tool: 'martillo', ms: 20000, verb: 'remachar' },
+  puerta_hierro: { name: 'Puerta de hierro', skill: 'herrero', rank: 4, dc: 16, needs: { barra_hierro: 6 }, item: 'puerta_hierro', station: ['Z'], tool: 'martillo', ms: 30000, verb: 'forjar' },
   barra_cobre: { name: 'Barra de cobre', skill: 'herrero', dc: 10, needs: { mineral_cobre: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_cobre', station: ['Y'], ms: 15000, verb: 'fundir' },
   barra_hierro: { name: 'Barra de hierro', skill: 'herrero', dc: 13, needs: { mineral_hierro: 2, carbon: 2 }, lose: { carbon: 1 }, item: 'barra_hierro', station: ['Y'], ms: 20000, verb: 'fundir' },
   barra_oro:  { name: 'Barra de oro', skill: 'herrero', rank: 2, dc: 14, needs: { mineral_oro: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_oro', station: ['Y'], ms: 20000, verb: 'fundir' },
@@ -176,7 +180,8 @@ const CRAFT_TABS = { herramienta: 'Herramientas', arma: 'Armas', municion: 'Muni
   comida: 'Comida', material: 'Materiales', carnada: 'Materiales', mueble: 'Muebles', joya: 'Joyas' };
 const BUILD_TABS = { F: 'Fuego y estaciones', B: 'Fuego y estaciones', U: 'Fuego y estaciones', W: 'Fuego y estaciones', T: 'Fuego y estaciones',
   Q: 'Fuego y estaciones', Y: 'Fuego y estaciones', Z: 'Fuego y estaciones', h: 'Muebles', E: 'Muebles', R: 'Muebles', X: 'Muebles',
-  V: 'Muros y suelos', P: 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', D: 'Puertas', N: 'Trampas', H: 'Trampas',
+  V: 'Muros y suelos', P: 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', '!': 'Muros y suelos',
+  D: 'Puertas', '(': 'Puertas', '[': 'Puertas', N: 'Trampas', H: 'Trampas',
   '#': 'Corrales', 9: 'Corrales', $: 'Corrales' };
 export const recipeTab = (r) => (r.place ? BUILD_TABS[r.place] ?? 'Otros' : CRAFT_TABS[ITEMS[r.item]?.cat] ?? 'Otros');
 // Orden de las pestañas en el cliente.

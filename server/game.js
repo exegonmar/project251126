@@ -9,7 +9,7 @@ import {
   movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove,
   isOccupied, updateVision, raiseAbility, toggleLock,
   perceives, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
-  startWork, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
+  startWork, startRepair, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
   conditionSystem, toxinSystem, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem,
@@ -17,6 +17,7 @@ import {
 import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, biomeAt, CHUNK, ARENA } from './world/map.js';
 import { BIOME_NAMES } from './world/generate.js';
 import { TILES } from './world/tiles.js';
+import { maxHp, stage } from './rules/structures.js';
 import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches } from './rules/items.js';
 import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks } from './rules/dnd.js';
 import { petLimit, hdOf, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
@@ -41,7 +42,7 @@ const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 
 const world = createWorld({
-  occupancy: new Map(), vision: new Map(), lassos: new Map(), piles: new Map(), builds: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
+  occupancy: new Map(), vision: new Map(), lassos: new Map(), piles: new Map(), builds: new Map(), integrity: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
 });
 const sockets = new Map(); // eid -> ws
 const byUser = new Map();  // id de cuenta -> eid (una conexión por cuenta)
@@ -307,10 +308,20 @@ function syncChunks(eid, force = false) {
       const k = `${x},${y}`;
       if (v.sent.has(k)) continue;
       v.sent.add(k);
-      list.push({ cx: x, cy: y, data: Buffer.from(getChunk(x, y)).toString('latin1') });
+      list.push({ cx: x, cy: y, data: Buffer.from(getChunk(x, y)).toString('latin1'), dmg: damageIn(x, y) });
     }
   }
   if (list.length) send(sockets.get(eid), { t: 'chunks', list });
+}
+
+// Etapas de daño de lo construido en el chunk (cx, cy) (estructuras, fase 2): [[x, y, etapa 1-3], …] para el cliente.
+function damageIn(cx, cy) {
+  const out = [];
+  for (const [k, hp] of world.integrity) {
+    const [x, y] = k.split(',').map(Number);
+    if (Math.floor(x / CHUNK) === cx && Math.floor(y / CHUNK) === cy) out.push([x, y, stage(hp, maxHp(TILES[tileAt(x, y)]))]);
+  }
+  return out;
 }
 
 // Cambia un tile en caliente: lo guarda, lo manda a quien tiene su chunk y recalcula la visión de los
@@ -356,7 +367,8 @@ function butcher(ev) {
 function harvest(ev) {
   if (ev.into) {
     spillChest(ev.x, ev.y, ev.px, ev.py); // desmontar un cofre vuelca lo que tenía a los pies
-    setOwner(ev.x, ev.y, null);           // lo desmontado o derribado ya no es de nadie
+    setOwner(ev.x, ev.y, null);           // lo desmontado ya no es de nadie
+    setIntegrity(ev.x, ev.y, null);
     changeTile(ev.x, ev.y, ev.into);
   }
   if (ev.regrow) { // rebrote: vuelve a ser `from` dentro de `ms` (regrowth)
@@ -364,9 +376,26 @@ function harvest(ev) {
     regrow.set(`${ev.x},${ev.y}`, { tile: ev.regrow.from, into: ev.into, at });
     db.setRegrow(ev.x, ev.y, ev.regrow.from, ev.into, at);
   }
-  if (!ev.item) return; // derribar lo de otro no deja nada
+  if (!ev.item) return;
   const { px: x, py: y, item: base, qty } = ev;
   addToPile(world, x, y, [{ id: db.createItem(null, base, { x, y, qty }), base, qty }]);
+}
+
+// Un ciclo de demolición (demolishHit en systems.js): guarda la integridad que queda o, a cero, la casilla cae a `into`
+// (escombros o paso) sin devolver nada; un cofre demolido vuelca su contenido a los pies de quien lo demolió.
+function demolished(ev) {
+  if (!ev.into) return setIntegrity(ev.x, ev.y, ev.hp);
+  spillChest(ev.x, ev.y, ev.px, ev.py);
+  setOwner(ev.x, ev.y, null);
+  setIntegrity(ev.x, ev.y, null);
+  changeTile(ev.x, ev.y, ev.into);
+}
+
+// Un ciclo de reparación (repairHit en systems.js): gasta el material (de lo cercano, como fabricar) y guarda la integridad.
+function repaired(ev) {
+  if (!ev.ok) return;
+  if (entityExists(world, ev.a) && hasComponent(world, ev.a, Player)) consumeNear(ev.a, ev.spend);
+  setIntegrity(ev.x, ev.y, ev.hp >= ev.max ? null : ev.hp);
 }
 
 // Pesca, fase 1: critter atrapado (chocando contra él, catchCritter en systems.js). Uno menos en la ecología de su área; su carnada, al jugador.
@@ -400,6 +429,7 @@ function witnesses(ev) {
   if (ev.private) return out;
   for (const r of query(world, [Player])) {
     if ([ev.a, ev.b].some((e) => live(e) && e !== r && perceives(world, r, e))) out.add(r);
+    else if (ev.noise && Math.max(Math.abs(Position.x[r] - ev.at[0]), Math.abs(Position.y[r] - ev.at[1])) <= ev.noise) out.add(r); // lo oye
   }
   return out;
 }
@@ -430,9 +460,10 @@ const FLASH = {
   cast: () => 'splash',
   fishCatch: () => 'found',
   fishLost: () => 'miss',
-  // Industria, fase 2: derribar lo de otro hace ruido (destello en la casilla al empezar y al caer).
+  // Estructuras: demoler lo de otro (destello en la casilla al empezar y en cada golpe).
   workStart: (ev) => (ev.siege ? 'hit' : null),
-  harvest: (ev) => (ev.siege ? 'hit' : null),
+  demolish: (ev) => (ev.ok ? 'hit' : 'miss'),
+  repair: (ev) => (ev.ok ? 'found' : 'miss'),
   // Industria: fabricar terminado (destello en la estación o la casilla donde se colocó, `at`).
   craft: () => 'found',
   craftFail: () => 'miss',
@@ -467,10 +498,12 @@ function handleEvents(events) {
     const flash = !kind ? null : ev.at ? { x: ev.at[0], y: ev.at[1], kind }
       : b >= 0 && entityExists(world, b) ? { x: Position.x[b], y: Position.y[b], kind } : null;
     for (const r of witnesses(ev)) {
-      const m = describe(ev, r);
+      // Quien solo lo oye (ev.noise, sin ver a quien lo hace) recibe el ruido y la dirección, sin destello.
+      const heard = ev.noise && r !== ev.a && !(ev.a >= 0 && entityExists(world, ev.a) && perceives(world, r, ev.a));
+      const m = heard ? describe({ type: 'noise', what: ev.type, dx: ev.at[0] - Position.x[r], dy: ev.at[1] - Position.y[r] }, r) : describe(ev, r);
       if (m) log(r, m.kind, m.text);
       if (ev.path?.length) send(sockets.get(r), { t: 'fx', path: ev.path, glyph: ev.glyph, color: ev.color });
-      if (flash) send(sockets.get(r), { t: 'fx', flash });
+      if (flash && !heard) send(sockets.get(r), { t: 'fx', flash });
     }
     if (ev.type === 'death' && ev.creature) {
       // Un animal del mundo que muere (lo mate quien lo mate) es uno menos en la ecología de su área.
@@ -493,6 +526,8 @@ function handleEvents(events) {
     }
     else if (ev.type === 'death') db.groundItems(ev.dropped, ev.x, ev.y);
     else if (ev.type === 'harvest') harvest(ev);
+    else if (ev.type === 'demolish') demolished(ev);
+    else if (ev.type === 'repair') repaired(ev);
     else if (ev.type === 'butcher') butcher(ev);
     else if (ev.type === 'forage' && ev.item) giveOrDrop(ev.a, ev.item, 1);
     else if (ev.type === 'catch') caught(ev, now);
@@ -501,7 +536,7 @@ function handleEvents(events) {
     else if (ev.type === 'craft' || ev.type === 'craftFail') crafted(ev);
     else if (ev.type === 'door' && TILES[tileAt(ev.x, ev.y)]?.door) changeTile(ev.x, ev.y, ev.into); // chocar abre la puerta
     else if (['tame', 'tameSet', 'obey', 'wild', 'release', 'train', 'fetchTake', 'fetchDrop', 'petGear', 'produce', 'lay', 'birth', 'grown'].includes(ev.type)) petEvent(ev, now);
-    if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'harvest', 'butcher', 'meal', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
+    if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'harvest', 'demolish', 'repair', 'butcher', 'meal', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
       for (const e of [ev.a, ev.b]) {
         if (e >= 0 && entityExists(world, e) && hasComponent(world, e, Player)) db.saveStats(Player.charId[e], Actor.stats[e]);
       }
@@ -834,6 +869,7 @@ function place(x, y, id, owner = null) {
   if (!TILES[id].chest) spillChest(x, y, x, y); // /colocar encima de un cofre: lo que tenía queda en el suelo
   else chestAt(x, y);
   setOwner(x, y, TILES[id].work?.built ? owner : null);
+  setIntegrity(x, y, null); // lo recién colocado está entero
   if (id === 'F') lightFire(x, y);
   else if (TILES[id].trap) setTrap(x, y, id);
   else changeTile(x, y, id);
@@ -848,6 +884,20 @@ function setOwner(x, y, owner) {
   }
   world.builds.set(k, owner);
   db.setBuild(x, y, owner);
+}
+
+// Integridad de lo construido en (x, y) (world.integrity + tabla `integrity`); null = intacto (sin entrada).
+function setIntegrity(x, y, hp) {
+  const k = `${x},${y}`;
+  if (hp === null) {
+    if (world.integrity.delete(k)) db.deleteIntegrity(x, y);
+  } else {
+    world.integrity.set(k, hp);
+    db.setIntegrity(x, y, hp);
+  }
+  // Etapa de daño a quien tiene el chunk (el cliente la dibuja en el mapa y la muestra al mirar). 0 = intacto.
+  const ck = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`, st = hp === null ? 0 : stage(hp, maxHp(TILES[tileAt(x, y)]));
+  for (const [eid, v] of views) if (v.sent.has(ck)) send(sockets.get(eid), { t: 'dmg', x, y, stage: st });
 }
 
 // Contenido del cofre de (x, y) (lo crea vacío si no existía).
@@ -1122,6 +1172,8 @@ function commandCtx(eid) {
       place(x, y, id);
       return null;
     },
+    // Integridad de lo construido en (x, y) (comando /integridad; null = intacto).
+    setIntegrity,
     // Crea un objeto en el suelo en (x, y) (comando /cadaver).
     dropItem: (base, x, y, qty) => addToPile(world, x, y, [{ id: db.createItem(null, base, { x, y, qty }), base, qty }]),
     // Ecología del área (chunk) donde está `to`; con hours, antes adelanta su reloj (/ecologia avanzar).
@@ -1315,6 +1367,15 @@ const HANDLERS = {
     if (!canHandle(eid)) return;
     const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
     const r = startWork(world, eid, Position.x[eid] + dx, Position.y[eid] + dy, Date.now());
+    if (typeof r === 'string') return log(eid, 'warn', r);
+    handleEvents([r]);
+  },
+
+  // Reparar lo construido en la casilla vecina {dx, dy} (mirar → Enter; estructuras, fase 2): cualquiera, con martillo y material.
+  repair(eid, msg) {
+    if (!canHandle(eid)) return;
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
+    const r = startRepair(world, eid, Position.x[eid] + dx, Position.y[eid] + dy, Date.now());
     if (typeof r === 'string') return log(eid, 'warn', r);
     handleEvents([r]);
   },
@@ -1642,6 +1703,7 @@ export function startLoop() {
   for (const f of db.loadFires()) fires.set(`${f.x},${f.y}`, f.until); // las vencidas se apagan en el primer tick
   for (const t of db.loadTraps()) traps.set(`${t.x},${t.y}`, { kind: t.kind, under: t.under, since: t.since });
   for (const b of db.loadBuilds()) world.builds.set(`${b.x},${b.y}`, b.owner); // dueños de lo construido
+  for (const r of db.loadIntegrity()) world.integrity.set(`${r.x},${r.y}`, r.hp); // lo construido con daño
   for (const row of db.loosePets()) { // mascotas que quedaron en el mundo (orden quedarse)
     const at = CREATURES[row.kind] && row.x !== null && spawnSpot(world, row.kind, row.x, row.y, 6);
     if (at) spawnPet(row, at.x, at.y);

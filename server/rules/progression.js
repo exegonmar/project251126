@@ -52,6 +52,7 @@ export const SKILLS = {
   flechero:        { name: 'Flechero', ab: 'int', group: 'Oficios' },      // arcos, ballesta, flechas y virotes (Artesanía de arcos 3.5)
   trato_con_animales: { name: 'Trato con animales', ab: 'car', group: 'Oficios' }, // domesticar, alimentar y dar órdenes a mascotas (rules/pets.js)
   montar:          { name: 'Montar', ab: 'des', group: 'Movimiento' },   // mascotas, fase 4: subir a la montura y no caerse al recibir daño
+  demolicion:      { name: 'Demolición', ab: 'fue', group: 'Oficios' },    // demoler lo construido por otro (rules/structures.js)
 };
 // Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
 // lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).

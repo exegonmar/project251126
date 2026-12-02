@@ -35,6 +35,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - **Criaturas**: si un animal no existe en D&D 3.5, su ficha sale del más parecido que sí (anotarlo: "Adaptado: ficha del …"). Ninguna ataca "porque sí" (salvo `temper: 'hostil'`). Si una criatura tiene una habilidad que tiene sentido para personas, también la tienen los jugadores (Nadar, Trepar).
 - **Tiempo de juego**: la unidad es el día de juego, `DAY_MS` = 5 min (`rules/time.js`); todo lo que dure días se expresa en múltiplos de `DAY_MS`.
 - **Mascotas**: el instinto (defenderse, huir, comer, descansar) manda sobre las órdenes.
+- **No es una economía de consumo**: arreglar o mantener algo nunca cuesta más que hacerlo de nuevo (≤ costo total y más benigno). Ej.: reparar estructuras = ½ del material principal de su receta (`repairPlan`).
 
 ## Patrones: dónde tocar
 - **Condición que impide o limita moverse** (red `Entangled`, agarre `Grappled`, lazo `Lassoed`, correa, montura): restringirla en `tryStep`/`canEnter` (todo movimiento de criaturas y jugadores pasa por `canEnter`) y quitarla en `makeGhost`, `teleport` y, si guarda eids, en `destroyEntity` (se reciclan).
@@ -42,6 +43,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - **Contenedor** (cofre, comedero, alforjas): pasa por `chestDir` de game.js (`list`, `store`, `maxLb`) y la ventana de `ui/chest.js`; si guarda perecederos, `rot()` lo recorre.
 - **Trabajo con duración** (oficio, inspeccionar, fabricar, entrenar): `beginWork` + campo en `Working` + rama en `currentWork` y `workSystem`; se corta con `stopWork` (moverse, pelear, agotarse).
 - **Objeto fuera del mundo** (lo que carga una mascota, lo que va en alforjas, un lazo en la mano): al soltarlo vuelve al suelo **y** a la DB en el mismo paso (`dropCarried`/`dropCarry`, `dropPetGear`).
+- **Pertenencia de lo construido** (desmontar o demoler, más adelante facciones y ciudades): solo `isMine(world, eid, x, y)` de systems.js.
 - **Relación "es de los suyos"** (mascota, dueño): `friend()` en todo lo que use `Creature.target` como hostilidad (flanqueo, `bump`, `inDanger`, reglas de `BEHAVIOR`).
 - **Evento nuevo**: texto en `FORMAT`, color `.log-<kind>` si es un tipo nuevo, destello en `FLASH` si tiene foco, y su efecto en `handleEvents`/`petEvent` (game.js) si toca la DB.
 - **Columna nueva en la DB**: migración con `ALTER TABLE` en db.js (nada de comillas invertidas en el SQL del esquema) y su línea en la sección "Base de datos" del README.

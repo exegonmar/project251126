@@ -10,6 +10,7 @@
 //   study      Map eid oculto → Map objetivo → asaltos estudiándolo sin ser detectado (golpe mortal)
 //   chests     Map "x,y" → [{id, base, qty}] contenido de cada cofre (industria, fase 2; game.js lo carga y escribe)
 //   builds     Map "x,y" → id de usuario que construyó esa casilla (industria, fase 2; game.js lo carga y escribe)
+//   integrity  Map "x,y" → integridad de lo construido dañado (estructuras; sin entrada = intacto; game.js lo escribe)
 //   hooks      Map eid del pez → eid del pescador cuyo anzuelo persigue (pesca, fase 2; lo crea fishingSystem)
 //   lassos     Map eid de quien sostiene un lazo → eid del enlazado (lazo, mascotas)
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
@@ -18,7 +19,8 @@ import {
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed,
 } from './components.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, CHUNK } from '../world/map.js';
-import { TILES, SIEGE } from '../world/tiles.js';
+import { TILES } from '../world/tiles.js';
+import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
 import { computeFov, line } from '../../public/fov.js';
 import { ITEMS, equipped, itemName, bestTool, weightOf, matches, needName } from '../rules/items.js';
 import { BUTCHER, CORPSE_FOOD } from '../rules/hunting.js';
@@ -1938,13 +1940,21 @@ export function steal(world, a, b, now) {
 // ---------- Oficios (trabajar tiles) ----------
 // Lo que se puede hacer en el tile (x, y): su `work` (world/tiles.js) o undefined.
 // Si hay un cadáver en el montón de (x, y), el trabajo es despiezarlo (Cazador, con cuchillo; fauna, fase 5).
-// Lo construido por otro (world.builds) no se desmonta: se derriba (SIEGE de tiles.js, sin devolver nada).
+// Lo construido por otro (world.builds) no se desmonta: se demuele por ciclos (Demolición, rules/structures.js).
+// ¿Lo construido en (x, y) es de los suyos para eid? Sí si no tiene dueño o si es de su cuenta. Única puerta de la
+// pertenencia: cuando haya facciones o ciudades, se suman acá (estructuras, fase 2).
+export function isMine(world, eid, x, y) {
+  const owner = world.builds.get(key(x, y));
+  return owner === undefined || (eid >= 0 && hasComponent(world, eid, Player) && Player.userId[eid] === owner);
+}
+
 export function workOf(world, x, y, eid = -1) {
   const pile = pileAt(world, x, y), corpse = pile === undefined ? null : Pile.items[pile].find((i) => ITEMS[i.base].cat === 'cadaver');
   if (!corpse) {
-    const w = TILES[tileAt(x, y)]?.work, owner = world.builds.get(key(x, y));
-    if (!w?.built || owner === undefined || (eid >= 0 && Player.userId[eid] === owner)) return w;
-    return { ...w, ...SIEGE[w.built], verb: 'derribar', item: null, qty: 0, siege: true };
+    const w = TILES[tileAt(x, y)]?.work;
+    if (!w?.built || isMine(world, eid, x, y)) return w;
+    return { skill: 'demolicion', verb: 'demoler', dc: STRUCT[w.built].dc, ms: DEMOLISH_MS, built: w.built, siege: true,
+      hp: maxHp(TILES[tileAt(x, y)]), into: w.built === 'piedra' ? '%' : 'x' };
   }
   const c = CREATURES[ITEMS[corpse.base].kind], b = BUTCHER[c.size];
   return { skill: 'cazador', tool: 'cuchillo', verb: 'despiezar', dc: b.dc, ms: b.ms, corpse, name: ITEMS[corpse.base].name };
@@ -1956,10 +1966,18 @@ const recipeWork = (key) => {
   const r = RECIPES[key];
   return { skill: r.skill, verb: r.verb ?? 'fabricar', tool: r.tool, dc: r.dc, ms: r.ms ?? dnd.ROUND_MS, recipe: key, name: r.name.toLowerCase() };
 };
+// Reparar lo construido en (x, y) (estructuras, fase 2): con martillo y el oficio de lo construido; undefined si no es
+// algo construido. Lo puede hacer cualquiera (un albañil contratado), no solo el dueño.
+const repairOf = (x, y) => {
+  const id = tileAt(x, y), t = TILES[id], w = t?.work;
+  if (!w?.built) return undefined;
+  return { skill: w.skill, tool: 'martillo', verb: 'reparar', dc: REPAIR_DC, ms: REPAIR_MS, repair: true, hp: maxHp(t), ...repairPlan(TILES, id), name: t.name };
+};
 // Entrenar a una mascota (fase 3): un trabajo de Trato con animales con la CD del truco.
 const trainWork = (train) => ({ skill: 'trato_con_animales', verb: 'entrenar', ms: TRAIN_MS, dc: TRICKS[train.trick].dc, train, name: TRICKS[train.trick].name });
 // El trabajo en curso de eid (entrenar, fabricar, inspeccionar o el oficio de la casilla), o undefined.
-const currentWork = (world, eid) => (Working.train[eid] ? trainWork(Working.train[eid]) : Working.recipe[eid] ? recipeWork(Working.recipe[eid])
+const currentWork = (world, eid) => (Working.repair[eid] ? repairOf(Working.x[eid], Working.y[eid])
+  : Working.train[eid] ? trainWork(Working.train[eid]) : Working.recipe[eid] ? recipeWork(Working.recipe[eid])
   : Working.search[eid] ? searchOf() : workOf(world, Working.x[eid], Working.y[eid], eid));
 // Verbo del trabajo en curso (barra de estado del cliente: TALANDO, INSPECCIONANDO…).
 export const workVerb = (world, eid) => currentWork(world, eid)?.verb ?? 'trabajar';
@@ -1978,7 +1996,7 @@ export function startWork(world, eid, x, y, now, search = false) {
 // Pone a eid a hacer el trabajo `w` con foco en (x, y) (oficio, inspeccionar o receta). Devuelve `workStart` o un error.
 function beginWork(world, eid, x, y, w, now) {
   const tool = toolFor(world, eid, w);
-  if (!tool) return `Necesitas un ${w.tool} para ${w.verb}.`;
+  if (!tool) return w.siege ? 'Para demoler esto necesitas un hacha, un pico, una maza o un martillo (contra el metal, mejor maza o pico).' : `Necesitas un ${w.tool} para ${w.verb}.`;
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
   if (fatigueState(Actor.stats[eid]) === 2) return 'Estás exhausto: no puedes trabajar. Descansa junto a una fogata (z).';
   if (hasComponent(world, eid, MoveIntent)) removeComponent(world, eid, MoveIntent);
@@ -1992,9 +2010,10 @@ function beginWork(world, eid, x, y, w, now) {
   Working.search[eid] = !!w.search;
   Working.recipe[eid] = w.recipe ?? null;
   Working.train[eid] = w.train ?? null;
+  Working.repair[eid] = !!w.repair;
   world.dirty.add(eid); // los que lo ven reciben `work` (el tile trabajado parpadea)
   world.dirtySelf.add(eid);
-  // Derribar lo de otro hace ruido: lo oyen los testigos (y destella la casilla).
+  // Demoler lo de otro no es privado: lo ven los testigos (y destella la casilla); cada golpe además se oye (demolish).
   return { type: 'workStart', a: eid, aName: label(world, eid), verb: w.verb, tile: workName(w, x, y), secs: Math.round(ms / 100) / 10,
     private: !w.siege, siege: !!w.siege, at: [x, y] };
 }
@@ -2030,13 +2049,21 @@ export function workSystem(world, now) {
       events.push(...finishTraining(world, eid, w.train));
       continue;
     }
+    if (w.siege) { // demoler lo de otro (estructuras): un ciclo; sigue solo mientras quede algo en pie
+      events.push(...demolishHit(world, eid, x, y, w, tool, now));
+      continue;
+    }
+    if (w.repair) { // reparar (estructuras, fase 2): un ciclo; sigue solo mientras falte y haya material
+      events.push(...repairHit(world, eid, x, y, w, tool, now));
+      continue;
+    }
     if (w.recipe) { // fabricar (industria): game.js aplica lo que devuelve (crafted)
       events.push(...finishCraft(world, eid, w.recipe, x, y, tool));
       continue;
     }
     const s = Actor.stats[eid], bonus = dnd.skillBonus(s, gear(world, eid), w.skill) + (tool.toolBonus ?? 0);
     const roll = dnd.d20(), ok = roll + bonus >= w.dc;
-    trainSkill(world, eid, w.skill, dnd.rollXp(w.dc - bonus, ok), events);
+    trainSkill(world, eid, w.skill, Math.round(dnd.rollXp(w.dc - bonus, ok) * (w.built ? DISMANTLE_XP : 1)), events); // desmantelar: XP reducida
     tire(world, eid, dnd.workMs(w.ms, dnd.ranks(s, w.skill)) / 1000 / FATIGUE.workSecs, events); // trabajar cansa
     const tile = workName(w, x, y), check = { roll, bonus, dc: w.dc };
     if (w.corpse) { // despiece: siempre consume el cadáver; si falla, la mitad de la carne y nada de cuero
@@ -2058,10 +2085,72 @@ export function workSystem(world, now) {
     }
     const spent = !w.left || Math.random() < 1 / w.left;
     events.push({
-      type: 'harvest', a: eid, aName: label(world, eid), verb: w.verb, tile, x, y, ...check, siege: !!w.siege, at: [x, y],
+      type: 'harvest', a: eid, aName: label(world, eid), verb: w.verb, tile, x, y, ...check, at: [x, y],
       item: Array.isArray(w.item) ? weighted(w.item) : w.item, qty: w.qty, into: spent ? w.into : null, px: Position.x[eid], py: Position.y[eid],
-      ...(spent && w.regrow && !w.siege ? { regrow: { from: tileAt(x, y), ms: w.regrow } } : {}), // rebrote (game.js, regrowth)
+      ...(spent && w.regrow ? { regrow: { from: tileAt(x, y), ms: w.regrow } } : {}), // rebrote (game.js, regrowth)
     });
+  }
+  return events;
+}
+
+// Un ciclo de demolición (estructuras) de eid sobre (x, y): d20 + Demolición + bono de la herramienta contra la CD del
+// material; si sale, resta (dado de la herramienta + Fue) × su multiplicador para ese material (mínimo 1). Entrena y cansa
+// siempre. Evento `demolish` (se oye a NOISE_R casillas); game.js guarda la integridad o, a cero, cambia el tile a `into`.
+// Si queda en pie y eid puede seguir, vuelve a poner Working (el trabajo se repite solo hasta moverse, pelear o agotarse).
+function demolishHit(world, eid, x, y, w, tool, now) {
+  const events = [], s = Actor.stats[eid], ms = Math.round(dnd.workMs(w.ms, dnd.ranks(s, w.skill)) * (tool.toolSlow ?? 1));
+  const bonus = dnd.skillBonus(s, gear(world, eid), w.skill) + (tool.toolBonus ?? 0), roll = dnd.d20(), ok = roll + bonus >= w.dc;
+  trainSkill(world, eid, w.skill, dnd.rollXp(w.dc - bonus, ok), events);
+  tire(world, eid, ms / 1000 / FATIGUE.demolishSecs, events);
+  const before = Math.min(world.integrity.get(key(x, y)) ?? w.hp, w.hp);
+  const dmg = ok ? Math.max(1, Math.round((dnd.roll(tool.dmg ?? DEMOLISH_DICE) + dnd.mod(s.ab.fue)) * tool.mult)) : 0;
+  const hp = Math.max(0, before - dmg);
+  events.push({
+    type: 'demolish', a: eid, aName: label(world, eid), tile: TILES[tileAt(x, y)].name, x, y, at: [x, y], noise: NOISE_R,
+    roll, bonus, dc: w.dc, ok, dmg, hp, max: w.hp, tool: tool.name, into: hp ? null : w.into, px: Position.x[eid], py: Position.y[eid],
+  });
+  if (hp && canAct(world, eid) && fatigueState(s) < 2) keepWorking(world, eid, x, y, now + ms, false); // sigue golpeando
+  return events;
+}
+
+// Vuelve a poner a eid a trabajar en (x, y) hasta `until`, sin avisar (demoler y reparar se repiten solos).
+function keepWorking(world, eid, x, y, until, repair) {
+  addComponent(world, eid, Working);
+  Working.x[eid] = x;
+  Working.y[eid] = y;
+  Working.until[eid] = until;
+  Working.search[eid] = false;
+  Working.recipe[eid] = null;
+  Working.train[eid] = null;
+  Working.repair[eid] = repair;
+}
+
+// Empezar a reparar la casilla (x, y) (handler `repair`, estructuras fase 2). Devuelve `workStart` o un texto de error.
+export function startRepair(world, eid, x, y, now) {
+  const w = repairOf(x, y);
+  if (!w) return 'Ahí no hay nada construido que reparar.';
+  if ((world.integrity.get(key(x, y)) ?? w.hp) >= w.hp) return `${cap(w.name)} está entero: no hace falta repararlo.`;
+  if (count(nearItems(world, eid), w.need) < 1) return `Para reparar ${w.name} necesitas ${needName(w.need)} (en el inventario o cerca).`;
+  return beginWork(world, eid, x, y, w, now);
+}
+
+// Un ciclo de reparación (estructuras, fase 2): d20 + oficio + bono del martillo contra REPAIR_DC. Si sale, gasta 1 del
+// material (game.js, consumeNear) y devuelve integridad. Entrena y cansa. Sigue solo mientras falte y quede material.
+function repairHit(world, eid, x, y, w, tool, now) {
+  const events = [], s = Actor.stats[eid], have = count(nearItems(world, eid), w.need);
+  const before = Math.min(world.integrity.get(key(x, y)) ?? w.hp, w.hp);
+  if (before >= w.hp) return events; // ya está entero (lo reparó otro)
+  if (!have) return [{ type: 'repairStop', a: eid, tile: w.name, need: needName(w.need), private: true }];
+  const ms = Math.round(dnd.workMs(w.ms, dnd.ranks(s, w.skill)) * (tool.toolSlow ?? 1));
+  const bonus = dnd.skillBonus(s, gear(world, eid), w.skill) + (tool.toolBonus ?? 0), roll = dnd.d20(), ok = roll + bonus >= w.dc;
+  trainSkill(world, eid, w.skill, dnd.rollXp(w.dc - bonus, ok), events);
+  tire(world, eid, ms / 1000 / FATIGUE.workSecs, events);
+  const heal = ok ? repairHp(w.hp, w.units, dnd.ranks(s, w.skill)) : 0, hp = Math.min(w.hp, before + heal);
+  events.push({ type: 'repair', a: eid, aName: label(world, eid), tile: w.name, x, y, at: [x, y], roll, bonus, dc: w.dc, ok, heal: hp - before, hp, max: w.hp,
+    spend: ok ? { [w.need]: 1 } : {} });
+  if (hp < w.hp && canAct(world, eid) && fatigueState(s) < 2) {
+    if (have - (ok ? 1 : 0) > 0) keepWorking(world, eid, x, y, now + ms, true);
+    else events.push({ type: 'repairStop', a: eid, tile: w.name, need: needName(w.need), private: true });
   }
   return events;
 }
@@ -2824,7 +2913,8 @@ export function craftSources(world, eid) {
 }
 const nearItems = (world, eid) => craftSources(world, eid).flatMap((src) => src.items);
 // La herramienta para el trabajo w: la del inventario (oficios) o también la que haya cerca (fabricar); {} si no pide.
-const toolFor = (world, eid, w) => (!w.tool ? {} : bestTool(w.recipe ? nearItems(world, eid) : Inventory.items[eid], w.tool));
+const toolFor = (world, eid, w) => (w.siege ? demolishTool(ITEMS, Inventory.items[eid], w.built)
+  : !w.tool ? {} : bestTool(w.recipe ? nearItems(world, eid) : Inventory.items[eid], w.tool));
 
 // La casilla de una estación de `ids` (tiles) a ≤ 1 de (x, y), o null.
 function stationNear(x, y, ids) {
