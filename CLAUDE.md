@@ -67,3 +67,5 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - Guardar el ganado sin dueño (hoy se pierde al reiniciar); sed y bebederos.
 - Revivir fantasmas fuera de la arena; magia como habilidades (mismo patrón que `SKILLS`); más dotes; rebrote de árboles y minerales (basta `regrow` en su `work`); criaturas que se ocultan o disparan; vuelo; tiempo de colocarse armadura.
 - Balancear `FATIGUE` con el juego; Leñador se estanca con árboles fáciles (aceptado por ahora).
+- **Mejoras de calidad de vida/juego** (lista abierta del usuario; agregar aquí las nuevas):
+  - Confirmar las acciones muy difíciles: si una acción depende de una prueba (d20 + bonificador contra una CD) que el jugador casi no puede superar, preguntarle antes si la quiere hacer (sí/no), como el aviso de DCSS. Falta definir qué es "muy difícil" (p. ej. solo pasa con un 20 natural, o probabilidad < 25 %) y en qué acciones aplica.
