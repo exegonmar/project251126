@@ -58,6 +58,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `,` | recoger lo que hay a tus pies, sin preguntar |
 | `d` | soltar objetos |
 | `t` | escribir en el chat (`Enter` envía, `Esc` cancela) |
+| `?` | **ayuda rápida**: un resumen de las teclas y las mecánicas para consultar jugando (`?` otra vez: las teclas). El detalle está en este manual |
 | `Q` | **salir del juego**: pide confirmar (`Q`, `Enter` o `s`) y vuelve a la lista de personajes. Tu personaje se guarda y las mascotas que te siguen se van contigo |
 | `Esc` | cerrar la ventana abierta |
 

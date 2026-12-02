@@ -12,7 +12,7 @@
 ## Dónde se anota cada cosa (en el mismo cambio, también los pequeños)
 | Qué cambió | Dónde | Notas |
 |---|---|---|
-| Algo que el jugador nota (controles, reglas, objetos, criaturas, comandos de arena) | `MANUAL.md` | Sin código, rutas ni funciones. |
+| Algo que el jugador nota (controles, reglas, objetos, criaturas, comandos de arena) | `MANUAL.md` | Sin código, rutas ni funciones. Si es una mecánica o tecla importante, también su línea en la ayuda rápida (`TOPICS` de `public/ui/help.js`; las teclas de `BAR` ya salen solas). |
 | Cómo funciona por dentro (módulos, protocolo, DB, tiles, controles) | `README.md` | Toda funcionalidad o fase nueva: su línea en "Qué hay implementado" (con su estado: sin probar / probada). Corregir texto viejo que la contradiga ("Limitaciones conocidas"). |
 | Una trampa (algo que rompe si no se sabe) o una regla del usuario que vale para todo el proyecto | `CLAUDE.md` | Corto: nada de historia ni estado de hojas de ruta. |
 | Un patrón o una trampa de un área (servidor, cliente, reglas D&D, generación, scripts) | `.claude/rules/<área>.md` | Se cargan solo al tocar esa área. |

@@ -1,0 +1,94 @@
+// Ayuda rápida (tecla ?), como la de DCSS: un resumen para consultar sin salir del juego; el detalle está en MANUAL.md.
+// Dos columnas: | temas | contenido del elegido |. `?` otra vez (o `a`) muestra las teclas, que salen de la barra de acciones
+// (BAR de client.js) para no desactualizarse. Letras o ↑↓ / numpad / Ctrl+j/k eligen el tema; Esc cierra.
+import { esc, menuDir } from './keys.js';
+
+const li = (rows) => rows.map((r) => `<div>${r}</div>`).join('');
+const k = (s) => `<span class="bar-key">${esc(s)}</span>`;
+
+// bar = [[grupo, [[tecla, nombre], …]], …] (la barra de acciones).
+const TOPICS = (bar) => [
+  ['Teclas', () => li([
+    `<b>Moverse</b>: ${k('h j k l y u b n')} · flechas · numpad (mantener = seguir andando). Chocar con alguien con ${k('!')} activo lo ataca; chocar con una puerta la abre.`,
+    `${k(',')} recoger lo de tus pies sin preguntar · ${k('?')} esta ayuda`,
+    ...bar.map(([group, keys]) => `<b>${esc(group)}</b>: ${keys.map(([key, name]) => `${k(key)} ${esc(name)}`).join(' · ')}`),
+    'En los menús: letra o Enter elige; ↑↓, numpad o Ctrl+j/k mueven el cursor; Esc cierra.',
+  ])],
+  ['Mirar y hacer a distancia', () => li([
+    `${k('x')} mirar: lista de lo que ves a la derecha y un cursor que describe la casilla. ${k('Tab')} salta al siguiente.`,
+    `${k('Enter')} sobre una casilla: <b>todo lo que puedes hacer ahí</b> (recoger, talar, construir, abrir, comerciar, atacar, trepar, ir hasta ahí…). Si está lejos, tu personaje camina solo y lo hace al llegar.`,
+    'Moverte con una tecla o hacer otra cosa cancela el viaje. El destino parpadea en amarillo.',
+  ])],
+  ['Tu personaje', () => li([
+    `${k('@')} hoja: características, habilidades, dotes. No hay clases: <b>las habilidades suben usándolas</b> y tu título sale de lo que más haces.`,
+    'Hay un tope total de rangos: al pasarlo baja la habilidad menos usada. En la hoja, L bloquea una para que no baje.',
+    'En los niveles 4, 8, 12, 16 y 20 ganas un punto de característica (+ en la hoja).',
+  ])],
+  ['Combate', () => li([
+    `${k('!')} modo combate: chocar ataca. Mirar → Enter → <b>atacar</b> lo persigue hasta que cae (con arco empuñado, dispara).`,
+    `${k('f')} disparar · ${k('F')} arrojar · ${k('s')} sigilo (atacar oculto: ataque furtivo) · ${k('r')} robar · ${k('R')} correr (cansa y gasta el aliento).`,
+    'A 0 PG caes al suelo y te desangras; a −10 mueres y quedas como <b>fantasma</b> (sueltas todo).',
+  ])],
+  ['Oficios y fabricar', () => li([
+    `${k('c')} trabajar la casilla de al lado: talar (hacha), picar (pico), segar o despiezar (cuchillo), desmontar lo tuyo (martillo).`,
+    `${k('C')} fabricar y ${k('B')} construir, por pestañas; usan lo que llevas y lo de los montones y cofres a la vista. ${k('-')}/${k('_')} repiten lo último.`,
+    'Las estaciones (fragua, horno, mesa de carpintero, tina…) hacen falta al lado. Trabajar lleva un rato y moverte lo corta.',
+    `${k('e')} inspeccionar una casilla (carnada, lo oculto) · ${k('X')} leer la zona · ${k('p')} pescar con caña y carnada.`,
+  ])],
+  ['Objetos y monedas', () => li([
+    `${k('i')} inventario: cada objeto tiene su ficha con <b>todas sus acciones</b> (equipar, comer, arrojar, soltar, guardar…).`,
+    `${k('g')} recoger · ${k('d')} soltar · ${k('w')} empuñar · ${k('W')} ponerse · ${k('o')} abrir un cofre o una puerta.`,
+    'Monedas: 1 po = 10 pp = 100 pc. Se acuñan de barras en la fragua y se funden en el horno. Todo objeto tiene un valor (coste en su ficha).',
+    'Cuidado con la carga: más peso, más lento y más cansancio.',
+  ])],
+  ['Comer, descansar y cansarse', () => li([
+    `${k('z')} descansar junto a una fogata, un hogar o una cama: te curas mucho más rápido si estás comido (comes solo lo que lleves).`,
+    'Toda acción cansa. Fatigado (50) pierdes Fue y Des; exhausto (90) vas a media velocidad y no trabajas. Descansar o quedarte quieto lo baja.',
+    'La carne y el pescado se pudren. Lo crudo puede enfermarte: ásalo en una fogata (C).',
+  ])],
+  ['Mascotas', () => li([
+    'Se domestican dándoles de comer poco a poco (mirar → Enter → darle de comer). La comida tirada cerca los atrae.',
+    `${k('m')} tus mascotas: órdenes (seguir, quedarse, atacar, atar…), trucos que se entrenan, montar con silla y alforjas.`,
+    'Con hambre o cansadas dejan las órdenes: dales de comer. Un comedero en el corral las alimenta solas.',
+  ])],
+  ['La ciudad', () => li([
+    'Apareces en la ciudad de arranque: talleres con estaciones para trabajar gratis, taberna con hogar y camas, y la casa de la guardia.',
+    '<b>Vendedores</b> (@ de colores): mirar → Enter → comerciar. Venden lo de su cofre al doble del precio y te compran lo de su oficio a la mitad (Tab).',
+    '<b>Trueque</b> con otro jugador: mirar → Enter → comerciar. Espacio ofrece, = iguala con monedas, Enter acepta.',
+    `<b>Guardia</b>: robo y agresión a la vista = cárcel; asesinato y asedio = muerte en el acto. Si te roban o te atacan, ${k('a')} pide auxilio.`,
+    'Dentro de la muralla no se construye ni se tala. Los muros de piedra se trepan (muy difícil) desde mirar.',
+  ])],
+  ['Lo que ves en el mapa', () => li([
+    'Lo que viste y ya no ves queda en gris. Tú eres @.',
+    'Parpadeos: la casilla que trabajas, el destino al que vas, un animal <span style="color:#f22">hostil</span> (rojo), uno que avisa (!), uno que huye, un buscado por la guardia (!), un preso (#), tu mascota (♥).',
+    'Lo construido dañado cambia de color según el daño; lo crítico parpadea.',
+  ])],
+  ['Comandos de chat', () => li([
+    `${k('t')} chat. Los que empiezan con / son comandos: <b>/ayuda</b> los lista.`,
+    'Para todos: /ayuda, /estado (integridad de lo construido alrededor), /auxilio.',
+    'En la arena de pruebas todos son administradores: /ayuda muestra también los de prueba (/give, /spawn, /ciudad, /monedas…).',
+  ])],
+];
+
+export function helpView(bar) {
+  const topics = TOPICS(bar);
+  let cur = 0;
+  const letter = (i) => String.fromCharCode(97 + i);
+  return {
+    barKey: '?',
+    onKey(e) {
+      if (e.key === 'Escape') return 'close';
+      if (e.key === '?') { cur = 0; return; } // ?? = las teclas, como en DCSS
+      const dir = menuDir(e);
+      if (dir) { cur = (cur + dir[1] + topics.length) % topics.length; return; }
+      const i = e.key.length === 1 ? topics.findIndex((t, n) => letter(n) === e.key) : -1;
+      if (i >= 0) cur = i;
+    },
+    render() {
+      const list = topics.map(([name], i) => `<div class="${i === cur ? 'cur' : ''}">${letter(i)} - ${esc(name)}</div>`).join('');
+      return '<div class="menu-title">Ayuda rápida (el detalle está en el manual)</div>'
+        + `<div class="split"><div class="split-list">${list}</div><div class="split-info">${topics[cur][1]()}</div></div>`
+        + '<div class="menu-help">letra / ↑↓ / numpad: tema · ? : teclas · Esc: cerrar</div>';
+    },
+  };
+}

@@ -55,6 +55,7 @@ Pedido del usuario: el jugador tiene que **ver dónde está su foco y qué le pa
 - Ciudad, fase 3: `TILE_ACTIONS` *comerciar* (`c.who.vendor`, `trade`); `ON.shop` abre `ui/shop.js` (dos columnas con `.split`, Enter compra 1, `+` compra 5; `stats` y `purse`/`money` de `ui/items.js`). Inventario: grupo Monedas y la bolsa en el título.
 - Ciudad, fase 4: tecla `a` (`auxilio`) en `MAP_KEYS` y `BAR`; `STATUS` `st-jailed` (alterna con `#`) y `st-wanted`/`st-hostile` (alterna con `!`; `cls` puede ser función de `p`); barra `[BUSCADO …]`, `[PRESO n s]`, `[TREPADO]` (árbol o muro); `TILE_ACTIONS` *trepar el muro* (`climb`) y *robarle* al vendedor; mirar nombra guardia, vendedor y preso.
 - Ciudad, fase 6: `TILE_ACTIONS` *comerciar (trueque)* sobre otro jugador (`barter`); `ON.barter` abre/actualiza `ui/barter.js` (dos columnas) y la cierra con `closed`. Las acciones van con signos (Espacio, `+ - * 0 =`, Enter acepta) porque las letras eligen objetos.
+- Ayuda rápida: tecla `?` → `ui/help.js` (`helpView(BAR)`, dos columnas; `?` dentro = teclas). Las teclas salen de `BAR`; una mecánica nueva que el jugador deba conocer suma una línea (o un tema) en `TOPICS` de help.js, además del MANUAL.
 
 ## Trampas (movidas de CLAUDE.md: solo se cargan al tocar esta área)
 - `client.js` es un módulo ES (`<script type="module">`): no hay globales.

@@ -12,6 +12,7 @@ import { lookView } from './ui/look.js';
 import { chestView } from './ui/chest.js';
 import { shopView } from './ui/shop.js';
 import { barterView } from './ui/barter.js';
+import { helpView } from './ui/help.js';
 import { petsView } from './ui/pets.js';
 import { tileRows, petRows } from './ui/actions.js';
 
@@ -702,7 +703,7 @@ const BAR = [
   ['Mundo', [['x', 'mirar'], ['X', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['z', 'descansar']]],
   ['Hacer', [['C', 'fabricar'], ['B', 'construir'], ['-', 'repetir fabricar'], ['_', 'repetir construir']]],
   ['Combate', [['!', 'modo combate'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['r', 'robar'], ['a', 'pedir auxilio']]],
-  ['Otros', [['t', 'chat'], ['Q', 'salir del juego']]],
+  ['Otros', [['?', 'ayuda'], ['t', 'chat'], ['Q', 'salir del juego']]],
 ];
 function barHtml() {
   const on = overlay?.barKey;
@@ -753,6 +754,7 @@ const MAP_KEYS = {
   F: () => ui.open(throwMenu(ui)),
   m: () => ui.pets(), // mascotas: lista y órdenes
   Q: () => ui.open(quitPrompt()), // salir del juego (pide confirmar)
+  '?': () => ui.open(helpView(BAR)), // ayuda rápida (como la de DCSS: ?? = teclas)
 };
 
 // Salir del juego (Q): confirma con Q / Enter / s y vuelve a personajes (el servidor guarda al cerrarse la conexión). Como pedir
