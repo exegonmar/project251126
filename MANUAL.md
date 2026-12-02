@@ -41,7 +41,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `C` | **fabricar**: tablas, barras, herramientas, armas, munición, armaduras, comida, joyas… por pestañas (§5) |
 | `B` | **construir**: fogata, estaciones, muebles, muros, suelos, puertas, trampas, por pestañas (§5) |
 | `-` / `_` | **repetir** lo último que fabricaste / construiste (construir: en la misma dirección) |
-| `m` | **mascotas**: tus animales domesticados, cómo están (vida, lealtad, hambre, trucos) y sus órdenes: `S` seguirte, `Q` quedarse, `T` atarla con una correa, `A` atacar, `G` guardar, `R` rastrear, `F` traer, `L` liberar; `E` entrenar un truco; `M` montar o bajarte; `Enter` todo lo que puedes hacer con ella (silla, alforjas, ordeñar…); `H` arrear el rebaño. Al dar la orden, el menú se cierra (§5, Mascotas) |
+| `m` | **mascotas**: tus animales domesticados, cómo están (vida, lealtad, hambre, trucos) y sus órdenes: `S` seguirte, `Q` quedarse, `T` atarla con una correa, `A` atacar, `G` guardar, `R` rastrear, `F` traer, `L` liberar; `E` entrenar un truco; `M` montar o bajarte; `Enter` todo lo que puedes hacer con ella (silla, alforjas, ordeñar…); `H` arrear el rebaño. Lo que pide estar a su lado (montarla, la silla, las alforjas, ordeñar, atarla, entrenarla) lo haces aunque esté lejos: vas hasta ella. Al dar la orden, el menú se cierra (§5, Mascotas) |
 | `z` | **descansar** junto a una fogata encendida o una cama / dejar de descansar |
 | `o` | **abrir / cerrar** (pide dirección; `.`/`5` tu casilla): una puerta, un cofre o un comedero para ver lo que tiene, o las alforjas de tu mascota (§5, Carpintería y mampostería; Mascotas) |
 | `@` | hoja de personaje |
@@ -444,7 +444,7 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 - **Comedero**: se abre como un cofre (`o`) y se llena con forraje, semillas, carne o pescado. Los animales a 8 casillas o menos con hambre van a comer de él lo que sea de su dieta (también los salvajes: sirve para atraerlos).
 - **Atar** (`T` en `m`, o mirándola → `Enter`): a su lado, la atas con una **correa** donde está; no se aleja más de una casilla ni te sigue, y se queda en el mundo si sales. Cualquier otra orden a su lado la desata y te devuelve la correa (liberarla, también).
 - **Arrear** (`H` en `m`, otra vez para dejar de arrear): tus mascotas a 8 casillas o menos (no las atadas) se **apartan de ti** y se quedan donde las dejes: camina detrás del rebaño para llevarlo al corral. Cada asalto tiras Trato con animales (más difícil cuantos más animales); si fallas, el rebaño no se mueve ese asalto. Cansa un poco.
-- **Trucos**: seguirte, quedarse, atarla y liberarla los entiende cualquier mascota. Lo demás **hay que enseñárselo** (`E` en `m`, a su lado): cada sesión dura un minuto (menos con más rango; moverte la corta) y al final tiras Trato con animales; si sale, avanza una sesión. En `m` ves qué sabe y cuánto le falta.
+- **Trucos**: seguirte, quedarse, atarla y liberarla los entiende cualquier mascota. Lo demás **hay que enseñárselo** (`E` en `m`; si está lejos, vas hasta ella): cada sesión dura un minuto (menos con más rango; moverte la corta) y al final tiras Trato con animales; si sale, avanza una sesión. En `m` ves qué sabe y cuánto le falta.
 
 | Truco | Dificultad | Sesiones | A quién | Qué hace |
 |---|---|---|---|---|
