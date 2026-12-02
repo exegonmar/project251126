@@ -18,7 +18,7 @@ import { B, BIOME_NAMES } from './world/generate.js';
 import { CREATURES } from './rules/creatures.js';
 import { TILES } from './world/tiles.js';
 import { townSpots } from './world/town.js';
-import { ITEMS, itemName } from './rules/items.js';
+import { ITEMS, itemName, coinsFor, money } from './rules/items.js';
 import { ABILITIES, setAbility, MAX_LEVEL } from './rules/dnd.js';
 import { SKILLS } from './rules/progression.js';
 import { role as ecoRole } from './rules/ecology.js';
@@ -231,6 +231,16 @@ export const COMMANDS = {
       for (let i = 0; i < count && ctx.giveItem(base, ctx.target); i++) made++;
       ctx.reply('sys', `${made} × ${itemName(base, ITEMS[base].stack ?? 1)}${whom(ctx)}.`);
       notify(ctx, `${nameOf(ctx.eid)} te da ${made} × ${itemName(base, ITEMS[base].stack ?? 1)}.`);
+    },
+  },
+  // Ciudad, fase 2: monedas sin acuñar (en las menos monedas posibles).
+  monedas: {
+    role: 'admin', target: true, args: '<pc>', help: 'da monedas por ese valor en piezas de cobre (1 po = 100 pc), en las menos monedas posibles',
+    run: (ctx, [v]) => {
+      const pc = int(v, undefined, 1, 1_000_000);
+      if (pc === null) return ctx.reply('warn', 'Uso: /monedas <pc 1-1000000> [@jugador] (1 po = 10 pp = 100 pc).');
+      const given = coinsFor(pc).filter(([base, n]) => ctx.giveItem(base, ctx.target, n));
+      ctx.reply('sys', `${given.map(([base, n]) => itemName(base, n)).join(', ') || 'nada (inventario lleno)'} (${money(pc)})${whom(ctx)}.`);
     },
   },
   cadaver: {

@@ -94,6 +94,7 @@ export const TILES = {
   k: { name: 'veta de carbón',  glyph: '%', color: '#777', walkable: false, opaque: true, work: VEIN(14, 'carbon', 6, 2) },
   d: { name: 'veta de cobre',   glyph: '%', color: '#4b9', walkable: false, opaque: true, work: VEIN(15, 'mineral_cobre', 5) },
   I: { name: 'veta de hierro',  glyph: '%', color: '#c64', walkable: false, opaque: true, work: VEIN(17, 'mineral_hierro', 5) },
+  '^': { name: 'veta de plata',  glyph: '%', color: '#ccd', walkable: false, opaque: true, work: VEIN(18, 'mineral_plata', 4) }, // ciudad, fase 2
   G: { name: 'veta de oro',     glyph: '$', color: '#fd0', walkable: false, opaque: true, work: VEIN(20, 'mineral_oro', 3) },
   J: { name: 'vena de gemas',   glyph: '*', color: '#f6f', walkable: false, opaque: true,
        work: VEIN(22, [['granate', 6], ['esmeralda', 3], ['diamante', 1]], 2) },

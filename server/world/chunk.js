@@ -20,6 +20,7 @@ export const LOOK = new Map([
 const VEINS = [
   ['J', 9700, 4, null, 0.83],  // gemas: solo en las cumbres, muy raras
   ['G', 9600, 5, 0.84, 0.80],  // oro: raro, más en las cumbres
+  ['^', 9650, 6, 0.81, 0.80],  // plata (ciudad, fase 2): entre el oro y el hierro
   ['I', 9500, 7, 0.76, 0.78],  // hierro
   ['d', 9400, 7, 0.77, 0.80],  // cobre
   ['k', 9800, 9, 0.72, 0.78],  // carbón: el más común, menos en la cumbre

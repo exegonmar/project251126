@@ -3,8 +3,8 @@
 import { menu, letterFor } from './menu.js';
 import { esc } from './keys.js';
 
-const GROUPS = { arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', herramienta: 'Herramientas', mueble: 'Muebles', joya: 'Joyas', comida: 'Comida', carnada: 'Carnada', material: 'Materiales', cadaver: 'Cadáveres' };
-const ORDER = ['arma', 'armadura', 'escudo', 'municion', 'herramienta', 'mueble', 'joya', 'comida', 'carnada', 'material', 'cadaver'];
+const GROUPS = { moneda: 'Monedas', arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', herramienta: 'Herramientas', mueble: 'Muebles', joya: 'Joyas', comida: 'Comida', carnada: 'Carnada', material: 'Materiales', cadaver: 'Cadáveres' };
+const ORDER = ['moneda', 'arma', 'armadura', 'escudo', 'municion', 'herramienta', 'mueble', 'joya', 'comida', 'carnada', 'material', 'cadaver'];
 const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña', cuchillo: 'despiezar cadáveres y peces y cortar juncos', cana: 'pescar (p) con carnada',
   martillo: 'construir y desmontar lo construido (c)', serrucho: 'aserrar y tallar madera (recetas de carpintería)', cincel: 'labrar piedra (recetas de mampostería)' };
 const WORK_TOOLS = new Set(['hacha', 'pico', 'cuchillo', 'martillo']); // las que trabajan casillas con c
@@ -21,6 +21,11 @@ export function rows(items, catalog) {
     .sort((a, b) => rank(a.cat) - rank(b.cat) || a.name.localeCompare(b.name) || a.id - b.id);
 }
 
+// Monedas que lleva (en pc, `coin` del catálogo) y su texto "2 po 3 pp 5 pc" (ciudad, fase 2).
+export const purse = (items, catalog) => items.reduce((t, i) => t + (catalog[i.base]?.coin ?? 0) * i.qty, 0);
+export const money = (pc) => [[Math.floor(pc / 100), 'po'], [Math.floor(pc / 10) % 10, 'pp'], [pc % 10, 'pc']]
+  .filter(([n]) => n).map(([n, u]) => `${n} ${u}`).join(' ') || '0 pc';
+
 // Estadísticas D&D del objeto para la ficha.
 function stats(it) {
   const crit = (c) => `${c[0] < 20 ? `${c[0]}–20` : '20'}/×${c[1]}`;
@@ -36,6 +41,7 @@ function stats(it) {
       `Peso ${it.lb} lb, coste ${it.cost}`];
   }
   const rot = it.rotMin ? [`Se pudre a los ${it.rotMin >= 60 ? `${it.rotMin / 60} h` : `${it.rotMin} min`} (también encima)`] : [];
+  if (it.cat === 'moneda') return [`Moneda: vale ${it.cost}. Se acuñan 50 de una barra en la fragua y 50 se funden de vuelta en una barra en el horno`, `Peso ${it.lb} lb (50 = 1 lb)`];
   if (it.cat === 'material') return [`Material: se obtiene con los oficios (c) o fabricando (C)`, `Peso ${it.lb} lb`];
   if (it.trap) return ['Trampa: tiéndela en el agua vecina (C, tender) y vuelve a revisarla con c: cuanto más tiempo, más atrapa', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'herramienta') return [`Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`, ...(it.mw ? [`Acero, obra maestra: ${sg(it.toolBonus)} a las tiradas`] : []), ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
@@ -60,7 +66,10 @@ function stats(it) {
 export function inventoryMenu(ctx) {
   const load = () => ctx.self()?.sheet?.load;
   const inv = menu({
-    get title() { const l = load(); return l ? `Inventario — ${Math.round(l.lb)} / ${l.heavy} lb (carga ${l.name})` : 'Inventario'; },
+    get title() {
+      const l = load(), pc = purse(ctx.self()?.items ?? [], ctx.catalog());
+      return (l ? `Inventario — ${Math.round(l.lb)} / ${l.heavy} lb (carga ${l.name})` : 'Inventario') + (pc ? ` · bolsa ${money(pc)}` : '');
+    },
     items: () => rows(ctx.self()?.items ?? [], ctx.catalog()),
     help: 'letra o Enter: ver objeto · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
     onPick: (row) => ctx.open(itemView(ctx, row.id, inv)),

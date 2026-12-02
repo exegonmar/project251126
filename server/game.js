@@ -24,7 +24,7 @@ import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, titl
 import { petLimit, hdOf, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
 import { DAY_MS } from './rules/time.js';
 import { limits, fatigueState } from './rules/load.js';
-import { ARCHETYPES, SKILLS } from './rules/progression.js';
+import { ARCHETYPES, SKILLS, START_PURSE } from './rules/progression.js';
 import { RECIPES, FIRE_MS, recipeTab, TABS } from './rules/recipes.js';
 import { TRAPS } from './rules/fishing.js';
 import { CREATURES } from './rules/creatures.js';
@@ -596,7 +596,7 @@ function rollCharacter(charId, archetype) {
   db.deleteInventory(charId);
   dropPets(charId);
   const slots = new Set(); // se equipa el primero de cada ranura (el arquero empuña el arco, no la daga)
-  for (const entry of ARCHETYPES[archetype].kit) { // 'objeto' o ['objeto', cantidad] (apilables)
+  for (const entry of [...ARCHETYPES[archetype].kit, ...START_PURSE]) { // 'objeto' o ['objeto', cantidad] (apilables); más la bolsa
     const [base, qty] = Array.isArray(entry) ? entry : [entry, ITEMS[entry].stack ?? 1];
     const slot = slotOf(base), equip = !!slot && !slots.has(slot);
     if (equip) slots.add(slot);
@@ -848,7 +848,8 @@ function consumeNear(eid, needs) {
   for (const src of craftSources(world, eid)) {
     for (const [need, n] of Object.entries(left)) {
       if (!n) continue;
-      const mine = src.items.filter((i) => i.qty > 0 && matches(i.base, need)).sort((a, b) => (b.base === need) - (a.base === need));
+      // primero lo exacto y lo que no está equipado (fundir una espada: la de repuesto antes que la empuñada)
+      const mine = src.items.filter((i) => i.qty > 0 && matches(i.base, need)).sort((a, b) => (b.base === need) - (a.base === need) || !!a.equipped - !!b.equipped);
       for (const it of mine) {
         const take = Math.min(left[need], it.qty);
         it.qty -= take;
@@ -1196,10 +1197,9 @@ function commandCtx(eid) {
     emit: handleEvents,
     despawn,
     teleport,
-    giveItem: (base, to) => {
+    giveItem: (base, to, qty = ITEMS[base].stack ?? 1) => {
       const stacks = ITEMS[base].stack && Inventory.items[to].some((i) => i.base === base);
       if (!stacks && Inventory.items[to].length >= INVENTORY_MAX) return false;
-      const qty = ITEMS[base].stack ?? 1;
       addToInventory(to, [{ id: db.createItem(Player.charId[to], base, { qty }), base, qty }]);
       return true;
     },

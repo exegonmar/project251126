@@ -172,7 +172,9 @@ const FORMAT = {
       : e.trap ? `Tiendes la ${e.placed} (${tirada}). Vuelve en un rato y revísala con c.`
         : e.fire ? `Enciendes una ${e.placed} (${tirada}). Pulsa z a su lado para descansar.`
           : e.placed ? `${colocar ? 'Colocas' : 'Construyes'} ${e.art} ${e.placed} (${tirada}).${e.placed === 'cama' ? ' Pulsa z a su lado para descansar.' : ''}`
-            : `Fabricas ${what} (${tirada}).` };
+            : e.verb === 'acuñar' ? `Acuñas ${what} (${tirada}).`
+              : e.verb === 'fundir' ? `Fundes y obtienes ${what} (${tirada}).`
+                : `Fabricas ${what} (${tirada}).` };
   },
   craftFail(e) {
     const lost = e.lost ? ` Pierdes ${Object.entries(e.lost).map(([b, n]) => needName(b, n)).join(', ')}.` : ' No pierdes nada.';

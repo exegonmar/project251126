@@ -19,6 +19,8 @@
 // Muebles:  cat 'mueble' con `place` (tile que se coloca) y `placeSkill` (habilidad de colocarlo; carpintero por defecto)
 // Herramientas que no son armas: cat 'herramienta' con `tool` (serrucho, martillo, cincel: carpintería y mampostería), o `trap` (nasa: el tile de su trampa) (caña de pescar: tool 'cana', cast = alcance del anzuelo)
 // Carnada:   cat 'carnada', una por critter (gusano, rana, cangrejo…), generadas de BAIT (rules/fishing.js); no se pudre
+// Monedas (ciudad, fase 2): cat 'moneda', `coin` = valor en piezas de cobre (1 po = 10 pp = 100 pc); 50 pesan 1 lb (3.5).
+//            Se acuñan de una barra y se funden de vuelta (rules/recipes.js). priceOf(base) da el valor de cualquier objeto.
 // rotMin: se pudre en el suelo a los N minutos (y no sobrevive a un reinicio del servidor). En el inventario no.
 
 import { CREATURES } from './creatures.js';
@@ -110,6 +112,7 @@ export const ITEMS = {
   mineral_cobre:      R('mineral de cobre', 'minerales de cobre', '*', '#4b9', 5),
   mineral_hierro:     R('mineral de hierro', 'minerales de hierro', '*', '#c64', 5),
   mineral_oro:        R('mineral de oro', 'minerales de oro', '*', '#fd0', 5),
+  mineral_plata:      R('mineral de plata', 'minerales de plata', '*', '#ccd', 5), // ciudad, fase 2 (veta ^)
   granate:            R('granate en bruto', 'granates en bruto', '*', '#c23', 0.1),
   esmeralda:          R('esmeralda en bruto', 'esmeraldas en bruto', '*', '#2c6', 0.1),
   diamante:           R('diamante en bruto', 'diamantes en bruto', '*', '#eff', 0.1),
@@ -125,6 +128,11 @@ export const ITEMS = {
   barra_hierro:       R('barra de hierro', 'barras de hierro', '-', '#aaa', 2),
   barra_acero:        R('barra de acero', 'barras de acero', '-', '#dde', 2),
   barra_oro:          R('barra de oro', 'barras de oro', '-', '#fd0', 2),
+  barra_plata:        R('barra de plata', 'barras de plata', '-', '#ccd', 2),
+  // Ciudad, fase 2: monedas (50 por barra).
+  moneda_cobre:       { name: 'moneda de cobre', plural: 'monedas de cobre', cat: 'moneda', glyph: '$', color: '#d84', stack: 1, coin: 1, cost: '1 pc', lb: 0.02 },
+  moneda_plata:       { name: 'moneda de plata', plural: 'monedas de plata', cat: 'moneda', glyph: '$', color: '#ccd', stack: 1, coin: 10, cost: '1 pp', lb: 0.02 },
+  moneda_oro:         { name: 'moneda de oro', plural: 'monedas de oro', cat: 'moneda', glyph: '$', color: '#fd0', stack: 1, coin: 100, cost: '1 po', lb: 0.02 },
   // Armas a distancia: puntas que forja el herrero para el flechero (10 por barra).
   puntas_hierro:      R('punta de flecha de hierro', 'puntas de flecha de hierro', ',', '#aaa', 0.05),
   puntas_acero:       R('punta de flecha de acero', 'puntas de flecha de acero', ',', '#dde', 0.05),
@@ -224,7 +232,34 @@ export const weightOf = (items) => items.reduce((t, i) => t + (ITEMS[i.base]?.lb
 // Nombre con cantidad: "flecha", "20 flechas".
 export const itemName = (base, qty = 1) => (qty > 1 ? `${qty} ${ITEMS[base].plural ?? ITEMS[base].name}` : ITEMS[base].name);
 
-export const CATEGORY_ORDER = ['arma', 'armadura', 'escudo', 'municion', 'herramienta', 'mueble', 'joya', 'comida', 'carnada', 'material', 'cadaver'];
+export const CATEGORY_ORDER = ['moneda', 'arma', 'armadura', 'escudo', 'municion', 'herramienta', 'mueble', 'joya', 'comida', 'carnada', 'material', 'cadaver'];
+
+// Valor de una unidad del objeto `base` en piezas de cobre (ciudad, fase 2), leído de su `cost` de D&D ('2 po', '1 pp (10)' =
+// por 10 unidades, '15 po + 300 po' del acero); las monedas, su `coin`. null si no tiene precio ('—', '0 po').
+const PC = { pc: 1, pp: 10, po: 100 };
+export function priceOf(base) {
+  const it = ITEMS[base];
+  if (!it) return null;
+  if (it.coin) return it.coin;
+  let pc = 0;
+  for (const [, n, u] of String(it.cost ?? '').matchAll(/(\d+(?:[.,]\d+)?)\s*(po|pp|pc)\b/g)) pc += Number(n.replace(',', '.')) * PC[u];
+  if (!pc) return null;
+  return Math.max(1, Math.ceil(pc / Number(String(it.cost).match(/\((\d+)\)/)?.[1] ?? 1)));
+}
+// Monedas de mayor a menor valor, y una cantidad en pc repartida en las menos monedas posibles: [[base, n], …].
+export const COINS = Object.keys(ITEMS).filter((k) => ITEMS[k].coin).sort((a, b) => ITEMS[b].coin - ITEMS[a].coin);
+export function coinsFor(pc) {
+  const out = [];
+  for (const base of COINS) {
+    const n = Math.floor(pc / ITEMS[base].coin);
+    if (n) out.push([base, n]);
+    pc -= n * ITEMS[base].coin;
+  }
+  return out;
+}
+// "2 po 3 pp 5 pc" (0 → "0 pc").
+export const money = (pc) => [[Math.floor(pc / 100), 'po'], [Math.floor(pc / 10) % 10, 'pp'], [pc % 10, 'pc']]
+  .filter(([n]) => n).map(([n, u]) => `${n} ${u}`).join(' ') || '0 pc';
 const SLOT = { arma: 'weapon', armadura: 'armor', escudo: 'shield' };
 export const slotOf = (base) => SLOT[ITEMS[base]?.cat];
 // La mejor herramienta de tipo `tool` que lleva (equipada o no; la de mayor toolBonus), del catálogo, o null.

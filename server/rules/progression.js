@@ -72,6 +72,9 @@ export const SNEAK_RANGE = 6;   // casillas (30 pies): ataque furtivo a distanci
 export const STUDY_ROUNDS = 3;  // asaltos de estudio para el golpe mortal
 export const WINDED_ROUNDS = 10; // sin aliento: asaltos de descanso (15 s; en 3.5 es 1 minuto)
 
+// Bolsa de monedas con la que empieza todo personaje, sea cual sea su arquetipo (ciudad, fase 2): 5 po en total.
+export const START_PURSE = [['moneda_oro', 2], ['moneda_plata', 20], ['moneda_cobre', 100]];
+
 // Arquetipos al crear el personaje: la tirada (6 × 4d6, ordenada de mayor a menor) se reparte en `order`;
 // `kit` se entrega (el primer objeto de cada ranura, equipado; [objeto, cantidad] para varios de un apilable) y cada habilidad de `skills` empieza en rango 1 (además,
 // todos empiezan con Armadura 1: competentes con armadura ligera).

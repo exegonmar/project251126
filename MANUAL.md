@@ -113,7 +113,7 @@ Al crear el personaje eliges un punto de partida. Se tiran 6 veces 4 dados de 6 
 | Flechero | Inteligencia, Destreza, Sabiduría, Constitución, Fuerza, Carisma | arco corto, 20 flechas de hierro, cuchillo de cazador, 10 plumas, armadura de cuero | Flechero |
 | Pastor | Carisma, Sabiduría, Constitución, Destreza, Fuerza, Inteligencia | 8 manojos de forraje, cuchillo de cazador, jabalina, armadura de cuero | Trato con animales |
 
-Todos empiezan además con **Armadura 1**. El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero, el cuchillo de cazador con el cazador y la caña con el pescador (la daga del pícaro, el asesino y el arquero también despieza, peor). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
+Todos empiezan además con **Armadura 1** y una **bolsa de 5 po**: 2 monedas de oro, 20 de plata y 100 de cobre (ver §7, Monedas). El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero, el cuchillo de cazador con el cazador y la caña con el pescador (la daga del pícaro, el asesino y el arquero también despieza, peor). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
 
 El registro te muestra la tirada. **Las características no suben con el uso**: en los niveles 4, 8, 12, 16 y 20 ganas 1 punto que repartes tú (en la hoja, `+`).
 
@@ -395,9 +395,12 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 |---|---|---|---|
 | Cobre | 2 minerales de cobre + 1 carbón | — | 10 |
 | Hierro | 2 minerales de hierro + 2 carbones | — | 13 |
+| Plata | 2 minerales de plata + 1 carbón | Herrero 1 | 12 |
 | Oro | 2 minerales de oro + 1 carbón | Herrero 2 | 14 |
 | **Acero** | 1 barra de hierro + 2 carbones | Herrero 4 | 16 |
 
+- **Monedas** (ver §7): en la fragua con martillo, **1 barra se acuña en 50 monedas** de su metal (cobre sin rango, CD 10; plata Herrero 1, CD 12; oro Herrero 2, CD 14; si falla no pierdes la barra). En el horno, **50 monedas + 1 carbón se funden** de vuelta en una barra (CD 8). Pestañas *Monedas* y *Fundir* de `C`.
+- **Fundir lo forjado** (horno + 1 carbón, CD 8, pestaña *Fundir*): toda arma, herramienta, armadura, escudo o puerta de metal hecha en la fragua, y las joyas sin gema, se funden y **devuelven las barras de su receta** (una espada larga, 3 barras de hierro; la de acero, 3 de acero). Los mangos, correas y cuero se queman. Se funde primero lo que no tienes equipado.
 - **Forjar** (junto a la fragua): herramientas (martillo, cincel, serrucho, cuchillo de cazador, hachuela, picos), armas (daga, maza ligera, lanza, tridente, hacha de batalla, espadas, espadón), escudos de hierro y armaduras de metal (camisote, cota de mallas, armadura de bandas). Cada cosa pide **barras de hierro** y, según qué, **mangos de roble** (del carpintero), **tablas de roble**, **correas** o **cuero curtido** (del curtidor). Las mejores piden más rango (la armadura de bandas, Herrero 7). El menú `C` te dice qué pide cada una.
 - **Acero = obra maestra**: cada pieza se puede forjar también **de acero** (barras de acero, 3 rangos más y más difícil). Las **armas de acero dan +1 al ataque**, las **armaduras y escudos de acero penalizan 1 menos** y las **herramientas de acero dan +2** a su oficio.
 - **Cuero tachonado**: una armadura de cuero + 1 barra de hierro (Herrero 2).
@@ -641,13 +644,18 @@ La munición viene en pilas (`20 flechas de hierro`) y por material: madera, pie
 | Escudo ligero de madera | escudo | +1 | — | −1 | — |
 | Escudo pesado de madera | escudo | +2 | — | −2 | — |
 
+### Monedas
+Hay monedas de **cobre** (pc), **plata** (pp) y **oro** (po): **1 po = 10 pp = 100 pc**. 50 monedas pesan 1 lb. El inventario dice arriba cuánto llevas en la bolsa (`bolsa 4 po 5 pp`), y la ficha de cada objeto, su **coste** en monedas.
+- Las monedas **no salen de la nada**: se **acuñan** de barras en la fragua (50 por barra) y se **funden** de vuelta en el horno (ver Herrería). Quien acuña gasta mineral, carbón y su tiempo de herrero; quien quiere barras puede fundir monedas o armas viejas.
+- Todo personaje empieza con una bolsa de 5 po.
+
 ### Materiales
 | Material | Peso | Se obtiene |
 |---|---|---|
 | Tronco de pino | 10 lb | talando coníferas; también ramas caídas del suelo |
 | Tronco de roble / de acacia | 12 / 10 lb | talando robles / acacias (madera dura) |
 | Carbón | 1 lb | vetas de carbón o la carbonera |
-| Mineral de cobre / hierro / oro | 5 lb | vetas de las montañas |
+| Mineral de cobre / hierro / plata / oro | 5 lb | vetas de las montañas |
 | Granate, esmeralda, diamante (en bruto) | 0,1 lb | vena de gemas (cumbres) |
 | Cuero curtido | 2 lb | curtiendo pieles junto a una tina |
 | Correa | 0,5 lb | cortando cuero curtido |
@@ -814,6 +822,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/truco <truco\|todos> [no] [criatura]` | admin | enseña al instante a tu mascota más cercana un truco (atacar, defender, guardar, traer, rastrear) o todos los que puede aprender; con `no` lo olvida |
 | `/ciudad [@j]` | admin | a la ciudad de arranque (dentro del portón) |
 | `/reparar_ciudad` | admin | repara ya la ciudad (lo que hace sola cada día de juego) |
+| `/monedas <pc> [@j]` | admin | da monedas por ese valor en piezas de cobre (1 po = 100 pc), en las menos monedas posibles |
 | `/reset [radio]` | admin | borra criaturas y objetos del suelo a ese radio (30 m por defecto; en la arena, toda) |
 | `/rol <personaje\|usuario> <jugador\|mod\|admin>` | admin | cambia el rol de una cuenta, por el nombre de uno de sus personajes o por su usuario (conectada o no) |
 
