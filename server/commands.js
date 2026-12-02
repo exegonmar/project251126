@@ -7,7 +7,8 @@
 // ctx (lo arma game.js): { world, eid (autor), role, arena, target, reply(kind, text), tell(eid, kind, text),
 //   emit(events), despawn(eid), giveItem(base, eid), teleport(eid, x, y), findPlayer(nombre), kick(eid, motivo),
 //   mute(eid, ms), setRole(personaje o usuario, rol), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
-//   placeTile(x, y, id) }
+//   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown(), townDay(), jail(eid, ms), freeJail(eid), wantFor(eid, crimen|null),
+//   auxilio() }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player } from './ecs/components.js';
 import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setTame, setTricks, isMine } from './ecs/systems.js';
@@ -17,7 +18,9 @@ import { maxHp, STAGES, stage } from './rules/structures.js';
 import { B, BIOME_NAMES } from './world/generate.js';
 import { CREATURES } from './rules/creatures.js';
 import { TILES } from './world/tiles.js';
-import { ITEMS, itemName } from './rules/items.js';
+import { townSpots } from './world/town.js';
+import { DAY_MS } from './rules/time.js';
+import { ITEMS, itemName, coinsFor, money } from './rules/items.js';
 import { ABILITIES, setAbility, MAX_LEVEL } from './rules/dnd.js';
 import { SKILLS } from './rules/progression.js';
 import { role as ecoRole } from './rules/ecology.js';
@@ -232,6 +235,16 @@ export const COMMANDS = {
       notify(ctx, `${nameOf(ctx.eid)} te da ${made} × ${itemName(base, ITEMS[base].stack ?? 1)}.`);
     },
   },
+  // Ciudad, fase 2: monedas sin acuñar (en las menos monedas posibles).
+  monedas: {
+    role: 'admin', target: true, args: '<pc>', help: 'da monedas por ese valor en piezas de cobre (1 po = 100 pc), en las menos monedas posibles',
+    run: (ctx, [v]) => {
+      const pc = int(v, undefined, 1, 1_000_000);
+      if (pc === null) return ctx.reply('warn', 'Uso: /monedas <pc 1-1000000> [@jugador] (1 po = 10 pp = 100 pc).');
+      const given = coinsFor(pc).filter(([base, n]) => ctx.giveItem(base, ctx.target, n));
+      ctx.reply('sys', `${given.map(([base, n]) => itemName(base, n)).join(', ') || 'nada (inventario lleno)'} (${money(pc)})${whom(ctx)}.`);
+    },
+  },
   cadaver: {
     role: 'mod', args: '<especie> [n]', help: 'deja cadáveres (para despiezar con c) en casillas libres junto a ti (máx. 5)',
     run: (ctx, [kind, n]) => {
@@ -355,6 +368,68 @@ export const COMMANDS = {
       if (!maxHp(t)) return ctx.reply('warn', 'Ahí no hay nada construido.');
       ctx.world.builds.set(`${x},${y}`, 0); // cuenta 0: no existe (solo en memoria, la arena se borra al arrancar)
       ctx.reply('sys', `${t.name} en (${x}, ${y}) ahora es de otro: demuélelo con c.`);
+    },
+  },
+  // Ciudad de arranque (hoja de ruta de la ciudad).
+  ciudad: {
+    role: 'admin', target: true, args: '', help: 'lleva a la ciudad de arranque (dentro del portón)',
+    run: (ctx) => {
+      const [at] = townSpots(gameMap.town, 'aparicion');
+      if (!at) return ctx.reply('warn', 'Este mundo no tiene ciudad: corre npm run generate.');
+      ctx.teleport(ctx.target, at.x, at.y);
+      ctx.reply('sys', `${nameOf(ctx.target)} está en la ciudad.`);
+    },
+  },
+  // Ciudad, fase 4: guardia y justicia.
+  auxilio: {
+    role: 'jugador', args: '', help: 'pide auxilio a la guardia (igual que la tecla a): si alguien te robó o te atacó hace poco en la ciudad, lo buscan',
+    run: (ctx) => ctx.auxilio(),
+  },
+  carcel: {
+    role: 'admin', target: true, args: '[días]', help: 'a la cárcel por esos días de juego (por defecto 1; 0,1 = medio minuto)',
+    run: (ctx, [d]) => {
+      const days = d === undefined ? 1 : Number(String(d).replace(',', '.'));
+      if (!gameMap.town || !(days > 0 && days <= 30)) return ctx.reply('warn', 'Uso: /carcel [días 0,1-30] [@jugador] (hace falta la ciudad).');
+      if (!ctx.jail(ctx.target, Math.round(days * DAY_MS))) return ctx.reply('warn', 'No hay celda libre.');
+      ctx.reply('sys', `${nameOf(ctx.target)} va a la cárcel por ${days} día(s) de juego.`);
+      notify(ctx, `${nameOf(ctx.eid)} te manda a la cárcel.`);
+    },
+  },
+  liberar: {
+    role: 'admin', target: true, args: '', help: 'saca de la cárcel (a la calle del portón) y deja de ser buscado',
+    run: (ctx) => {
+      const freed = ctx.freeJail(ctx.target), unwanted = ctx.wantFor(ctx.target, null);
+      ctx.reply('sys', freed || unwanted ? `${nameOf(ctx.target)} queda libre${unwanted ? ' y ya no lo buscan' : ''}.` : `${nameOf(ctx.target)} no estaba preso ni buscado.`);
+    },
+  },
+  delito: {
+    role: 'admin', target: true, args: '<robo|agresion|asesinato|vandalismo>', help: 'hace que la guardia busque al jugador por ese crimen (robo y agresión: cárcel; asesinato y vandalismo: muerte)',
+    run: (ctx, [c]) => {
+      if (!['robo', 'agresion', 'asesinato', 'vandalismo'].includes(c ?? '')) return ctx.reply('warn', 'Uso: /delito <robo|agresion|asesinato|vandalismo> [@jugador].');
+      ctx.reply('sys', ctx.wantFor(ctx.target, c) ? `La guardia busca a ${nameOf(ctx.target)} por ${c}.` : 'Ya lo buscaban por eso o algo peor.');
+    },
+  },
+  guardia: {
+    role: 'admin', args: '', help: 'hace aparecer un guardia junto a ti (no reaparece si muere; su puesto es donde aparece)',
+    run: (ctx) => {
+      const pos = freeTileNear(ctx.world, Position.x[ctx.eid], Position.y[ctx.eid], 4);
+      if (!pos) return ctx.reply('warn', 'No hay sitio.');
+      spawnCreature(ctx.world, 'guardia', pos.x, pos.y);
+      ctx.reply('sys', 'Aparece un guardia.');
+    },
+  },
+  reponer: {
+    role: 'admin', args: '', help: 'lo que la ciudad hace sola cada día de juego con sus vendedores: aparece el que falta y les repone el cofre',
+    run: (ctx) => {
+      if (!gameMap.town) return ctx.reply('warn', 'Este mundo no tiene ciudad.');
+      ctx.reply('sys', `Cofres de los vendedores repuestos; aparecen ${ctx.townDay()} vendedores.`);
+    },
+  },
+  reparar_ciudad: {
+    role: 'admin', args: '', help: 'repara ya la ciudad (lo que hace sola cada día de juego): lo dañado y lo demolido',
+    run: (ctx) => {
+      if (!gameMap.town) return ctx.reply('warn', 'Este mundo no tiene ciudad.');
+      ctx.reply('sys', `Ciudad reparada: ${ctx.repairTown()} casillas.`);
     },
   },
   hambre: {

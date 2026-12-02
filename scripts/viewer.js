@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { generateWorld, BIOME_NAMES, CHUNK, ZONE, REGION } from '../server/world/generate.js';
 import { generateChunk, indexFeatures, LOOK } from '../server/world/chunk.js';
 import { TILES } from '../server/world/tiles.js';
+import { TOWN_W, TOWN_H } from '../server/world/town.js';
 import { loadWorld, loadChunk } from '../server/db.js';
 import { parseWorldArgs } from './args.js';
 
@@ -29,7 +30,7 @@ if (given) {
 }
 
 const mw = w.width / ZONE, mh = w.height / ZONE;
-const ctx = { seed: w.seed, macro: w.macro, mw, mh, volcanoes: w.features.volcanoes, ...indexFeatures(w.features) };
+const ctx = { seed: w.seed, macro: w.macro, mw, mh, volcanoes: w.features.volcanoes, town: w.features.town ?? null, ...indexFeatures(w.features) };
 const chunkAt = (cx, cy) => (given ? null : loadChunk(cx, cy)) ?? generateChunk(ctx, cx, cy);
 
 // Máscara de zonas que cruza un río (muestreando las polilíneas cada 4 m).
@@ -53,6 +54,7 @@ const worldJson = JSON.stringify({
   tileset: TILES, biomes,
   macro: latin1(w.macro), rivers: latin1(rivers.map((r) => r + 48)), // '0' / '1'
   volcanoes: w.features.volcanoes,
+  town: w.features.town ? { ...w.features.town, w: TOWN_W, h: TOWN_H } : null, // ciudad de arranque (rectángulo en m)
 });
 
 function json(res, status, body) {

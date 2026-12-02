@@ -16,10 +16,11 @@
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
-  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel,
+  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed,
 } from './components.js';
+import { townSpots, TOWN_W, TOWN_H } from '../world/town.js';
 import { findPath } from './path.js';
-import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, CHUNK } from '../world/map.js';
+import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, inTown, CHUNK } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
 import { computeFov, line } from '../../public/fov.js';
@@ -30,7 +31,7 @@ import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
 import { SNEAK_RANGE, STUDY_ROUNDS, WINDED_ROUNDS, RUN_XP, SKILLS } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT, CRAFT_R } from '../rules/recipes.js';
-import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
+import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, FAUNA_R, SPAWN_MIN, SPAWN_MAX, SPAWN_MS, DESPAWN_R, DESPAWN_MS, SAFE_R, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
   BAIT, FIND, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
@@ -102,6 +103,9 @@ export function destroyEntity(world, eid) {
   world.vision.delete(eid);
   world.spotted.delete(eid);
   world.study.delete(eid);
+  world.climbs?.delete(eid);
+  world.npcPaths?.delete(eid);
+  world.releases?.delete(eid);
   for (const s of world.spotted.values()) s.delete(eid); // el eid se recicla: que no quede "detectando"
   for (const s of world.study.values()) s.delete(eid);
   world.dirty.delete(eid);
@@ -361,7 +365,8 @@ function makeGhost(world, eid, ev) {
   addToPile(world, ev.x, ev.y, items.map(({ id, base, qty }) => ({ id, base, qty })));
   vacate(world, eid);
   reveal(world, eid);
-  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Travel]) removeComponent(world, eid, C);
+  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Travel, Jailed]) removeComponent(world, eid, C);
+  delete Actor.stats[eid].jailUntil; // muerto, la condena se acaba
   addComponent(world, eid, Ghost);
   Actor.stats[eid].ghost = true;
   world.dirty.add(eid);
@@ -556,7 +561,8 @@ function bump(world, a, b, now, events) {
 // ---------- Rasgos (fauna, fase 4; datos en rules/traits.js) ----------
 const traitsOf = (world, e) => (hasComponent(world, e, Creature) ? CREATURES[Creature.kind[e]] : null);
 const inWater = (world, e) => WATER[tileAt(Position.x[e], Position.y[e])] !== undefined;
-export const inTree = (world, e) => TREES.has(tileAt(Position.x[e], Position.y[e]));
+// Trepado: en un árbol o sobre un muro de piedra (ciudad, fase 4).
+export const inTree = (world, e) => TREES.has(tileAt(Position.x[e], Position.y[e])) || WALLS.has(tileAt(Position.x[e], Position.y[e]));
 const sizeMod = (world, e) => SIZE_MOD[traitsOf(world, e)?.size ?? 'mediano'] ?? 0;
 const strMod = (world, e) => (hasComponent(world, e, Creature) ? dnd.mod(traitsOf(world, e).abilities.fue) : dnd.mod(dnd.eff(Actor.stats[e], 'fue')));
 const dexMod = (world, e) => (hasComponent(world, e, Creature) ? dnd.mod(traitsOf(world, e).abilities.des) : dnd.mod(dnd.eff(Actor.stats[e], 'des')));
@@ -568,6 +574,8 @@ const refOf = (world, e) => (hasComponent(world, e, Creature) ? traitsOf(world, 
 // ¿Puede eid pisar (x, y)? Los peces (acuatico), solo el agua de su `waters`. Lo transitable, todos. El agua: las criaturas que nadan y los jugadores (con tirada).
 // Los árboles: las criaturas que trepan y los jugadores (con tirada). Los fantasmas, solo lo transitable.
 export function canEnter(world, eid, x, y) {
+  // Preso (ciudad, fase 4): solo dentro de las celdas.
+  if (hasComponent(world, eid, Jailed) && !cellSet(world).has(key(x, y))) return false;
   // Atada con una correa (mascotas, fase 2): no se aleja más de TIE_R de donde se la ató.
   if (hasComponent(world, eid, Creature) && Creature.order[eid] === 'atar'
     && Math.max(Math.abs(x - Creature.homeX[eid]), Math.abs(y - Creature.homeY[eid])) > TIE_R) return false;
@@ -577,10 +585,14 @@ export function canEnter(world, eid, x, y) {
   const fish = traitsOf(world, eid);
   if (fish && hasTrait(fish, 'acuatico')) return fish.waters.includes(tileAt(x, y)); // peces: solo su agua
   if (isWalkable(x, y)) return true;
+  if (fish?.npc && TILES[tileAt(x, y)]?.door) return true; // la gente de la ciudad abre puertas (tryStep)
   if (hasComponent(world, eid, Ghost)) return false;
   const t = tileAt(x, y), c = traitsOf(world, eid);
   if (WATER[t] !== undefined) return c ? hasTrait(c, 'nadar') : isPlayer(world, eid);
   if (TREES.has(t)) return c ? hasTrait(c, 'trepar') : isPlayer(world, eid);
+  // Muro de piedra (ciudad, fase 4): las criaturas que trepan; un jugador ya subido a un muro anda por encima, y para subir
+  // tiene que pedirlo (handler `climb`: world.climbs guarda la casilla a la que quiere subir).
+  if (WALLS.has(t)) return c ? hasTrait(c, 'trepar') : isPlayer(world, eid) && (WALLS.has(tileAt(Position.x[eid], Position.y[eid])) || world.climbs?.get(eid) === key(x, y));
   return false;
 }
 
@@ -589,9 +601,11 @@ export function canEnter(world, eid, x, y) {
 // o 0 si no avanzó: fallar por SINK_BY o más hunde (estando en el agua) o tira del árbol (1d6).
 function moveCheck(world, eid, nx, ny, now, events) {
   const here = tileAt(Position.x[eid], Position.y[eid]), there = tileAt(nx, ny), under = hasComponent(world, eid, Underwater);
-  const swim = under || WATER[there] !== undefined, climb = !swim && TREES.has(there);
+  const swim = under || WATER[there] !== undefined, climb = !swim && (TREES.has(there) || WALLS.has(there));
+  world.climbs?.delete(eid); // el pedido de trepar vale para un intento
   if (!swim && !climb) return 1;
-  const key = swim ? 'nadar' : 'trepar', dc = swim ? WATER[there] ?? WATER[here] ?? 10 : CLIMB_DC;
+  if (climb && WALLS.has(here) && WALLS.has(there)) return SWIM_SLOW; // ya arriba: andar por el muro no pide tirada
+  const key = swim ? 'nadar' : 'trepar', dc = swim ? WATER[there] ?? WATER[here] ?? 10 : WALLS.has(there) ? WALL_DC : CLIMB_DC;
   const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), key), roll = dnd.d20(), total = roll + bonus;
   trainSkill(world, eid, key, dnd.rollXp(dc - bonus, total >= dc), events);
   if (swim) tire(world, eid, FATIGUE.swim, events); // nadar cansa mucho
@@ -872,8 +886,10 @@ function tryStep(world, eid, dx, dy, now, events) {
   const actor = hasComponent(world, eid, Actor);
   const nx = Position.x[eid] + dx, ny = Position.y[eid] + dy;
   // Puerta cerrada (industria, fase 2): un jugador que choca contra ella la abre (game.js cambia el tile); las criaturas no.
+  // Preso (ciudad, fase 4): empujar la reja o la puerta de la celda es intentar fugarse (una tirada por asalto).
+  if (hasComponent(world, eid, Jailed) && !cellSet().has(key(nx, ny))) return breakOut(world, eid, now, events, nx, ny), false;
   const door = TILES[tileAt(nx, ny)];
-  if (door?.door && !door.walkable && isPlayer(world, eid) && canAct(world, eid) && !hasComponent(world, eid, Prone)
+  if (door?.door && !door.walkable && (isPlayer(world, eid) || traitsOf(world, eid)?.npc) && canAct(world, eid) && !hasComponent(world, eid, Prone)
     && !hasComponent(world, eid, Grappled) && !hasComponent(world, eid, Entangled)) {
     events.push({ type: 'door', a: eid, x: nx, y: ny, into: door.door, private: true }); // sin cerradura: cualquiera la abre
     Actor.nextMove[eid] = now + msPerStep(world, eid);
@@ -1179,6 +1195,40 @@ const BEHAVIOR = [
       return Position.x[c] === x && Position.y[c] === y ? { state: 'anzuelo', mood: '', act: 'stay' } : { state: 'anzuelo', x, y, mood: '', act: 'go' };
     },
   },
+  { // Justicia (ciudad, fase 4): un guardia va por el buscado (world.wanted, por personaje) más cercano dentro de la zona de la
+    // ciudad (inTownArea): lo ejecuta (ataca hasta matarlo, también en el suelo) o lo apresa (act `arrest` al lado). Lo sabe
+    // aunque no lo vea (dieron la voz). Fuera de la zona lo deja ir: sigue buscado y si vuelve, lo persiguen.
+    name: 'justicia',
+    decide(k) {
+      const { world, c, info } = k;
+      if (!info.guard) return null;
+      // Lleva a un preso atado: a la entrada de la celda más cercana; ahí lo encierra (act `lockUp`).
+      const held = world.lassos?.get(c);
+      if (held !== undefined && hasComponent(world, held, Lassoed) && Lassoed.item[held] === null) {
+        const door = townSpots(gameMap.town, 'entrada_celda').sort((p, q) => Math.max(Math.abs(p.x - Position.x[c]), Math.abs(p.y - Position.y[c]))
+          - Math.max(Math.abs(q.x - Position.x[c]), Math.abs(q.y - Position.y[c])))[0];
+        if (!door) return null;
+        return Math.max(Math.abs(door.x - Position.x[c]), Math.abs(door.y - Position.y[c])) <= 1
+          ? { state: 'justicia', target: held, mood: 'alerta', act: 'lockUp' }
+          : { state: 'justicia', target: held, x: door.x, y: door.y, mood: 'alerta', act: 'go', near: 0 };
+      }
+      // Un preso que cumplió (world.releases, lo llena game.js): va a la entrada de su celda y lo suelta (act `release`).
+      const freeIt = () => {
+        const p = nearest(world, c, [...(world.releases?.keys() ?? [])].filter((e) => entityExists(world, e) && hasComponent(world, e, Jailed)));
+        if (p < 0) return null;
+        const door = cellEntrance(Position.x[p], Position.y[p]);
+        return Math.max(Math.abs(door.x - Position.x[c]), Math.abs(door.y - Position.y[c])) <= 1
+          ? { state: 'justicia', target: p, mood: '', act: 'release' } : { state: 'justicia', x: door.x, y: door.y, mood: '', act: 'go', near: 1 };
+      };
+      if (!world.wanted?.size) return freeIt();
+      const t = nearest(world, c, query(world, [Player, Position]).filter((p) => world.wanted.has(Player.charId[p]) && targetable(world, p)
+        && !hasComponent(world, p, Jailed) && !hasComponent(world, p, Lassoed) && inTownArea(Position.x[p], Position.y[p])));
+      if (t < 0) return freeIt();
+      if (world.wanted.get(Player.charId[t]).death) return { state: 'justicia', target: t, mood: 'hostil', act: 'attack' };
+      return dist(c, t) <= 1 ? { state: 'justicia', target: t, mood: 'alerta', act: 'arrest' }
+        : { state: 'justicia', target: t, x: Position.x[t], y: Position.y[t], mood: 'alerta', act: 'go', near: 1 };
+    },
+  },
   { // Huir: de quien la caza, de las personas si es asustadiza, o de quien la hirió si ya no le da el coraje.
     // En manada aguanta más (el coraje se reparte entre los que están).
     name: 'huir',
@@ -1199,6 +1249,15 @@ const BEHAVIOR = [
     decide(k) {
       const a = attacker(k);
       return a < 0 || !FIGHTERS.has(k.info.temper) ? null : { state: 'defender', target: a, mood: 'hostil', act: 'attack' };
+    },
+  },
+  { // Puesto (ciudad, fase 3): un vendedor de la ciudad (`npc`) vuelve a su puesto y se queda ahí atendiendo. Va después de
+    // huir y defenderse: si lo atacan, huye primero y después vuelve.
+    name: 'puesto',
+    decide(k) {
+      const { c } = k;
+      if (!k.info.vendor) return null;
+      return homeDist(c, c) ? { state: 'puesto', x: Creature.homeX[c], y: Creature.homeY[c], mood: '', act: 'go' } : { state: 'puesto', mood: '', act: 'stay' };
     },
   },
   { // Arreado (mascotas, fase 2): si su dueño arrea (Herding) y la última tirada salió, se aleja de él (salvo atada o atacando)
@@ -1440,13 +1499,13 @@ function lassoOn(world, a, b, { dc, grip, item }, now, events) {
 // Suelta al enlazado b (why: 'escaped' se soltó, 'released' lo soltó su dueño, otro = se cortó). El lazo sigue en la mano.
 export function freeLasso(world, b, events, why = '') {
   if (!hasComponent(world, b, Lassoed)) return;
-  const a = Lassoed.by[b];
+  const a = Lassoed.by[b], cuffs = Lassoed.item[b] === null; // grilletes de un guardia (ciudad, fase 4)
   removeComponent(world, b, Lassoed);
   if (world.lassos?.get(a) === b) world.lassos.delete(a);
   world.dirty.add(b);
   world.dirtySelf.add(b);
   if (entityExists(world, a)) world.dirtySelf.add(a);
-  if (why) events.push({ type: 'lassoFree', a: b, b: a, aName: label(world, b), bName: entityExists(world, a) ? label(world, a) : '', why });
+  if (why) events.push({ type: 'lassoFree', a: b, b: a, aName: label(world, b), bName: entityExists(world, a) ? label(world, a) : '', why, cuffs });
 }
 
 // Arrastrar al enlazado t un paso hacia (nx, ny), adonde va su dueño a: d20 + presa de a contra d20 + presa de t. Entrena Cuerpo a
@@ -1480,7 +1539,8 @@ export function lassoSystem(world, now) {
   const events = [];
   for (const [a, b] of [...(world.lassos ?? [])]) {
     if (!hasComponent(world, b, Lassoed)) { world.lassos.delete(a); continue; }
-    const holds = entityExists(world, a) && canAct(world, a) && Inventory.items[a]?.some((i) => i.id === Lassoed.item[b]) && dist(a, b) <= LASSO_R + 2;
+    // Los grilletes del guardia (item null, ciudad fase 4) no son un objeto del inventario.
+    const holds = entityExists(world, a) && canAct(world, a) && (Lassoed.item[b] === null || Inventory.items[a]?.some((i) => i.id === Lassoed.item[b])) && dist(a, b) <= LASSO_R + 2;
     if (!holds) { freeLasso(world, b, events, 'lost'); continue; }
     if (now < Lassoed.next[b]) continue;
     Lassoed.next[b] = now + LASSO_ESCAPE * dnd.ROUND_MS;
@@ -1552,8 +1612,26 @@ function act(world, c, d, now, events, seen = []) {
         AttackIntent.target[c] = t;
       } else if (!moving) {
         removeComponent(world, c, AttackIntent);
-        step(world, c, Math.sign(Position.x[t] - Position.x[c]), Math.sign(Position.y[t] - Position.y[c]));
+        if (!npcStep(world, c, Position.x[t], Position.y[t], 1)) step(world, c, Math.sign(Position.x[t] - Position.x[c]), Math.sign(Position.y[t] - Position.y[c]));
       }
+      break;
+    case 'arrest': // ciudad, fase 4: el guardia intenta agarrar al buscado (presa enfrentada, una por asalto) y ponerle grilletes
+      if (dist(c, t) > 1 || now < Actor.nextAttack[c]) break;
+      Actor.nextAttack[c] = now + dnd.ROUND_MS;
+      {
+        const mine = dnd.d20() + grappleBonus(world, c), theirs = dnd.d20() + grappleBonus(world, t), ok = mine > theirs;
+        events.push({ type: 'arrestTry', a: c, b: t, aName: label(world, c), bName: label(world, t), ok, mine, theirs, at: [Position.x[t], Position.y[t]] });
+        if (ok) {
+          lassoOn(world, c, t, { dc: CUFFS_DC, grip: 0, item: null }, now, events);
+          for (const C of [CombatMode, AttackIntent, Running, Sneaking, Hidden, Travel]) removeComponent(world, t, C);
+        }
+      }
+      break;
+    case 'lockUp': // ciudad, fase 4: en la entrada de la celda, lo encierra (game.js: jail)
+      events.push({ type: 'arrest', a: c, b: t, aName: label(world, c), bName: label(world, t) });
+      break;
+    case 'release': // ciudad, fase 4: cumplió la condena; el guardia abre la celda y le devuelve sus cosas (game.js: releaseJail)
+      events.push({ type: 'release', a: c, b: t, aName: label(world, c), bName: label(world, t) });
       break;
     case 'flee':
       removeComponent(world, c, AttackIntent);
@@ -1564,7 +1642,7 @@ function act(world, c, d, now, events, seen = []) {
       }
       break;
     case 'go':
-      if (!moving) step(world, c, Math.sign(d.x - Position.x[c]), Math.sign(d.y - Position.y[c]));
+      if (!moving && !npcStep(world, c, d.x, d.y, d.near ?? 0)) step(world, c, Math.sign(d.x - Position.x[c]), Math.sign(d.y - Position.y[c]));
       break;
     case 'eat': {
       const r = eatFromPile(world, t, CREATURES[Creature.kind[c]].diet);
@@ -1699,6 +1777,72 @@ function chase(world, c) {
 }
 
 // Paso codicioso hacia (dx, dy); si está bloqueado prueba las direcciones vecinas. false si no pudo.
+// La gente de la ciudad (`npc`: vendedores y guardias) camina con A* (findPath) en vez del paso codicioso: rodea edificios
+// y abre puertas. Hasta quedar a `near` casillas de (tx, ty). false si no es npc o no hay camino (entonces, paso codicioso).
+// El camino se guarda (world.npcPaths) y se sigue mientras el destino no se mueva más de 3 casillas y el próximo paso esté libre:
+// así un guardia vuelve de lejos rodeando el foso hasta el puente sin recalcular cada vez.
+function npcStep(world, c, tx, ty, near) {
+  if (!traitsOf(world, c)?.npc) return false;
+  const x = Position.x[c], y = Position.y[c], ok = (px, py) => canEnter(world, c, px, py) && !isOccupied(world, px, py);
+  world.npcPaths ??= new Map();
+  let p = world.npcPaths.get(c);
+  const keep = p && p.near === near && Math.max(Math.abs(p.tx - tx), Math.abs(p.ty - ty)) <= 3 && p.x === x && p.y === y
+    && p.path.length && ok(x + p.path[0][0], y + p.path[0][1]);
+  if (!keep) {
+    const path = findPath({ x, y }, { x: tx, y: ty }, [near, near], ok, 8000);
+    if (!path?.length) { world.npcPaths.delete(c); return false; }
+    world.npcPaths.set(c, p = { tx, ty, near, path });
+  }
+  const [dx, dy] = p.path.shift();
+  [p.x, p.y] = [x + dx, y + dy]; // dónde debería estar al próximo paso (si no, recalcula)
+  enqueueMove(world, c, dx, dy);
+  return true;
+}
+
+// Fugarse de la celda (ciudad, fase 4): d20 + lo mejor entre Des y Fue contra JAIL_DC, una vez por asalto. Al salir, lo buscan
+// por fuga (game.js, evento jailBreak).
+// Si la puerta de la celda está abierta (el guardia sacó a otro preso), sale sin tirada: también es fuga.
+function breakOut(world, eid, now, events, nx, ny) {
+  const open = TILES[tileAt(nx, ny)]?.door && TILES[tileAt(nx, ny)].walkable;
+  if (open) {
+    removeComponent(world, eid, Jailed);
+    delete Actor.stats[eid].jailUntil;
+    world.dirty.add(eid);
+    world.dirtySelf.add(eid);
+    events.push({ type: 'jailBreak', a: eid, aName: label(world, eid), ok: true, open: true });
+    return;
+  }
+  if (now < (Jailed.next[eid] ?? 0)) return;
+  Jailed.next[eid] = now + dnd.ROUND_MS;
+  const bonus = Math.max(dexMod(world, eid), strMod(world, eid)), roll = dnd.d20(), ok = roll + bonus >= JAIL_DC;
+  tire(world, eid, FATIGUE.drag, events);
+  if (ok) {
+    removeComponent(world, eid, Jailed);
+    delete Actor.stats[eid].jailUntil;
+    world.dirty.add(eid);
+    world.dirtySelf.add(eid);
+  }
+  events.push({ type: 'jailBreak', a: eid, aName: label(world, eid), ok, roll, bonus, dc: JAIL_DC, private: !ok });
+}
+
+// ---------- Ciudad, fase 4: cárcel y zona de la guardia ----------
+// Casillas de las celdas (puntos `celda` del plano), cacheadas por ciudad.
+let cells = null;
+function cellSet() {
+  if (!cells || cells.town !== gameMap.town) cells = { town: gameMap.town, set: new Set(townSpots(gameMap.town, 'celda').map((p) => key(p.x, p.y))) };
+  return cells.set;
+}
+// La entrada (punto `entrada_celda`) más cercana a (x, y); la puerta de esa celda es la casilla de arriba.
+export function cellEntrance(x, y) {
+  return townSpots(gameMap.town, 'entrada_celda').sort((p, q) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) - Math.max(Math.abs(q.x - x), Math.abs(q.y - y)))[0];
+}
+// Zona donde la guardia persigue: la ciudad y GUARD_ZONE casillas alrededor.
+export const GUARD_ZONE = 20;
+export const inTownArea = (x, y) => {
+  const t = gameMap.town;
+  return !!t && x >= t.x - GUARD_ZONE && y >= t.y - GUARD_ZONE && x < t.x + TOWN_W + GUARD_ZONE && y < t.y + TOWN_H + GUARD_ZONE;
+};
+
 function step(world, eid, dx, dy) {
   const cands = [[dx, dy], [dx, 0], [0, dy]];
   if (!dx) cands.push([1, dy], [-1, dy]);
@@ -1742,7 +1886,7 @@ const SPAWN_GROUPS = [
 // nada solo. Devuelve las criaturas a borrar.
 export function faunaSystem(world, now, pop) {
   // Las mascotas (con dueño) no desaparecen lejos de los jugadores ni ocupan el cupo de la fauna.
-  const players = query(world, [Player, Position]), creatures = query(world, [Creature, Position]).filter((c) => !Creature.owner[c]), gone = [];
+  const players = query(world, [Player, Position]), creatures = query(world, [Creature, Position]).filter((c) => !Creature.owner[c] && !CREATURES[Creature.kind[c]].npc), gone = []; // ni mascotas ni vendedores de la ciudad
   for (const c of creatures) {
     if (players.some((p) => dist(c, p) <= DESPAWN_R) || nearFeederTile(world, c)) Creature.awayFrom[c] = 0; // ganado de corral: no se va
     else if (!Creature.awayFrom[c]) Creature.awayFrom[c] = now;
@@ -2049,11 +2193,12 @@ export function stealthSystem(world, now) {
 // Robo de a a b (jugadores adyacentes): Robar contra CD 20 se lleva un objeto no equipado al azar.
 // La víctima tira Avistar contra la tirada del ladrón: si la iguala, se da cuenta y el ladrón queda a la
 // vista. Gasta el asalto. No mueve el objeto: devuelve { events, item } y game.js lo pasa de inventario.
-export function steal(world, a, b, now) {
+// from = de dónde se roba: el inventario de b o, si b es un vendedor de la ciudad (fase 4), lo de su cofre.
+export function steal(world, a, b, now, from = Inventory.items[b]) {
   const events = [];
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
   const bonus = skill(world, a, 'juego_de_manos'), roll = dnd.d20() + bonus;
-  const loot = Inventory.items[b].filter((i) => !i.equipped);
+  const loot = from.filter((i) => !i.equipped);
   const ok = roll >= 20;
   const item = ok && loot.length ? loot[Math.floor(Math.random() * loot.length)] : null;
   const noticed = dnd.d20() + skill(world, b, 'avistar') >= roll;
@@ -2072,7 +2217,9 @@ export function steal(world, a, b, now) {
 // Lo construido por otro (world.builds) no se desmonta: se demuele por ciclos (Demolición, rules/structures.js).
 // ¿Lo construido en (x, y) es de los suyos para eid? Sí si no tiene dueño o si es de su cuenta. Única puerta de la
 // pertenencia: cuando haya facciones o ciudades, se suman acá (estructuras, fase 2).
+// Lo de la ciudad de arranque (inTown) no es de nadie: no se desmonta, solo se asedia (hoja de ruta de la ciudad).
 export function isMine(world, eid, x, y) {
+  if (inTown(x, y)) return false;
   const owner = world.builds.get(key(x, y));
   return owner === undefined || (eid >= 0 && hasComponent(world, eid, Player) && Player.userId[eid] === owner);
 }
@@ -2081,6 +2228,7 @@ export function workOf(world, x, y, eid = -1) {
   const pile = pileAt(world, x, y), corpse = pile === undefined ? null : Pile.items[pile].find((i) => ITEMS[i.base].cat === 'cadaver');
   if (!corpse) {
     const w = TILES[tileAt(x, y)]?.work;
+    if (inTown(x, y) && !w?.built) return undefined; // en la ciudad no se tala, siega ni pica: solo se asedia lo construido
     if (!w?.built || isMine(world, eid, x, y)) return w;
     return { skill: 'demolicion', verb: 'demoler', dc: STRUCT[w.built].dc, ms: DEMOLISH_MS, built: w.built, siege: true,
       hp: maxHp(TILES[tileAt(x, y)]), into: w.built === 'piedra' ? '%' : 'x' };
@@ -2989,10 +3137,10 @@ export function nearRest(x, y) {
   return false;
 }
 
-// ¿Hay una fogata encendida (tile F) a ≤ REST_R casillas de (x, y)? (cocinar)
+// ¿Hay fuego encendido (tile con `fire`: fogata F u hogar de la ciudad) a ≤ REST_R casillas de (x, y)? (cocinar)
 export function nearFire(x, y) {
   for (let dy = -REST_R; dy <= REST_R; dy++) {
-    for (let dx = -REST_R; dx <= REST_R; dx++) if (tileAt(x + dx, y + dy) === 'F') return true;
+    for (let dx = -REST_R; dx <= REST_R; dx++) if (TILES[tileAt(x + dx, y + dy)]?.fire) return true;
   }
   return false;
 }
@@ -3063,6 +3211,7 @@ function craftCheck(world, eid, r, x, y) {
   if (r.fire && !nearFire(px, py)) return `Necesitas una fogata encendida a ${REST_R} casillas o menos para ${r.name.toLowerCase()}.`;
   if (r.station && !stationNear(px, py, r.station)) return `Necesitas estar junto a: ${r.station.map((id) => TILES[id].name).join(' o ')}.`;
   if (r.place) {
+    if (inTown(x, y)) return 'Dentro de la ciudad no se construye.';
     const t = tileAt(x, y);
     const ok = r.on ? r.on.includes(t) && !isOccupied(world, x, y)
       : (isWalkable(x, y) || t === 'e') && !isOccupied(world, x, y) && pileAt(world, x, y) === undefined;

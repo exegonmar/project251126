@@ -38,6 +38,8 @@ export const FATIGUE = {
   herd: 0.3,         // +0,3 por asalto arreando con rebaño cerca
   ride: 0.1,         // a la montura: +0,1 por paso con jinete (+1 por asalto si galopa: run)
   produce: 0.3,      // +0,3 por ordeñar, esquilar o desplumar
+  trade: 0.1,        // +0,1 por compra a un vendedor (ciudad, fase 3)
+  shout: 0.2,        // +0,2 por pedir auxilio a gritos (ciudad, fase 4)
   drag: 0.5,         // +0,5 por tirón arrastrando a un animal enlazado
   fishSecs: 10,      // +1 por cada 10 s con el anzuelo en el agua (pescar es tranquilo)
   attack: 1,         // +1 por ataque hecho

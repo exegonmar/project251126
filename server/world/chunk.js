@@ -2,6 +2,7 @@
 // Función pura: el mismo mundo y el mismo (cx, cy) dan siempre los mismos bytes (código ASCII del id del tile).
 import { hash2, fbm } from './noise.js';
 import { B, CHUNK, ZONE, isPeak } from './generate.js';
+import { townTile, TOWN_W, TOWN_H } from './town.js';
 
 const GORGE = 3; // metros de paso a cada lado de un río que cruza montañas
 const WARP = 32; // amplitud del domain warp de los bordes entre biomas (m)
@@ -19,6 +20,7 @@ export const LOOK = new Map([
 const VEINS = [
   ['J', 9700, 4, null, 0.83],  // gemas: solo en las cumbres, muy raras
   ['G', 9600, 5, 0.84, 0.80],  // oro: raro, más en las cumbres
+  ['^', 9650, 6, 0.81, 0.80],  // plata (ciudad, fase 2): entre el oro y el hierro
   ['I', 9500, 7, 0.76, 0.78],  // hierro
   ['d', 9400, 7, 0.77, 0.80],  // cobre
   ['k', 9800, 9, 0.72, 0.78],  // carbón: el más común, menos en la cumbre
@@ -79,7 +81,7 @@ export function indexFeatures({ rivers, fords }) {
   return { segs, fords: fordIdx };
 }
 
-// ctx = { seed, macro, mw, mh, segs, fords, volcanoes } (ver map.js).
+// ctx = { seed, macro, mw, mh, segs, fords, volcanoes, town } (ver map.js). La ciudad (world/town.js) pisa todo lo demás.
 export function generateChunk(ctx, cx, cy) {
   const { seed, macro, mw, mh, volcanoes } = ctx;
   const segs = ctx.segs.get(key(cx, cy)) ?? [];
@@ -90,6 +92,8 @@ export function generateChunk(ctx, cx, cy) {
     const [vx, vy, r] = volcanoes.slice(k, k + 3);
     if (vx + r >= x0 && vx - r < x0 + CHUNK && vy + r >= y0 && vy - r < y0 + CHUNK) vols.push([vx, vy, r]);
   }
+  const t0 = ctx.town;
+  const town = t0 && t0.x < x0 + CHUNK && t0.x + TOWN_W > x0 && t0.y < y0 + CHUNK && t0.y + TOWN_H > y0 ? t0 : null;
 
   const out = new Uint8Array(CHUNK * CHUNK);
   for (let ly = 0; ly < CHUNK; ly++) {
@@ -125,6 +129,7 @@ export function generateChunk(ctx, cx, cy) {
 
       if (t === 'm' || t === 'K') t = vein(t, x, y, seed);
       if (vols.some(([vx, vy, r]) => (px - vx) ** 2 + (py - vy) ** 2 <= r * r)) t = 'L';
+      if (town) t = townTile(town, x, y) ?? t;
       out[ly * CHUNK + lx] = t.charCodeAt(0);
     }
   }

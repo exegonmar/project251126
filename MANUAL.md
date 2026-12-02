@@ -9,6 +9,11 @@ Un mundo enorme en ASCII que se juega en el navegador, con otros jugadores, en t
 - **Cuenta**: arriba a la derecha te registras o entras con tu usuario y contraseña. **Una cuenta tiene una sola sesión**: si entras desde otro navegador o ventana (también una privada), la sesión anterior se cierra y quien estuviera jugando con ella sale del mundo ("Sesión iniciada en otro lugar"). Tu usuario no lo ve nadie: en el juego se ve el nombre del personaje.
 - **Personajes**: una cuenta puede tener **hasta 5 personajes**, cada uno con su **nombre** (único en el servidor), su hoja, su inventario y su lugar en el mundo. En la página de personajes eliges con cuál jugar (letra o `Enter`; cursor con flechas, numpad o `Ctrl+j`/`Ctrl+k`), creas uno nuevo (`n`: nombre y **cómo quieres empezar**: guerrero, arquero, pícaro, asesino, leñador, minero, cazador, pescador, reciario…; se tiran tus características, ver §3, y recibes el equipo de ese comienzo ya puesto; no es una clase: después entrenas lo que quieras) o borras uno (`D`, pide confirmar con `s`; se pierde con todo lo que lleva, y no se puede borrar mientras juega). Un personaje de una versión anterior del juego aparece "a recrear": eliges de nuevo su comienzo (pierde lo que llevaba). Solo un personaje de la cuenta juega a la vez. Lo que **construyes** es de tu cuenta: cualquiera de tus personajes lo desmonta y abre.
 - **Cambiar de personaje**: en el juego, el enlace **Cambiar personaje** (arriba a la derecha) vuelve a la lista; tu personaje sale del mundo donde estaba.
+- **La ciudad**: todo personaje nuevo aparece en la **ciudad de arranque**, en la calle de su portón. La rodea un **foso** (se cruza por el puente del portón, al sur, o nadando) y una muralla; adentro, calles anchas, una **plaza** central con robles, flores, bancos, una fuente y el puesto de un buhonero, y talleres con sus estaciones para trabajar sin construir nada: **herrería** (hornos y fraguas), **carpintería** (mesas de carpintero y bancos de sierra), **cantería y curtiembre** (bancos de cantero, tinas y carboneras), una plaza, la **casa de la guardia** junto al portón (con celdas) y la **taberna**, con mesas, sillas, camas y un **hogar** que nunca se apaga (se descansa y se cocina a su lado). **Vendedores**: en la taberna, la herrería, la carpintería, la curtiembre y la plaza hay un vendedor (un `@` de color). Míralo (`x`) y `Enter` → **comerciar** (si está lejos, vas solo): se abre su tienda, con lo que vende a la izquierda y la ficha y el precio a la derecha; `Enter` compra 1 y `+` compra 5. Venden **lo que tienen en su cofre**, al lado del puesto, y la ciudad se lo repone una vez por día de juego (2 de cada cosa, 10 platos en la taberna). Solo lo básico: herramientas de oficio de iniciación, armas y armaduras sencillas (daga, lanza, arco rústico, armadura acolchada o de cuero) y, en la taberna, comida asada. Cobran el **doble** del precio de referencia (D&D), así que comprarle a otro jugador suele salir más barato. **También te compran** (en su tienda, `Tab` → vender): lo de su oficio —el herrero lo que forja un herrero, el carpintero lo de carpintería y los arcos y flechas, el curtidor lo de cuero, el tabernero comida, el buhonero un poco de todo— y lo que ellos venden, a la **mitad** del precio de referencia. Pagan con **su propia bolsa**, que está en monedas en su cofre: arrancan con 50 po y no se les repone, solo crece con lo que les compran; si se les acaba, no compran más. Lo que les vendes va a su cofre y lo revenden. Lo equipado no se vende. Son artesanos veteranos: aguantan bastantes golpes (unos 27 PG). Si atacas a un vendedor huye; si muere, aparece otro al día siguiente. **La guardia**: dos guardias (`@` azul) patrullan la ciudad desde la calle del portón. Son guerreros veteranos (unos 127 PG, CA 21, espada larga +21): casi nadie puede con ellos, pero no son invencibles; si mueren, al día siguiente hay otros. Si **ven** un crimen, o la víctima es un vendedor que lo ve y grita «¡Guardia!», o la víctima eres tú y pides **auxilio** (`a`) en el minuto siguiente, el culpable pasa a **buscado** (parpadea con un `!`) y van por él a cualquier parte de la ciudad y sus alrededores (hasta unas 20 casillas fuera de la muralla; más lejos lo dejan ir, pero sigue buscado si vuelve):
+- **Robo** (robarle a alguien, robarle a un vendedor —de su cofre—, sacar de un cofre ajeno) y **agresión** (atacar a alguien, a la mascota de otro o a un vendedor o guardia): el guardia te alcanza e **intenta agarrarte** (presa contra presa, una vez por asalto: puedes zafarte). Si te agarra te pone **grilletes**: no puedes usar las manos ni pelear, te **lleva a rastras** hasta la casa de la guardia (cada paso es un tirón de fuerza) y, cada pocos asaltos, intentas soltarte (casi imposible). En la celda te **encierra** un día de juego (5 min), te quita lo robado que lleves para devolvérselo a su dueño y te **confisca las armas, la munición y las herramientas** (las guarda en el cofre de depósito de la casa de la guardia: así no puedes romper la puerta). Al **cumplir**, un guardia viene, abre la celda y te devuelve lo confiscado; sal antes de que la cierre. Mientras la puerta está abierta, otro preso de tu celda puede salir corriendo: es una fuga y los guardias van por él. **Fugarte**: empuja la reja o la puerta de hierro de tu celda; tiras Destreza o Fuerza contra 25, una vez por asalto, y si sale te buscan por **fuga**. Si sales del juego, al volver sigues preso hasta cumplir. Al cumplir quedas libre en la calle del portón.
+- **Asesinato** (matar a alguien o a un vendedor) y **vandalismo** (asediar la ciudad o lo construido por otro): **pena de muerte en el acto**. Lo que llevabas no queda en el suelo: lo **confisca la guardia** y lo vende el **alguacil** en el garito de la casa de la guardia.
+- No es crimen defenderte de quien te atacó hace poco ni atacar a alguien que la guardia ya busca.
+Lo de la ciudad no es de nadie: no se desmonta, dentro de la muralla no se puede construir y sus árboles y su hierba no se talan ni se siegan. Se puede dañar, pero cada día de juego se repara sola.
 - **Pantalla**: el mapa ocupa casi todo; a la derecha está el **chat y registro**, donde también aparece todo lo que pasa en combate, con colores según el tipo de mensaje.
 - **Lo que ves**: solo ves lo que está en tu campo de visión (unos 20 m). Lo que ya viste y ahora no ves queda dibujado en gris. Montañas, árboles, rocas, juncos y muros tapan la vista. Tú eres `@`.
 - **Barra de estado**: tu nombre, PG (verde, amarillo o rojo según cuánto te queda), nivel, y avisos: `[COMBATE]` si el modo combate está activo, `[EN EL SUELO]` si caíste, `[FANTASMA]` si moriste, `[FATIGADO n]`/`[EXHAUSTO n]` según tu agotamiento y `[CARGA MEDIA]`/`[CARGA PESADA]` con el peso que llevas; mientras trabajas, `[TALANDO n s]`, `[PICANDO n s]`, `[INSPECCIONANDO n s]`… con la cuenta atrás.
@@ -33,6 +38,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `R` | **correr** / dejar de correr (no se puede fatigado) |
 | `s` | activar o desactivar el **sigilo** |
 | `r` | robar a quien tengas al lado (pide la dirección) |
+| `a` | **pedir auxilio** a la guardia: si alguien te robó o te atacó hace poco cerca de la ciudad, la guardia va por él |
 | `x` | **mirar**: a la derecha, la lista de lo que ves (animales, gente, cosas en el suelo); un cursor que mueves con las direcciones te describe cada casilla, y **`Enter` te ofrece lo que puedes hacer ahí**, aunque esté lejos: tu personaje va solo y lo hace (§5, Mirar) |
 | `X` | **leer la zona**: en qué bioma estás, qué agua hay cerca y, si sabes leerla, qué animales abundan y qué carnada hay aquí |
 | `p` | **pescar**: con una caña, eliges la carnada y apuntas el anzuelo al agua (§5, Pesca) |
@@ -112,7 +118,7 @@ Al crear el personaje eliges un punto de partida. Se tiran 6 veces 4 dados de 6 
 | Flechero | Inteligencia, Destreza, Sabiduría, Constitución, Fuerza, Carisma | arco corto, 20 flechas de hierro, cuchillo de cazador, 10 plumas, armadura de cuero | Flechero |
 | Pastor | Carisma, Sabiduría, Constitución, Destreza, Fuerza, Inteligencia | 8 manojos de forraje, cuchillo de cazador, jabalina, armadura de cuero | Trato con animales |
 
-Todos empiezan además con **Armadura 1**. El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero, el cuchillo de cazador con el cazador y la caña con el pescador (la daga del pícaro, el asesino y el arquero también despieza, peor). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
+Todos empiezan además con **Armadura 1** y una **bolsa de 5 po**: 2 monedas de oro, 20 de plata y 100 de cobre (ver §7, Monedas). El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero, el cuchillo de cazador con el cazador y la caña con el pescador (la daga del pícaro, el asesino y el arquero también despieza, peor). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
 
 El registro te muestra la tirada. **Las características no suben con el uso**: en los niveles 4, 8, 12, 16 y 20 ganas 1 punto que repartes tú (en la hoja, `+`).
 
@@ -147,7 +153,7 @@ Tu título dice **quién eres según tus habilidades**, y sube a medida que te v
 - Sin rangos en ninguna habilidad principal, el título sale de tu característica más alta y cambia cada 5 niveles (por ejemplo, con Fuerza: Camorrista, Combatiente, Azote del campo, Coloso, Leyenda de acero).
 
 ### Hoja de personaje (`@`)
-Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa, velocidad, percepción, salvaciones, características, habilidades (rango, bono y avance), dotes y competencias.
+Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa, velocidad, percepción, salvaciones, características, habilidades (rango, bono y avance) y dotes. Las competencias de armadura y escudo no se muestran: salen solas de tus rangos de Armadura y Escudo (ver §5).
 - Flechas, numpad `8`/`2` o `Ctrl+j`/`Ctrl+k`: elegir una habilidad. **`L`**: bloquearla o desbloquearla (ver §5).
 - **`+`**: gastar un punto de característica, si tienes.
 
@@ -394,9 +400,12 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 |---|---|---|---|
 | Cobre | 2 minerales de cobre + 1 carbón | — | 10 |
 | Hierro | 2 minerales de hierro + 2 carbones | — | 13 |
+| Plata | 2 minerales de plata + 1 carbón | Herrero 1 | 12 |
 | Oro | 2 minerales de oro + 1 carbón | Herrero 2 | 14 |
 | **Acero** | 1 barra de hierro + 2 carbones | Herrero 4 | 16 |
 
+- **Monedas** (ver §7): en la fragua con martillo, **1 barra se acuña en 50 monedas** de su metal (cobre sin rango, CD 10; plata Herrero 1, CD 12; oro Herrero 2, CD 14; si falla no pierdes la barra). En el horno, **50 monedas + 1 carbón se funden** de vuelta en una barra (CD 8). Pestañas *Monedas* y *Fundir* de `C`.
+- **Fundir lo forjado** (horno + 1 carbón, CD 8, pestaña *Fundir*): toda arma, herramienta, armadura, escudo o puerta de metal hecha en la fragua, y las joyas sin gema, se funden y **devuelven las barras de su receta** (una espada larga, 3 barras de hierro; la de acero, 3 de acero). Los mangos, correas y cuero se queman. Se funde primero lo que no tienes equipado.
 - **Forjar** (junto a la fragua): herramientas (martillo, cincel, serrucho, cuchillo de cazador, hachuela, picos), armas (daga, maza ligera, lanza, tridente, hacha de batalla, espadas, espadón), escudos de hierro y armaduras de metal (camisote, cota de mallas, armadura de bandas). Cada cosa pide **barras de hierro** y, según qué, **mangos de roble** (del carpintero), **tablas de roble**, **correas** o **cuero curtido** (del curtidor). Las mejores piden más rango (la armadura de bandas, Herrero 7). El menú `C` te dice qué pide cada una.
 - **Acero = obra maestra**: cada pieza se puede forjar también **de acero** (barras de acero, 3 rangos más y más difícil). Las **armas de acero dan +1 al ataque**, las **armaduras y escudos de acero penalizan 1 menos** y las **herramientas de acero dan +2** a su oficio.
 - **Cuero tachonado**: una armadura de cuero + 1 barra de hierro (Herrero 2).
@@ -553,6 +562,13 @@ Ya no son competencias aparte: son dos **habilidades**, **Armadura** y **Escudo*
 - Disparar o arrojar comparte el asalto con el cuerpo a cuerpo: un ataque cada 1,5 s.
 - Con un arco o una ballesta en las manos, si chocas contra alguien en modo combate peleas a puñetazos.
 
+### Trueque con otros jugadores
+Míralo (`x`) y `Enter` → **comerciar (trueque)** (si está lejos, vas hasta él). Se abre a los dos la misma ventana: a la izquierda tu inventario y a la derecha **tu oferta** y **la suya**, cada una con lo que vale (el precio de referencia; las monedas, su valor) y si ya aceptó.
+- Elige un objeto (letra o flechas) y `Espacio` ofrece 1 más, `+` 10 más, `-` 1 menos, `*` todo, `0` lo saca de la oferta. Las monedas se ofrecen igual. Lo equipado no se puede ofrecer.
+- `=` **iguala**: agrega de tus monedas lo que le falta a tu oferta para valer lo mismo que la suya.
+- `Enter` **acepta** (otra vez, retira la aceptación). Cualquier cambio de cualquiera de los dos borra las dos aceptaciones. Cuando aceptan los dos, el intercambio se hace de una vez (si a alguno no le cabe o no puede cargarlo, avisa y no se hace). Aceptar sin pedir nada es **regalar**.
+- `Esc` cancela el trueque para los dos; también se cancela si se alejan, si alguno cae o sale del juego.
+
 ### Sigilo y robo
 - **Sigilo** (`s`): vas a media velocidad e intentas ocultarte. La barra de estado muestra `[SIGILO]`, `[OCULTO]` cuando nadie te ve o `[OCULTO · te ven N]` si alguien te tiene localizado.
 - **Quien ya te estaba mirando te sigue viendo**: para esconderte de alguien tienes que salir de su vista (detrás de una columna, de árboles, de juncos) y volver a entrar sin que te descubra.
@@ -575,6 +591,7 @@ Ya no son competencias aparte: son dos **habilidades**, **Armadura** y **Escudo*
   - Si **fallas por 5 o más estando en el agua, te hundes**: aguantas la respiración el doble de tu Constitución en asaltos. Después, cada asalto tiras Constitución y, si fallas, **te ahogas** (pierdes PG). Para salir, muévete: un paso con éxito te devuelve a la superficie.
   - La armadura pesa el doble al nadar, y cargar más que una carga ligera también resta. **Nadar cansa mucho.**
   - Nadando no puedes atacar, trabajar ni usar objetos.
+- **Trepar muros de piedra** (cualquiera: la muralla de la ciudad o los que construyen los jugadores): mirar (`x`) → `Enter` → *trepar el muro*. Es **muy difícil** (Trepar + Fuerza contra **28**) y si fallas por 5 o más te caes (1d6). Arriba andas por encima del muro sin tirar más, y bajas a cualquier casilla libre. Chocar contra una pared no te hace trepar. Las aves, que trepan, pasan por encima de los muros.
 - **Trepar**: camina hacia un árbol y tiras Trepar + Fuerza contra 15. Arriba ves desde ahí, y los animales que no trepan no pueden alcanzarte (la víbora y la rata sí). Si fallas por 5 o más, te caes (1d6). Para bajar, camina a una casilla libre.
 
 ### Venenos y enfermedades
@@ -640,13 +657,19 @@ La munición viene en pilas (`20 flechas de hierro`) y por material: madera, pie
 | Escudo ligero de madera | escudo | +1 | — | −1 | — |
 | Escudo pesado de madera | escudo | +2 | — | −2 | — |
 
+### Monedas
+Hay monedas de **cobre** (pc), **plata** (pp) y **oro** (po): **1 po = 10 pp = 100 pc**. 50 monedas pesan 1 lb. El inventario dice arriba cuánto llevas en la bolsa (`bolsa 4 po 5 pp`), y la ficha de cada objeto, su **coste** en monedas.
+- Las monedas **no salen de la nada**: se **acuñan** de barras en la fragua (50 por barra) y se **funden** de vuelta en el horno (ver Herrería). Quien acuña gasta mineral, carbón y su tiempo de herrero; quien quiere barras puede fundir monedas o armas viejas.
+- Todo personaje empieza con una bolsa de 5 po.
+- **Todo tiene un valor** (en su ficha, *coste*): lo de D&D y, lo que no está ahí (materiales, minerales, gemas en bruto, comida, cadáveres, carnada), un precio parecido de los bienes de comercio. Una barra vale lo mismo que las 50 monedas que salen de ella; un mineral, un tercio de su barra. Es lo que cuenta en el trueque y lo que usan los vendedores.
+
 ### Materiales
 | Material | Peso | Se obtiene |
 |---|---|---|
 | Tronco de pino | 10 lb | talando coníferas; también ramas caídas del suelo |
 | Tronco de roble / de acacia | 12 / 10 lb | talando robles / acacias (madera dura) |
 | Carbón | 1 lb | vetas de carbón o la carbonera |
-| Mineral de cobre / hierro / oro | 5 lb | vetas de las montañas |
+| Mineral de cobre / hierro / plata / oro | 5 lb | vetas de las montañas |
 | Granate, esmeralda, diamante (en bruto) | 0,1 lb | vena de gemas (cumbres) |
 | Cuero curtido | 2 lb | curtiendo pieles junto a una tina |
 | Correa | 0,5 lb | cortando cuero curtido |
@@ -776,7 +799,7 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 ## 9. Comandos y arena de pruebas
 Los **jugadores** tienen `/ayuda` y `/estado` (integridad de lo construido a tu alrededor). Los **moderadores** y **administradores** tienen además comandos que se escriben en el chat. Casi todos se pueden usar sobre otro jugador conectado agregando `@nombre` (por ejemplo `/heal @Ana` o `/tp 100 200 @Ana`); sin `@`, actúan sobre ti. Un moderador no puede usarlos sobre otro moderador ni sobre un administrador.
 
-La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra con columnas, un estanque, juncos, árboles, rocas, un macizo de montaña para picar, hierba, barro, un **río** que la cruza por el norte con **dos vados** para pasarlo a pie (o se cruza nadando), **mar** con playa al sur, un charco de **lava** junto a la montaña (no se pisa) y un pasillo estrecho. Los bichos y los peces no aparecen solos en la arena: tráelos con `/spawn rana` (o `cangrejo`, `mariposa`, `mosca`) y `/spawn trucha` (o `perca`, `carpa`, `caballa`…: aparecen en el agua más cercana donde vive su especie: el estanque es lago, el río del norte y sus vados son río, el sur es mar). En la arena solo pican los peces que haya cerca del anzuelo. Se reinicia cada vez que se levanta (hay que registrarse de nuevo) y allí **todos son administradores**.
+La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra con columnas, un estanque, juncos, árboles, rocas, un macizo de montaña para picar, hierba, barro, un **río** que la cruza por el norte con **dos vados** para pasarlo a pie (o se cruza nadando), **mar** con playa al sur, un charco de **lava** junto a la montaña (no se pisa) y un pasillo estrecho. Al este, un pasillo lleva al puente de una copia de la **ciudad de arranque** (`/ciudad` te lleva directo). Los bichos y los peces no aparecen solos en la arena: tráelos con `/spawn rana` (o `cangrejo`, `mariposa`, `mosca`) y `/spawn trucha` (o `perca`, `carpa`, `caballa`…: aparecen en el agua más cercana donde vive su especie: el estanque es lago, el río del norte y sus vados son río, el sur es mar). En la arena solo pican los peces que haya cerca del anzuelo. Se reinicia cada vez que se levanta (hay que registrarse de nuevo) y allí **todos son administradores**.
 
 | Comando | Rol | Efecto |
 |---|---|---|
@@ -811,6 +834,15 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/domar [criatura]` | admin | domestica al animal más cercano (igual que `/confianza 100`) |
 | `/sexo <m\|h> [criatura]` | admin | fija el sexo del animal más cercano (para probar la crianza) |
 | `/truco <truco\|todos> [no] [criatura]` | admin | enseña al instante a tu mascota más cercana un truco (atacar, defender, guardar, traer, rastrear) o todos los que puede aprender; con `no` lo olvida |
+| `/ciudad [@j]` | admin | a la ciudad de arranque (dentro del portón) |
+| `/reparar_ciudad` | admin | repara ya la ciudad (lo que hace sola cada día de juego) |
+| `/auxilio` | jugador | pide auxilio a la guardia (como la tecla `a`) |
+| `/carcel [días] [@j]` | admin | a la cárcel por esos días de juego (1 por defecto; `0,1` = medio minuto) |
+| `/liberar [@j]` | admin | lo saca de la cárcel y deja de ser buscado |
+| `/delito <robo\|agresion\|asesinato\|vandalismo> [@j]` | admin | la guardia lo busca por ese crimen |
+| `/guardia` | admin | un guardia junto a ti (no reaparece si muere) |
+| `/reponer` | admin | hace aparecer a los vendedores que falten y les repone el cofre (lo que pasa solo cada día de juego) |
+| `/monedas <pc> [@j]` | admin | da monedas por ese valor en piezas de cobre (1 po = 100 pc), en las menos monedas posibles |
 | `/reset [radio]` | admin | borra criaturas y objetos del suelo a ese radio (30 m por defecto; en la arena, toda) |
 | `/rol <personaje\|usuario> <jugador\|mod\|admin>` | admin | cambia el rol de una cuenta, por el nombre de uno de sus personajes o por su usuario (conectada o no) |
 

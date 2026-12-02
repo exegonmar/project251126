@@ -14,7 +14,7 @@ const towards = (me, p) => COMPASS[`${Math.sign(p.x - me.x)},${Math.sign(p.y - m
 // Estados de una entidad que se nombran (los mismos que anima STATUS en client.js).
 const STATES = [
   ['down', 'en el suelo'], ['hidden', 'oculto'], ['under', 'bajo el agua'], ['grappled', 'agarrado'], ['net', 'enredado'], ['prone', 'derribado'],
-  ['swim', 'nadando'], ['tree', 'en un árbol'], ['sick', 'enfermo'], ['resting', 'descansando'], ['running', 'corriendo'], ['tied', 'atada con una correa'], ['lassoed', 'enlazado'],
+  ['swim', 'nadando'], ['tree', 'trepado (árbol o muro)'], ['jailed', 'preso'], ['guard', 'guardia de la ciudad'], ['vendor', 'vendedor de la ciudad'], ['sick', 'enfermo'], ['resting', 'descansando'], ['running', 'corriendo'], ['tied', 'atada con una correa'], ['lassoed', 'enlazado'],
 ];
 const MOODS = { hostil: 'hostil', alerta: 'avisa', huye: 'huye' };
 

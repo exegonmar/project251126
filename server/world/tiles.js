@@ -41,6 +41,7 @@ const BUILT = (skill, item, qty, built, into = built === 'piedra' ? 'S' : 'x') =
 // se recogen con c y dan piedras.
 // door: tile en que se convierte al abrir/cerrar (chocar abre; la tecla o, cierra). rest: se descansa a su lado (z), como
 // junto a la fogata. chest: guarda objetos (Map `chests` de game.js). art: artículo indefinido en el log (por defecto "una").
+// fire: fuego encendido para cocinar (nearFire en systems.js): la fogata y el hogar de la ciudad.
 // feeder: comedero (mascotas, fase 2): un cofre del que los animales comen lo de su dieta (regla `comer` en systems.js).
 
 export const TILES = {
@@ -84,7 +85,7 @@ export const TILES = {
   M: { name: 'muro de piedra',  glyph: '#', color: '#ccc', walkable: false, opaque: true, art: 'un', work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
   C: { name: 'columna',         glyph: '#', color: '#fd8', walkable: false, opaque: true, hp: 200, work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
   // Supervivencia (rules/recipes.js): la fogata encendida se apaga a ceniza (tabla `fires` de la DB).
-  F: { name: 'fogata',          glyph: '&', color: '#f80', walkable: false, rest: true, anim: ['#f40', '#f80', '#fc0', '#f80'] },
+  F: { name: 'fogata',          glyph: '&', color: '#f80', walkable: false, rest: true, fire: true, anim: ['#f40', '#f80', '#fc0', '#f80'] },
   e: { name: 'ceniza',          glyph: ',', color: '#666', walkable: true },
   // Pesca, fase 3: trampas tendidas en el agua (tabla `traps`); solo con setTrap/takeTrap de game.js.
   N: { name: 'nasa',            glyph: '0', color: '#c96', walkable: false, trap: true, work: CHECK },
@@ -93,6 +94,7 @@ export const TILES = {
   k: { name: 'veta de carbón',  glyph: '%', color: '#777', walkable: false, opaque: true, work: VEIN(14, 'carbon', 6, 2) },
   d: { name: 'veta de cobre',   glyph: '%', color: '#4b9', walkable: false, opaque: true, work: VEIN(15, 'mineral_cobre', 5) },
   I: { name: 'veta de hierro',  glyph: '%', color: '#c64', walkable: false, opaque: true, work: VEIN(17, 'mineral_hierro', 5) },
+  '^': { name: 'veta de plata',  glyph: '%', color: '#ccd', walkable: false, opaque: true, work: VEIN(18, 'mineral_plata', 4) }, // ciudad, fase 2
   G: { name: 'veta de oro',     glyph: '$', color: '#fd0', walkable: false, opaque: true, work: VEIN(20, 'mineral_oro', 3) },
   J: { name: 'vena de gemas',   glyph: '*', color: '#f6f', walkable: false, opaque: true,
        work: VEIN(22, [['granate', 6], ['esmeralda', 3], ['diamante', 1]], 2) },
@@ -127,5 +129,15 @@ export const TILES = {
   '#': { name: 'cerca',              glyph: '#', color: '#c95', walkable: false, work: BUILT('carpintero', 'tabla', 1, 'madera') },
   9: { name: 'tranquera',           glyph: '-', color: '#c95', walkable: false, door: '0', work: BUILT('carpintero', 'tabla', 2, 'madera') },
   0: { name: 'tranquera abierta',   glyph: "'", color: '#c95', walkable: true, door: '9', work: BUILT('carpintero', 'tabla', 2, 'madera') },
+  // Ciudad (hoja de ruta de la ciudad, world/town.js): solo los pone el plano y ninguno tiene `work` (no se desmontan ni
+  // se demuelen). El hogar de la taberna es una fogata que no se apaga (no va en la tabla `fires`). El foso se nada
+  // (WATER de rules/traits.js) y no tiene peces; el puente lo cruza en el portón. En la ciudad tampoco se tala ni se siega
+  // (workOf en systems.js): los robles, la hierba y las flores de la plaza son de adorno.
+  '&': { name: 'hogar',              glyph: '&', color: '#f80', walkable: false, rest: true, fire: true, art: 'un', anim: ['#f40', '#f80', '#fc0', '#f80'] },
+  ':': { name: 'empedrado',          glyph: '.', color: '#bba', walkable: true, art: 'un' },
+  '~': { name: 'foso',               glyph: '~', color: '#358', walkable: false, art: 'un' },
+  '=': { name: 'puente',             glyph: '=', color: '#a73', walkable: true, art: 'un' },
+  '{': { name: 'fuente',             glyph: '{', color: '#5af', walkable: false, anim: ['#5af', '#7cf', '#5af', '#39e'] },
+  '-': { name: 'banco',              glyph: '-', color: '#a73', walkable: true, art: 'un' },
   $: { name: 'comedero',            glyph: 'u', color: '#9c4', walkable: false, chest: true, feeder: true, art: 'un', work: BUILT('carpintero', 'tabla', 2, 'madera') },
 };

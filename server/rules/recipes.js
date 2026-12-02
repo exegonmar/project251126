@@ -83,6 +83,7 @@ export const RECIPES = {
   puerta_hierro: { name: 'Puerta de hierro', skill: 'herrero', rank: 4, dc: 16, needs: { barra_hierro: 6 }, item: 'puerta_hierro', station: ['Z'], tool: 'martillo', ms: 30000, verb: 'forjar' },
   barra_cobre: { name: 'Barra de cobre', skill: 'herrero', dc: 10, needs: { mineral_cobre: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_cobre', station: ['Y'], ms: 15000, verb: 'fundir' },
   barra_hierro: { name: 'Barra de hierro', skill: 'herrero', dc: 13, needs: { mineral_hierro: 2, carbon: 2 }, lose: { carbon: 1 }, item: 'barra_hierro', station: ['Y'], ms: 20000, verb: 'fundir' },
+  barra_plata: { name: 'Barra de plata', skill: 'herrero', rank: 1, dc: 12, needs: { mineral_plata: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_plata', station: ['Y'], ms: 20000, verb: 'fundir' },
   barra_oro:  { name: 'Barra de oro', skill: 'herrero', rank: 2, dc: 14, needs: { mineral_oro: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_oro', station: ['Y'], ms: 20000, verb: 'fundir' },
   barra_acero: { name: 'Barra de acero', skill: 'herrero', rank: 4, dc: 16, needs: { barra_hierro: 1, carbon: 2 }, lose: { carbon: 2 }, item: 'barra_acero', station: ['Y'], ms: 30000, verb: 'fundir' },
 };
@@ -136,6 +137,18 @@ for (const [key, [needs, rank, dc]] of Object.entries(JEWELS)) {
     station: ['Z'], tool: 'cincel', ms: 20000, verb: 'labrar' };
 }
 
+// Ciudad, fase 2: monedas. Acuñar (fragua + martillo): 1 barra → COIN_BAR monedas de su metal (fallar no la gasta); fundirlas (horno + 1 carbón)
+// devuelve la barra. Un herrero que acuña no fabrica otra cosa: las monedas cuestan mineral, carbón y trabajo.
+export const COIN_BAR = 50;
+const MINT = { moneda_cobre: ['barra_cobre', 0, 10], moneda_plata: ['barra_plata', 1, 12], moneda_oro: ['barra_oro', 2, 14] };
+for (const [coin, [bar, rank, dc]] of Object.entries(MINT)) {
+  const metal = ITEMS[bar].name.replace('barra ', '');
+  RECIPES[`acunar_${coin}`] = { name: `Acuñar monedas ${metal}`, skill: 'herrero', rank, dc, needs: { [bar]: 1 }, item: coin, qty: COIN_BAR,
+    station: ['Z'], tool: 'martillo', ms: 20000, verb: 'acuñar' };
+  RECIPES[`fundir_${coin}`] = { name: `Fundir ${COIN_BAR} monedas ${metal}`, skill: 'herrero', rank: 0, dc: 8, needs: { [coin]: COIN_BAR, carbon: 1 }, lose: { carbon: 1 },
+    item: bar, qty: 1, station: ['Y'], ms: 10000, verb: 'fundir', tab: 'Fundir' };
+}
+
 // Armas a distancia: arcos, ballesta y munición por material. Supervivencia hace lo rústico (sin estación, con cuchillo:
 // rinde menos), el carpintero lo de madera en su mesa, el herrero las puntas y las balas en la fragua, y el flechero
 // (Artesanía de arcos 3.5) arcos, ballesta y flechas/virotes de hueso, hierro y acero en la mesa de carpintero.
@@ -172,20 +185,34 @@ for (const [key, it] of Object.entries(ITEMS)) {
   RECIPES[`colocar_${key}`] = { name: `Colocar ${it.name}`, skill: it.placeSkill ?? 'carpintero', dc: 5, needs: { [key]: 1 }, place: it.place, ms: 3000, verb: 'colocar' };
 }
 
+// Ciudad, fase 2: fundir lo forjado (horno + 1 carbón) devuelve las barras de su receta; lo demás (mangos, correas, cuero) se
+// quema. Uno por cada objeto de la fragua que sale de a uno con barras (armas, herramientas, armaduras, escudos, puertas
+// de metal, joyas sin gema). Nunca da más de lo que costó hacerlo.
+const BARS = new Set(['barra_cobre', 'barra_hierro', 'barra_acero', 'barra_plata', 'barra_oro']), GEMS = new Set(['granate', 'esmeralda', 'diamante']);
+for (const r of Object.values({ ...RECIPES })) {
+  const bars = Object.entries(r.needs).filter(([b]) => BARS.has(b));
+  if (!r.station?.includes('Z') || !r.item || (r.qty ?? 1) !== 1 || ITEMS[r.item].coin || !bars.length) continue;
+  if (Object.keys(r.needs).some((b) => GEMS.has(b))) continue; // joyas con gema: no se funden (la gema se perdería)
+  const [bar, qty] = bars[0]; // una sola clase de barra por receta
+  RECIPES[`fundir_${r.item}`] = { name: `Fundir ${ITEMS[r.item].name}`, skill: 'herrero', rank: 0, dc: 8, needs: { [r.item]: 1, carbon: 1 }, lose: { carbon: 1 },
+    item: bar, qty, station: ['Y'], ms: 10000, verb: 'fundir', tab: 'Fundir' };
+}
+
 // Industria, fase 4 (menús como CDDA): construir (`B`) = las recetas con `place`; fabricar (`C`) = el resto. Se usan los materiales
 // y herramientas del inventario y de los montones y cofres a la vista a ≤ CRAFT_R casillas (el PICKUP_RANGE de CDDA).
 export const CRAFT_R = 6;
 // Pestaña de cada receta según lo que se obtiene (como CDDA). Fabricar: por categoría del objeto; construir: por el tile.
 const CRAFT_TABS = { herramienta: 'Herramientas', arma: 'Armas', municion: 'Munición', armadura: 'Armaduras', escudo: 'Armaduras',
-  comida: 'Comida', material: 'Materiales', carnada: 'Materiales', mueble: 'Muebles', joya: 'Joyas' };
+  comida: 'Comida', material: 'Materiales', carnada: 'Materiales', mueble: 'Muebles', joya: 'Joyas', moneda: 'Monedas' };
 const BUILD_TABS = { F: 'Fuego y estaciones', B: 'Fuego y estaciones', U: 'Fuego y estaciones', W: 'Fuego y estaciones', T: 'Fuego y estaciones',
   Q: 'Fuego y estaciones', Y: 'Fuego y estaciones', Z: 'Fuego y estaciones', h: 'Muebles', E: 'Muebles', R: 'Muebles', X: 'Muebles',
   V: 'Muros y suelos', P: 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', '!': 'Muros y suelos',
   D: 'Puertas', '(': 'Puertas', '[': 'Puertas', N: 'Trampas', H: 'Trampas',
   '#': 'Corrales', 9: 'Corrales', $: 'Corrales' };
-export const recipeTab = (r) => (r.place ? BUILD_TABS[r.place] ?? 'Otros' : CRAFT_TABS[ITEMS[r.item]?.cat] ?? 'Otros');
+// `tab` en la receta la pisa (fundir: todas juntas en su pestaña).
+export const recipeTab = (r) => r.tab ?? (r.place ? BUILD_TABS[r.place] ?? 'Otros' : CRAFT_TABS[ITEMS[r.item]?.cat] ?? 'Otros');
 // Orden de las pestañas en el cliente.
-export const TABS = { craft: ['Herramientas', 'Armas', 'Munición', 'Armaduras', 'Comida', 'Materiales', 'Muebles', 'Joyas', 'Otros'],
+export const TABS = { craft: ['Herramientas', 'Armas', 'Munición', 'Armaduras', 'Comida', 'Materiales', 'Muebles', 'Joyas', 'Monedas', 'Fundir', 'Otros'],
   build: ['Fuego y estaciones', 'Muebles', 'Muros y suelos', 'Puertas', 'Trampas', 'Corrales', 'Otros'] };
 
 export const FIRE_MS = 30 * 60_000; // lo que arde una fogata (avivarla la renueva)

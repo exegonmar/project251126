@@ -113,6 +113,13 @@ export const TILE_ACTIONS = [
   },
   { name: () => 'ver tus mascotas (m)', when: (c) => c.mine, reach: null, run: (c) => c.ui.pets() },
   { name: () => 'soltarlo del lazo', when: (c) => c.who?.lassoed && c.self?.lassoing, reach: null, run: (c) => c.ui.send({ t: 'unlasso' }) },
+  // Ciudad, fase 3: los vendedores venden lo de su cofre (ventana de la tienda, ui/shop.js).
+  { name: (c) => `comerciar con el ${c.who.name} (ver lo que vende)`, when: (c) => c.who?.vendor, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'trade' }) },
+  // Ciudad, fase 4: trepar un muro de piedra (Trepar, muy difícil; arriba se anda por encima) y robar a un vendedor (de su cofre).
+  { name: () => 'trepar el muro (Trepar, muy difícil; si fallas por mucho, caes)', when: (c) => c.id === 'M' && !c.who, reach: [1, 1], run: (c, go) => go({ t: 'climb' }) },
+  { name: (c) => `robarle al ${c.who.name} (de su cofre; es delito)`, when: (c) => c.who?.vendor, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'steal' }) },
+  // Ciudad, fase 6: trueque con otro jugador (ventana compartida, ui/barter.js).
+  { name: (c) => `comerciar con ${c.who.name} (trueque)`, when: (c) => c.who?.kind === 'player' && !c.who.ghost, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'barter' }) },
   { name: () => 'robar', when: (c) => c.who?.kind === 'player', reach: [1, 1], follow: true, run: (c, go) => go({ t: 'steal' }) },
   // Soltar algo del inventario en esa casilla (se elige qué antes de ir).
   {

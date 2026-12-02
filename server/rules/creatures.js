@@ -520,3 +520,55 @@ Object.assign(CREATURES, {
   lubina: fish('lubina', 'lubinas', '#abc', 'pequeño', SEA, ['cangrejo', 'camaron'], 14),
   bacalao: fish('bacalao', 'bacalaos', '#998', 'pequeño', SEA, ['mejillon', 'cangrejo'], 15),
 });
+
+// Ciudad, fase 3: vendedores de la ciudad de arranque. Adaptado: ficha del experto humano de nivel 6 (Guía del Dungeon
+// Master 3.5, PNJ; un artesano veterano): 6d6 PG, CA 13 (armadura de cuero, Des 12), garrote; aguantan unos cuantos golpes
+// mientras huyen (la guardia, fase 4, los protege). No son animales (no se domestican) y no dejan cadáver (meat 0).
+//   npc   de la ciudad: aparece en su puesto del plano (world/town.js, punto con su misma clave), se queda ahí (regla `puesto`
+//         en BEHAVIOR), faunaSystem no lo borra y reaparece cada día de juego si murió (game.js). Vende lo de su cofre
+//         (rules/shops.js). Asustadizo con `wary` 0: no huye de quien se acerca, sí de quien lo ataca. Dieta `insectivoro`: no
+//         come nada del suelo (como los critters).
+const vendor = (name, color) => ({
+  name, article: 'el', glyph: '@', color, perception: 10, traits: [], npc: true, vendor: true,
+  diet: 'insectivoro', temper: 'asustadizo', wary: 0, prey: [], pack: false, courage: 1, hungerMin: 1e6, meat: 0,
+  size: 'mediano', type: 'humanoide (humano)', hd: '6d6+6', hpAvg: 27, init: 1,
+  speed: { land: 30 },
+  ac: { total: 13, size: 0, dex: 1, natural: 0, armor: 2, touch: 11, flat: 12 },
+  bab: 4, grapple: 5,
+  attacks: [{ name: 'garrote', verb: 'golpea con su garrote', bonus: 5, dmg: '1d6+1', crit: [20, 2], dmgType: 'contundente' }],
+  space: 5, reach: 5, special: [],
+  saves: { fort: 3, ref: 3, vol: 6 },
+  abilities: { fue: 12, des: 12, con: 12, int: 12, sab: 12, car: 12 },
+  skills: { avistar: 6, escuchar: 6 },
+  feats: ['Dureza', 'Alerta'], cr: 3, treasure: 'su cofre', alignment: 'cualquiera',
+  environment: 'ciudad', organization: 'solitario',
+});
+// Ciudad, fase 4: la guardia. Adaptado: ficha del guerrero humano de nivel 15 (Guía del Dungeon Master 3.5, PNJ) con armadura
+// completa, escudo pesado de acero y espada larga de gran calidad; velocidad 30 (no 20 por la armadura) para que puedan
+// perseguir. Épicos: casi nadie puede con ellos, pero no son invulnerables (decisión del usuario); si mueren, reaparecen al día
+// siguiente. guard: persigue a los buscados (regla `justicia` en BEHAVIOR, world.wanted) y los apresa o los ejecuta; si no,
+// patrulla (deambula a `territory` de su puesto). Defensivo: si lo atacan, pelea.
+//   alguacil: el guardia del garito, un vendedor más (vende lo confiscado, de su cofre).
+Object.assign(CREATURES, {
+  guardia: {
+    name: 'guardia', article: 'el', glyph: '@', color: '#68f', perception: 20, traits: [], npc: true, guard: true,
+    diet: 'insectivoro', temper: 'defensivo', prey: [], pack: false, courage: 0, hungerMin: 1e6, meat: 0, territory: 22,
+    size: 'mediano', type: 'humanoide (humano)', hd: '15d8+60', hpAvg: 127, init: 5,
+    speed: { land: 30 },
+    ac: { total: 21, size: 0, dex: 1, natural: 0, armor: 8, shield: 2, touch: 11, flat: 20 },
+    bab: 15, grapple: 19,
+    attacks: [{ name: 'espada larga', verb: 'golpea con su espada larga', bonus: 21, dmg: '1d8+6', crit: [19, 2], dmgType: 'cortante' }],
+    space: 5, reach: 5, special: ['ataque completo +21/+16/+11 en el Manual (aquí uno por asalto)'],
+    saves: { fort: 13, ref: 6, vol: 6 },
+    abilities: { fue: 18, des: 12, con: 18, int: 10, sab: 13, car: 10 },
+    skills: { avistar: 12, escuchar: 12, intimidar: 10 },
+    feats: ['Dureza', 'Alerta', 'Soltura con un arma (espada larga)', 'Iniciativa mejorada', 'Ataque poderoso', 'Hendedura'],
+    environment: 'ciudad', organization: 'patrulla (2)', cr: 14, treasure: 'ninguno', alignment: 'legal neutral',
+  },
+  alguacil: vendor('alguacil', '#89f'),
+  tabernero: vendor('tabernero', '#fc6'),
+  herrero: vendor('herrero', '#f84'),
+  carpintero: vendor('carpintero', '#c95'),
+  curtidor: vendor('curtidor', '#a86'),
+  buhonero: vendor('buhonero', '#6cf'),
+});

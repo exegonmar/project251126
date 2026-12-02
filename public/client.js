@@ -10,6 +10,8 @@ import { menu } from './ui/menu.js';
 import { craftMenu } from './ui/craft.js';
 import { lookView } from './ui/look.js';
 import { chestView } from './ui/chest.js';
+import { shopView } from './ui/shop.js';
+import { barterView } from './ui/barter.js';
 import { petsView } from './ui/pets.js';
 import { tileRows, petRows } from './ui/actions.js';
 
@@ -53,6 +55,10 @@ let work = null;     // trabajo en curso (oficios): {verb, end} (reloj local)
 let fedEnd = 0;      // hasta cuándo dura la comida de campamento (reloj local)
 let chest = null;    // cofre abierto (industria, fase 2): {dx, dy, items, max} del último `chest`
 let chestWin = null; // su ventana
+let shop = null;     // tienda abierta (ciudad, fase 3): {dx, dy, name, items} del último `shop`
+let shopWin = null;  // su ventana
+let barter = null;   // trueque en curso con otro jugador (ciudad, fase 6): el último `barter`
+let barterWin = null; // su ventana
 let recipes = [];
 let tabs = { craft: [], build: [] }; // pestañas de los menús de fabricar y construir (init)
 let near = {};       // lo que hay cerca para fabricar (montones y cofres a la vista): {base: n} (mensaje `near`)
@@ -80,6 +86,9 @@ const STATUS = [
   { when: (p) => p.net, glyph: '#', cls: 'st-net' }, // enredado en una red (pesca, fase 3)
   { when: (p) => p.lassoed, glyph: '&', cls: 'st-lassoed' }, // enlazado (lazo): alterna con &
   { when: (p) => p.prone, glyph: '_', cls: 'st-prone' },
+  // Ciudad, fase 4: preso (alterna con #, como tras la reja) y buscado por la guardia (alterna con !, rojo si es pena de muerte).
+  { when: (p) => p.jailed, glyph: '#', cls: 'st-jailed' },
+  { when: (p) => p.wanted, glyph: '!', cls: (p) => (p.wanted === 'muerte' ? 'st-hostile' : 'st-wanted') },
   // Intención de las criaturas (mood, aiSystem): así se sabe de lejos si un animal es peligroso.
   { when: (p) => p.mood === 'hostil', glyph: null, cls: 'st-hostile' },
   { when: (p) => p.mood === 'alerta', glyph: '!', cls: 'st-alert' },
@@ -164,6 +173,22 @@ const ON = {
   chest(msg) {
     chest = msg;
     if (overlay !== chestWin || !chestWin) ui.open(chestWin = chestView(ui));
+  },
+  // Lo que vende un vendedor de la ciudad (al comerciar o tras comprar): abre su ventana si no estaba abierta.
+  shop(msg) {
+    shop = msg;
+    if (overlay !== shopWin || !shopWin) ui.open(shopWin = shopView(ui));
+  },
+  // Trueque (fase 6): abre o actualiza la ventana; `closed` la cierra (cerrado, cancelado o hecho).
+  barter(msg) {
+    if (msg.closed) {
+      barter = null;
+      if (overlay === barterWin && barterWin) ui.open(null);
+      barterWin = null;
+      return;
+    }
+    barter = msg;
+    if (overlay !== barterWin || !barterWin) ui.open(barterWin = barterView(ui));
   },
   gone(msg) { msg.ids.forEach((id) => ents.delete(id)); },
   log(msg) { addLog(msg.kind, msg.text); return false; },
@@ -256,7 +281,7 @@ function entHtml(p) {
   const cls = mine ? 'me' : p.kind === 'player' ? 'other' : '';
   // Estado (STATUS): en las fases impares se ve su glifo y su color en lugar del normal.
   const st = blink() ? STATUS.find((s) => s.when(p, mine)) : null;
-  const extra = [cls, p.ghost ? 'ghost' : '', p.down ? 'down' : '', p.hidden ? 'ent-hidden' : '', p.running ? 'running' : '', st?.cls ?? ''].join(' ').trim();
+  const extra = [cls, p.ghost ? 'ghost' : '', p.down ? 'down' : '', p.hidden ? 'ent-hidden' : '', p.running ? 'running' : '', (typeof st?.cls === 'function' ? st.cls(p) : st?.cls) ?? ''].join(' ').trim(); // cls también puede depender de p
   const style = p.kind === 'player' || st ? '' : ` style="color:${esc(p.color)}"`;
   const glyph = typeof st?.glyph === 'function' ? st.glyph(p) : st?.glyph; // un estado puede alternar con un glifo propio (montura)
   return `<span class="${extra}"${style} title="${esc(p.name)}">${esc(glyph ?? p.glyph)}</span>`;
@@ -358,7 +383,9 @@ function render() {
   const tired = fat?.state ? `<span class="${fat.state === 2 ? 'log-death' : 'log-warn'}">[${fat.state === 2 ? 'EXHAUSTO' : 'FATIGADO'} ${fat.value}]</span> ` : '';
   const carry = load?.tier ? `<span class="${load.tier >= 2 ? 'log-warn' : 'work-on'}">[CARGA ${load.name.toUpperCase()} ${Math.round(load.lb)}/${load.heavy} lb]</span> ` : '';
   const cond = (self?.air !== null && self?.air !== undefined ? `<span class="log-death">[BAJO EL AGUA aire ${self.air}]</span> ` : self?.swim ? '<span class="sneak-on">[NADANDO]</span> ' : '')
-    + (self?.tree ? '<span class="work-on">[EN UN ÁRBOL]</span> ' : '')
+    + (self?.tree ? '<span class="work-on">[TREPADO]</span> ' : '')
+    + (self?.jailed ? `<span class="log-death">[PRESO ${Math.ceil(self.jailed / 1000)} s]</span> ` : '')
+    + (self?.wanted ? `<span class="log-death">[BUSCADO · ${esc(self.wanted.crime === 'agresion' ? 'agresión' : self.wanted.crime)}${self.wanted.death ? ' · PENA DE MUERTE' : ''}]</span> ` : '')
     + (self?.prone ? '<span class="log-warn">[DERRIBADO]</span> ' : '') + (self?.grappled ? '<span class="log-death">[AGARRADO]</span> ' : '')
     + (self?.net ? '<span class="log-warn">[ENREDADO · muévete para soltarte]</span> ' : '')
     + (s?.poisoned ? '<span class="st-sick">[ENVENENADO]</span> ' : '') + (s?.sick ? '<span class="st-sick">[ENFERMO]</span> ' : '');
@@ -384,6 +411,8 @@ const ui = {
   recipes: () => recipes,
   catalog: () => catalog,
   chest: () => chest,
+  shop: () => shop,
+  barter: () => barter,
   // Casilla vecina con un cofre ({dx, dy}) o null (guardar desde la ficha de un objeto).
   chestNear: () => {
     const me = ents.get(selfId);
@@ -672,7 +701,7 @@ const BAR = [
   ['Personaje', [['@', 'hoja'], ['i', 'inventario'], ['w', 'empuñar'], ['W', 'ponerse'], ['m', 'mascotas']]],
   ['Mundo', [['x', 'mirar'], ['X', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['z', 'descansar']]],
   ['Hacer', [['C', 'fabricar'], ['B', 'construir'], ['-', 'repetir fabricar'], ['_', 'repetir construir']]],
-  ['Combate', [['!', 'modo combate'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['r', 'robar']]],
+  ['Combate', [['!', 'modo combate'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['r', 'robar'], ['a', 'pedir auxilio']]],
   ['Otros', [['t', 'chat'], ['Q', 'salir del juego']]],
 ];
 function barHtml() {
@@ -696,6 +725,7 @@ const chatInput = $('chat-input');
 const MAP_KEYS = {
   t: () => { chatInput.disabled = false; chatInput.focus(); },
   '!': () => send({ t: 'combat' }),
+  a: () => send({ t: 'auxilio' }), // ciudad, fase 4: pedir auxilio a la guardia
   '@': () => ui.open(sheetView(ui, () => ents.get(selfId)?.name ?? '')),
   i: () => ui.open(inventoryMenu(ui)),
   d: () => ui.open(dropMenu(ui)),

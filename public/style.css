@@ -89,6 +89,8 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .st-prone { color: #f84 !important; }                               /* derribado: alterna con _ */
 .st-swim { color: #6af !important; }                                /* nadando: alterna con ~ */
 .st-tree { color: #4c4 !important; }                                /* en un árbol: parpadea en verde */
+.st-jailed { color: #9ab !important; }                              /* preso (ciudad, fase 4): alterna con # gris acero */
+.st-wanted { color: #fa3 !important; font-weight: bold; }           /* buscado para la cárcel: alterna con ! naranja */
 .st-sick { color: #8c4 !important; }                                /* envenenado o enfermo: parpadea en verde */
 .fx-poison > span { background: #3a0; color: #000 !important; }    /* recibe veneno */
 .fx-found > span { background: #c90; color: #000 !important; }     /* encuentra o atrapa carnada, o saca un pez (pesca) */

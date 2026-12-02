@@ -5,7 +5,7 @@
 // Tipos de log: sys, info, warn, combat, hit, miss, hurt, dodge, kill, death, xp, level.
 import { signed, ABILITY_NAMES } from './rules/dnd.js';
 import { COMPETENCE_NAMES, SKILLS, FEATS, STUDY_ROUNDS, SKILL_CAP } from './rules/progression.js';
-import { itemName, needName } from './rules/items.js';
+import { itemName, needName, money } from './rules/items.js';
 import { ORDERS, LOYAL_MAX } from './rules/pets.js';
 import { STAGES, stage } from './rules/structures.js';
 
@@ -172,12 +172,37 @@ const FORMAT = {
       : e.trap ? `Tiendes la ${e.placed} (${tirada}). Vuelve en un rato y revísala con c.`
         : e.fire ? `Enciendes una ${e.placed} (${tirada}). Pulsa z a su lado para descansar.`
           : e.placed ? `${colocar ? 'Colocas' : 'Construyes'} ${e.art} ${e.placed} (${tirada}).${e.placed === 'cama' ? ' Pulsa z a su lado para descansar.' : ''}`
-            : `Fabricas ${what} (${tirada}).` };
+            : e.verb === 'acuñar' ? `Acuñas ${what} (${tirada}).`
+              : e.verb === 'fundir' ? `Fundes y obtienes ${what} (${tirada}).`
+                : `Fabricas ${what} (${tirada}).` };
   },
   craftFail(e) {
     const lost = e.lost ? ` Pierdes ${Object.entries(e.lost).map(([b, n]) => needName(b, n)).join(', ')}.` : ' No pierdes nada.';
     return { kind: 'miss', text: `No logras ${e.name.toLowerCase()}: ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}.${lost}` };
   },
+  // Ciudad, fase 4: guardia y justicia.
+  wanted: (e, v) => (v === e.a
+    ? { kind: 'death', text: e.death ? `¡La guardia te busca por ${e.crime}: pena de muerte! Huye lejos de la ciudad o pelea.`
+      : `¡La guardia te busca por ${e.crime === 'agresion' ? 'agresión' : e.crime}! Si te atrapan, a la cárcel (1 día).` }
+    : { kind: 'warn', text: `La guardia busca a ${e.aName} por ${e.crime === 'agresion' ? 'agresión' : e.crime}.` }),
+  cry: (e, v) => (v === e.a ? { kind: 'warn', text: '¡Gritas pidiendo auxilio a la guardia!' } : { kind: 'warn', text: `${cap(e.aName)} grita: «¡Guardia! ¡Guardia!»` }),
+  arrest: (e, v) => (v === e.b ? { kind: 'death', text: `${cap(e.aName)} te encierra en la celda por un día de juego. Empujar la reja o la puerta es intentar fugarte (muy difícil).` }
+    : { kind: 'warn', text: `${cap(e.aName)} encierra a ${e.bName} en la celda.` }),
+  arrestTry: (e, v) => (v === e.b
+    ? e.ok ? { kind: 'death', text: `${cap(e.aName)} te agarra y te pone grilletes (${e.mine} contra tu ${e.theirs}): te lleva a la cárcel. Puedes intentar soltarte.` }
+      : { kind: 'hit', text: `${cap(e.aName)} intenta agarrarte y te zafas (${e.mine} contra tu ${e.theirs}).` }
+    : { kind: 'warn', text: e.ok ? `${cap(e.aName)} le pone grilletes a ${e.bName}.` : `${cap(e.aName)} intenta agarrar a ${e.bName}, que se zafa.` }),
+  jailBreak: (e, v) => (v === e.a
+    ? e.open ? { kind: 'hit', text: '¡La puerta de la celda está abierta y sales corriendo! La guardia te busca por fuga.' }
+      : e.ok ? { kind: 'hit', text: `¡Fuerzas la reja y te escapas de la celda (${e.roll}${signed(e.bonus)} contra CD ${e.dc})! La guardia te busca por fuga.` }
+      : { kind: 'miss', text: `Forcejeas con la reja: no cede (${e.roll}${signed(e.bonus)} contra CD ${e.dc}).` }
+    : { kind: 'warn', text: `¡${cap(e.aName)} se escapa de la celda!` }),
+  freed: (e, v) => (v === e.a ? { kind: 'level', text: e.by ? `${cap(e.by)} abre la celda: quedas libre. Sal antes de que la cierre.` : 'Cumpliste tu condena: quedas libre en la calle del portón.' } : null),
+  confiscate: (e) => ({ kind: 'death', text: `La guardia confisca tus pertenencias (${e.n}): se venden en el garito de la casa de la guardia.` }),
+  // Ciudad, fase 3: comprarle a un vendedor (solo lo ve quien compra).
+  barterDone: (e) => ({ kind: 'level', text: `Trueque con ${e.bName}: das ${e.gave || 'nada'} y recibes ${e.got || 'nada'}.` }),
+  sell: (e) => ({ kind: 'info', text: `Le vendes ${itemName(e.item, e.qty)} al ${e.bName} por ${money(e.price)}.` }),
+  buy: (e) => ({ kind: 'info', text: `Le compras ${itemName(e.item, e.qty)} al ${e.bName} por ${money(e.price)}.` }),
   craftStop: (e) => ({ kind: 'warn', text: `Dejas de fabricar: ${e.text}` }),
   restStart: (e, v) => (v === e.a
     ? { kind: 'info', text: 'Te pones a descansar: te curas más rápido. Moverte o pelear lo interrumpe.' }
@@ -347,6 +372,10 @@ const FORMAT = {
   grown: (e) => ({ kind: 'info', text: `${cap(e.bName)} ya creció.` }),
   // Lazo.
   lassoFree: (e, v) => {
+    if (e.cuffs) { // ciudad, fase 4: los grilletes del guardia
+      if (e.why === 'escaped') return v === e.a ? { kind: 'hit', text: '¡Te sueltas de los grilletes! Sigues buscado: corre.' } : { kind: 'warn', text: `¡${cap(e.aName)} se suelta de los grilletes!` };
+      return v === e.a ? { kind: 'info', text: 'Ya no te llevan atado.' } : null;
+    }
     if (e.why === 'released') return v === e.b ? { kind: 'info', text: `Sueltas ${toA(e.aName)} del lazo.` } : null;
     if (e.why === 'escaped') return v === e.b ? { kind: 'miss', text: `¡${cap(e.aName)} se suelta del lazo!` } : v === e.a ? { kind: 'hit', text: 'Te sueltas del lazo.' } : { kind: 'info', text: `${cap(e.aName)} se suelta del lazo.` };
     return v === e.b ? { kind: 'warn', text: `Se te escapa la cuerda: ${e.aName} queda libre.` } : null;

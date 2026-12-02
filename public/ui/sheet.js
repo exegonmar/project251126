@@ -65,8 +65,6 @@ export function sheetView(ui, name) {
         ...s.feats.map((f) => (f.has
           ? `${pad(f.name, 14)} <span class="eq">sí</span>${f.key === 'golpe_mortal' ? ` (CD ${s.deathDC})` : ''}`
           : `${pad(f.name, 14)} requiere: ${esc(f.requires)}`)),
-        `<div class="menu-group">Competencias</div>Salen de tus rangos de Armadura y Escudo. Entrenamiento: armadura −${s.training.armor} al penalizador y +${s.training.armor} a la Des máx.; escudo −${s.training.shield} (1 cada ${s.training.every} rangos)`,
-        ...s.competences.map((c) => `${pad(c.name, 17)} ${c.known ? '<span class="eq">sí</span>' : `rango ${c.need} de ${c.skill}`}`),
         '<div class="menu-help">Flechas / numpad / Ctrl+j/k: elegir habilidad · L: bloquear/desbloquear · +: subir característica · Esc o @: cerrar</div>',
       ];
       return lines.map((l) => (l.startsWith('<div') ? l : `<div>${l}</div>`)).join('');

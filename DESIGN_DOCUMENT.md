@@ -54,6 +54,8 @@ Cada partida genera un mundo nuevo.
 
 No existe una ciudad central permanente que controle el mundo. Los jugadores pueden crear sus propios asentamientos, establecimientos y estructuras a medida que progresan.
 
+**Excepción (hecho, hoja de ruta de la ciudad):** existe una única **ciudad de arranque** amurallada donde aparecen los personajes nuevos, con talleres públicos, taberna y una guardia; no gobierna el mundo ni produce: sus vendedores ofrecen lo básico con stock diario y compran lo de su oficio a mitad de precio con una bolsa finita que no se repone (no crean dinero).
+
 El mundo está compuesto por diferentes **biomas y ecosistemas**, cada uno con características propias.
 
 Se busca incorporar sistemas como:
@@ -210,6 +212,8 @@ Por lo tanto, cualquier jugador puede convertirse potencialmente en una amenaza 
 
 El robo será una mecánica válida del juego.
 
+**Hecho (hoja de ruta de la ciudad):** en la ciudad de arranque y sus alrededores, una guardia épica castiga lo que ve: robo y agresión con cárcel, asesinato y asedio con la muerte (lo del ejecutado se confisca y se vende en el garito). Fuera de ella, sigue valiendo todo.
+
 Los jugadores podrán intentar apropiarse de recursos, objetos y bienes pertenecientes a otros jugadores.
 
 Sin embargo, existirán diferentes mecanismos para protegerlos.
@@ -287,6 +291,8 @@ Pueden ser:
 # 11. Economía y producción
 
 La economía del mundo estará basada principalmente en la **producción de los jugadores**.
+
+**Hecho (hoja de ruta de la ciudad):** monedas de cobre, plata y oro que se acuñan y se funden; trueque entre jugadores (ofertas de objetos y monedas, igualar, aceptar o regalar); los vendedores de la ciudad compran y venden con una bolsa finita.
 
 La intención es evitar que exista una economía completamente abastecida por NPCs o generada artificialmente.
 

@@ -3,7 +3,7 @@
 import { createWorld, addComponent, removeComponent, hasComponent, query, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Net, Look, Actor, AttackIntent, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working,
-  Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel,
+  Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed,
 } from './ecs/components.js';
 import {
   movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove,
@@ -13,22 +13,25 @@ import {
   conditionSystem, toxinSystem, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee,
+  tire, isMine, inTownArea, cellEntrance,
 } from './ecs/systems.js';
 import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, biomeAt, CHUNK, ARENA } from './world/map.js';
 import { BIOME_NAMES } from './world/generate.js';
 import { TILES } from './world/tiles.js';
+import { townTile, townSpots, TOWN_W, TOWN_H } from './world/town.js';
+import { SHOPS, dailyOf, salePrice, buyPrice, buys, PURSE_PC } from './rules/shops.js';
 import { maxHp, stage } from './rules/structures.js';
-import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches } from './rules/items.js';
+import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches, coinsFor, money, priceOf, COINS } from './rules/items.js';
 import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks } from './rules/dnd.js';
 import { petLimit, hdOf, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
 import { DAY_MS } from './rules/time.js';
-import { limits, fatigueState } from './rules/load.js';
-import { ARCHETYPES, SKILLS } from './rules/progression.js';
+import { limits, fatigueState, FATIGUE } from './rules/load.js';
+import { ARCHETYPES, SKILLS, START_PURSE } from './rules/progression.js';
 import { RECIPES, FIRE_MS, recipeTab, TABS } from './rules/recipes.js';
 import { TRAPS } from './rules/fishing.js';
 import { CREATURES } from './rules/creatures.js';
 import * as ecology from './ecology.js';
-import { WATER } from './rules/traits.js';
+import { WATER, WALLS } from './rules/traits.js';
 import { MEALS, FED_MAX } from './rules/hunting.js';
 import * as db from './db.js';
 import { describe } from './messages.js';
@@ -42,7 +45,7 @@ const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 // Ir y hacer (handler goto): acciones que se pueden pedir a distancia (el personaje va y al llegar se pasan a su handler)
 // y hasta dónde. Una acción nueva sobre una casilla o entidad = su `t` aquí y su fila en TILE_ACTIONS (public/ui/actions.js).
-const GOTO_THEN = new Set(['work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw']);
+const GOTO_THEN = new Set(['barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw']);
 const GOTO_MAX = FOV_RADIUS * 2;
 const CHASE = new Set(['attack', 'fire']); // acciones que se repiten persiguiendo (goto con chase)
 // Lo que corta el viaje si el jugador lo hace a mano mientras va (dar órdenes a una mascota no).
@@ -105,6 +108,10 @@ function entView(eid) {
     if (Creature.gear[eid].alforjas) v.bags = true;
     if (Creature.rider[eid] >= 0) v.ridden = true; // va bajo su jinete (el cliente dibuja al jinete encima)
   }
+  if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].vendor) v.vendor = true; // vendedor de la ciudad (comerciar)
+  if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].guard) v.guard = true; // guardia (fase 4)
+  if (hasComponent(world, eid, Player) && world.wanted.has(Player.charId[eid])) v.wanted = world.wanted.get(Player.charId[eid]).death ? 'muerte' : 'arresto';
+  if (hasComponent(world, eid, Jailed)) v.jailed = true; // preso (fase 4)
   if (hasComponent(world, eid, Lassoed)) v.lassoed = true; // enlazado (alterna con &)
   if (hasComponent(world, eid, Mounted)) { const m = Mounted.mount[eid]; v.mount = { glyph: Look.glyph[m], color: Look.color[m], name: Look.name[m] }; } // jinete: alterna con su montura
   // Rasgos y condiciones (fase 4 de fauna): el cliente los anima (STATUS).
@@ -131,6 +138,8 @@ function sendSelf(eid) {
     seenBy: world.spotted.get(eid)?.size ?? 0, // cuántos lo detectaron estando oculto
     running: hasComponent(world, eid, Running),
     resting: hasComponent(world, eid, Resting),
+    wanted: world.wanted.get(Player.charId[eid]) ?? null, // ciudad, fase 4: {crime, death}
+    jailed: hasComponent(world, eid, Jailed) ? Math.max(0, Jailed.until[eid] - Date.now()) : 0, // ms de cárcel que quedan
     swim: WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined, tree: inTree(world, eid),
     air: hasComponent(world, eid, Underwater) ? Underwater.air[eid] : null, // asaltos de aire bajo el agua
     prone: hasComponent(world, eid, Prone), grappled: hasComponent(world, eid, Grappled), net: hasComponent(world, eid, Entangled),
@@ -445,6 +454,12 @@ function witnesses(ev) {
 
 // Destello en la casilla de `b` (animación del cliente: golpe, fallo, caída, muerte). null = sin destello.
 const FLASH = {
+  buy: () => 'found', // ciudad, fase 3: destello ámbar en el vendedor al comprarle
+  sell: () => 'found', // fase 5: y al venderle
+  arrestTry: (ev) => (ev.ok ? 'down' : 'miss'), // ciudad, fase 4: el guardia intenta agarrar al buscado
+  jailBreak: (ev) => (ev.ok ? 'hit' : null),
+  arrest: () => 'down', // ciudad, fase 4: el apresado
+  wanted: () => 'hit',  // y el que pasa a buscado
   attack: (ev) => (ev.hit ? 'hit' : 'miss'),
   bleed: () => 'hit',
   down: () => 'down',
@@ -498,6 +513,7 @@ const FLASH = {
 function handleEvents(events) {
   const now = Date.now();
   for (const ev of events) {
+    crimesOf(ev); // ciudad, fase 4: ¿lo vio la guardia?
     if (ev.type === 'peaceful') {
       if (now - (hintAt.get(ev.a) ?? 0) < HINT_MS) continue;
       hintAt.set(ev.a, now);
@@ -540,7 +556,17 @@ function handleEvents(events) {
       else db.deleteItem(ev.itemId);
       if (ev.empty) despawn(ev.pile);
     }
-    else if (ev.type === 'death') db.groundItems(ev.dropped, ev.x, ev.y);
+    else if (ev.type === 'death') {
+      const w = world.wanted.get(Player.charId[ev.b]); // ciudad, fase 4: muerto, deja de ser buscado; ejecutado, se confisca
+      world.wanted.delete(Player.charId[ev.b]);
+      if (w?.death && isGuard(ev.a)) confiscate(ev);
+      else db.groundItems(ev.dropped, ev.x, ev.y);
+    } else if (ev.type === 'arrest') arrest(ev);
+    else if (ev.type === 'release' && isGuard(ev.a) && releaseJail(ev.b)) handleEvents([{ type: 'freed', a: ev.b, aName: Look.name[ev.b], by: ev.aName }]);
+    else if (ev.type === 'jailBreak' && ev.ok && entityExists(world, ev.a)) {
+      db.saveStats(Player.charId[ev.a], Actor.stats[ev.a]);
+      wantFor(ev.a, 'fuga');
+    }
     else if (ev.type === 'harvest') harvest(ev);
     else if (ev.type === 'demolish') demolished(ev);
     else if (ev.type === 'repair') repaired(ev);
@@ -595,7 +621,7 @@ function rollCharacter(charId, archetype) {
   db.deleteInventory(charId);
   dropPets(charId);
   const slots = new Set(); // se equipa el primero de cada ranura (el arquero empuña el arco, no la daga)
-  for (const entry of ARCHETYPES[archetype].kit) { // 'objeto' o ['objeto', cantidad] (apilables)
+  for (const entry of [...ARCHETYPES[archetype].kit, ...START_PURSE]) { // 'objeto' o ['objeto', cantidad] (apilables); más la bolsa
     const [base, qty] = Array.isArray(entry) ? entry : [entry, ITEMS[entry].stack ?? 1];
     const slot = slotOf(base), equip = !!slot && !slots.has(slot);
     if (equip) slots.add(slot);
@@ -690,6 +716,11 @@ export function joinPlayer(ws, user, char) {
   syncChunks(eid, true);
   updateVision(world, eid);
   syncVisibility(new Set([eid])); // el nuevo recibe lo que ve y quienes lo ven, a él
+  if (stats.jailUntil > Date.now() && !stats.ghost) jail(eid, stats.jailUntil - Date.now()); // ciudad, fase 4: sigue preso
+  else {
+    delete stats.jailUntil;
+    if (stats.held) giveBackHeld(eid); // cumplió estando desconectado: lo del depósito vuelve
+  }
   broadcastOnline();
   systemChat(`${char.name} ha entrado al mundo.`);
   if (ARENA) log(eid, 'sys', 'Arena de pruebas: escribe /ayuda en el chat para ver los comandos.');
@@ -713,6 +744,7 @@ export function leavePlayer(eid, ws, silent = false) {
   db.savePosition(charId, Position.x[eid], Position.y[eid]);
   db.saveStats(charId, Actor.stats[eid]);
   if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // la montura baja a su lado (y se va con él si lo seguía)
+  endBarter(eid, 'se fue'); // ciudad, fase 6: el trueque en curso se cancela
   for (const c of petsOf(world, charId)) { // se guardan; las que lo seguían se van con él, las que se quedaron siguen
     dropCarry(c);
     storePet(c);
@@ -847,7 +879,8 @@ function consumeNear(eid, needs) {
   for (const src of craftSources(world, eid)) {
     for (const [need, n] of Object.entries(left)) {
       if (!n) continue;
-      const mine = src.items.filter((i) => i.qty > 0 && matches(i.base, need)).sort((a, b) => (b.base === need) - (a.base === need));
+      // primero lo exacto y lo que no está equipado (fundir una espada: la de repuesto antes que la empuñada)
+      const mine = src.items.filter((i) => i.qty > 0 && matches(i.base, need)).sort((a, b) => (b.base === need) - (a.base === need) || !!a.equipped - !!b.equipped);
       for (const it of mine) {
         const take = Math.min(left[need], it.qty);
         it.qty -= take;
@@ -948,7 +981,7 @@ function chestDir(eid, msg) {
       store: (ids) => db.bagItems(ids, Creature.petId[pet]), pet };
   }
   if (!TILES[tileAt(x, y)]?.chest) return log(eid, 'warn', 'Ahí no hay ningún cofre (ni una mascota tuya con alforjas).'), null;
-  return { dx, dy, name: TILES[tileAt(x, y)].name, list: chestAt(x, y), store: (ids) => db.groundItems(ids, x, y) };
+  return { dx, dy, x, y, name: TILES[tileAt(x, y)].name, list: chestAt(x, y), store: (ids) => db.groundItems(ids, x, y) };
 }
 
 // Tiende la trampa `kind` (tile N/H) en (x, y): guarda el agua que tapa para devolverla al revisarla.
@@ -1091,6 +1124,430 @@ function regrowth(now) {
   }
 }
 
+// Ciudad de arranque (hoja de ruta de la ciudad): una vez por día de juego (y al arrancar) se repara sola. Lo dañado
+// vuelve a estar entero y lo demolido o cambiado vuelve a ser lo del plano (world/town.js) con place(), que maneja los
+// cofres y la integridad; una puerta abierta o cerrada se respeta. Lo que no se pisa espera si hay alguien o un montón
+// encima (al día siguiente). Devuelve cuántas casillas arregló (comando /reparar_ciudad).
+let townRepairAt = 0;
+function repairTown(now, force = false) {
+  const town = gameMap.town;
+  if (!town || (!force && now < townRepairAt)) return 0;
+  townRepairAt = now + DAY_MS;
+  let fixed = 0;
+  for (let y = town.y; y < town.y + TOWN_H; y++) {
+    for (let x = town.x; x < town.x + TOWN_W; x++) {
+      const k = `${x},${y}`, want = townTile(town, x, y), t = tileAt(x, y);
+      if (t !== want && TILES[want].door !== t) {
+        if (!TILES[want].walkable && (world.occupancy.has(k) || world.piles.has(k))) continue;
+        place(x, y, want);
+        fixed++;
+      } else if (world.integrity.has(k)) {
+        setIntegrity(x, y, null);
+        fixed++;
+      }
+    }
+  }
+  return fixed;
+}
+
+// Vendedores de la ciudad (fase 3, rules/shops.js): uno por puesto del plano (su clave de CREATURES = el nombre del punto),
+// no se guardan (como la fauna) y una vez por día de juego (y al arrancar) reaparece el que murió y la ciudad le repone el
+// cofre hasta el cupo de cada artículo. `vendors` = clave → eid (se comprueba que siga vivo y sea el mismo: los eid se reciclan).
+const vendors = new Map();
+let vendorDayAt = 0;
+function townDay(now, force = false) {
+  const town = gameMap.town;
+  if (!town || (!force && now < vendorDayAt)) return 0;
+  vendorDayAt = now + DAY_MS;
+  let made = 0;
+  // Vendedores (clave = su tipo) y guardias (fase 4: `guardia0`, `guardia1`…, uno por punto `guardia` del plano).
+  const posts = [...Object.keys(SHOPS).map((kind) => [kind, kind, townSpots(town, kind)[0]]),
+    ...townSpots(town, 'guardia').map((at, i) => [`guardia${i}`, 'guardia', at])];
+  for (const [id, kind, at] of posts) {
+    const e = vendors.get(id);
+    if (at && (e === undefined || !entityExists(world, e) || !hasComponent(world, e, Creature) || Creature.kind[e] !== kind)) {
+      const pos = isOccupied(world, at.x, at.y) ? spawnSpot(world, kind, at.x, at.y, 4) : at;
+      if (pos) {
+        const c = spawnCreature(world, kind, pos.x, pos.y);
+        Creature.homeX[c] = at.x; // su puesto, aunque aparezca al lado
+        Creature.homeY[c] = at.y;
+        vendors.set(id, c);
+        made++;
+      }
+    }
+  }
+  for (const kind of Object.keys(SHOPS)) restock(kind);
+  return made;
+}
+// Repone el cofre del vendedor `kind` hasta dailyOf de cada artículo (no más: lo que ya hay cuenta).
+function restock(kind) {
+  const [at] = townSpots(gameMap.town, `cofre_${kind}`);
+  if (!at || !TILES[tileAt(at.x, at.y)]?.chest) return; // el cofre cayó: la reparación diaria lo vuelve a poner
+  const list = chestAt(at.x, at.y);
+  // Fase 5: la bolsa del vendedor (monedas en su cofre), una sola vez por mundo (records `bolsa_<vendedor>`); no se repone.
+  if (kind !== 'alguacil' && !db.getRecord(`bolsa_${kind}`)) {
+    addCoins(list, at.x, at.y, PURSE_PC);
+    db.setRecord(`bolsa_${kind}`, 1);
+  }
+  for (const base of SHOPS[kind]) {
+    const it = ITEMS[base], want = dailyOf(kind, base, it), have = list.filter((i) => i.base === base).reduce((t, i) => t + i.qty, 0);
+    if (have >= want) continue;
+    const n = want - have, same = it.stack && !it.rotMin && list.find((i) => i.base === base);
+    if (same) {
+      same.qty += n;
+      db.setQty(same.id, same.qty);
+    } else if (it.stack) list.push({ id: db.createItem(null, base, { x: at.x, y: at.y, qty: n }), base, qty: n });
+    else for (let k = 0; k < n; k++) list.push({ id: db.createItem(null, base, { x: at.x, y: at.y }), base, qty: 1 });
+  }
+}
+// El vendedor vecino en {dx, dy} que está en su puesto y su cofre: {v, kind, x, y, list} o null (con aviso).
+function vendorAt(eid, msg) {
+  const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
+  const v = world.occupancy.get(`${Position.x[eid] + dx},${Position.y[eid] + dy}`);
+  const kind = v !== undefined && hasComponent(world, v, Creature) ? Creature.kind[v] : null;
+  if ((!dx && !dy) || !SHOPS[kind] || !CREATURES[kind].npc) return log(eid, 'warn', 'No tienes a ningún vendedor al lado.'), null;
+  if (Creature.state[v] !== 'puesto' || Position.x[v] !== Creature.homeX[v] || Position.y[v] !== Creature.homeY[v]) return log(eid, 'warn', `El ${CREATURES[kind].name} no está atendiendo ahora.`), null;
+  const [at] = townSpots(gameMap.town, `cofre_${kind}`);
+  if (!at || !TILES[tileAt(at.x, at.y)]?.chest) return log(eid, 'warn', `El ${CREATURES[kind].name} no tiene dónde guardar su mercancía: hoy no vende.`), null;
+  return { v, kind, dx, dy, x: at.x, y: at.y, list: chestAt(at.x, at.y) };
+}
+// Lo que vende (su cofre, sin las monedas), lo que te compraría de tu inventario (fase 5) y su bolsa.
+function sendShop(eid, s) {
+  const items = s.list.map((i) => ({ id: i.id, base: i.base, qty: i.qty, price: salePrice(i.base) })).filter((i) => i.price);
+  const wants = Inventory.items[eid].filter((i) => !i.equipped && buys(s.kind, i.base)).map((i) => ({ id: i.id, base: i.base, qty: i.qty, price: buyPrice(i.base) }));
+  send(sockets.get(eid), { t: 'shop', dx: s.dx, dy: s.dy, name: CREATURES[s.kind].name, items, buys: wants, purse: chestPurse(s.list) });
+}
+// Monedas de un cofre (la bolsa de un vendedor, fase 5): cuánto suman, agregar (en las menos monedas, juntando pilas) y sacar
+// (se juntan todas y vuelve el resto: como pay). Nunca crean ni destruyen valor salvo la bolsa inicial.
+const chestPurse = (list) => list.reduce((t, i) => t + (ITEMS[i.base].coin ?? 0) * i.qty, 0);
+function addCoins(list, x, y, pc) {
+  for (const [base, n] of coinsFor(pc)) {
+    const same = list.find((i) => i.base === base);
+    if (same) {
+      same.qty += n;
+      db.setQty(same.id, same.qty);
+    } else list.push({ id: db.createItem(null, base, { x, y, qty: n }), base, qty: n });
+  }
+}
+function takeCoins(list, x, y, pc) {
+  const have = chestPurse(list);
+  for (const i of list.filter((it) => ITEMS[it.base].coin)) {
+    db.deleteItem(i.id);
+    list.splice(list.indexOf(i), 1);
+  }
+  addCoins(list, x, y, have - pc);
+}
+// Monedas que lleva (en pc) y pagar `pc`: se juntan todas y vuelve el cambio en las menos monedas posibles (coinsFor).
+// Lo pagado va al cofre del vendedor (`to`). false si no alcanza.
+const purse = (eid) => Inventory.items[eid].reduce((t, i) => t + (ITEMS[i.base].coin ?? 0) * i.qty, 0);
+// to = {list, x, y}: el cofre del vendedor que cobra (fase 5: lo pagado va a su bolsa).
+function pay(eid, pc, to = null) {
+  const have = purse(eid);
+  if (have < pc) return false;
+  if (to) addCoins(to.list, to.x, to.y, pc);
+  for (const i of Inventory.items[eid].filter((it) => ITEMS[it.base].coin)) db.deleteItem(i.id);
+  Inventory.items[eid] = Inventory.items[eid].filter((it) => !ITEMS[it.base].coin);
+  const change = coinsFor(have - pc).map(([base, qty]) => ({ id: db.createItem(Player.charId[eid], base, { qty }), base, qty }));
+  addToInventory(eid, change);
+  return true;
+}
+
+// ---------- Ciudad, fase 4: guardia y justicia ----------
+// world.wanted: id de personaje → {crime, death} (buscados, en memoria; los guardias van por ellos con la regla `justicia`).
+// Un crimen cuenta si lo ve un guardia (perceives, a su `perception`) o si la víctima es un NPC de la ciudad que lo ve (grita
+// pidiendo auxilio solo); un jugador víctima puede pedir auxilio (tecla a) hasta AUXILIO_MS después. Robo y agresión: arresto
+// (1 día de cárcel, JAIL_MS); asesinato y vandalismo (asedio de lo ajeno o de la ciudad): pena capital, y lo que llevaba va al
+// cofre del garito (lo vende el alguacil). Atacar a un buscado o a quien te atacó hace poco (legítima defensa) no es crimen.
+const CRIMES = { robo: false, agresion: false, fuga: false, asesinato: true, vandalismo: true }; // true = pena capital
+const JAIL_MS = DAY_MS, AUXILIO_MS = 60_000, SELF_DEFENSE_MS = 60_000;
+const lastCrime = new Map(); // id de personaje de la víctima → {culprit (id de personaje), crime, at}
+const stolen = new Map();    // id de objeto robado → {char} (de un jugador) o {x, y} (de un cofre): vuelve al apresar al ladrón
+const hits = new Map();      // `${a}>${b}` → ms del último ataque de a a b (legítima defensa; eids, se poda solo)
+world.wanted = new Map();
+const isGuard = (e) => e >= 0 && entityExists(world, e) && hasComponent(world, e, Creature) && !!CREATURES[Creature.kind[e]].guard;
+const npcOf = (e) => hasComponent(world, e, Creature) && CREATURES[Creature.kind[e]].npc;
+const alive = (e) => e >= 0 && entityExists(world, e) && hasComponent(world, e, Actor) && Actor.stats[e].hp > 0 && !hasComponent(world, e, Dying);
+function seenByGuard(culprit) {
+  return query(world, [Creature, Position]).some((g) => isGuard(g) && alive(g)
+    && Math.max(Math.abs(Position.x[g] - Position.x[culprit]), Math.abs(Position.y[g] - Position.y[culprit])) <= CREATURES.guardia.perception
+    && perceives(world, g, culprit));
+}
+// Lo buscan por `crime` (si no lo buscaban ya por lo mismo o algo peor). true si cambió.
+function wantFor(culprit, crime) {
+  const charId = Player.charId[culprit], w = world.wanted.get(charId), death = CRIMES[crime];
+  if (w && (w.death || !death)) return false;
+  world.wanted.set(charId, { crime, death });
+  world.dirty.add(culprit);
+  world.dirtySelf.add(culprit);
+  handleEvents([{ type: 'wanted', a: culprit, aName: Look.name[culprit], crime, death }]);
+  return true;
+}
+// culprit (jugador) cometió `kind` contra victim (o −1). Lo recuerda la víctima (auxilio) y, si lo vio la guardia o un NPC
+// víctima que grita, pasa a buscado.
+function crime(culprit, kind, victim = -1) {
+  if (!hasComponent(world, culprit, Player) || hasComponent(world, culprit, Ghost)) return;
+  if (victim >= 0 && hasComponent(world, victim, Player)) lastCrime.set(Player.charId[victim], { culprit: Player.charId[culprit], crime: kind, at: Date.now() });
+  const cry = victim >= 0 && entityExists(world, victim) && npcOf(victim) && !isGuard(victim) && alive(victim) && perceives(world, victim, culprit);
+  if (cry) handleEvents([{ type: 'cry', a: victim, aName: Look.name[victim] }]);
+  if (cry || seenByGuard(culprit)) wantFor(culprit, kind);
+}
+// ¿Está protegido b de a? Un jugador no buscado, un NPC de la ciudad o la mascota de otro (no buscado); no si b atacó a a hace
+// poco (legítima defensa).
+function protectedFrom(a, b) {
+  if (a === b || b < 0 || !entityExists(world, b)) return false;
+  if (Date.now() - (hits.get(`${b}>${a}`) ?? 0) < SELF_DEFENSE_MS) return false;
+  if (hasComponent(world, b, Player)) return !world.wanted.has(Player.charId[b]);
+  if (!hasComponent(world, b, Creature)) return false;
+  if (npcOf(b)) return true;
+  return Creature.owner[b] > 0 && Creature.owner[b] !== Player.charId[a] && !world.wanted.has(Creature.owner[b]);
+}
+// La víctima que puede pedir auxilio o gritar: el jugador, el dueño de la mascota (si está) o el NPC.
+const victimOf = (b) => (hasComponent(world, b, Creature) && Creature.owner[b] ? charEid(Creature.owner[b]) ?? -1 : b);
+// Los crímenes que hay en un evento (handleEvents, antes de aplicar su efecto).
+function crimesOf(ev) {
+  const player = (e) => e >= 0 && entityExists(world, e) && hasComponent(world, e, Player);
+  if (ev.type === 'attack' && player(ev.a)) {
+    if (hits.size > 2000) for (const [k, t] of hits) if (Date.now() - t > SELF_DEFENSE_MS) hits.delete(k);
+    const guilty = protectedFrom(ev.a, ev.b); // antes de anotar el golpe
+    hits.set(`${ev.a}>${ev.b}`, Date.now());
+    if (guilty) crime(ev.a, 'agresion', victimOf(ev.b));
+  } else if (ev.type === 'death' && player(ev.a) && protectedFrom(ev.a, ev.b)) {
+    crime(ev.a, hasComponent(world, ev.b, Creature) && Creature.owner[ev.b] ? 'agresion' : 'asesinato', victimOf(ev.b));
+  } else if (ev.type === 'demolish' && player(ev.a) && !isMine(world, ev.a, ev.x, ev.y)) crime(ev.a, 'vandalismo');
+  else if (ev.type === 'steal' && player(ev.a)) crime(ev.a, 'robo', ev.noticed ? ev.b : -1); // la víctima solo grita o pide auxilio si lo notó
+}
+// Vendedor (eid vivo) cuyo cofre está en (x, y), o −1.
+function vendorOfChest(x, y) {
+  for (const kind of Object.keys(SHOPS)) {
+    const [at] = townSpots(gameMap.town, `cofre_${kind}`), e = vendors.get(kind);
+    if (at && at.x === x && at.y === y && e !== undefined && entityExists(world, e) && Creature.kind[e] === kind) return e;
+  }
+  return -1;
+}
+// Cárcel: a una celda libre por `ms` (se cierra su puerta); queda en stats.jailUntil (vuelve a la celda al reconectar). Las armas,
+// la munición y las herramientas van al cofre de depósito de la casa de la guardia (stats.held: sus ids) para que no pueda pelear
+// ni demoler la puerta; se devuelven al cumplir (releaseJail). false si no hay celda.
+const CONFISCATED = new Set(['arma', 'municion', 'herramienta']);
+const cellDoor = (x, y) => { const e = cellEntrance(x, y); return e && { x: e.x, y: e.y - 1 }; };
+function jail(eid, ms) {
+  const cell = townSpots(gameMap.town, 'celda').find((c) => !isOccupied(world, c.x, c.y) || (Position.x[eid] === c.x && Position.y[eid] === c.y));
+  if (!cell || !teleport(eid, cell.x, cell.y)) return false;
+  for (const C of [CombatMode, AttackIntent, Sneaking, Hidden]) removeComponent(world, eid, C);
+  const door = cellDoor(Position.x[eid], Position.y[eid]);
+  if (door && TILES[tileAt(door.x, door.y)]?.door && TILES[tileAt(door.x, door.y)].walkable && !isOccupied(world, door.x, door.y)) {
+    changeTile(door.x, door.y, TILES[tileAt(door.x, door.y)].door); // el guardia cierra la celda
+  }
+  const [box] = townSpots(gameMap.town, 'deposito'), held = Inventory.items[eid].filter((i) => CONFISCATED.has(ITEMS[i.base].cat));
+  if (box && TILES[tileAt(box.x, box.y)]?.chest && held.length) {
+    Inventory.items[eid] = Inventory.items[eid].filter((i) => !held.includes(i));
+    db.groundItems(held.map((i) => i.id), box.x, box.y);
+    chestAt(box.x, box.y).push(...held.map(({ id, base, qty }) => ({ id, base, qty })));
+    Actor.stats[eid].held = [...(Actor.stats[eid].held ?? []), ...held.map((i) => i.id)];
+    log(eid, 'warn', `La guardia te quita las armas y las herramientas (las guarda en el depósito hasta que salgas): ${names(held)}.`);
+  }
+  addComponent(world, eid, Jailed);
+  Jailed.until[eid] = Actor.stats[eid].jailUntil = Date.now() + ms;
+  Jailed.next[eid] = 0;
+  db.saveStats(Player.charId[eid], Actor.stats[eid]);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  return true;
+}
+// Devuelve lo del depósito que sigue ahí (stats.held).
+function giveBackHeld(eid) {
+  const ids = new Set(Actor.stats[eid].held ?? []), [box] = townSpots(gameMap.town, 'deposito');
+  delete Actor.stats[eid].held;
+  if (!ids.size || !box) return;
+  const list = chestAt(box.x, box.y), back = list.filter((i) => ids.has(i.id));
+  if (!back.length) return;
+  chests.set(`${box.x},${box.y}`, list.filter((i) => !ids.has(i.id)));
+  addToInventory(eid, back);
+  log(eid, 'info', `Te devuelven lo del depósito: ${names(back)}.`);
+}
+// Cumplió (un guardia vino a soltarlo, evento `release`) o /liberar (teleport = a la calle del portón). El guardia abre la puerta
+// de la celda y la cierra cuando salió (openCells); mientras está abierta, otro preso de esa celda puede escaparse (fuga).
+const openCells = new Map(); // "x,y" de la puerta → {p: eid que sale, at: ms}; se cierra cuando bajó de la puerta o en OPEN_MS
+const OPEN_MS = 30_000;
+function releaseJail(eid, toGate = false) {
+  if (!hasComponent(world, eid, Jailed)) return false;
+  removeComponent(world, eid, Jailed);
+  delete Actor.stats[eid].jailUntil;
+  world.releases?.delete(eid);
+  giveBackHeld(eid);
+  db.saveStats(Player.charId[eid], Actor.stats[eid]);
+  const door = cellDoor(Position.x[eid], Position.y[eid]);
+  if (toGate) {
+    const [at] = townSpots(gameMap.town, 'aparicion');
+    if (at) teleport(eid, at.x, at.y);
+  } else if (door && TILES[tileAt(door.x, door.y)]?.door) {
+    if (!TILES[tileAt(door.x, door.y)].walkable) changeTile(door.x, door.y, TILES[tileAt(door.x, door.y)].door);
+    openCells.set(`${door.x},${door.y}`, { p: eid, at: Date.now() });
+  }
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  return true;
+}
+const freeJail = (eid) => releaseJail(eid, true); // /liberar
+// Cada segundo: el que cumplió pasa a la lista de los guardias (world.releases; si en RELEASE_WAIT nadie vino, o no hay guardias
+// vivos, sale solo a la calle del portón), y las celdas abiertas se cierran cuando su preso ya salió.
+const RELEASE_WAIT = 60_000;
+world.releases = new Map();
+let jailAt = 0;
+function prisons(now) {
+  if (now < jailAt) return;
+  jailAt = now + 1000;
+  const guardsAlive = query(world, [Creature]).some((g) => isGuard(g) && alive(g));
+  for (const p of query(world, [Player, Jailed])) {
+    if (now < Jailed.until[p]) continue;
+    if (!world.releases.has(p)) {
+      world.releases.set(p, now);
+      log(p, 'info', 'Cumpliste tu condena: un guardia viene a abrirte la celda.');
+    }
+    if (!guardsAlive || now - world.releases.get(p) > RELEASE_WAIT) {
+      if (releaseJail(p, true)) handleEvents([{ type: 'freed', a: p, aName: Look.name[p] }]);
+    }
+  }
+  for (const [k, { p, at }] of openCells) {
+    const [x, y] = k.split(',').map(Number), out = now - at > OPEN_MS || !entityExists(world, p) || !hasComponent(world, p, Player) || Position.y[p] > y;
+    if (!out || isOccupied(world, x, y) || !TILES[tileAt(x, y)]?.door) continue;
+    if (TILES[tileAt(x, y)].walkable) changeTile(x, y, TILES[tileAt(x, y)].door);
+    openCells.delete(k);
+  }
+}
+// Un guardia apresó a eid: deja de ser buscado, devuelve lo robado que lleve encima y va a la cárcel.
+function arrest(ev) {
+  const eid = ev.b;
+  if (!isGuard(ev.a) || !entityExists(world, eid) || !hasComponent(world, eid, Player) || hasComponent(world, eid, Ghost)) return;
+  world.wanted.delete(Player.charId[eid]);
+  returnStolen(eid);
+  jail(eid, JAIL_MS);
+}
+function returnStolen(eid) {
+  const back = Inventory.items[eid].filter((i) => stolen.has(i.id));
+  if (!back.length) return;
+  Inventory.items[eid] = Inventory.items[eid].filter((i) => !stolen.has(i.id));
+  for (const it of back) {
+    const s = stolen.get(it.id), v = s.char && charEid(s.char), item = { id: it.id, base: it.base, qty: it.qty };
+    stolen.delete(it.id);
+    if (s.char && v !== undefined) addToInventory(v, [item]);
+    else if (s.char) db.giveItems([it.id], s.char);
+    else if (TILES[tileAt(s.x, s.y)]?.chest) {
+      db.groundItems([it.id], s.x, s.y);
+      chestAt(s.x, s.y).push(item);
+    } else {
+      db.groundItems([it.id], s.x, s.y);
+      addToPile(world, s.x, s.y, [item]);
+    }
+  }
+  world.dirtySelf.add(eid);
+  log(eid, 'warn', `La guardia te quita lo robado y lo devuelve: ${names(back)}.`);
+}
+// Ejecutado por la guardia: lo que soltó al morir (ev.dropped, en un montón a sus pies) va al cofre del garito.
+function confiscate(ev) {
+  const [at] = townSpots(gameMap.town, 'cofre_alguacil'), pile = pileAt(world, ev.x, ev.y);
+  if (!at || !TILES[tileAt(at.x, at.y)]?.chest || pile === undefined) return db.groundItems(ev.dropped, ev.x, ev.y);
+  const ids = new Set(ev.dropped), items = Pile.items[pile].filter((i) => ids.has(i.id));
+  takeFromPile(world, pile, [...ids]);
+  if (!Pile.items[pile].length) despawn(pile);
+  else updatePileLook(world, pile);
+  db.groundItems([...ids], at.x, at.y);
+  chestAt(at.x, at.y).push(...items);
+  if (items.length) handleEvents([{ type: 'confiscate', a: ev.b, n: items.length, private: true }]);
+}
+
+// ---------- Ciudad, fase 6: trueque entre jugadores (estilo Divinity: Original Sin) ----------
+// Dos jugadores al lado abren una ventana compartida; cada uno pone en su oferta objetos de su inventario (las monedas también
+// son objetos) con la cantidad que quiera. Se ve el valor de cada oferta (precio de D&D, priceOf; monedas, su valor). Igualar
+// (`barterEven`) suma de tus monedas lo que falta para llegar al valor de la otra. Cada uno acepta (`barterOk`); cualquier cambio
+// borra las dos aceptaciones; con las dos, se intercambia de una vez (validando que todo siga ahí, el peso y las letras). Se
+// cancela con Esc, alejándose (> BARTER_R), muriendo o saliendo. `barters`: eid → sesión {a, b, offer: Map eid → Map id → qty,
+// ok: Set}; las dos claves apuntan a la misma sesión (eids: se limpia al cancelar, también en leavePlayer).
+const barters = new Map(), BARTER_R = 2;
+const other = (s, eid) => (s.a === eid ? s.b : s.a);
+const offerList = (s, eid) => [...s.offer.get(eid)].map(([id, qty]) => ({ ...Inventory.items[eid].find((i) => i.id === id), qty })).filter((i) => i.base);
+const unitValue = (base) => ITEMS[base].coin ?? priceOf(base) ?? 0;
+const offerValue = (s, eid) => offerList(s, eid).reduce((t, i) => t + unitValue(i.base) * i.qty, 0);
+function sendBarter(s) {
+  for (const me of [s.a, s.b]) {
+    const them = other(s, me);
+    send(sockets.get(me), {
+      t: 'barter', with: Look.name[them],
+      mine: offerList(s, me).map(({ id, base, qty }) => ({ id, base, qty })), theirs: offerList(s, them).map(({ base, qty }) => ({ base, qty })),
+      value: { me: offerValue(s, me), them: offerValue(s, them) }, ok: { me: s.ok.has(me), them: s.ok.has(them) },
+    });
+  }
+}
+function endBarter(eid, why) {
+  const s = barters.get(eid);
+  if (!s) return;
+  for (const p of [s.a, s.b]) {
+    barters.delete(p);
+    if (sockets.has(p)) send(sockets.get(p), { t: 'barter', closed: true });
+    if (sockets.has(p) && why) log(p, 'warn', `Se cancela el trueque: ${why === 'cancelaste' ? (p === eid ? 'lo cancelaste' : `${Look.name[eid]} lo canceló`) : why}.`);
+  }
+}
+const barterNear = (s) => [s.a, s.b].every((p) => entityExists(world, p) && sockets.has(p) && !hasComponent(world, p, Ghost) && !hasComponent(world, p, Dying))
+  && Math.max(Math.abs(Position.x[s.a] - Position.x[s.b]), Math.abs(Position.y[s.a] - Position.y[s.b])) <= BARTER_R;
+let barterAt = 0;
+function barterCheck(now) { // cada segundo: los que se alejaron o cayeron cancelan
+  if (now < barterAt) return;
+  barterAt = now + 1000;
+  for (const s of new Set(barters.values())) if (!barterNear(s)) endBarter(s.a, 'se separaron');
+}
+// Cambia la oferta de eid: se borran las dos aceptaciones y se avisa a los dos.
+function setOffer(s, eid, id, qty) {
+  if (qty > 0) s.offer.get(eid).set(id, qty);
+  else s.offer.get(eid).delete(id);
+  s.ok.clear();
+  sendBarter(s);
+}
+// Hace el intercambio (los dos aceptaron). Valida que todo siga en el inventario, que no esté equipado, el peso y las letras.
+function doBarter(s) {
+  const give = { [s.a]: offerList(s, s.a), [s.b]: offerList(s, s.b) };
+  for (const p of [s.a, s.b]) {
+    for (const i of give[p]) {
+      const it = Inventory.items[p].find((x) => x.id === i.id);
+      if (!it || it.equipped || it.qty < i.qty) return s.ok.clear(), sendBarter(s), log(s.a, 'warn', 'El trueque cambió (algo ya no está): revisen las ofertas.'), log(s.b, 'warn', 'El trueque cambió (algo ya no está): revisen las ofertas.');
+    }
+  }
+  for (const p of [s.a, s.b]) {
+    const q = other(s, p), inLb = weightOf(give[q]), outLb = weightOf(give[p]);
+    const rows = give[q].filter((i) => !(ITEMS[i.base].stack && !ITEMS[i.base].rotMin && Inventory.items[p].some((x) => x.base === i.base))).length;
+    const freed = give[p].filter((i) => Inventory.items[p].find((x) => x.id === i.id).qty === i.qty).length;
+    const why = Inventory.items[p].length - freed + rows > INVENTORY_MAX ? 'no le caben tantas cosas' : weightOf(Inventory.items[p]) - outLb + inLb > limits(Actor.stats[p].ab.fue).heavy ? 'no puede cargar tanto peso' : null;
+    if (why) {
+      s.ok.clear();
+      sendBarter(s);
+      for (const r of [s.a, s.b]) log(r, 'warn', `No se puede cerrar el trueque: ${Look.name[p]} ${why}.`);
+      return;
+    }
+  }
+  const moved = {};
+  for (const p of [s.a, s.b]) { // primero se saca todo de los dos inventarios
+    moved[p] = give[p].map((i) => {
+      const it = Inventory.items[p].find((x) => x.id === i.id);
+      if (it.qty === i.qty) {
+        Inventory.items[p] = Inventory.items[p].filter((x) => x !== it);
+        return { id: it.id, base: it.base, qty: it.qty };
+      }
+      it.qty -= i.qty;
+      db.setQty(it.id, it.qty);
+      return { id: db.createItem(null, it.base, { qty: i.qty }), base: it.base, qty: i.qty };
+    });
+  }
+  const events = [];
+  for (const p of [s.a, s.b]) {
+    const q = other(s, p);
+    if (moved[q].length) addToInventory(p, moved[q]);
+    world.dirtySelf.add(p);
+    tire(world, p, FATIGUE.trade, events);
+    events.push({ type: 'barterDone', a: p, bName: Look.name[q], got: moved[q].map((i) => itemName(i.base, i.qty)).join(', '), gave: moved[p].map((i) => itemName(i.base, i.qty)).join(', '), private: true });
+  }
+  for (const p of [s.a, s.b]) barters.delete(p);
+  for (const p of [s.a, s.b]) send(sockets.get(p), { t: 'barter', closed: true });
+  handleEvents(events);
+}
+
 // Fogatas vencidas → ceniza (quien descansaba deja de hacerlo en regenSystem).
 function burnOut(now) {
   for (const [k, until] of fires) {
@@ -1119,8 +1576,10 @@ function launch(eid, msg, mode, weapon, it) {
 }
 
 // Puede manipular objetos (ni fantasma ni moribundo).
+const cuffed = (eid) => hasComponent(world, eid, Lassoed) && Lassoed.item[eid] === null; // grilletes de un guardia (ciudad, fase 4)
 function canHandle(eid) {
   if (hasComponent(world, eid, Ghost)) return log(eid, 'warn', 'Eres un fantasma: no puedes tocar nada.'), false;
+  if (cuffed(eid)) return log(eid, 'warn', 'Llevas grilletes: no puedes usar las manos.'), false;
   if (hasComponent(world, eid, Dying)) return log(eid, 'warn', 'Estás en el suelo: no puedes hacer eso.'), false;
   if (WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined) return log(eid, 'warn', 'Estás nadando: no puedes hacer eso.'), false;
   if (hasComponent(world, eid, Grappled)) return log(eid, 'warn', 'Te tienen agarrado: muévete para intentar soltarte.'), false;
@@ -1146,6 +1605,10 @@ function teleport(eid, x, y) {
   if (hasComponent(world, eid, Lassoed)) freeLasso(world, eid, []); // el lazo no viaja
   if (world.lassos.has(eid)) freeLasso(world, world.lassos.get(eid), []);
   for (const C of [MoveIntent, Working, Resting, Running, Fishing, Entangled, Travel]) removeComponent(world, eid, C);
+  if (hasComponent(world, eid, Jailed)) { // sacarlo de la celda lo libera (jail() lo vuelve a poner después)
+    removeComponent(world, eid, Jailed);
+    delete Actor.stats[eid].jailUntil;
+  }
   const solid = hasComponent(world, eid, Collider);
   if (solid) vacate(world, eid);
   Position.x[eid] = pos.x;
@@ -1169,10 +1632,9 @@ function commandCtx(eid) {
     emit: handleEvents,
     despawn,
     teleport,
-    giveItem: (base, to) => {
+    giveItem: (base, to, qty = ITEMS[base].stack ?? 1) => {
       const stacks = ITEMS[base].stack && Inventory.items[to].some((i) => i.base === base);
       if (!stacks && Inventory.items[to].length >= INVENTORY_MAX) return false;
-      const qty = ITEMS[base].stack ?? 1;
       addToInventory(to, [{ id: db.createItem(Player.charId[to], base, { qty }), base, qty }]);
       return true;
     },
@@ -1190,6 +1652,15 @@ function commandCtx(eid) {
     },
     // Integridad de lo construido en (x, y) (comando /integridad; null = intacto).
     setIntegrity,
+    // Repara ya la ciudad de arranque (comando /reparar_ciudad): cuántas casillas arregló.
+    repairTown: () => repairTown(Date.now(), true),
+    // Hace aparecer a los vendedores que faltan y les repone el cofre (comando /reponer): cuántos aparecieron.
+    townDay: () => townDay(Date.now(), true),
+    // Ciudad, fase 4: cárcel (/carcel, /liberar), buscados (/delito) y auxilio (/auxilio).
+    jail: (to, ms) => jail(to, ms),
+    freeJail: (to) => freeJail(to),
+    wantFor: (to, crime) => (crime ? wantFor(to, crime) : world.wanted.delete(Player.charId[to]) && (world.dirty.add(to), world.dirtySelf.add(to), true)),
+    auxilio: () => HANDLERS.auxilio(eid),
     // Crea un objeto en el suelo en (x, y) (comando /cadaver).
     dropItem: (base, x, y, qty) => addToPile(world, x, y, [{ id: db.createItem(null, base, { x, y, qty }), base, qty }]),
     // Ecología del área (chunk) donde está `to`; con hours, antes adelanta su reloj (/ecologia avanzar).
@@ -1240,6 +1711,7 @@ const HANDLERS = {
   // cae). Enciende el modo combate si hace falta. Si no se puede, corta la persecución.
   attack(eid, msg) {
     if (hasComponent(world, eid, Ghost) || hasComponent(world, eid, Dying)) return;
+    if (cuffed(eid)) return log(eid, 'warn', 'Llevas grilletes: no puedes pelear.');
     const b = byNet(msg.id);
     const r = b === undefined ? 'Ya no está.' : startMelee(world, eid, b);
     if (typeof r === 'string') return log(eid, 'warn', r); // persiguiendo, handleEvents (arrive) corta la persecución
@@ -1267,6 +1739,7 @@ const HANDLERS = {
   combat(eid) {
     if (hasComponent(world, eid, Ghost)) return log(eid, 'warn', 'Eres un fantasma: no puedes combatir.');
     const on = !hasComponent(world, eid, CombatMode);
+    if (on && cuffed(eid)) return log(eid, 'warn', 'Llevas grilletes: no puedes pelear.');
     (on ? addComponent : removeComponent)(world, eid, CombatMode);
     log(eid, 'combat', on ? '⚔ MODO COMBATE ACTIVADO: chocar contra alguien lo ataca.' : 'Modo combate desactivado.');
     world.dirtySelf.add(eid);
@@ -1383,18 +1856,172 @@ const HANDLERS = {
     db.saveStats(Player.charId[eid], Actor.stats[eid]);
   },
 
-  // Robar a un jugador adyacente en la dirección {dx, dy}.
+  // Ciudad, fase 4: pedir auxilio a la guardia (tecla a, /auxilio): si alguien te robó o te atacó hace poco y estás en la
+  // zona de la ciudad, lo buscan. Gritar cansa un poco.
+  auxilio(eid) {
+    if (hasComponent(world, eid, Ghost)) return log(eid, 'warn', 'Eres un fantasma: nadie te oye.');
+    const events = [{ type: 'cry', a: eid, aName: Look.name[eid] }], now = Date.now();
+    tire(world, eid, FATIGUE.shout, events);
+    handleEvents(events);
+    const rec = lastCrime.get(Player.charId[eid]);
+    if (!rec || now - rec.at > AUXILIO_MS) return log(eid, 'warn', 'Nadie te hizo nada hace poco: la guardia no acude.');
+    if (!inTownArea(Position.x[eid], Position.y[eid])) return log(eid, 'warn', 'Estás lejos de la ciudad: la guardia no te oye.');
+    const c = charEid(rec.culprit);
+    if (c === undefined || hasComponent(world, c, Ghost)) return log(eid, 'warn', 'Quien te lo hizo ya no está.');
+    lastCrime.delete(Player.charId[eid]);
+    log(eid, 'info', wantFor(c, rec.crime) ? `La guardia te oye: va por ${Look.name[c]}.` : `La guardia ya busca a ${Look.name[c]}.`);
+  },
+  // Ciudad, fase 4: trepar al muro de piedra vecino {dx, dy} (Trepar, CD muy alta: WALL_DC). Pedirlo a propósito: chocar con una
+  // pared no trepa. Encima del muro se anda sin tirada; bajar es un paso normal.
+  climb(eid, msg) {
+    if (!canHandle(eid)) return;
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0), x = Position.x[eid] + dx, y = Position.y[eid] + dy;
+    if ((!dx && !dy) || !WALLS.has(tileAt(x, y))) return log(eid, 'warn', 'Ahí no hay un muro de piedra que trepar.');
+    (world.climbs ??= new Map()).set(eid, `${x},${y}`);
+    enqueueMove(world, eid, dx, dy);
+  },
+
+  // Ciudad, fase 3: comerciar con el vendedor vecino {dx, dy} (manda su tienda) y comprarle {id, qty} de su cofre.
+  trade(eid, msg) {
+    if (!canHandle(eid)) return;
+    const s = vendorAt(eid, msg);
+    if (s) sendShop(eid, s);
+  },
+  buy(eid, msg) {
+    if (!canHandle(eid)) return;
+    const s = vendorAt(eid, msg);
+    if (!s) return;
+    const it = s.list.find((i) => i.id === msg.id), qty = Number(msg.qty ?? 1), price = it && salePrice(it.base);
+    if (!it || !price) return sendShop(eid, s);
+    if (!Number.isInteger(qty) || qty < 1 || qty > it.qty) return log(eid, 'warn', 'No le quedan tantos.');
+    const total = price * qty, name = CREATURES[s.kind].name;
+    if (purse(eid) < total) return log(eid, 'warn', `No te alcanza: ${itemName(it.base, qty)} cuesta ${money(total)} y llevas ${money(purse(eid))}.`);
+    const stacks = ITEMS[it.base].stack && !ITEMS[it.base].rotMin && Inventory.items[eid].some((i) => i.base === it.base);
+    if (!stacks && Inventory.items[eid].length >= INVENTORY_MAX) return log(eid, 'warn', 'Llevas demasiadas cosas.');
+    if (!fits(eid, ITEMS[it.base].lb * qty)) return log(eid, 'warn', 'No puedes cargar con eso: pesa demasiado.');
+    pay(eid, total, s);
+    if (qty === it.qty) { // el objeto entero pasa del cofre al inventario
+      s.list.splice(s.list.indexOf(it), 1);
+      addToInventory(eid, [it]);
+    } else {
+      it.qty -= qty;
+      db.setQty(it.id, it.qty);
+      addToInventory(eid, [{ id: db.createItem(Player.charId[eid], it.base, { qty }), base: it.base, qty }]);
+    }
+    const events = [{ type: 'buy', a: eid, b: s.v, bName: name, item: it.base, qty, price: total, private: true }];
+    tire(world, eid, FATIGUE.trade, events);
+    handleEvents(events);
+    sendShop(eid, s);
+  },
+
+  // Fase 6: trueque. `barter {dx, dy}` lo abre con el jugador vecino (también de lejos, por goto); los demás actúan sobre el
+  // trueque en curso: `barterSet {id, qty}` (tu oferta), `barterEven` (igualar con monedas), `barterOk` (aceptar o retirar la
+  // aceptación), `barterCancel`.
+  barter(eid, msg) {
+    if (!canHandle(eid)) return;
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
+    const b = world.occupancy.get(`${Position.x[eid] + dx},${Position.y[eid] + dy}`);
+    if ((!dx && !dy) || b === undefined || !hasComponent(world, b, Player) || !sockets.has(b)) return log(eid, 'warn', 'Para comerciar tienes que tener a otro jugador al lado.');
+    if (barters.has(eid)) return log(eid, 'warn', 'Ya estás en un trueque (Esc en su ventana lo cancela).');
+    if (barters.has(b) || hasComponent(world, b, Ghost) || hasComponent(world, b, Jailed)) return log(eid, 'warn', `${Look.name[b]} no puede comerciar ahora.`);
+    const s = { a: eid, b, offer: new Map([[eid, new Map()], [b, new Map()]]), ok: new Set() };
+    barters.set(eid, s);
+    barters.set(b, s);
+    log(b, 'info', `${Look.name[eid]} quiere comerciar contigo: se abre el trueque (Esc lo rechaza).`);
+    sendBarter(s);
+  },
+  barterSet(eid, msg) {
+    const s = barters.get(eid), qty = Number(msg.qty);
+    if (!s || !Number.isInteger(qty) || qty < 0) return;
+    const it = Inventory.items[eid].find((i) => i.id === msg.id);
+    if (!it || it.equipped) return log(eid, 'warn', 'Eso no lo puedes ofrecer (lo equipado, quítatelo antes).');
+    setOffer(s, eid, it.id, Math.min(qty, it.qty));
+  },
+  barterEven(eid) {
+    const s = barters.get(eid);
+    if (!s) return;
+    let need = offerValue(s, other(s, eid)) - offerValue(s, eid);
+    if (need <= 0) return log(eid, 'info', 'Tu oferta ya vale lo mismo o más que la suya.');
+    const mine = s.offer.get(eid), coins = COINS.map((base) => Inventory.items[eid].find((i) => i.base === base)).filter(Boolean);
+    for (const it of coins) { // de la moneda más grande a la más chica, sin pasarse
+      const v = ITEMS[it.base].coin, n = Math.min(it.qty - (mine.get(it.id) ?? 0), Math.floor(need / v));
+      if (n > 0) { mine.set(it.id, (mine.get(it.id) ?? 0) + n); need -= n * v; }
+    }
+    for (const it of [...coins].reverse()) { // lo que queda, con la moneda más chica que alcance (te pasas un poco)
+      if (need <= 0) break;
+      if (it.qty - (mine.get(it.id) ?? 0) > 0) { mine.set(it.id, (mine.get(it.id) ?? 0) + 1); need -= ITEMS[it.base].coin; }
+    }
+    if (need > 0) log(eid, 'warn', 'No te alcanzan las monedas para igualar: pones todo lo que tienes.');
+    s.ok.clear();
+    sendBarter(s);
+  },
+  barterOk(eid) {
+    const s = barters.get(eid);
+    if (!s) return;
+    if (s.ok.has(eid)) s.ok.delete(eid);
+    else s.ok.add(eid);
+    if (s.ok.size === 2) return doBarter(s);
+    sendBarter(s);
+  },
+  barterCancel(eid) { endBarter(eid, 'cancelaste'); },
+
+  // Fase 5: venderle al vendedor vecino {dx, dy} el objeto {id, qty} de tu inventario (lo de su oficio, a la mitad del precio
+  // de D&D), si le alcanza la bolsa y le cabe en el cofre. El objeto va a su cofre (lo revende) y las monedas salen de él.
+  sell(eid, msg) {
+    if (!canHandle(eid)) return;
+    const s = vendorAt(eid, msg);
+    if (!s) return;
+    const it = Inventory.items[eid].find((i) => i.id === msg.id), qty = Number(msg.qty ?? 1);
+    if (!it || it.equipped || !buys(s.kind, it.base)) return sendShop(eid, s);
+    if (!Number.isInteger(qty) || qty < 1 || qty > it.qty) return log(eid, 'warn', 'No tienes tantos.');
+    const total = buyPrice(it.base) * qty, name = CREATURES[s.kind].name;
+    if (chestPurse(s.list) < total) return log(eid, 'warn', `Al ${name} no le alcanza: tiene ${money(chestPurse(s.list))} y eso vale ${money(total)}.`);
+    const same = ITEMS[it.base].stack && !ITEMS[it.base].rotMin && s.list.find((i) => i.base === it.base);
+    if (!same && s.list.length >= CHEST_MAX) return log(eid, 'warn', `El ${name} no tiene dónde guardarlo: su cofre está lleno.`);
+    const whole = qty === it.qty;
+    if (whole) Inventory.items[eid] = Inventory.items[eid].filter((i) => i !== it);
+    else {
+      it.qty -= qty;
+      db.setQty(it.id, it.qty);
+    }
+    if (same) { // se junta con su pila del cofre
+      same.qty += qty;
+      db.setQty(same.id, same.qty);
+      if (whole) db.deleteItem(it.id);
+    } else if (whole) {
+      db.groundItems([it.id], s.x, s.y);
+      s.list.push({ id: it.id, base: it.base, qty });
+    } else s.list.push({ id: db.createItem(null, it.base, { x: s.x, y: s.y, qty }), base: it.base, qty });
+    takeCoins(s.list, s.x, s.y, total);
+    for (const [base, n] of coinsFor(total)) giveOrDrop(eid, base, n);
+    world.dirtySelf.add(eid);
+    const events = [{ type: 'sell', a: eid, b: s.v, bName: name, item: it.base, qty, price: total, private: true }];
+    tire(world, eid, FATIGUE.trade, events);
+    handleEvents(events);
+    sendShop(eid, s);
+  },
+
+  // Robar a un jugador adyacente en la dirección {dx, dy}, o a un vendedor de la ciudad (de su cofre; ciudad, fase 4).
   steal(eid, msg) {
     if (!canHandle(eid) || !notRunning(eid)) return;
     const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
     const b = world.occupancy.get(`${Position.x[eid] + dx},${Position.y[eid] + dy}`);
-    if ((!dx && !dy) || b === undefined || !hasComponent(world, b, Player)) return log(eid, 'warn', 'Solo puedes robar a otro jugador que tengas al lado.');
+    const vendor = b !== undefined && hasComponent(world, b, Creature) && CREATURES[Creature.kind[b]].vendor ? Creature.kind[b] : null;
+    const [box] = vendor ? townSpots(gameMap.town, `cofre_${vendor}`) : [];
+    if ((!dx && !dy) || b === undefined || (!hasComponent(world, b, Player) && !box)) return log(eid, 'warn', 'Solo puedes robar a otro jugador o a un vendedor de la ciudad que tengas al lado.');
     if (Inventory.items[eid].length >= INVENTORY_MAX) return log(eid, 'warn', 'Llevas demasiadas cosas.');
     const now = Date.now();
     if (now < Actor.nextAttack[eid]) return log(eid, 'warn', 'Todavía te estás recuperando de tu última acción.');
-    const r = steal(world, eid, b, now);
+    const from = box ? chestAt(box.x, box.y) : Inventory.items[b];
+    const r = steal(world, eid, b, now, from);
     if (r.item) {
-      Inventory.items[b] = Inventory.items[b].filter((i) => i !== r.item);
+      if (box) {
+        from.splice(from.indexOf(r.item), 1);
+        stolen.set(r.item.id, { x: box.x, y: box.y });
+      } else {
+        Inventory.items[b] = Inventory.items[b].filter((i) => i !== r.item);
+        stolen.set(r.item.id, { char: Player.charId[b] });
+      }
       world.dirtySelf.add(b);
       if (fits(eid, ITEMS[r.item.base].lb * r.item.qty)) addToInventory(eid, [r.item]);
       else { // demasiado peso: cae a los pies del ladrón
@@ -1660,6 +2287,10 @@ const HANDLERS = {
     if (!taken.length) return;
     addToInventory(eid, taken);
     log(eid, 'info', `Sacas de ${d.pet !== undefined ? 'las' : 'el'} ${d.name}: ${names(taken)}.`);
+    if (d.pet === undefined && !isMine(world, eid, d.x, d.y)) { // ciudad, fase 4: sacar de un cofre ajeno es robo
+      for (const it of taken) stolen.set(it.id, { x: d.x, y: d.y });
+      crime(eid, 'robo', vendorOfChest(d.x, d.y));
+    }
     if (d.pet !== undefined) world.dirtySelf.add(eid); // carga de las alforjas en el menú m
     sendChest(eid, d);
   },
@@ -1722,6 +2353,10 @@ function tick() {
   burnOut(now);
   rot(now);
   regrowth(now);
+  repairTown(now);
+  townDay(now);
+  prisons(now);
+  barterCheck(now);
   camp(now);
 
   const movedPlayers = moved.filter((e) => hasComponent(world, e, Player));

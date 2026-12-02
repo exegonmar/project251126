@@ -3,6 +3,7 @@
 // generan después por chunk, bajo demanda (ver chunk.js). Es función pura de (seed, opciones).
 import { hash2, fbm, valueNoise } from './noise.js';
 import { shortestPath, neighbors } from './path.js';
+import { TOWN_W, TOWN_H, townSpots } from './town.js';
 
 export const CHUNK = 64;  // lado de un chunk en tiles
 export const ZONE = 16;    // zona: lado de una celda macro en tiles
@@ -120,13 +121,15 @@ export function generateWorld(seed, opts = {}) {
   const walk = (i) => isLand(bio[i]) || flow[i] > 0; // los ríos tienen vados: no parten regiones
   carvePasses(bio, walk, mw, mh);
   const volcanoes = placeVolcanoes(bio, seed, mw, mh, p.volcanoes);
-  const spawn = findSpawnCell(bio, walk, flow, mw, mh);
+  const cell = findSpawnCell(bio, walk, flow, mw, mh);
+  const town = placeTown(bio, walk, flow, mw, mh, cell);
+  const spawn = town ? townSpots(town, 'aparicion')[0] : cell; // se aparece dentro del portón de la ciudad
 
   return {
     seed, width, height,
     params: { ...p, width, height },
     macro: bio,
-    features: { rivers, fords, volcanoes },
+    features: { rivers, fords, volcanoes, town },
     spawn,
   };
 }
@@ -357,4 +360,24 @@ function findSpawnCell(bio, walk, flow, mw, mh) {
     if (d < best) { best = d; spawn = { x: x * ZONE + ZONE / 2, y: y * ZONE + ZONE / 2 }; }
   }
   return spawn ?? { x: cx * ZONE, y: cy * ZONE };
+}
+
+// Ciudad de arranque (world/town.js): el bloque de zonas de tierra de la región principal, sin río y con un anillo de una
+// zona de tierra alrededor, más cercano a la celda de aparición. Devuelve {x, y} (esquina del plano, en metros) o null.
+function placeTown(bio, walk, flow, mw, mh, cell) {
+  const { region, main } = labelRegions(walk, mw, mh);
+  const zw = Math.ceil(TOWN_W / ZONE), zh = Math.ceil(TOWN_H / ZONE);
+  const ok = (i) => region[i] === main && !flow[i] && isLand(bio[i]);
+  const cx = Math.floor(cell.x / ZONE), cy = Math.floor(cell.y / ZONE);
+  let best = null, bestD = Infinity;
+  for (let zy = 2; zy + zh + 2 <= mh; zy++) {
+    for (let zx = 2; zx + zw + 2 <= mw; zx++) {
+      const d = (zx + zw / 2 - cx) ** 2 + (zy + zh / 2 - cy) ** 2;
+      if (d >= bestD) continue;
+      let fits = true;
+      for (let y = zy - 1; fits && y <= zy + zh; y++) for (let x = zx - 1; fits && x <= zx + zw; x++) fits = ok(y * mw + x);
+      if (fits) { best = { x: zx * ZONE, y: zy * ZONE }; bestD = d; }
+    }
+  }
+  return best;
 }

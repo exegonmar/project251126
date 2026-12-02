@@ -38,13 +38,13 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - **No es una economía de consumo**: arreglar o mantener algo nunca cuesta más que hacerlo de nuevo (≤ costo total y más benigno). Ej.: reparar estructuras = ½ del material principal de su receta (`repairPlan`).
 
 ## Patrones: dónde tocar
-- **Condición que impide o limita moverse** (red `Entangled`, agarre `Grappled`, lazo `Lassoed`, correa, montura): restringirla en `tryStep`/`canEnter` (todo movimiento de criaturas y jugadores pasa por `canEnter`) y quitarla en `makeGhost`, `teleport` y, si guarda eids, en `destroyEntity` (se reciclan).
+- **Condición que impide o limita moverse** (red `Entangled`, agarre `Grappled`, lazo `Lassoed`, correa, montura, cárcel `Jailed`): restringirla en `tryStep`/`canEnter` (todo movimiento de criaturas y jugadores pasa por `canEnter`) y quitarla en `makeGhost`, `teleport` y, si guarda eids, en `destroyEntity` (se reciclan).
 - **Cambiar un tile en caliente**: solo `changeTile` de game.js (los sistemas emiten eventos; nunca `setTile`). Colocar cualquier tile: `place()` (fogata → `lightFire`, trampa → `setTrap`, cofre/comedero → `chestAt`); un tile con contenido (cofre, comedero) nunca se pisa sin `spillChest`.
 - **Contenedor** (cofre, comedero, alforjas): pasa por `chestDir` de game.js (`list`, `store`, `maxLb`) y la ventana de `ui/chest.js`; si guarda perecederos, `rot()` lo recorre.
 - **Acción a distancia** (ir y hacer): el handler de siempre con `dx, dy`; el cliente agrega la fila en `TILE_ACTIONS` y game.js su `t` en `GOTO_THEN`. Nada de caminar en el cliente ni handlers "de lejos".
 - **Trabajo con duración** (oficio, inspeccionar, fabricar, entrenar): `beginWork` + campo en `Working` + rama en `currentWork` y `workSystem`; se corta con `stopWork` (moverse, pelear, agotarse).
 - **Objeto fuera del mundo** (lo que carga una mascota, lo que va en alforjas, un lazo en la mano): al soltarlo vuelve al suelo **y** a la DB en el mismo paso (`dropCarried`/`dropCarry`, `dropPetGear`).
-- **Pertenencia de lo construido** (desmontar o demoler, más adelante facciones y ciudades): solo `isMine(world, eid, x, y)` de systems.js.
+- **Pertenencia de lo construido** (desmontar o demoler, más adelante facciones): solo `isMine(world, eid, x, y)` de systems.js. Un crimen nuevo (ciudad, fase 4) = un caso en `crimesOf` (game.js) sobre su evento; todo lo que la guardia castiga pasa por `crime()`. Lo de la ciudad de arranque (`inTown` de map.js) no es de nadie: `isMine` da falso y `craftCheck` no deja construir dentro; su plano es `server/world/town.js` y `repairTown` (game.js) lo restaura cada día.
 - **Relación "es de los suyos"** (mascota, dueño): `friend()` en todo lo que use `Creature.target` como hostilidad (flanqueo, `bump`, `inDanger`, reglas de `BEHAVIOR`).
 - **Evento nuevo**: texto en `FORMAT`, color `.log-<kind>` si es un tipo nuevo, destello en `FLASH` si tiene foco, y su efecto en `handleEvents`/`petEvent` (game.js) si toca la DB.
 - **Columna nueva en la DB**: migración con `ALTER TABLE` en db.js (nada de comillas invertidas en el SQL del esquema) y su línea en la sección "Base de datos" del README.
@@ -52,6 +52,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 ## Trampas que cruzan áreas
 - **Nunca commitear `data/` ni `backups/`**: contienen hashes de contraseñas y tokens de sesión. Ya se filtró una vez a GitHub (historial no reescrito; sesiones revocadas).
 - En `server/db.js` el esquema va dentro de un template literal: **nada de comillas invertidas** en sus comentarios SQL y **ninguna columna con nombre de palabra reservada SQL** (`into`, `from`, `order`…).
+- **Todo objeto tiene precio** (`priceOf`): uno nuevo sin `cost` de D&D lleva su fila en `COSTS` (items.js), con el valor de lo más parecido; si no, vale 0 en el trueque y el alguacil no puede vender lo confiscado.
 - **Claves estables**: las de `ITEMS` (tabla `items`), `SKILLS` (`stats.skillXp`), `CREATURES` (cadáveres, mascotas) y los ids de tile (byte del chunk) se guardan: renombrar o borrar una deja datos huérfanos o invalida el mundo. Ids de tile libres: tabla en `world-generation.md`.
 - Los `eid` de bitECS se reciclan: comparar el `ws` guardado con el recibido (`leavePlayer`, `handleMessage`) y limpiar en `destroyEntity` todo Map que guarde eids. El cliente identifica entidades por `Net.id`, nunca por eid.
 - bitECS 0.4 difiere las bajas de las queries hasta la siguiente `query()`: no llamar a `query()` dentro de un bucle que itera otra query y quita componentes (armar los Maps antes del bucle, como `owners` en `aiSystem`).

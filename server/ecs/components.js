@@ -65,6 +65,9 @@ export const Herding = { ok: [], next: [] };
 export const Mounted = { mount: [] };
 // Enlazado (lazo): `by` lo tiene atado a su mano con el lazo `item` (id de su inventario); `dc` = para soltarse; `next` = próximo
 // intento de soltarse (uno por asalto). world.lassos: dueño del lazo → enlazado.
+// Ciudad, fase 4: preso en una celda de la casa de la guardia hasta `until` (ms); canEnter no lo deja salir de las celdas.
+// Se guarda también en stats.jailUntil (vuelve a la celda al reconectar). Lo quitan freeJail (game.js), makeGhost y teleport.
+export const Jailed = { until: [], next: [] }; // next: próximo intento de fuga (uno por asalto)
 export const Lassoed = { by: [], dc: [], grip: [], next: [], item: [] }; // grip: bono del lazo al arrastrar
 export const Fishing = { x: [], y: [], bait: [], since: [], fish: [], next: [], lured: [] };
 // Ir y hacer (mirar → Enter): camina hasta quedar a [min, max] casillas de (x, y) y entonces pasa `then` (el mensaje de la

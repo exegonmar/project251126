@@ -34,10 +34,19 @@ export { DAY_MS } from './time.js'; // tiempo de juego: rules/time.js
 export const ABILITY_HEAL_FIRE = 5; // junto a la fogata se recuperan las características 5 veces más rápido
 
 // Agua que se puede nadar (CD de Nadar por tile; la lava no) y árboles que se pueden trepar (CD de Trepar).
-export const WATER = { l: 10, z: 10, r: 15, w: 20 };
+export const WATER = { l: 10, z: 10, r: 15, w: 20, '~': 10 }; // '~' = foso de la ciudad (agua quieta)
 export const DEEP = new Set(['w', 'l', 'r']); // agua profunda: los peces (acuatico) se esconden en ella
 export const TREES = new Set(['t', 'A', 'q']);
 export const CLIMB_DC = 15;
+// Ciudad, fase 4 (pedido del usuario): todo muro de piedra se trepa, muy difícil. Los jugadores solo lo intentan a propósito
+// (acción trepar desde mirar: chocar contra una pared no trepa); las criaturas que trepan (aves) pasan por encima.
+export const WALLS = new Set(['M']);
+export const WALL_DC = 28;
+// Ciudad, fase 4: el arresto. Los grilletes del guardia son un lazo sin objeto: soltarse = d20 + lo mejor entre Des y Fue contra
+// CUFFS_DC + la presa del guardia (casi imposible). Fugarse de la celda = d20 + lo mejor entre Des y Fue contra JAIL_DC, un
+// intento por asalto al empujar la puerta o la reja.
+export const CUFFS_DC = 4;
+export const JAIL_DC = 25;
 export const SINK_BY = 5;          // fallar Nadar por esto o más hunde; Trepar, te caes
 export const SWIM_SLOW = 4;        // nadando o trepando se va a ¼ de la velocidad (3.5)
 // Tamaño → modificador para derribar y agarrar (3.5).
