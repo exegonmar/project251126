@@ -5,8 +5,14 @@
 //   revoke-sessions      borra todas las sesiones (todos deben volver a iniciar sesión)
 //   list                 lista los respaldos
 //   role [usuario rol]   cambia el rol de una cuenta (jugador, mod, admin); sin argumentos lista mods y admins
+//   users [texto]        lista las cuentas (filtra por usuario o personaje)
+//   user <usuario|pj>    datos de una cuenta: rol, ban, sesión y personajes
+//   passwd <usuario> [c] cambia la contraseña (sin c genera una) y cierra sus sesiones
+//   ban <usuario> <días|para_siempre|0> [motivo]   banea (0 = quitar) y cierra sus sesiones
+//   delete-user <usuario> <usuario>   borra la cuenta y todo lo suyo (SERVIDOR DETENIDO; respalda antes)
 // No importa server/db.js a propósito: ese módulo abre la base al cargarse y restore necesita reemplazarla.
 import { DatabaseSync } from 'node:sqlite';
+import { scryptSync, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, statSync, copyFileSync, rmSync, readFileSync, openSync, writeSync, closeSync } from 'node:fs';
 import { join, dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +28,16 @@ const HELP = `Uso: npm run db -- <comando>
   revoke-sessions      borra todas las sesiones (todos deben volver a iniciar sesión)
   list                 lista los respaldos
   role [usuario rol]   cambia el rol de una cuenta (jugador, mod, admin); sin argumentos lista mods y admins.
-                       Vale desde el próximo inicio de sesión (sirve con el servidor en marcha)`;
+                       Vale desde el próximo inicio de sesión (sirve con el servidor en marcha)
+  users [texto]                         lista las cuentas: rol, ban y personajes (con texto, solo las que lo
+                                        contienen en el usuario o en un personaje)
+  user <usuario|personaje>              rol, ban, sesión activa y personajes de la cuenta
+  passwd <usuario> [contraseña]         cambia la contraseña (sin ella genera una y la muestra); cierra sus sesiones
+  ban <usuario> <días|para_siempre|0> [motivo]
+                                        no puede iniciar sesión (0 = quitar el ban); cierra sus sesiones. Si está
+                                        jugando sigue hasta desconectarse: para sacarlo ya, /banear en el juego
+  delete-user <usuario> <usuario>       borra la cuenta, sus personajes, objetos y mascotas (el usuario dos veces
+                                        para confirmar; con el servidor DETENIDO; respalda antes)`;
 
 const fail = (msg) => { console.error(`${msg}\n\n${HELP}`); process.exit(1); };
 const requireDb = () => { if (!existsSync(DB)) fail(`No existe la base ${DB}.`); };
@@ -148,7 +163,117 @@ function role(user, value) {
   console.log(`${user} ahora es ${value}. Vale desde su próximo inicio de sesión.`);
 }
 
-const [cmd, arg, arg2] = process.argv.slice(2);
-const commands = { backup, dump, restore, 'revoke-sessions': revokeSessions, list, role };
-if (!commands[cmd]) fail(cmd ? `Comando desconocido: ${cmd}` : 'Falta el comando.');
-commands[cmd](arg, arg2);
+// ---------- Cuentas ----------
+// Las columnas del ban las crea server/db.js al arrancar; se repiten aquí por si el servidor nunca arrancó con ellas.
+function openUsers() {
+  requireDb();
+  const db = new DatabaseSync(DB);
+  const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!cols.includes('role')) { db.close(); fail('La base todavía no tiene roles: arranca el servidor una vez (npm start) para migrarla.'); }
+  if (!cols.includes('banned_until')) {
+    db.exec('ALTER TABLE users ADD COLUMN banned_until INTEGER');
+    db.exec('ALTER TABLE users ADD COLUMN ban_reason TEXT');
+  }
+  return db;
+}
+// La cuenta por su usuario o por el nombre de uno de sus personajes.
+function findUser(db, name) {
+  if (!name) { db.close(); fail('Falta el usuario.'); }
+  const u = db.prepare('SELECT * FROM users WHERE username = ?').get(name)
+    ?? db.prepare('SELECT u.* FROM characters c JOIN users u ON u.id = c.user_id WHERE c.name = ?').get(name);
+  if (!u) { db.close(); fail(`No existe la cuenta ni el personaje ${name}.`); }
+  return u;
+}
+const fecha = (ms) => new Date(ms).toLocaleString('es');
+const banOf = (u) => (u.banned_until == null || (u.banned_until !== -1 && u.banned_until <= Date.now()) ? 'no'
+  : `${u.banned_until === -1 ? 'para siempre' : `hasta el ${fecha(u.banned_until)}`}${u.ban_reason ? ` (${u.ban_reason})` : ''}`);
+
+function users(filter) {
+  const db = openUsers();
+  const like = `%${filter ?? ''}%`;
+  const rows = db.prepare(`SELECT u.*, (SELECT group_concat(name, ', ') FROM characters WHERE user_id = u.id) AS chars
+    FROM users u WHERE u.username LIKE ? OR EXISTS (SELECT 1 FROM characters c WHERE c.user_id = u.id AND c.name LIKE ?)
+    ORDER BY u.username`).all(like, like);
+  db.close();
+  if (!rows.length) return console.log(filter ? `Ninguna cuenta con "${filter}".` : 'No hay cuentas.');
+  for (const u of rows) {
+    const ban = banOf(u);
+    console.log(`#${String(u.id).padEnd(4)} ${u.username.padEnd(16)} ${u.role.padEnd(7)} ${ban === 'no' ? '' : `[BAN ${ban}] `}${u.chars ?? '(sin personajes)'}`);
+  }
+  console.log(`${rows.length} cuenta(s).`);
+}
+
+function user(name) {
+  const db = openUsers();
+  const u = findUser(db, name);
+  const sessions = db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?').get(u.id).n;
+  const chars = db.prepare('SELECT id, name, x, y, stats, created FROM characters WHERE user_id = ? ORDER BY id').all(u.id);
+  db.close();
+  console.log(`Cuenta #${u.id} ${u.username}`);
+  console.log(`  rol      ${u.role}`);
+  console.log(`  creada   ${fecha(u.created * 1000)}`);
+  console.log(`  ban      ${banOf(u)}`);
+  console.log(`  sesión   ${sessions ? 'activa' : 'ninguna'}`);
+  console.log(`  personajes (${chars.length}):`);
+  for (const c of chars) {
+    let s = {};
+    try { s = JSON.parse(c.stats) ?? {}; } catch { /* stats rotos o NULL */ }
+    const pos = c.x == null ? 'en el inicio' : `(${c.x}, ${c.y})`;
+    console.log(`    #${c.id} ${c.name.padEnd(16)} nivel ${s.level ?? '?'}${s.ghost ? ' · fantasma' : ''} · ${pos} · creado ${fecha(c.created * 1000)}`);
+  }
+}
+
+// Mismo hash que server/auth.js (scrypt, 64 bytes, salt de 16 bytes en hex): si uno cambia, cambiar el otro.
+function passwd(name, pass) {
+  if (pass !== undefined && (pass.length < 4 || pass.length > 128)) fail('La contraseña debe tener entre 4 y 128 caracteres.');
+  const db = openUsers();
+  const u = findUser(db, name);
+  const pw = pass ?? randomBytes(6).toString('base64url');
+  const salt = randomBytes(16).toString('hex');
+  db.prepare('UPDATE users SET pass_hash = ?, salt = ? WHERE id = ?').run(scryptSync(pw, salt, 64).toString('hex'), salt, u.id);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+  db.close();
+  console.log(`Contraseña de ${u.username} cambiada${pass ? '' : `: ${pw}`}. Sus sesiones se cerraron.`);
+}
+
+function ban(name, span, ...why) {
+  const forever = span === 'para_siempre', days = Number(span);
+  if (!forever && !(Number.isInteger(days) && days >= 0)) fail('Indica los días (0 = quitar el ban) o para_siempre.');
+  const db = openUsers();
+  const u = findUser(db, name);
+  if (!forever && days === 0) {
+    db.prepare('UPDATE users SET banned_until = NULL, ban_reason = NULL WHERE id = ?').run(u.id);
+    db.close();
+    return console.log(`${u.username} ya no está baneado.`);
+  }
+  const until = forever ? -1 : Date.now() + days * 86_400_000;
+  db.prepare('UPDATE users SET banned_until = ?, ban_reason = ? WHERE id = ?').run(until, why.join(' ').slice(0, 80) || null, u.id);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+  const ban = banOf(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id));
+  db.close();
+  console.log(`${u.username} baneado ${ban}. Sus sesiones se cerraron (si está jugando, sigue hasta desconectarse).`);
+}
+
+function deleteUser(name, confirm) {
+  if (!name || confirm !== name) fail('Para confirmar, escribe el usuario dos veces: delete-user <usuario> <usuario>.');
+  const db = openUsers();
+  const u = db.prepare('SELECT * FROM users WHERE username = ?').get(name); // solo por usuario, nunca por personaje
+  if (!u) { db.close(); fail(`No existe la cuenta ${name}.`); }
+  db.close();
+  console.log('Asegurate de que el servidor esté detenido.');
+  console.log(`Base respaldada antes de borrar: ${backup()}`);
+  // node:sqlite activa las claves foráneas: el borrado sigue en cascada a sesiones, personajes, sus objetos y mascotas
+  // (con lo que llevan en las alforjas) y a la propiedad de lo construido (builds).
+  const db2 = new DatabaseSync(DB);
+  db2.prepare('DELETE FROM users WHERE id = ?').run(u.id);
+  db2.close();
+  console.log(`Cuenta ${u.username} borrada con sus personajes. Lo que construyó queda en el mapa sin dueño.`);
+}
+
+const [cmd, ...args] = process.argv.slice(2);
+const commands = {
+  backup, dump, restore, 'revoke-sessions': revokeSessions, list, role,
+  users, user, passwd, ban, 'delete-user': deleteUser,
+};
+if (!Object.hasOwn(commands, cmd ?? '')) fail(cmd ? `Comando desconocido: ${cmd}` : 'Falta el comando.');
+commands[cmd](...args);

@@ -6,7 +6,7 @@
 //
 // ctx (lo arma game.js): { world, eid (autor), role, arena, target, reply(kind, text), tell(eid, kind, text),
 //   emit(events), despawn(eid), giveItem(base, eid), teleport(eid, x, y), findPlayer(nombre), kick(eid, motivo),
-//   mute(eid, ms), setRole(personaje o usuario, rol), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
+//   mute(eid, ms), setRole(personaje o usuario, rol), ban(personaje o usuario, ms | -1 | 0, motivo), account(personaje o usuario), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
 //   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown(), townDay(), jail(eid, ms), freeJail(eid), wantFor(eid, crimen|null),
 //   auxilio() }
 import { query, hasComponent } from 'bitecs';
@@ -26,6 +26,7 @@ import { SKILLS } from './rules/progression.js';
 import { role as ecoRole } from './rules/ecology.js';
 
 export const ROLES = { jugador: 0, mod: 1, admin: 2 };
+export const BAN_MOD_DAYS = 30; // tope de /banear para un mod (el admin puede más o para siempre)
 
 // /colocar: direcciones (puntos cardinales) y nombre de un tile → su id (el id de 1 carácter o el nombre con _).
 const DIRS = { n: [0, -1], s: [0, 1], e: [1, 0], o: [-1, 0], ne: [1, -1], no: [-1, -1], se: [1, 1], so: [-1, 1] };
@@ -191,6 +192,35 @@ export const COMMANDS = {
       ctx.mute(ctx.target, min * 60_000);
       ctx.reply('sys', min ? `${nameOf(ctx.target)} silenciado ${min} min.` : `${nameOf(ctx.target)} ya puede chatear.`);
       notify(ctx, min ? `Un moderador te silenció ${min} min.` : 'Ya puedes volver a chatear.');
+    },
+  },
+
+  cuenta: {
+    role: 'mod', args: '<personaje|usuario>', help: 'de quién es: usuario, rol, ban y personajes de la cuenta (conectada o no)',
+    run: (ctx, [name]) => {
+      if (!name) return ctx.reply('warn', 'Uso: /cuenta <personaje|usuario>.');
+      const lines = ctx.account(name);
+      if (!lines) return ctx.reply('warn', `No existe el personaje ni la cuenta ${name}.`);
+      for (const l of lines) ctx.reply('sys', l);
+    },
+  },
+  banear: {
+    role: 'mod', args: '<personaje|usuario> <días|para_siempre|0> [motivo]',
+    help: `no puede entrar esos días (mod: 1-${BAN_MOD_DAYS}; para_siempre solo admin, y solo un admin cambia un ban de admin; 0 = quitar). Lo desconecta y funciona aunque no esté conectado`,
+    run: (ctx, [name, span, ...why]) => {
+      const usage = `Uso: /banear <personaje|usuario> <días 1-${BAN_MOD_DAYS}|para_siempre|0> [motivo].`;
+      if (!name || !span) return ctx.reply('warn', usage);
+      const admin = ROLES[ctx.role] >= ROLES.admin;
+      let ms;
+      if (span === 'para_siempre') {
+        if (!admin) return ctx.reply('warn', 'Banear para siempre es solo para administradores.');
+        ms = -1;
+      } else {
+        const days = int(span, undefined, 0, admin ? 3650 : BAN_MOD_DAYS);
+        if (days === null) return ctx.reply('warn', usage);
+        ms = days * 86_400_000;
+      }
+      ctx.reply(...ctx.ban(name, ms, why.join(' ').slice(0, 80)));
     },
   },
 

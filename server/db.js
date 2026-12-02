@@ -150,6 +150,12 @@ if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'stats'
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'role')) {
   db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'jugador'");
 }
+// Migración: ban de la cuenta (banned_until en ms, -1 = para siempre, NULL = sin ban; ban_reason = motivo).
+// scripts/db.js la repite (ensureBanColumns) para funcionar aunque el servidor no haya arrancado.
+if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'banned_until')) {
+  db.exec('ALTER TABLE users ADD COLUMN banned_until INTEGER');
+  db.exec('ALTER TABLE users ADD COLUMN ban_reason TEXT');
+}
 // Migración: cuándo se creó cada objeto (ms; lo perecedero se pudre a los `rotMin` minutos, game.js rot).
 if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'born')) {
   db.exec('ALTER TABLE items ADD COLUMN born INTEGER');
@@ -234,6 +240,7 @@ const q = {
   saveChunk: db.prepare('INSERT OR REPLACE INTO chunks (cx, cy, data) VALUES (?, ?, ?)'),
   saveStats: db.prepare('UPDATE characters SET stats = ? WHERE id = ?'),
   setRole: db.prepare('UPDATE users SET role = ? WHERE id = ?'),
+  setBan: db.prepare('UPDATE users SET banned_until = ?, ban_reason = ? WHERE id = ?'),
   insertItem: db.prepare('INSERT INTO items (owner, x, y, base, equipped, qty, born) VALUES (?, ?, ?, ?, ?, ?, ?)'),
   inventory: db.prepare('SELECT id, base, equipped, qty, born FROM items WHERE owner = ? ORDER BY id'),
   ground: db.prepare('SELECT id, x, y, base, qty, born FROM items WHERE owner IS NULL AND pet IS NULL ORDER BY id'),
@@ -340,6 +347,15 @@ export const setRecord = (key, n) => q.setRecord.run(key, n);
 export const savePosition = (id, x, y) => q.savePos.run(x, y, id);
 export const saveStats = (id, stats) => q.saveStats.run(JSON.stringify(stats), id);
 export const setRole = (id, role) => q.setRole.run(role, id);
+// Ban: until en ms (-1 = para siempre, null = quitarlo).
+export const setBan = (id, until, reason) => q.setBan.run(until, until == null ? null : reason || null, id);
+// Texto del ban vigente de una fila de users, o null si no tiene (o ya venció).
+export function banText(user, now = Date.now()) {
+  const until = user?.banned_until;
+  if (until == null || (until !== -1 && until <= now)) return null;
+  const when = until === -1 ? 'para siempre' : `hasta el ${new Date(until).toLocaleString('es')}`;
+  return `Cuenta suspendida ${when}${user.ban_reason ? ` (${user.ban_reason})` : ''}`;
+}
 // Crea un objeto: de un personaje (owner) o en el suelo (owner = null, con x, y). Devuelve el id.
 export const createItem = (owner, base, { x = null, y = null, equipped = false, qty = 1 } = {}) =>
   Number(q.insertItem.run(owner, x, y, base, equipped ? 1 : 0, qty, Date.now()).lastInsertRowid);

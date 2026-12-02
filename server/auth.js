@@ -1,5 +1,5 @@
 import { scryptSync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { createUser, getUserByName, createSession, deleteSessionsOf } from './db.js';
+import { createUser, getUserByName, createSession, deleteSessionsOf, banText } from './db.js';
 
 export const USERNAME_RE = /^[a-zA-Z0-9_]{3,16}$/; // también para nombres de personaje
 
@@ -35,5 +35,7 @@ export function login(username, password) {
   const b = Buffer.from(user.pass_hash, 'hex');
   if (a.length !== b.length || !timingSafeEqual(a, b))
     return { error: 'Usuario o contraseña incorrectos' };
+  const ban = banText(user); // después de la contraseña: no revela a cualquiera si la cuenta está baneada
+  if (ban) return { error: ban };
   return { token: newSession(user.id), username: user.username, id: user.id };
 }

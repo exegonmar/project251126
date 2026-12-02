@@ -12,6 +12,7 @@ paths:
 - Los scripts que sirven una página la abren con `open`/`xdg-open`/`start` (mismo patrón en `viewer.js` y `arena.js`).
 - `data/` y `backups/` nunca van a git.
 - `db.js role [usuario rol]`: cambia `users.role` (jugador, mod, admin) o lista mods y admins; exige que el servidor ya haya migrado la columna. Vale desde el próximo inicio de sesión.
+- Cuentas en `db.js` (`user`, `passwd`, `ban`, `delete-user`): `openUsers()` agrega las columnas del ban si faltan (misma migración que `server/db.js`). **`passwd` copia el hash de `server/auth.js`** (scrypt, 64 bytes, salt de 16 bytes en hex): si uno cambia, cambiar el otro o nadie podrá entrar. `ban` y `passwd` borran las sesiones de la cuenta, pero el CLI no puede expulsar a quien juega (eso lo hace `/banear`). `delete-user` exige el servidor detenido (el servidor seguiría guardando un personaje borrado), confirma con el usuario repetido, respalda con `backup()` y confía en `ON DELETE CASCADE` (node:sqlite activa las claves foráneas).
 
 ## Trampas (movidas de CLAUDE.md: solo se cargan al tocar esta área)
 - `scripts/db.js` no importa `server/db.js` porque ese módulo abre la base al cargarse (y `restore` la reemplaza).

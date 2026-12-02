@@ -35,7 +35,7 @@ import { WATER, WALLS } from './rules/traits.js';
 import { MEALS, FED_MAX } from './rules/hunting.js';
 import * as db from './db.js';
 import { describe } from './messages.js';
-import { runCommand, ROLES } from './commands.js';
+import { runCommand, ROLES, BAN_MOD_DAYS } from './commands.js';
 
 const TICK_MS = 100;
 const CHAT_MAX = 200;
@@ -1681,6 +1681,45 @@ function commandCtx(eid) {
         log(p, 'sys', `Ahora eres ${role}.`);
       }
       return ['sys', `${char ? char.name : user.username} ahora es ${role}.`];
+    },
+    // Banea la cuenta de un personaje (o un usuario) ms milisegundos (-1 = para siempre, 0 = quitar el ban): borra sus
+    // sesiones y, si está conectada, la desconecta con el motivo. Nadie banea a su mismo rol o superior (en la arena sí).
+    ban: (name, ms, reason) => {
+      const char = db.getCharacterByName(name);
+      const user = char ? db.getUserById(char.user_id) : db.getUserByName(name);
+      if (!user) return ['warn', `No existe el personaje ni la cuenta ${name}.`];
+      const who = char ? char.name : user.username;
+      if (user.id === Player.userId[eid]) return ['warn', 'No puedes banearte a ti mismo.'];
+      if (!ARENA && (ROLES[user.role] ?? 0) >= ROLES[Player.role[eid]]) return ['warn', 'No puedes usar comandos sobre alguien de tu mismo rol o superior.'];
+      // Un ban que solo pudo poner un admin (para siempre o más largo que el tope de un mod) solo lo cambia o quita un admin.
+      const until = db.banText(user) ? user.banned_until : null;
+      if (until != null && ROLES[Player.role[eid]] < ROLES.admin && (until === -1 || until - Date.now() > BAN_MOD_DAYS * 86_400_000)) {
+        return ['warn', `${who} tiene un ban de administrador: solo un admin puede cambiarlo o quitarlo.`];
+      }
+      if (!ms) {
+        db.setBan(user.id, null, null);
+        return ['sys', `${who} ya no está baneado.`];
+      }
+      db.setBan(user.id, ms === -1 ? -1 : Date.now() + ms, reason);
+      db.deleteSessionsOf(user.id);
+      const text = db.banText(db.getUserById(user.id));
+      const p = byUser.get(user.id);
+      // El motivo de cierre admite 123 bytes (UTF-8): se corta en bytes, no en caracteres.
+      if (p !== undefined) sockets.get(p)?.close(4002, Buffer.from(text).subarray(0, 120).toString());
+      return ['sys', `${who}: ${text}.`];
+    },
+    // Datos de la cuenta de un personaje (o de un usuario) para /cuenta: líneas de texto o null si no existe.
+    account: (name) => {
+      const char = db.getCharacterByName(name);
+      const user = char ? db.getUserById(char.user_id) : db.getUserByName(name);
+      if (!user) return null;
+      const chars = db.charactersOf(user.id).map((c) => c.name).join(', ') || 'ninguno';
+      const p = byUser.get(user.id);
+      return [
+        `Cuenta ${user.username} (#${user.id}) · rol ${user.role} · creada ${new Date(user.created * 1000).toLocaleDateString('es')}`,
+        `Ban: ${db.banText(user) ?? 'no'}`,
+        `Personajes: ${chars}${p !== undefined ? ` · jugando con ${Player.name[p]}` : ' · desconectada'}`,
+      ];
     },
   };
 }

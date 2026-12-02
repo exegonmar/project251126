@@ -8,6 +8,7 @@ Cómo se juega (controles, reglas, objetos, criaturas): ver [`MANUAL.md`](MANUAL
 Lista corta para no olvidar lo que ya existe; el detalle está en la sección indicada (y en `MANUAL.md` para el jugador). **Toda funcionalidad nueva agrega aquí su línea.**
 - **Mundo**: generación procedural en dos niveles (macro + chunks), biomas, ríos, vados y pasos; visor; arena de pruebas → "Uso", "Generación procedural", "Tiles".
 - **Cuentas y roles**: login, sesiones, roles jugador/mod/admin y comandos de chat → "Roles y comandos", "Base de datos", `npm run db`.
+- **Administración de cuentas** (probada): `/banear` en el juego (mod hasta 30 días, admin también para siempre; un ban de admin solo lo toca un admin), `/cuenta`; `npm run db -- users|user|passwd|ban|delete-user` → "Roles y comandos", "Respaldo y restauración", "Base de datos".
 - **Lobby, personajes y sesión única**: portada estilo crawl WebTiles (`/`: conectados, totales, mundo, ranking), hasta 5 personajes por cuenta con nombre propio (`personajes.html`: elegir, crear, recrear, borrar), juego en `juego.html?pj=<id>`; un login nuevo invalida los demás tokens de la cuenta y expulsa a quien juega → "Páginas y API HTTP", "Base de datos".
 - **Personaje sin clases**: arquetipos de inicio (guerrero, arquero, pícaro, asesino, leñador, minero, cazador, pescador, reciario, carpintero, mampostero, herrero, flechero, pastor), habilidades por uso, nivel, dotes por requisitos, títulos por estilo → "Combate y personaje".
 - **Combate D&D 3.5 en tiempo real**: cuerpo a cuerpo, disparar y arrojar, sigilo, robo, golpe mortal, moribundos y fantasmas → "Combate y personaje".
@@ -107,6 +108,8 @@ Cada cuenta tiene un rol (`users.role`: `jugador`, `mod` o `admin`). Los jugador
 | `/inicio [@j]` | mod | al punto de aparición del mundo |
 | `/expulsar @j [motivo]` | mod | lo desconecta (puede volver a entrar) |
 | `/silenciar @j <min>` | mod | no puede chatear esos minutos (0 = quitar) |
+| `/banear <personaje\|usuario> <días\|para_siempre\|0> [motivo]` | mod | la cuenta no puede iniciar sesión (mod: 1–30 días; `para_siempre` y más de 30 días solo admin; 0 = quitar). Borra sus sesiones y, si está conectada, la desconecta con el motivo; sirve aunque no esté conectada. Nadie banea a su mismo rol o superior, y un ban para siempre o de más de 30 días solo lo cambia o quita un admin |
+| `/cuenta <personaje\|usuario>` | mod | de quién es: usuario, rol, ban, personajes y con cuál está jugando (conectada o no) |
 | `/heal [@j]` | mod | PG al máximo |
 | `/revivir [@j]` | mod | de fantasma a vivo |
 | `/fatiga <0-100> [@j]` | mod | fija el agotamiento (50 fatigado, 90 exhausto) |
@@ -262,7 +265,7 @@ scripts/
   viewer.js           Servidor del visor (`npm run viewer`): /api/world y /api/chunk, solo lectura
   viewer.html         Página del visor (columnas Región/Chunk/Zona/Tile)
   arena.js            `npm run arena`: borra data/arena.db y arranca el servidor en modo ARENA
-  db.js               Respaldo, dump, restauración y revocación de sesiones (`npm run db`)
+  db.js               Respaldo, dump, restauración, sesiones, roles y cuentas (`npm run db`)
 data/game.db          Base SQLite (se crea sola). En .gitignore: contiene cuentas y tokens
 backups/              Respaldos de `npm run db` (en .gitignore)
 ```
@@ -270,7 +273,7 @@ No hay clases: el código es funcional y los datos viven en componentes ECS (arr
 
 ### Módulos del servidor
 - **`index.js`**: sirve `public/` (protegido contra path traversal), expone la API HTTP (ver "Páginas y API HTTP") y acepta WebSockets en `/ws?token=…&pj=<id de personaje>`: con un personaje propio y ya creado (`playable`) llama a `joinPlayer`; si no, cierra con 4003. Los personajes se crean por HTTP, nunca por WebSocket. Al arrancar llama a `ensureWorld()` y `startLoop()`. Guarda posiciones al recibir SIGINT/SIGTERM.
-- **`auth.js`**: usuario `[a-zA-Z0-9_]{3,16}`, contraseña de 4 a 128 caracteres. Hash `scrypt` con sal por usuario y comparación con `timingSafeEqual`. Cada login/registro crea un token (UUID) en `sessions` y **borra los demás de la cuenta** (`deleteSessionsOf`: una sesión a la vez; `index.js` además expulsa con `kickUser` a quien esté jugando). `USERNAME_RE` también valida los nombres de personaje.
+- **`auth.js`**: usuario `[a-zA-Z0-9_]{3,16}`, contraseña de 4 a 128 caracteres. Hash `scrypt` con sal por usuario y comparación con `timingSafeEqual`. Cada login/registro crea un token (UUID) en `sessions` y **borra los demás de la cuenta** (`deleteSessionsOf`: una sesión a la vez; `index.js` además expulsa con `kickUser` a quien esté jugando). `USERNAME_RE` también valida los nombres de personaje. `login` rechaza una cuenta baneada (`banText` de db.js) después de verificar la contraseña. `scripts/db.js passwd` repite el mismo hash: cambiarlos juntos.
 - **`db.js`**: usa `node:sqlite` (`DatabaseSync`). La ruta sale de `DB_FILE` (por defecto `data/game.db`). `saveWorld()` guarda la meta del mundo, borra los chunks y pone `x,y = NULL` a todos los personajes en una sola transacción. Migración a varios personajes: si `items.owner` todavía apunta a `users`, crea un personaje por cuenta con personaje (mismo id, nombre = usuario) y reconstruye `items` apuntando a `characters`. `loadChunk`/`saveChunk` leen y escriben chunks comprimidos con `node:zlib` (deflate).
 - **`game.js`**: crea el mundo bitECS (con `occupancy`, `vision`, `piles`, `spotted`, `study`, `nextNetId`, `dirty`, `dirtySelf`; ver cabecera de `systems.js`) y mantiene `sockets` (eid→ws), `byUser` (id de cuenta→eid: una conexión por cuenta) y `views` (eid→`{cx, cy, sent, ents}` chunks y entidades que tiene cada cliente).
   - Personajes (`CHAR_MAX` = 5 por cuenta): `listCharacters(user)`, `createCharacter(user, {name, archetype, id?})` (sin `id` crea uno con nombre único; con `id` recrea uno propio del formato anterior), `deleteCharacter(user, id)` (no si está jugando), `playable(user, id)`. `rollCharacter` tira los atributos (`newCharacter`), **borra el inventario** del personaje (`deleteInventory`) y crea el kit del arquetipo (equipa el primer objeto de cada ranura); la tirada queda en `newChars` hasta que `joinPlayer` la cuenta en el log.
@@ -379,7 +382,7 @@ El token se guarda en `sessionStorage` (por pestaña) y las páginas lo mandan c
 - `juego.html?pj=<id>` (`client.js`): conecta el WebSocket con el token y el personaje.
 
 ### Base de datos (`data/game.db`)
-- `users(id, username UNIQUE NOCASE, pass_hash, salt, x, y, created, stats, role)`: la **cuenta**. `role` = `jugador` (por defecto), `mod` o `admin` (migración con `ALTER TABLE`). `x`, `y` y `stats` quedaron **sin uso** (el personaje está en `characters`; se conservan por la migración).
+- `users(id, username UNIQUE NOCASE, pass_hash, salt, x, y, created, stats, role, banned_until, ban_reason)`: la **cuenta**. `role` = `jugador` (por defecto), `mod` o `admin` (migración con `ALTER TABLE`). `banned_until` (migración) = hasta cuándo está baneada (ms; `-1` = para siempre; NULL = sin ban) y `ban_reason` el motivo: `login` (auth.js) la rechaza con `banText` (db.js) mientras esté vigente; lo escriben `/banear` y `npm run db -- ban`. `x`, `y` y `stats` quedaron **sin uso** (el personaje está en `characters`; se conservan por la migración).
 - `characters(id, user_id, name UNIQUE NOCASE, x, y, stats, created)`: personajes de cada cuenta (hasta 5). `stats` = personaje D&D en JSON (ver cabecera de `server/rules/dnd.js`, `v: 2`; incluye `fatigue`, `abDamage`, `poison`, `disease`, `abHealAt`); un formato anterior (sin `v: 2`) sale como "a recrear" en personajes (arquetipo + tirada, se le borra el inventario). `x`, `y` = última posición (NULL = spawn).
 - `records(key, n)`: récords del lobby (`online_max`).
 - `builds(x, y, owner)`: qué **cuenta** construyó cada casilla (cualquiera de sus personajes la desmonta) (industria, fase 2); la borra `npm run generate`. Sin fila = de nadie (arena, `/colocar`).
@@ -567,9 +570,15 @@ npm run db -- restore backups/game-20261126-153000.db   # servidor DETENIDO
 npm run db -- restore mi-dump.sql                       # también desde un .sql
 npm run db -- revoke-sessions         # cierra la sesión de todos
 npm run db -- role <usuario> <rol>    # jugador | mod | admin (sin argumentos: lista mods y admins)
+npm run db -- users [texto]           # todas las cuentas (rol, ban, personajes); con texto filtra por usuario o personaje
+npm run db -- user <usuario|pj>       # rol, ban, sesión activa y personajes de la cuenta
+npm run db -- passwd <usuario> [pw]   # contraseña nueva (sin pw genera una y la muestra); cierra sus sesiones
+npm run db -- ban <usuario> <días|para_siempre|0> [motivo]   # banea (0 = quitar) y cierra sus sesiones
+npm run db -- delete-user <usuario> <usuario>                # servidor DETENIDO: borra la cuenta (respalda antes)
 ```
 - **`backup` (`.db`)**: `VACUUM INTO`, copia atómica y compacta; la forma recomendada de respaldar y restaurar.
 - **`dump` (`.sql`)**: texto legible y portable (`CREATE` + `INSERT`, BLOB como `X'hex'`); para inspeccionar, comparar o migrar. Es más grande que el `.db` por los chunks. También se puede abrir con `sqlite3 nueva.db < dump.sql`.
+- **Cuentas** (`users`, `user`, `passwd`, `ban`, `delete-user`): `users` lista todas (o las que contienen el texto en el usuario o en un personaje); los demás aceptan el usuario o, salvo `delete-user`, el nombre de uno de sus personajes. `passwd` es la única forma de recuperar una cuenta (no hay correo); usa el mismo hash que `server/auth.js`. `ban` desde la consola no saca a quien ya está jugando (sigue hasta desconectarse); para sacarlo ya, `/banear` en el juego. `delete-user` pide el usuario dos veces, respalda en `backups/` y borra la cuenta: en cascada se van sus sesiones, personajes, objetos, mascotas (con sus alforjas) y la propiedad de lo construido (`builds`): las construcciones quedan en el mapa sin dueño (nadie las desmonta; se pueden derribar).
 - **`restore`**: detener el servidor antes. Respalda automáticamente la base actual en `backups/`, borra `game.db`/`-wal`/`-shm` y la reemplaza (copia del `.db` o ejecución del `.sql`).
 
 **Procedimiento habitual**
