@@ -16,8 +16,9 @@
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
-  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed,
+  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel,
 } from './components.js';
+import { findPath } from './path.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, CHUNK } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
@@ -360,7 +361,7 @@ function makeGhost(world, eid, ev) {
   addToPile(world, ev.x, ev.y, items.map(({ id, base, qty }) => ({ id, base, qty })));
   vacate(world, eid);
   reveal(world, eid);
-  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled]) removeComponent(world, eid, C);
+  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Travel]) removeComponent(world, eid, C);
   addComponent(world, eid, Ghost);
   Actor.stats[eid].ghost = true;
   world.dirty.add(eid);
@@ -954,6 +955,134 @@ export function movementSystem(world, now) {
     if (!q.length) removeComponent(world, eid, MoveIntent);
   }
   return { moved: [...moved], events };
+}
+
+// ---------- Ir y hacer (mirar → Enter a distancia) ----------
+// Un jugador camina solo (A* de path.js) hasta quedar a [min, max] casillas de una casilla o de una entidad que sigue, y al
+// llegar emite `arrive` con el mensaje de la acción (`then` + dx, dy calculados entonces): game.js lo pasa al handler de
+// siempre, que valida como si lo hubiera mandado estando al lado. Caminar cansa como siempre (tryStep).
+const TRAVEL_NODES = 4000; // tope de la búsqueda (≈ un radio de 30 casillas con obstáculos)
+const TRAVEL_FAILS = 5;    // recálculos seguidos sin avanzar (alguien en el camino, una puerta…) antes de rendirse
+
+// target = eid a seguir o −1 (casilla fija x, y); reach = [min, max]; then = mensaje sin dx/dy o null (solo ir);
+// chase = atacar persiguiendo (then = attack o fire): no termina al llegar; sight = llegar viendo al objetivo.
+export function startTravel(world, eid, x, y, target, reach, then, now, chase = false, sight = false) {
+  if (!hasComponent(world, eid, Travel)) addComponent(world, eid, Travel);
+  Travel.x[eid] = x;
+  Travel.y[eid] = y;
+  Travel.target[eid] = target;
+  Travel.net[eid] = target >= 0 ? Net.id[target] : -1;
+  [Travel.min[eid], Travel.max[eid]] = reach;
+  Travel.then[eid] = then;
+  Travel.path[eid] = null;
+  Travel.at[eid] = null;
+  Travel.fails[eid] = 0;
+  Travel.since[eid] = now;
+  Travel.chase[eid] = chase;
+  Travel.sight[eid] = sight;
+  world.dirtySelf.add(eid); // el cliente hace parpadear el destino (self.goal)
+}
+
+// Deja de ir (llegó, se movió a mano, otra acción, algo lo detuvo). reason → evento para el log.
+export function stopTravel(world, eid, events, reason) {
+  if (!hasComponent(world, eid, Travel)) return;
+  removeComponent(world, eid, Travel);
+  world.dirtySelf.add(eid);
+  if (reason) events.push({ type: reason, a: eid, private: true });
+}
+
+// ¿Puede pisar (x, y) yendo solo? Solo lo transitable (no se mete en el agua honda ni trepa árboles sin querer) y libre,
+// salvo una mascota propia (tryStep cambia de lugar) o una puerta cerrada (tryStep la abre al chocar).
+function travelPassable(world, eid, x, y) {
+  const who = hasComponent(world, eid, Mounted) ? Mounted.mount[eid] : eid;
+  const t = TILES[tileAt(x, y)];
+  if (!(t?.door && !t.walkable) && !(isWalkable(x, y) && canEnter(world, who, x, y))) return false;
+  const o = world.occupancy.get(key(x, y));
+  return o === undefined || o === eid || (hasComponent(world, o, Creature) && Creature.owner[o] === Player.charId[eid]);
+}
+
+// ¿Se ve (x, y) desde (ax, ay)? Sin opacos en medio (la misma línea simétrica que inView y los proyectiles).
+function clearLine(ax, ay, x, y) {
+  const pts = ay < y || (ay === y && ax <= x) ? line(ax, ay, x, y) : line(x, y, ax, ay);
+  for (let i = 1; i < pts.length - 1; i++) if (isOpaque(pts[i][0], pts[i][1])) return false;
+  return true;
+}
+
+// Antes de movementSystem: decide el próximo paso de cada uno que va a algún lado. Devuelve eventos.
+export function travelSystem(world, now) {
+  const events = [];
+  // Quién tiene encima a una criatura hostil (armado antes del bucle: no llamar a query() mientras se quitan componentes).
+  const threatened = new Map();
+  for (const c of query(world, [Creature])) if (Creature.mood[c] === 'hostil' && Creature.target[c] >= 0) threatened.set(Creature.target[c], c);
+  for (const eid of [...query(world, [Travel, Position])]) {
+    if (!canAct(world, eid)) { stopTravel(world, eid, events); continue; }
+    const t = Travel.target[eid], chase = Travel.chase[eid];
+    if (t >= 0) { // sigue a una entidad: tiene que seguir siendo la misma y verse
+      const same = entityExists(world, t) && Net.id[t] === Travel.net[eid] && hasComponent(world, t, Position);
+      if (chase && !(same && targetable(world, t) && !hasComponent(world, t, Dying))) { stopTravel(world, eid, events); continue; } // cayó: terminó
+      if (!same || !perceives(world, eid, t)) {
+        stopTravel(world, eid, events, 'travelLost');
+        continue;
+      }
+      if (Position.x[t] !== Travel.x[eid] || Position.y[t] !== Travel.y[eid]) {
+        [Travel.x[eid], Travel.y[eid]] = [Position.x[t], Position.y[t]];
+        Travel.path[eid] = null; // se movió: recalcular
+        world.dirtySelf.add(eid); // el destino que parpadea en su pantalla
+      }
+    }
+    const foe = threatened.get(eid);
+    if (foe !== undefined && foe !== t) { stopTravel(world, eid, events); events.push({ type: 'travelStop', a: eid, bName: label(world, foe), private: true }); continue; }
+    if (!chase && Actor.lastFight[eid] > Travel.since[eid]) { stopTravel(world, eid, events, 'travelHit'); continue; } // persiguiendo, pelear es lo esperado
+    const tx = Travel.x[eid], ty = Travel.y[eid], px = Position.x[eid], py = Position.y[eid], dx = tx - px, dy = ty - py, d = Math.max(Math.abs(dx), Math.abs(dy));
+    const ok = Travel.sight[eid] ? (x, y) => clearLine(x, y, tx, ty) : () => true;
+    if (d >= Travel.min[eid] && d <= Travel.max[eid] && ok(px, py)) { // llegó: la acción, con la dirección y el objetivo de ahora
+      const then = Travel.then[eid], msg = then && { ...then, dx, dy, x: tx, y: ty }; // fire/throw usan x, y; el resto dx, dy
+      if (chase) { // persiguiendo: otro ataque en cuanto se resolvió el anterior (game.js la corta si no se pudo)
+        Travel.path[eid] = null;
+        if (!hasComponent(world, eid, AttackIntent) && now >= Actor.nextAttack[eid]) events.push({ type: 'arrive', a: eid, msg, chase: true, private: true });
+        continue;
+      }
+      stopTravel(world, eid, events);
+      events.push({ type: 'arrive', a: eid, msg, private: true });
+      continue;
+    }
+    if (hasComponent(world, eid, MoveIntent)) continue; // el paso anterior todavía no se dio
+    const at = Travel.at[eid];
+    if (at && (at[0] !== px || at[1] !== py)) { // el último paso no se dio (alguien en medio, una puerta que se abrió…)
+      Travel.path[eid] = null;
+      if (++Travel.fails[eid] > TRAVEL_FAILS) { stopTravel(world, eid, events, 'travelFail'); continue; }
+    } else if (at) Travel.fails[eid] = 0;
+    let path = Travel.path[eid];
+    if (!path?.length || !travelPassable(world, eid, px + path[0][0], py + path[0][1])) {
+      path = Travel.path[eid] = findPath({ x: px, y: py }, { x: tx, y: ty }, [Travel.min[eid], Travel.max[eid]],
+        (x, y) => travelPassable(world, eid, x, y), TRAVEL_NODES, ok);
+      if (!path?.length) { stopTravel(world, eid, events, 'travelFail'); continue; }
+    }
+    const [sx, sy] = path.shift();
+    Travel.at[eid] = [px + sx, py + sy];
+    enqueueMove(world, eid, sx, sy);
+  }
+  return events;
+}
+
+// Atacar a b (handler attack: mirar → atacar, ir y hacer fase 2): al lado, no a la mascota propia; enciende el modo combate si
+// hace falta y deja el ataque en cola (como chocar con modo combate). Devuelve eventos o el texto de por qué no.
+export function startMelee(world, a, b) {
+  if (b === a || !targetable(world, b) || dist(a, b) > 1) return 'No lo tienes al lado.';
+  if (hasComponent(world, b, Creature) && Creature.owner[b] === Player.charId[a]) return 'Es tu mascota: no la atacas.';
+  if (hasComponent(world, a, Running)) return 'Corriendo no puedes atacar: pulsa R para parar.';
+  if (inWater(world, a)) return 'Nadando no puedes atacar.';
+  const events = [];
+  if (!hasComponent(world, a, CombatMode)) {
+    addComponent(world, a, CombatMode);
+    world.dirtySelf.add(a);
+    events.push({ type: 'combatOn', a, private: true });
+  }
+  if (!hasComponent(world, a, AttackIntent)) {
+    addComponent(world, a, AttackIntent);
+    AttackIntent.target[a] = b;
+  }
+  return events;
 }
 
 // Resuelve los ataques listos (1 por asalto y entidad), en orden de iniciativa (d20 + Des).

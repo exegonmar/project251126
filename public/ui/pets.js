@@ -9,22 +9,19 @@ import { menuDir, esc } from './keys.js';
 import { letterFor } from './menu.js';
 
 const ORDER_NAMES = { seguir: 'te sigue', quedarse: 'quieta aquí', atar: 'atada', atacar: 'atacando', guardar: 'guardando', traer: 'trayendo', rastrear: 'rastreando' };
-const KEYS = { S: 'seguir', Q: 'quedarse', T: 'atar', A: 'atacar', G: 'guardar', R: 'rastrear', F: 'traer', L: 'liberar' };
+const KEYS = new Set(['S', 'Q', 'T', 'A', 'G', 'R', 'F', 'L', 'E', 'M']); // las filas con `key` de PET_ACTIONS (ui/actions.js)
 
-// ctx: { self(), catalog(), send(msg), petActions(pet) (Enter: todas sus acciones, fase 4), attack(petId), fetch(petId) (apuntados que mandan la orden al elegir), train(pet) (menú de trucos) }
+// ctx: { self(), catalog(), send(msg), petActions(pet) (Enter: todas sus acciones), petKey(pet, tecla) (la acción de esa
+// mayúscula: la misma fila de PET_ACTIONS que en Enter; lo que pide estar a su lado va hasta ella) }
 export function petsView(ctx) {
   let cursor = 0, freeing = null; // freeing = id de la mascota a la que se pidió liberar (confirmar con otra L)
   const pets = () => ctx.self()?.pets ?? [];
 
   const order = (p, key) => {
-    const o = KEYS[key];
-    if (!p || !o) return;
-    if (o === 'liberar' && freeing !== p.id) { freeing = p.id; return; }
+    if (!p) return;
+    if (key === 'L' && freeing !== p.id) { freeing = p.id; return; } // liberar pide confirmar
     freeing = null;
-    if (o === 'atacar') return ctx.attack(p.id); // abre el apuntado (queda abierto)
-    if (o === 'traer') return ctx.fetch(p.id);
-    ctx.send({ t: 'order', pet: p.id, order: o });
-    return 'close'; // dada la orden, el menú se cierra
+    return ctx.petKey(p, key); // dada la orden, el menú se cierra (o queda la ventana que abrió: apuntar, entrenar)
   };
 
   return {
@@ -38,11 +35,9 @@ export function petsView(ctx) {
       }
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       if (e.key === 'H') return (ctx.send({ t: 'herd' }), 'close');
-      if (e.key === 'E' && list[cursor]) return ctx.train(list[cursor]);
-      if (e.key === 'M' && list[cursor]) return (ctx.send(ctx.self()?.mounted ? { t: 'mount' } : { t: 'mount', pet: list[cursor].id }), 'close'); // montar / bajarte (fase 4)
       if (e.key === 'Enter' && list[cursor]) return ctx.petActions(list[cursor]); // la "ficha" de la mascota: todas sus acciones
       if (e.key.length !== 1) return; // Shift, Tab…: nada (flechas y numpad ya movieron el cursor arriba)
-      if (KEYS[e.key]) return order(list[cursor], e.key);
+      if (KEYS.has(e.key)) return order(list[cursor], e.key);
       const i = list.findIndex((p, idx) => letterFor(idx) === e.key);
       if (i >= 0) { cursor = i; freeing = null; return; }
       return 'pass'; // tecla que el menú no usa: se cierra y va al mapa (client.js)
@@ -72,14 +67,14 @@ export function petsView(ctx) {
           + '<div class="menu-group">Órdenes</div>'
           + line('', 'S - seguirme')
           + line('', 'Q - quedarse aquí (sigue en el mundo si sales)')
-          + line('', p.order === 'atar' ? 'T - (ya está atada: otra orden a su lado la desata)' : 'T - atarla aquí con una correa (a su lado)')
+          + line('', p.order === 'atar' ? 'T - (ya está atada: otra orden a su lado la desata)' : 'T - atarla con una correa (va hasta ella)')
           + line('', 'A - atacar (elige el objetivo; truco)')
           + line('', 'G - guardar este sitio (truco)')
           + line('', 'R - rastrear (truco)')
           + line('', 'F - traer algo de un montón (truco)')
-          + line('', 'E - entrenar un truco (a su lado)')
-          + line('', p.ridden ? 'M - bajarte' : p.mountable && !p.young ? 'M - montarla (con silla, a su lado)' : '')
-          + line('', 'Enter - todas sus acciones (silla, alforjas, ordeñar, esquilar…)')
+          + line('', 'E - entrenar un truco (va hasta ella)')
+          + line('', p.ridden ? 'M - bajarte' : p.mountable && !p.young ? 'M - montarla (con silla; va hasta ella)' : '')
+          + line('', 'Enter - todas sus acciones (silla, alforjas, ordeñar, esquilar…; si está lejos, vas hasta ella)')
           + line(freeing === p.id ? 'log-warn' : '', freeing === p.id ? 'L - ¿seguro? pulsa L otra vez para liberarla' : 'L - liberar (vuelve a ser salvaje)');
       }
       html += `<div class="split"><div class="split-list">${left}</div><div class="split-info">${info}</div></div>`;

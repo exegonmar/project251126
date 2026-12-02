@@ -67,3 +67,10 @@ export const Mounted = { mount: [] };
 // intento de soltarse (uno por asalto). world.lassos: dueño del lazo → enlazado.
 export const Lassoed = { by: [], dc: [], grip: [], next: [], item: [] }; // grip: bono del lazo al arrastrar
 export const Fishing = { x: [], y: [], bait: [], since: [], fish: [], next: [], lured: [] };
+// Ir y hacer (mirar → Enter): camina hasta quedar a [min, max] casillas de (x, y) y entonces pasa `then` (el mensaje de la
+// acción, sin dx/dy) a su handler. net = Net.id del objetivo que se sigue (−1 = una casilla fija; los eid se reciclan, el
+// Net.id no); path = pasos que faltan; at = casilla en la que debería estar tras el último paso; fails = recálculos sin
+// avanzar; since = cuándo salió (lo atacan después → se detiene); chase = atacar persiguiendo (fase 2; cuerpo a cuerpo o
+// disparando): al llegar no se detiene, vuelve a atacar cada vez que puede y lo sigue hasta que cae o lo pierde de vista;
+// sight = además de la distancia, ver al objetivo desde donde se para (disparar, arrojar).
+export const Travel = { x: [], y: [], net: [], target: [], min: [], max: [], then: [], path: [], at: [], fails: [], since: [], chase: [], sight: [] };

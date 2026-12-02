@@ -145,6 +145,13 @@ const FORMAT = {
   repairStop: (e) => ({ kind: 'warn', text: `Dejas de reparar ${e.tile}: te falta ${e.need}.` }),
   noise: (e) => ({ kind: 'warn', text: e.what === 'demolish' ? `Oyes golpes ${compass(e.dx, e.dy)}, como si alguien demoliera algo.` : `Oyes ruido ${compass(e.dx, e.dy)}.` }),
   workStop: () => ({ kind: 'warn', text: 'Dejas de trabajar.' }),
+  // Ir y hacer (travelSystem): llegar solo avisa si no había acción (la acción tiene su propio texto).
+  arrive: (e) => (e.msg ? null : { kind: 'info', text: 'Llegas.' }),
+  travelFail: () => ({ kind: 'warn', text: 'No encuentras camino hasta allí (o algo lo tapa): te detienes.' }),
+  travelLost: () => ({ kind: 'warn', text: 'Lo pierdes de vista: te detienes.' }),
+  travelStop: (e) => ({ kind: 'warn', text: `${cap(e.bName)} te amenaza: te detienes.` }),
+  travelHit: () => ({ kind: 'warn', text: 'Te atacan: te detienes.' }),
+  combatOn: () => ({ kind: 'combat', text: '⚔ MODO COMBATE ACTIVADO para atacar (pulsa ! para desactivarlo).' }),
   workFail: (e) => ({ kind: 'miss', text: `No logras ${e.verb} (${e.tile}): ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}. Puedes volver a intentarlo.` }),
   harvest(e, v) {
     const got = itemName(e.item, e.qty);

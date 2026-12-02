@@ -11,6 +11,7 @@ import { craftMenu } from './ui/craft.js';
 import { lookView } from './ui/look.js';
 import { chestView } from './ui/chest.js';
 import { petsView } from './ui/pets.js';
+import { tileRows, petRows } from './ui/actions.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -297,6 +298,9 @@ function render() {
   if (blink()) for (const p of ents.values()) if (p.work) fxAt.set(`${p.work[0]},${p.work[1]}`, fxAt.get(`${p.work[0]},${p.work[1]}`) ?? 'anim-work');
   // Pesca: el anzuelo de quien pesca parpadea (en las fases pares, para no coincidir con el trabajo).
   if (!blink()) for (const p of ents.values()) if (p.hook) fxAt.set(`${p.hook[0]},${p.hook[1]}`, fxAt.get(`${p.hook[0]},${p.hook[1]}`) ?? 'anim-hook');
+  // Ir y hacer: el destino (o a quien sigues) parpadea mientras vas, aunque solo lo recuerdes.
+  const goalKey = self?.goal ? `${self.goal[0]},${self.goal[1]}` : null;
+  if (goalKey && blink()) fxAt.set(goalKey, fxAt.get(goalKey) ?? 'anim-goal');
   const flying = new Map();
   for (const m of missiles) if (visible.has(m.y * worldW + m.x)) flying.set(`${m.x},${m.y}`, m);
 
@@ -317,7 +321,7 @@ function render() {
       const tile = known && x >= 0 && y >= 0 && x < worldW ? tileset[tileAt(x, y)] : undefined;
       const st = seen ? damage.get(key) : 0; // daño de lo construido (estructuras, fase 2): color por etapa; la crítica parpadea
       const c = tile ? (st && !(st === 3 && blink()) ? DAMAGE_COLORS[st] : tileColor(tile, seen)) : null;
-      const fx = seen ? fxAt.get(key) : null;
+      const fx = seen || key === goalKey ? fxAt.get(key) : null;
       if (p || m || mark || fx) {
         flush();
         color = null;
@@ -343,6 +347,7 @@ function render() {
   const winded = Math.ceil((windedEnd - Date.now()) / 1000);
   const run = self?.running ? `<span class="run-on">[CORRIENDO · aliento ${left}/${self.breath.max}${left ? '' : ', tirando Con'}]</span> `
     : winded > 0 ? `<span class="log-warn">[SIN ALIENTO ${winded} s]</span> ` : '';
+  const going = self?.chase ? `<span class="combat-on">[PERSIGUIENDO · ${esc(self.chase)}]</span> ` : self?.goal ? `<span class="work-on">[YENDO · ${Math.max(Math.abs(self.goal[0] - me.x), Math.abs(self.goal[1] - me.y))} m]</span> ` : '';
   const working = work ? `<span class="work-on">[${gerund(work.verb)} ${Math.max(0, Math.ceil((work.end - Date.now()) / 1000))} s]</span> ` : '';
   const fishing = !self?.fishing ? '' : self.fishing.lured ? '<span class="log-warn">[PESCANDO · ¡ALGO SE ACERCA!]</span> '
     : `<span class="work-on">[PESCANDO · ${esc(catalog[self.fishing.bait]?.name ?? '')}]</span> `;
@@ -359,7 +364,7 @@ function render() {
     + (s?.poisoned ? '<span class="st-sick">[ENVENENADO]</span> ' : '') + (s?.sick ? '<span class="st-sick">[ENFERMO]</span> ' : '');
   const herding = (self?.herding ? '<span class="work-on">[ARREANDO]</span> ' : '')
     + (self?.lassoing ? `<span class="work-on">[ENLAZADO · ${esc(self.lassoing)}]</span> ` : '') + (self?.lassoed ? '<span class="log-warn">[TE ENLAZARON]</span> ' : '') + (self?.mounted ? `<span class="run-on">[MONTADO · ${esc(self.mounted)}]</span> ` : '');
-  const flags = cond + working + fishing + herding + resting + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
+  const flags = cond + going + working + fishing + herding + resting + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
     + (s?.ghost ? '<span class="log-death">[FANTASMA]</span> ' : self?.down ? '<span class="log-death">[EN EL SUELO]</span> ' : '');
   $('status').innerHTML = `${esc(me.name)}  ${hp}${flags} (${me.x},${me.y})   `
     + esc(overlay?.hint?.() ?? 'mover: hjkl yubn / flechas / numpad (mantener) · las demás teclas, en la barra de la derecha');
@@ -418,13 +423,13 @@ const ui = {
       send({ t: 'craft', key: r.key });
     }));
   },
-  build: (filter = () => true) => {
+  // pick(receta): qué hacer al elegir (por defecto pedir la dirección; mirar → construir aquí la manda a esa casilla).
+  build: (filter = () => true, pick = (r) => directionPrompt(`¿Dónde: ${r.name.toLowerCase()}?`, (dx, dy) => {
+    lastBuild = { key: r.key, dx, dy };
+    send({ t: 'craft', key: r.key, dx, dy });
+  })) => {
     send({ t: 'near' });
-    ui.open(craftWin = craftMenu(ui, 'build', () => recipes.filter((r) => r.place && filter(r)), (r) =>
-      directionPrompt(`¿Dónde: ${r.name.toLowerCase()}?`, (dx, dy) => {
-        lastBuild = { key: r.key, dx, dy };
-        send({ t: 'craft', key: r.key, dx, dy });
-      })));
+    ui.open(craftWin = craftMenu(ui, 'build', () => recipes.filter((r) => r.place && filter(r)), pick));
   },
   // Repetir lo último (teclas - y _): la misma receta; construir, en la misma dirección respecto de donde estés ahora.
   recraft: () => (lastCraft ? send({ t: 'craft', key: lastCraft }) : addLog('warn', 'Todavía no fabricaste nada (C).')),
@@ -440,15 +445,16 @@ const ui = {
   // Mascotas: alimentar con la comida itemId al animal de una casilla vecina (pide la dirección; ficha de la comida).
   feed: (itemId) => ui.open(directionPrompt('¿Dar de comer a qué animal? (domestica a los salvajes; a tus mascotas les sube la lealtad)',
     (dx, dy) => send({ t: 'feed', id: itemId, dx, dy }))),
-  // Alimentar al animal de (dx, dy) (mirar → Enter): elige la comida si llevas varias (el servidor dice si no la come).
-  feedAt: (dx, dy) => {
+  // Elegir la comida para un animal (mirar → darle de comer) y llamar a fn(id); sin preguntar si llevas una sola (el
+  // servidor dice si no la come).
+  chooseFood: (fn) => {
     const foods = (self?.items ?? []).filter((i) => catalog[i.base]?.feeds);
     if (!foods.length) return addLog('warn', 'No llevas comida para animales (carne o pescado para carnívoros; forraje, segando pasto con un cuchillo, para herbívoros).');
-    if (foods.length === 1) return send({ t: 'feed', id: foods[0].id, dx, dy });
+    if (foods.length === 1) return fn(foods[0].id);
     const m = menu({
       title: '¿Qué le das de comer?',
       items: () => foods.map((i) => ({ id: i.id, name: catalog[i.base].name, group: 'Comida para animales' })),
-      onPick: (it) => (send({ t: 'feed', id: it.id, dx, dy }), 'close'),
+      onPick: (it) => (fn(it.id), 'close'),
       help: 'letra o Enter: dar · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
     });
     ui.open(m);
@@ -478,13 +484,14 @@ const ui = {
     }));
   },
   // Entrenar a la mascota p (de self.pets) en un truco que puede aprender y no sabe (menú; el servidor valida y lo hace un trabajo).
-  train: (p) => {
+  // go(msg): cómo mandarlo (PET_ACTIONS: va hasta ella si está lejos).
+  train: (p, go = send) => {
     const list = p.tricks.filter((t) => t.can && !t.known);
     if (!list.length) return addLog('info', `${p.name}: ya sabe todo lo que puede aprender.`);
     const m = menu({
       title: `Entrenar a ${p.name} (a su lado)`,
       items: () => list.map((t) => ({ id: t.key, name: `${t.name} — ${t.text} (${t.n}/${t.of} sesiones, CD ${t.dc})`, group: 'Trucos' })),
-      onPick: (it) => (send({ t: 'train', pet: p.id, trick: it.id }), 'close'),
+      onPick: (it) => (go({ t: 'train', pet: p.id, trick: it.id }), 'close'),
       help: 'letra o Enter: entrenar · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
       pass: true,
     });
@@ -497,40 +504,39 @@ const ui = {
     if (!p) return addLog('warn', 'Ahí no hay ninguna mascota tuya.');
     fn(p);
   }, true)),
-  // Fase 4: todo lo que se puede hacer con la mascota p (de self.pets): la "ficha" de la mascota (Enter en m; mirar → Enter).
+  // Todo lo que se puede hacer con la mascota p (de self.pets): la "ficha" de la mascota (Enter en m; mirar → Enter). Filas de
+  // PET_ACTIONS (ui/actions.js): lo que pide estar a su lado va hasta ella.
   petActions: (p) => {
-    const me = ents.get(selfId), at = ents.get(p.id) ?? p, dx = at.x - me.x, dy = at.y - me.y, near = Math.max(Math.abs(dx), Math.abs(dy)) <= 1; // posición al día (ents)
-    const order = (o) => () => send({ t: 'order', pet: p.id, order: o });
-    const acts = [];
-    if (self?.mounted && p.ridden) acts.push({ name: 'bajarte (M)', run: () => send({ t: 'mount' }) });
-    else if (p.mountable && !p.young) acts.push({ name: `montar (M)${p.gear.silla ? '' : ' — necesita silla'}`, run: () => send({ t: 'mount', pet: p.id }) });
-    if (p.mountable) acts.push({ name: p.gear.silla ? 'quitarle la silla' : 'ponerle la silla de montar', run: () => send({ t: 'petGear', pet: p.id, what: 'silla', on: !p.gear.silla }) });
-    if (p.packLb) acts.push({ name: p.gear.alforjas ? 'quitarle las alforjas (vacías)' : 'ponerle las alforjas', run: () => send({ t: 'petGear', pet: p.id, what: 'alforjas', on: !p.gear.alforjas }) });
-    if (p.gear.alforjas && near) acts.push({ name: `abrir las alforjas (${p.bag} cosas, ${Math.round(p.bagLb)}/${p.packLb} lb)`, run: () => send({ t: 'chest', dx, dy }) });
-    for (const pr of p.products) acts.push({ name: `${pr.verb}${pr.wait ? ` (faltan ${Math.ceil(pr.wait / 60_000)} min)` : ''}`, run: () => send({ t: 'produce', pet: p.id, what: pr.key }) });
-    acts.push({ name: 'seguirme (S)', run: order('seguir') }, { name: 'quedarse aquí (Q)', run: order('quedarse') }, { name: 'atarla (T)', run: order('atar') },
-      { name: 'atacar (A)', run: () => ui.attack(p.id) }, { name: 'guardar este sitio (G)', run: order('guardar') }, { name: 'rastrear (R)', run: order('rastrear') },
-      { name: 'traer (F)', run: () => ui.fetch(p.id) }, { name: 'entrenar un truco (E)', run: () => ui.train(p) }, { name: 'liberar (L en m)', run: order('liberar') });
+    const acts = petRows(petCtx(p), send, () => ents.get(selfId));
     const m = menu({
       title: `${p.name}${p.young ? ' (cría)' : ''} ${p.sex === 'h' ? '♀' : '♂'}: qué hacer`,
-      items: () => acts.map((a, i) => ({ id: i, name: a.name, group: near ? 'A su lado' : 'Lejos (algunas piden estar a su lado)' })),
+      items: () => acts.map((a, i) => ({ id: i, name: a.name, group: a.group })),
       onPick: (it) => { acts[it.id].run(); return overlay === m ? 'close' : undefined; },
       help: 'letra o Enter: hacer · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
       pass: true,
     });
     ui.open(Object.assign(m, { col: true, barKey: 'm' }));
   },
+  // La mayúscula `key` del menú m (S Q T A G R F E M L) sobre la mascota p: la fila de PET_ACTIONS con esa tecla. Devuelve
+  // 'close' si no abrió otra ventana (para el onKey de ui/pets.js).
+  petKey: (p, key) => {
+    const before = overlay, a = petRows(petCtx(p), send, () => ents.get(selfId)).find((r) => r.key === key);
+    if (!a) return;
+    a.run();
+    return overlay === before ? 'close' : undefined;
+  },
   pets: () => {
     send({ t: 'pets' });
     ui.open(Object.assign(petsView(ui), { col: true, barKey: 'm' })); // en la columna de la derecha (estilo DF)
   },
-  // Menú de acciones de la casilla (x, y) (tileActions). Si una acción abre otra ventana, esa queda abierta.
+  // Menú de acciones de la casilla (x, y) a cualquier distancia (TILE_ACTIONS de ui/actions.js): lo lejano, el servidor
+  // va y lo hace (goto). Si una acción abre otra ventana, esa queda abierta.
   tileMenu: (x, y) => {
-    const acts = tileActions(x, y);
-    if (!acts.length) return addLog('info', 'Desde aquí no puedes hacer nada ahí (acércate o mira otra casilla).');
+    const c = tileCtx(x, y), acts = c ? tileRows(c, send, () => ents.get(selfId)) : [];
+    if (!acts.length) return addLog('info', 'No conoces ese lugar: no hay nada que hacer ahí.');
     const m = menu({
       title: `Acciones en (${x},${y})`,
-      items: () => acts.map((a, i) => ({ id: i, name: a.name, group: 'Qué hacer' })),
+      items: () => acts.map((a, i) => ({ id: i, name: a.name, group: a.group })),
       onPick: (it) => {
         acts[it.id].run();
         return overlay === m ? 'close' : undefined;
@@ -594,53 +600,26 @@ function gerund(verb) {
   return stem + (verb.endsWith('ar') ? 'ANDO' : /[AEIOU]$/.test(stem) ? 'YENDO' : 'IENDO');
 }
 
-// Acciones sobre la casilla (x, y): lo que se puede hacer ahí según lo que hay (mirar x → Enter). Misma máxima que la
-// ficha de un objeto: lo que ves te ofrece lo que puedes hacer con ello. Una acción nueva sobre casillas = un push aquí.
-// Cada una: {name, run}; run manda el mensaje o abre otra ventana. Lo que pide estar al lado exige distancia ≤ 1.
-function tileActions(x, y) {
-  const me = ents.get(selfId), dx = x - me.x, dy = y - me.y, d = Math.max(Math.abs(dx), Math.abs(dy)), near = d <= 1;
-  const id = tileAt(x, y), t = tileset[id], seen = visible.has(y * worldW + x), out = [];
-  if (!t || !seen) return out;
-  const there = [...ents.values()].filter((p) => p.id !== selfId && p.x === x && p.y === y);
+// Lo que hay en la casilla (x, y) para las acciones de mirar → Enter (TILE_ACTIONS de ui/actions.js), o null si no la
+// conoces. Un dato nuevo que necesite una acción se agrega aquí.
+function tileCtx(x, y) {
+  const me = ents.get(selfId), dx = x - me.x, dy = y - me.y, id = tileAt(x, y), t = tileset[id];
+  const seen = visible.has(y * worldW + x);
+  if (!t || !(seen || memory.has(y * worldW + x))) return null;
+  const there = seen ? [...ents.values()].filter((p) => p.id !== selfId && p.x === x && p.y === y) : [];
   const pile = there.find((p) => p.kind === 'pile'), who = there.find((p) => p.kind !== 'pile' && !p.ghost);
-  const corpse = pile?.items?.some((i) => catalog[i.base]?.cat === 'cadaver');
-  if (near && pile) out.push({ name: `recoger (${pile.items.length === 1 ? catalog[pile.items[0].base].name : `${pile.items.length} cosas`})`, run: () => pickupAt(dx, dy) });
-  if (near && corpse) out.push({ name: 'despiezar (hace falta un cuchillo)', run: () => send({ t: 'work', dx, dy }) });
-  else if (near && t.work) {
-    const name = t.work.trap ? `revisar la ${t.name} (recoges lo atrapado y la trampa)`
-      : t.work.built ? 'desmontar (martillo; si no es tuyo, demolerlo: hacha, pico, maza o martillo)' : `${t.work.verb}${t.work.tool ? ` (${t.work.tool})` : ''}`;
-    out.push({ name, run: () => send({ t: 'work', dx, dy }) });
-  }
-  // Estructuras, fase 2: lo construido con daño lo repara cualquiera (martillo + su material, repairPlan en el servidor).
-  if (near && t.work?.built && damage.has(`${x},${y}`)) {
-    out.push({ name: 'reparar (martillo + su material principal; de cero cuesta la mitad de construirlo; sigue solo hasta dejarlo entero)', run: () => send({ t: 'repair', dx, dy }) });
-  }
-  for (const r of recipes) if (near && d && r.on?.includes(id)) out.push({ name: r.name.toLowerCase(), run: () => send({ t: 'craft', key: r.key, dx, dy }) });
-  // Estaciones (industria): mirar una carbonera, una tina… ofrece sus recetas (se fabrican a su lado).
-  for (const r of recipes) if (near && r.station?.includes(id)) out.push({ name: `${r.name.toLowerCase()} (${r.skill}${r.rank ? ` ${r.rank}` : ''})`, run: () => send({ t: 'craft', key: r.key }) });
-  if (d === 1 && t.chest) out.push({ name: t.feeder ? 'abrir el comedero: pon forraje, semillas o carne para los animales (o)' : 'abrir el cofre (o)', run: () => send({ t: 'chest', dx, dy }) });
-  if (d === 1 && t.door) out.push({ name: `${t.walkable ? 'cerrar' : 'abrir'} la puerta (o)`, run: () => send({ t: 'door', dx, dy }) });
-  if (near) out.push({ name: 'inspeccionar (busca carnada y lo oculto)', run: () => send({ t: 'search', dx, dy }) });
-  if (t.fish && d) out.push({ name: 'pescar aquí', run: () => ui.fish(x, y) });
-  if (d === 1 && who?.kind === 'creature') out.push({ name: 'moverte contra él (atrapa un bicho; con modo combate, ataca; a tu mascota, cambias de lugar)', run: () => send({ t: 'move', dx, dy }) });
-  // Mascotas: alimentar (domesticar) al animal de al lado; a las tuyas, además, darles órdenes.
-  if (d === 1 && who?.kind === 'creature' && (!who.owner || who.owner === me.name)) out.push({ name: 'darle de comer (domesticarlo / subir su lealtad)', run: () => ui.feedAt(dx, dy) });
-  // Traer (mascotas, fase 3): mandar a una mascota tuya que sepa traer a buscar lo de este montón.
-  for (const p of self?.pets ?? []) {
-    if (pile && p.tricks.some((t) => t.key === 'traer' && t.known)) out.push({ name: `mandar a ${p.name} a traerlo`, run: () => send({ t: 'order', pet: p.id, order: 'traer', target: pile.id }) });
-  }
-  if (who?.kind === 'creature' && who.owner === me.name) {
-    out.push({ name: 'ordenar: seguirme', run: () => send({ t: 'order', pet: who.id, order: 'seguir' }) });
-    out.push({ name: 'ordenar: quedarse ahí', run: () => send({ t: 'order', pet: who.id, order: 'quedarse' }) });
-    if (d <= 1) out.push({ name: 'atarla aquí con una correa (otra orden a su lado la desata)', run: () => send({ t: 'order', pet: who.id, order: 'atar' }) });
-    out.push({ name: 'ordenar: atacar (elige el objetivo)', run: () => ui.attack(who.id) });
-    const mine = self?.pets?.find((p) => p.id === who.id);
-    if (mine) out.push({ name: 'todas sus acciones: montar, silla, alforjas, ordeñar, esquilar… (Enter en m)', run: () => ui.petActions(mine) });
-    out.push({ name: 'ver tus mascotas (m)', run: () => ui.pets() });
-  }
-  if (who?.lassoed && self?.lassoing) out.push({ name: 'soltarlo del lazo', run: () => send({ t: 'unlasso' }) });
-  if (d === 1 && who?.kind === 'player') out.push({ name: 'robar', run: () => send({ t: 'steal', dx, dy }) });
-  return out;
+  return {
+    x, y, dx, dy, d: Math.max(Math.abs(dx), Math.abs(dy)), id, t, seen, pile, who,
+    corpse: pile?.items?.some((i) => catalog[i.base]?.cat === 'cadaver'), damaged: damage.has(`${x},${y}`),
+    mine: who?.kind === 'creature' && who.owner === me.name, myName: me.name, self, recipes, catalog, ui,
+    pet: who && (self?.pets ?? []).find((p) => p.id === who.id),
+  };
+}
+
+// Contexto de las acciones de tu mascota p (de self.pets) dondequiera que esté (posición al día de `ents` si la ves).
+function petCtx(p) {
+  const me = ents.get(selfId), e = ents.get(p.id) ?? p, dx = e.x - me.x, dy = e.y - me.y;
+  return { x: e.x, y: e.y, dx, dy, d: Math.max(Math.abs(dx), Math.abs(dy)), seen: true, who: e, pet: p, mine: true, myName: me.name, self, ui };
 }
 
 // Lo que necesita mirar (ui/look.js): lo visible y la memoria del mapa.

@@ -165,12 +165,13 @@ function itemView(ctx, id, back) {
 }
 
 // Arrojar (F): cualquier objeto, con su letra del inventario. Elegirlo pasa al apuntado.
-export function throwMenu(ctx) {
+// pick(id): qué hacer con lo elegido (por defecto apuntar; mirar → arrojar algo lo lanza a esa casilla, yendo si hace falta).
+export function throwMenu(ctx, pick) {
   return menu({
     title: 'Arrojar (armas arrojadizas: daga, lanza, jabalina; lo demás es improvisado)',
     items: () => rows(ctx.self()?.items ?? [], ctx.catalog()),
     help: 'letra o Enter: elegir y apuntar · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cancelar',
-    onPick: (row) => ctx.aim('throw', row.id),
+    onPick: (row) => (pick ? (pick(row.id), 'close') : ctx.aim('throw', row.id)),
   });
 }
 
@@ -187,23 +188,25 @@ export function baitMenu(ctx, pick = (id) => ctx.cast(id)) {
   });
 }
 
-export function dropMenu(ctx) {
+// confirm(ids): qué hacer con lo elegido (por defecto soltarlo a los pies; mirar → soltar ahí lo manda con `goto`).
+export function dropMenu(ctx, confirm = (ids) => ctx.send({ t: 'drop', ids })) {
   return menu({
     title: 'Soltar',
     multi: true,
     items: () => rows(ctx.self()?.items ?? [], ctx.catalog()),
     help: 'letra / Espacio: marcar · , : todos · Enter: soltar · Esc: cancelar',
-    onConfirm: (ids) => ctx.send({ t: 'drop', ids }),
+    onConfirm: confirm,
   });
 }
 
 // pile(): items [{id, base, qty}] del montón de la casilla (dx, dy) respecto del jugador (o []).
-export function pickupMenu(ctx, pile, dx = 0, dy = 0) {
+// confirm(ids): por defecto recoger de (dx, dy); mirar → recoger de lejos lo manda con `goto`.
+export function pickupMenu(ctx, pile, dx = 0, dy = 0, confirm = (ids) => ctx.send({ t: 'pickup', ids, dx, dy })) {
   return menu({
     title: dx || dy ? 'Recoger (de la casilla de al lado)' : 'Recoger',
     multi: true,
     items: () => rows(pile(), ctx.catalog()),
     help: 'letra / Espacio: marcar · , : todos · Enter: recoger · Esc: cancelar',
-    onConfirm: (ids) => ctx.send({ t: 'pickup', ids, dx, dy }),
+    onConfirm: confirm,
   });
 }

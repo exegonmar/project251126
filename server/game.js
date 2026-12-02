@@ -2,8 +2,8 @@
 // La lógica de juego vive en ecs/systems.js; los textos del log en messages.js.
 import { createWorld, addComponent, removeComponent, hasComponent, query, entityExists } from 'bitecs';
 import {
-  Position, Player, MoveIntent, Net, Look, Actor, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working,
-  Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed,
+  Position, Player, MoveIntent, Net, Look, Actor, AttackIntent, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working,
+  Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel,
 } from './ecs/components.js';
 import {
   movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove,
@@ -12,7 +12,7 @@ import {
   startWork, startRepair, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
   conditionSystem, toxinSystem, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
-  mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem,
+  mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee,
 } from './ecs/systems.js';
 import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, biomeAt, CHUNK, ARENA } from './world/map.js';
 import { BIOME_NAMES } from './world/generate.js';
@@ -40,6 +40,13 @@ const VIEW_R = 2;          // chunks enviados alrededor del jugador (radio Cheby
 const KEEP_R = 3;          // más lejos que esto, el cliente los descarta (misma regla en ambos lados)
 const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
+// Ir y hacer (handler goto): acciones que se pueden pedir a distancia (el personaje va y al llegar se pasan a su handler)
+// y hasta dónde. Una acción nueva sobre una casilla o entidad = su `t` aquí y su fila en TILE_ACTIONS (public/ui/actions.js).
+const GOTO_THEN = new Set(['work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw']);
+const GOTO_MAX = FOV_RADIUS * 2;
+const CHASE = new Set(['attack', 'fire']); // acciones que se repiten persiguiendo (goto con chase)
+// Lo que corta el viaje si el jugador lo hace a mano mientras va (dar órdenes a una mascota no).
+const STOPS_TRAVEL = new Set(['move', ...[...GOTO_THEN].filter((t) => t !== 'order')]);
 
 const world = createWorld({
   occupancy: new Map(), vision: new Map(), lassos: new Map(), piles: new Map(), builds: new Map(), integrity: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
@@ -155,6 +162,8 @@ function sendSelf(eid) {
     mounted: hasComponent(world, eid, Mounted) ? Look.name[Mounted.mount[eid]] : null, // montado en (fase 4)
     lassoing: world.lassos.has(eid) ? Look.name[world.lassos.get(eid)] : null, // a quién tiene enlazado
     lassoed: hasComponent(world, eid, Lassoed), // te enlazaron
+    goal: hasComponent(world, eid, Travel) ? [Travel.x[eid], Travel.y[eid]] : null, // ir y hacer: el destino parpadea
+    chase: hasComponent(world, eid, Travel) && Travel.chase[eid] ? Look.name[Travel.target[eid]] : null, // a quién persigue (fase 2)
   });
 }
 
@@ -504,6 +513,13 @@ function handleEvents(events) {
       if (m) log(r, m.kind, m.text);
       if (ev.path?.length) send(sockets.get(r), { t: 'fx', path: ev.path, glyph: ev.glyph, color: ev.color });
       if (flash && !heard) send(sockets.get(r), { t: 'fx', flash });
+    }
+    // Ir y hacer: llegó; la acción pedida va a su handler de siempre (valida como si la hubiera mandado estando al lado).
+    if (ev.type === 'arrive' && ev.msg && GOTO_THEN.has(ev.msg.t) && sockets.has(ev.a)) {
+      HANDLERS[ev.msg.t](ev.a, ev.msg);
+      // Persiguiendo: si no quedó un ataque en curso, no se pudo (sin munición, corriendo, nadando…; el handler ya dijo por
+      // qué): se deja de perseguir en vez de repetir el aviso en cada tick.
+      if (ev.chase && entityExists(world, ev.a) && !hasComponent(world, ev.a, AttackIntent) && Actor.nextAttack[ev.a] <= Date.now()) stopTravel(world, ev.a, []);
     }
     if (ev.type === 'death' && ev.creature) {
       // Un animal del mundo que muere (lo mate quien lo mate) es uno menos en la ecología de su área.
@@ -1129,7 +1145,7 @@ function teleport(eid, x, y) {
   if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // la montura se queda donde estaba
   if (hasComponent(world, eid, Lassoed)) freeLasso(world, eid, []); // el lazo no viaja
   if (world.lassos.has(eid)) freeLasso(world, world.lassos.get(eid), []);
-  for (const C of [MoveIntent, Working, Resting, Running, Fishing, Entangled]) removeComponent(world, eid, C);
+  for (const C of [MoveIntent, Working, Resting, Running, Fishing, Entangled, Travel]) removeComponent(world, eid, C);
   const solid = hasComponent(world, eid, Collider);
   if (solid) vacate(world, eid);
   Position.x[eid] = pos.x;
@@ -1200,6 +1216,36 @@ function commandCtx(eid) {
 
 // Un handler por tipo de mensaje. Cada uno valida lo suyo (el servidor es autoritativo).
 const HANDLERS = {
+  // Ir y hacer (mirar → Enter): {x, y, target?, reach: [min, max], then?}. Camina hasta quedar a esa distancia de la
+  // casilla (o de la entidad target, Net.id, que sigue si se mueve) y entonces pasa `then` (una acción de GOTO_THEN, sin
+  // dx/dy) a su handler, que valida como siempre. Sin `then`, solo va.
+  goto(eid, msg) {
+    if (hasComponent(world, eid, Ghost) || hasComponent(world, eid, Dying)) return; // nadando sí (ir a la orilla); la acción valida lo suyo al llegar
+    const x = Number(msg.x), y = Number(msg.y);
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y)) return;
+    // reach: el alcance de la acción tal cual (un arco: 1–120); lo que no se ve lo filtran `sight` y el handler.
+    const r = msg.reach;
+    if (!Array.isArray(r) || r.length !== 2 || !r.every((n) => Number.isInteger(n) && n >= 0) || r[0] > r[1]) return;
+    if (Math.max(Math.abs(x - Position.x[eid]), Math.abs(y - Position.y[eid])) > GOTO_MAX) return log(eid, 'warn', 'Eso está demasiado lejos.');
+    const then = msg.then === undefined || msg.then === null ? null : msg.then;
+    if (then && (typeof then !== 'object' || !GOTO_THEN.has(then.t))) return;
+    const target = msg.target === undefined ? -1 : byNet(msg.target);
+    if (target === undefined || (target >= 0 && !perceives(world, eid, target))) return log(eid, 'warn', 'No lo ves.');
+    const { dx, dy, ...rest } = then ?? {}; // dx/dy los pone travelSystem al llegar
+    const chase = msg.chase === true && CHASE.has(then?.t) && target >= 0; // atacar persiguiendo hasta terminar (fases 2 y 3)
+    startTravel(world, eid, target >= 0 ? Position.x[target] : x, target >= 0 ? Position.y[target] : y, target, r, then && rest, Date.now(), chase, msg.sight === true);
+  },
+
+  // Atacar a la entidad {id} (Net.id) que tienes al lado (mirar → atacar; de lejos, `goto` con chase la repite hasta que
+  // cae). Enciende el modo combate si hace falta. Si no se puede, corta la persecución.
+  attack(eid, msg) {
+    if (hasComponent(world, eid, Ghost) || hasComponent(world, eid, Dying)) return;
+    const b = byNet(msg.id);
+    const r = b === undefined ? 'Ya no está.' : startMelee(world, eid, b);
+    if (typeof r === 'string') return log(eid, 'warn', r); // persiguiendo, handleEvents (arrive) corta la persecución
+    handleEvents(r);
+  },
+
   move(eid, msg) {
     const dx = Math.sign(Number(msg.dx) || 0);
     const dy = Math.sign(Number(msg.dy) || 0);
@@ -1651,6 +1697,7 @@ export function handleMessage(eid, ws, raw) {
   try { msg = JSON.parse(raw); } catch { return; }
   if (!msg || typeof msg !== 'object' || !Object.hasOwn(HANDLERS, msg.t)) return;
   lastSeen.set(eid, Date.now()); // lobby: inactivo
+  if (STOPS_TRAVEL.has(msg.t)) stopTravel(world, eid, []); // moverse a mano u otra acción: deja de ir
   HANDLERS[msg.t](eid, msg);
 }
 
@@ -1666,6 +1713,7 @@ function tick() {
   for (const c of faunaSystem(world, now, (cx, cy) => ecology.area(cx, cy, now))) despawn(c); // fauna por bioma: aparece y desaparece cerca de los jugadores
   const herdEvents = herdSystem(world, now); // arrear (mascotas, fase 2): antes de que piensen
   const aiEvents = [...herdEvents, ...aiSystem(world, now)];
+  aiEvents.push(...travelSystem(world, now)); // ir y hacer: el próximo paso (o la acción al llegar) antes de moverse
   const { moved, events } = movementSystem(world, now);
   events.unshift(...aiEvents);
   events.push(...combatSystem(world, now), ...dyingSystem(world, now), ...stealthSystem(world, now), ...runSystem(world, now),

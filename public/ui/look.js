@@ -53,18 +53,25 @@ function tileText(t, dmg = 0) {
 }
 
 export function lookView(ctx) {
-  const me = ctx.me();
-  const list = ctx.things().sort((a, b) => dist(me, a) - dist(me, b));
-  const cur = { x: me.x, y: me.y };
-  let idx = -1;
+  // La lista se pide al día en cada tecla y render (las criaturas se mueven). Tab fija al elegido (`sel`, su Net.id) y el
+  // cursor lo sigue mientras se mueve; mover el cursor a mano lo suelta.
+  const list = () => { const me = ctx.me(); return ctx.things().sort((a, b) => dist(me, a) - dist(me, b)); };
+  const cur = { x: ctx.me().x, y: ctx.me().y };
+  let sel = null;
+  const follow = () => {
+    const p = sel !== null && ctx.things().find((q) => q.id === sel);
+    if (p) [cur.x, cur.y] = [p.x, p.y];
+    else sel = null; // ya no se ve
+  };
 
   const describe = (x, y) => {
     if (!ctx.known(x, y)) return 'no conoces ese lugar';
     const t = ctx.tile(x, y);
     const parts = [t ? tileText(t, ctx.seen(x, y) ? ctx.damage?.(x, y) : 0) : '¿?'];
     if (!ctx.seen(x, y)) return `${parts[0]} (de memoria)`;
+    const me = ctx.me();
     if (x === me.x && y === me.y) parts.unshift('tú');
-    for (const p of list) if (p.x === x && p.y === y) parts.push(entText(p, ctx.catalog()));
+    for (const p of list()) if (p.x === x && p.y === y) parts.push(entText(p, ctx.catalog()));
     return parts.join(' · ');
   };
 
@@ -72,23 +79,31 @@ export function lookView(ctx) {
     side: true,
     onKey(e) {
       if (e.key === 'Escape' || e.key === 'x') return 'close';
+      follow();
       if (e.key === 'Enter') return void ctx.act(cur.x, cur.y);
-      if ((e.key === 'Tab' || e.key === ' ') && list.length) {
-        idx = (idx + (e.shiftKey ? list.length - 1 : 1)) % list.length;
-        [cur.x, cur.y] = [list[idx].x, list[idx].y];
+      const l = list();
+      if ((e.key === 'Tab' || e.key === ' ') && l.length) {
+        const i = l.findIndex((p) => p.id === sel);
+        const next = l[(i + (e.shiftKey ? l.length - 1 : 1) + (i < 0 && e.shiftKey ? 1 : 0)) % l.length];
+        sel = next.id;
+        [cur.x, cur.y] = [next.x, next.y];
         return;
       }
       const d = dirOf(e);
-      if (d) [cur.x, cur.y] = [cur.x + d[0], cur.y + d[1]];
+      if (d) {
+        sel = null;
+        [cur.x, cur.y] = [cur.x + d[0], cur.y + d[1]];
+      }
     },
-    marks: () => new Map([[`${cur.x},${cur.y}`, 'look-cur']]),
+    marks: () => (follow(), new Map([[`${cur.x},${cur.y}`, 'look-cur']])),
     hint: () => `Mirar (${cur.x},${cur.y}): ${describe(cur.x, cur.y)} — Enter: acciones · Tab/Espacio: siguiente · hjkl yubn / flechas / numpad: mover · Esc/x: salir`,
     render() {
-      const rows = list.map((p, i) => {
-        const sel = p.x === cur.x && p.y === cur.y;
+      const me = ctx.me();
+      const rows = list().map((p) => {
+        const here = p.x === cur.x && p.y === cur.y;
         const glyph = `<span style="color:${esc(p.color)}">${esc(p.glyph)}</span>`;
         const line = `${glyph} ${esc(entText(p, ctx.catalog()))} — ${dist(me, p)} m ${towards(me, p)}`;
-        return `<div class="${sel ? 'look-sel' : ''}">${i === idx ? '>' : ' '} ${line}</div>`;
+        return `<div class="${here ? 'look-sel' : ''}">${p.id === sel ? '>' : ' '} ${line}</div>`;
       });
       return `<div class="menu-title">A la vista</div>${rows.join('') || '<div class="menu-empty">Nada a la vista.</div>'}`;
     },
