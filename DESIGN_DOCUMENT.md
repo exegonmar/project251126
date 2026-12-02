@@ -262,7 +262,7 @@ Las construcciones pueden incluir:
 - almacenes;
 - talleres;
 - establecimientos comerciales;
-- defensas;
+- defensas (hecha: hoja de ruta de estructuras cerrada —integridad, demolición por ciclos con la habilidad Demolición, ruido, reparar, puertas reforzada y de hierro, reja—; faltan facciones y armas de asedio);
 - torres;
 - altares;
 - estructuras relacionadas con las profesiones;
