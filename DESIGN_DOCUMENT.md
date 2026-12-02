@@ -230,6 +230,8 @@ Permitirá proteger elementos como:
 - almacenes;
 - otros contenedores.
 
+Es la mecánica de **privacidad de objetos y lugares**: los jugadores fabrican **cerraduras y llaves** (un oficio) y las colocan en lo que quieren proteger; quien no tiene la llave puede intentar **forzarlas** con una habilidad de ganzúa que se entrena con el uso, como las demás.
+
 ### Trampas
 
 Los jugadores especializados podrán fabricar y utilizar trampas para proteger:
@@ -396,6 +398,8 @@ Para utilizar un hechizo, el jugador deberá cumplir las condiciones necesarias,
 Por ejemplo, un hechizo poderoso como una bola de fuego podría requerir un proceso de preparación antes de poder utilizarse nuevamente.
 
 Esto busca que la magia forme parte de la planificación del personaje y no funcione simplemente como una reserva infinita de habilidades instantáneas.
+
+**Estado:** sin definir. Hay que diseñarla antes de definir los monstruos y los jefes, y antes del objetivo de la partida (los tres poderes), porque condiciona a los dos.
 
 ---
 
