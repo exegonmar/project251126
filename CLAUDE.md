@@ -12,6 +12,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - **Paridad de controles**: toda UI con teclado usa vi-keys + flechas + numpad (`public/ui/keys.js`).
 
 ## Comandos
+- Producción: `deploy/` (systemd + Caddy + backup.sh) y la sección "Despliegue" del README; variables `HOST`, `TRUST_PROXY`.
 - `npm start`: servidor en :3000 (genera el mundo si no existe).
 - `npm run generate [-- seed] [--size N --ocean N ...]`: regenera el mundo y resetea posiciones (cuentas se conservan). Con el servidor detenido.
 - `npm run db -- backup|dump|restore <archivo>|revoke-sessions|list`: respaldo y restauración de la base (`scripts/db.js`).
@@ -62,7 +63,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - En combate **1 casilla = 5 pies** (`msPerTile`, alcances); en el mundo 1 tile = 1 m. `ROUND_MS` (1,5 s) es la base de ataques y velocidades.
 
 ## Ideas pendientes (no implementadas)
-- Caducidad de sesiones, límite de frecuencia de chat/login.
+- Caducidad de sesiones, límite de frecuencia de chat (el de login ya está, en `server/index.js`).
 - Cerrajería (cerraduras de puertas y cofres, llaves) y durabilidad de herramientas.
 - Guardar el ganado sin dueño (hoy se pierde al reiniciar); sed y bebederos.
 - Revivir fantasmas fuera de la arena; magia como habilidades (mismo patrón que `SKILLS`); más dotes; rebrote de árboles y minerales (basta `regrow` en su `work`); criaturas que se ocultan o disparan; vuelo; tiempo de colocarse armadura.

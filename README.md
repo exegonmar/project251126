@@ -9,6 +9,7 @@ Lista corta para no olvidar lo que ya existe; el detalle está en la sección in
 - **Mundo**: generación procedural en dos niveles (macro + chunks), biomas, ríos, vados y pasos; visor; arena de pruebas → "Uso", "Generación procedural", "Tiles".
 - **Cuentas y roles**: login, sesiones, roles jugador/mod/admin y comandos de chat → "Roles y comandos", "Base de datos", `npm run db`.
 - **Administración de cuentas** (probada): `/banear` en el juego (mod hasta 30 días, admin también para siempre; un ban de admin solo lo toca un admin), `/cuenta`; `npm run db -- users|user|passwd|ban|delete-user` → "Roles y comandos", "Respaldo y restauración", "Base de datos".
+- **Despliegue y seguridad básica** (probada): `deploy/` (servicio systemd endurecido, `Caddyfile` con HTTPS/WSS automático, `backup.sh` diario por cron); el servidor escucha en `HOST` (producción: `127.0.0.1`, solo detrás de Caddy), limita los intentos (login fallidos: 10 cada 15 min por IP + usuario; registros: 10 por hora por IP; tope de 100 cada 15 min por IP → 429; `TRUST_PROXY=1` toma la IP de `X-Forwarded-For`), rechaza WebSockets de otro origen y mensajes de más de 64 KiB → "Despliegue".
 - **Lobby, personajes y sesión única**: portada estilo crawl WebTiles (`/`: conectados, totales, mundo, ranking), hasta 5 personajes por cuenta con nombre propio (`personajes.html`: elegir, crear, recrear, borrar), juego en `juego.html?pj=<id>`; un login nuevo invalida los demás tokens de la cuenta y expulsa a quien juega → "Páginas y API HTTP", "Base de datos".
 - **Personaje sin clases**: arquetipos de inicio (guerrero, arquero, pícaro, asesino, leñador, minero, cazador, pescador, reciario, carpintero, mampostero, herrero, flechero, pastor), habilidades por uso, nivel, dotes por requisitos, títulos por estilo → "Combate y personaje".
 - **Combate D&D 3.5 en tiempo real**: cuerpo a cuerpo, disparar y arrojar, sigilo, robo, golpe mortal, moribundos y fantasmas → "Combate y personaje".
@@ -203,6 +204,7 @@ El servidor es **autoritativo**: el cliente solo envía intenciones (`move`, `ch
 
 ### Estructura de carpetas
 ```
+deploy/               Despliegue: servicio systemd, Caddyfile, backup.sh (ver "Despliegue")
 server/
   index.js            Servidor HTTP (estáticos + API de login, lobby y personajes) y WebSocketServer
   auth.js             register/login: validación, hash scrypt con sal, tokens de sesión
@@ -377,7 +379,7 @@ Códigos de cierre: `4000` sesión iniciada en otro lugar (otro login de la cuen
 
 ### Páginas y API HTTP
 El token se guarda en `sessionStorage` (por pestaña) y las páginas lo mandan como `Authorization: Bearer <token>`.
-- `/` (`index.html` + `lobby.js`): lobby. `POST /api/login` / `POST /api/register` `{username, password}` → `{token, username}` (gana el último login: borra los otros tokens y expulsa con 4000). `GET /api/lobby` (público) → `{now, online: [{name, level, title, ghost, place, since, idle}], server: {accounts, characters, ghosts, chunks, builds, online, onlineMax}, world: {width, height, seed, arena, fires, creatures}, ranking: [{name, level, title, ghost}]}`. `POST /api/logout` borra el token.
+- `/` (`index.html` + `lobby.js`): lobby. `POST /api/login` / `POST /api/register` `{username, password}` → `{token, username}` (429 con 10 login fallidos de un usuario desde una IP en 15 min, 10 registros por IP en una hora o 100 de cualquiera de los dos por IP en 15 min; en memoria) (gana el último login: borra los otros tokens y expulsa con 4000). `GET /api/lobby` (público) → `{now, online: [{name, level, title, ghost, place, since, idle}], server: {accounts, characters, ghosts, chunks, builds, online, onlineMax}, world: {width, height, seed, arena, fires, creatures}, ranking: [{name, level, title, ghost}]}`. `POST /api/logout` borra el token.
 - `personajes.html` (`chars.js`): `GET /api/characters` → `{username, max, characters: [{id, name, level, title, ghost, ab, place, online} | {id, name, recreate: true}], archetypes}`; `POST /api/characters {name, archetype}` crea (o `{id, archetype}` recrea) → `{id}`; `DELETE /api/characters/<id>`. 401 = token inválido (vuelve al lobby).
 - `juego.html?pj=<id>` (`client.js`): conecta el WebSocket con el token y el personaje.
 
@@ -591,11 +593,33 @@ npm run db -- delete-user <usuario> <usuario>                # servidor DETENIDO
 2. `git rm --cached data/game.db data/game.db-shm data/game.db-wal` y commit (si `data/` no estaba en `.gitignore`, agregarlo).
 3. Las copias quedan en el historial de git; para borrarlas habría que reescribirlo (`git filter-repo`) y hacer force push. Las contraseñas están con scrypt + sal, pero si son débiles conviene cambiarlas.
 
+## Despliegue (`deploy/`)
+Un solo proceso con el mundo en memoria, WebSockets y SQLite en un archivo: va en una **VPS con disco persistente** (no serverless ni PaaS de disco efímero). Opciones baratas con región en América Latina: Oracle Cloud Always Free (ARM, gratis), Vultr o Akamai/Linode (~USD 5–6/mes); Hetzner es más barato pero solo en EE. UU. Esquema: Internet → **Caddy** (:443, HTTPS y `wss://` automáticos) → Node en `127.0.0.1:3000`.
+
+Variables de entorno del servidor (`server/index.js`):
+| Variable | Por defecto | Producción |
+|---|---|---|
+| `PORT` | 3000 | 3000 |
+| `HOST` | todas las interfaces | `127.0.0.1` (solo se llega pasando por Caddy) |
+| `TRUST_PROXY` | apagado | `1`: la IP del cliente sale de `X-Forwarded-For` (Caddy la reescribe; sin proxy delante sería falsificable) |
+
+Protecciones en el servidor: intentos limitados en `LIMITS` (→ 429): login fallidos por IP + usuario (10 cada 15 min, así muchos jugadores tras una misma IP —CGNAT móvil, cibercafés— no se traban entre sí), registros por IP (10 por hora) y un tope por IP (100 cada 15 min), WebSocket solo desde la propia página (`verifyClient`: el host del `Origin` debe ser el de la petición; sin `Origin` igual hace falta el token) y `maxPayload` 64 KiB.
+
+Pasos (Ubuntu/Debian, como root salvo donde dice `game`):
+1. **Sistema**: `apt update && apt upgrade`, `apt install unattended-upgrades ufw`; Node ≥ 22.5 (NodeSource; queda en `/usr/bin/node`); Caddy (paquete oficial).
+2. **Firewall**: `ufw allow OpenSSH && ufw allow 80,443/tcp && ufw enable`. En Oracle Cloud además abrir 80 y 443 en la *Security List* de la VCN (e `iptables` de la imagen).
+3. **SSH**: entrar con clave y en `/etc/ssh/sshd_config` poner `PasswordAuthentication no` y `PermitRootLogin no`; `systemctl reload ssh`.
+4. **Usuario y código**: `adduser --disabled-password game`; como `game`: clonar en `/home/game/ascii-mmo`, `npm ci --omit=dev`, `mkdir -p data backups && chmod 700 data backups` (las dos carpetas tienen que existir: el servicio solo puede escribir ahí), `npm run generate` (o copiar un `game.db` con `npm run db -- restore`).
+5. **Servicio**: `cp deploy/ascii-mmo.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now ascii-mmo`; logs con `journalctl -u ascii-mmo -f`. Actualizar: `git pull` como `game` y `systemctl restart ascii-mmo` (SIGTERM guarda todo antes de salir).
+6. **Dominio y HTTPS**: un registro A del dominio (o un subdominio gratis de DuckDNS) a la IP; copiar `deploy/Caddyfile` a `/etc/caddy/Caddyfile` con el dominio y `systemctl reload caddy`.
+7. **Respaldos**: `crontab -e` de `game` con la línea de `deploy/backup.sh` (diario, conserva 14 días); copiarlos **fuera del servidor** (rsync o rclone). Tienen hashes de contraseñas y tokens.
+8. Opcional: Cloudflare gratis en modo proxy (pasa WebSockets) oculta la IP; entonces descomentar el bloque `trusted_proxies` de `deploy/Caddyfile` con los rangos de Cloudflare, para que el límite por IP siga siendo por jugador.
+
 ## Limitaciones conocidas
 - Los tokens de sesión no caducan.
 - Los chunks ya guardados no cambian si se edita el generador: mezclar código viejo y nuevo produce costuras; hay que regenerar.
 - Con el tamaño por defecto, generar el macro tarda varios segundos (también al primer `npm start` sin mundo).
-- No hay límite de frecuencia de mensajes de chat ni de intentos de login.
+- No hay límite de frecuencia de mensajes de chat (los intentos de login sí: ver "Despliegue"). El límite de login vive en memoria (reiniciar lo borra); detrás de Cloudflare hay que activar `trusted_proxies` en `deploy/Caddyfile`, o todos comparten la IP de Cloudflare.
 - Fantasmas sin forma de revivir fuera de la arena; magia, reentrenar y armaduras con tiempo de colocación pendientes. Las criaturas salvajes no se guardan (reiniciar el servidor las borra; la ecología por zona y las mascotas sí se guardan). Oficios: Leñador, Minero, Supervivencia, Cazador, Pesca, Curtidor, Carpintero, Mampostero, Herrero, Flechero y Trato con animales; sin cerrajería (puertas y cofres sin cerradura), sin durabilidad de herramientas y las joyas aún no tienen uso; los valores de agotamiento (`FATIGUE`) están sin balancear. Los árboles y rocas talados no vuelven a crecer.
 - Las criaturas no se ocultan ni disparan; solo se roba a jugadores y a los vendedores de la ciudad (de su cofre).
 - Ciudad: una sola, la de arranque; los buscados, la legítima defensa y los trueques en curso viven en memoria (reiniciar el servidor los olvida; la condena en la cárcel sí se guarda). Las puertas y cofres siguen sin cerradura (robar de un cofre ajeno solo se castiga si lo ve la guardia).

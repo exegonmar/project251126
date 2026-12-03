@@ -1,0 +1,26 @@
+# Servicio systemd del juego. Instalar (como root):
+#   cp deploy/ascii-mmo.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now ascii-mmo
+# Supone el usuario `game` y el proyecto en /home/game/ascii-mmo (ajustar User y WorkingDirectory si no).
+[Unit]
+Description=ASCII MMO (servidor del juego)
+After=network.target
+
+[Service]
+User=game
+WorkingDirectory=/home/game/ascii-mmo
+ExecStart=/usr/bin/node server/index.js
+Environment=NODE_ENV=production PORT=3000 HOST=127.0.0.1 TRUST_PROXY=1
+# SIGTERM: el servidor guarda todo (saveAll) antes de salir.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=always
+RestartSec=5
+# Endurecimiento: solo puede escribir en data/ y backups/.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/game/ascii-mmo/data /home/game/ascii-mmo/backups
+
+[Install]
+WantedBy=multi-user.target
