@@ -52,15 +52,13 @@ export const FISH = {
   [B.SWAMP]: [f('bagre', 3), f('anguila', 3), f('carpa', 2), f('lucio', 1)],
   [B.PASS]: [f('trucha', 2), f('salmon', 1)],
 };
-export const FISH_MAX = 6;       // peces como mucho a FAUNA_R de un jugador (aparte)
-export const CRITTER_MAX = 6;    // critters como mucho a FAUNA_R de un jugador (aparte de FAUNA_MAX)
+export const FISH_MAX = 6;       // peces como mucho por área (chunk), aparte
+export const CRITTER_MAX = 6;    // critters como mucho por área (aparte de FAUNA_MAX)
 export const NEAR_R = 2;         // casillas en las que se busca el tile de `near`
 
-export const FAUNA_MAX = 10;     // animales como mucho a FAUNA_R de un jugador
-export const FAUNA_R = 50;       // m
-export const SPAWN_MIN = 25;     // aparecen en el anillo SPAWN_MIN–SPAWN_MAX m, fuera de la vista de todos
-export const SPAWN_MAX = 45;
-export const SPAWN_MS = 5000;    // un intento por jugador cada tanto
-export const DESPAWN_R = 80;     // sin jugadores a esta distancia…
-export const DESPAWN_MS = 60_000; // …durante este tiempo, desaparece (no se guarda: la fase 3 llevará la cuenta)
-export const SAFE_R = 100;       // alrededor del punto de aparición del mundo solo aparece fauna no peligrosa
+// Zonas activas (vida de los NPC, fase 4): la fauna vive en las áreas (chunks de 64 m) a ≤ ACTIVE_R chunks de un jugador o
+// de la ciudad, aparezca donde aparezca (también a la vista; sin zona segura). Lejos de todo no se simula.
+export const FAUNA_MAX = 10;     // animales como mucho por área
+export const ACTIVE_R = 1;       // chunks alrededor de cada jugador y de la ciudad (3 × 3 áreas)
+export const SPAWN_MS = 5000;    // un intento por área activa y grupo cada tanto
+export const DESPAWN_MS = 60_000; // en un área no activa durante este tiempo, desaparece (no se guarda)

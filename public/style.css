@@ -78,6 +78,7 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .st-flee { color: #ff8 !important; }                                /* criatura que huye: parpadea en amarillo */
 .st-pet { color: #f8c !important; }                                 /* tu mascota: alterna con ♥ rosa */
 .st-hungry { color: #fa6 !important; }                              /* mascota con hambre: alterna con ? */
+.st-eat { color: #c84 !important; }                                 /* NPC comiendo en la taberna: alterna con % */
 .st-carry { color: #fd8 !important; }                               /* mascota que trae algo: parpadea en amarillo claro */
 .st-mounted { color: #fff !important; }                             /* jinete: alterna con el glifo de su montura */
 .st-lassoed { color: #c96 !important; font-weight: bold; }          /* enlazado: alterna con & */
@@ -143,3 +144,8 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 :is(#overlay, #col) .craft-missing { color: #a66; }
 :is(#overlay, #col) .craft-locked { color: #555; }
 :is(#overlay, #col) .craft-skill { color: #777; }
+
+/* Vida de los NPC, fase 5: lo que dice alguien (log y globo sobre el mapa). */
+.log-say { color: #e8e0c8; }
+.bubble { color: #111; background: #e8e0c8; }
+.st-sing { color: #d7f !important; } /* vida de los NPC, fase 6: el bardo cantando (alterna con ♪) */

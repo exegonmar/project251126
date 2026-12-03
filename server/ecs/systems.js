@@ -25,18 +25,20 @@ import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
 import { computeFov, line } from '../../public/fov.js';
 import { ITEMS, equipped, itemName, bestTool, weightOf, matches, needName } from '../rules/items.js';
-import { BUTCHER, CORPSE_FOOD } from '../rules/hunting.js';
+import { BUTCHER, CORPSE_FOOD, butcherYields } from '../rules/hunting.js';
 import { loadOf, FATIGUE, fatigueState, conFactor, FATIGUE_PENALTY } from '../rules/load.js';
 import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
 import { SNEAK_RANGE, STUDY_ROUNDS, WINDED_ROUNDS, RUN_XP, SKILLS } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT, CRAFT_R } from '../rules/recipes.js';
 import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
-import { FAUNA, FAUNA_MAX, FAUNA_R, SPAWN_MIN, SPAWN_MAX, SPAWN_MS, DESPAWN_R, DESPAWN_MS, SAFE_R, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
+import { FAUNA, FAUNA_MAX, ACTIVE_R, SPAWN_MS, DESPAWN_MS, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
   BAIT, FIND, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
 } from '../rules/fishing.js';
 import { BIOME_NAMES } from '../world/generate.js';
+import { greetFor, GREET_R } from '../rules/dialogue.js';
+import { SING_MS, SING_R, SING_SHOW } from '../rules/rumors.js';
 import {
   tamable, tameDc, feeds, petLimit, hdOf, ORDERS, LOYAL_MAX, LOYAL_DECAY_MS, OBEY_DC, OBEY_FREE, FOLLOW_R, STAY_R, FED_FOOD,
   TRUST_R, GROUND_DC, GROUND_MAX, LURE_HUNGER, CALM_TAME, waryOf, TIE_R, FEEDER_R, HERD_R, HERD_DC, STAYS,
@@ -105,6 +107,11 @@ export function destroyEntity(world, eid) {
   world.study.delete(eid);
   world.climbs?.delete(eid);
   world.npcPaths?.delete(eid);
+  world.npcJobs?.delete(eid); // vida de los NPC, fase 3: trabajo asignado por game.js (npcPlans)
+  world.hunters?.delete(eid); // fase 4: el cazador (su estado) y su perro
+  world.dogs?.delete(eid);
+  world.bards?.delete(eid); // fase 6: cuándo canta el bardo y su bolsa
+  world.purses?.delete(eid);
   world.releases?.delete(eid);
   for (const s of world.spotted.values()) s.delete(eid); // el eid se recicla: que no quede "detectando"
   for (const s of world.study.values()) s.delete(eid);
@@ -165,6 +172,8 @@ export function spawnCreature(world, kind, x, y) {
   Creature.gear[eid] = {};
   Creature.bag[eid] = [];
   Creature.rider[eid] = -1;
+  Creature.mealAt[eid] = 0;
+  Creature.nick[eid] = '';
   occupy(world, eid);
   return eid;
 }
@@ -191,10 +200,20 @@ export function spawnPlayer(world, user, char, x, y, stats, items) {
 }
 
 // Nombre para los mensajes: "el perro salvaje", "el lobo de Ana" (mascota) o el nombre del jugador.
-function label(world, eid) {
+// Cómo la nombra el log: «el lobo», «la cría de oveja de Ana»; con nombre propio (fase 2 de la vida de los NPC), delante:
+// «Borin el herrero», «Ilda la herrera», «Firulais el perro de Ana». Las mujeres de la ciudad, con su oficio en femenino (`fem`).
+export function label(world, eid) {
   if (!hasComponent(world, eid, Creature)) return Look.name[eid];
-  const c = CREATURES[Creature.kind[eid]];
-  return `${c.article} ${Creature.born[eid] ? 'cría de ' : ''}${c.name}${Creature.owner[eid] ? ` de ${Creature.ownerName[eid]}` : ''}`;
+  const c = CREATURES[Creature.kind[eid]], fem = Creature.sex[eid] === 'h' && c.fem;
+  const who = `${fem ? 'la' : c.article} ${Creature.born[eid] ? 'cría de ' : ''}${fem || c.name}${Creature.owner[eid] ? ` de ${Creature.ownerName[eid]}` : ''}`;
+  return Creature.nick[eid] ? `${Creature.nick[eid]} ${who}` : who;
+}
+// Le pone nombre propio (o se lo quita con ''): lo que se ve al mirar es «Nombre - oficio» (como el jugador, «Nombre - Título»).
+export function setNick(world, c, nick) {
+  const info = CREATURES[Creature.kind[c]], fem = Creature.sex[c] === 'h' && info.fem;
+  Creature.nick[c] = nick;
+  Look.name[c] = nick ? `${nick} - ${fem || info.name}` : info.name;
+  world.dirty.add(c);
 }
 
 // ---------- Montones de objetos en el suelo ----------
@@ -506,6 +525,52 @@ function deathAttack(world, a, b, now, events) {
 // disparada o del objeto arrojado), base (lo que vuela, para el dibujo) }.
 // El proyectil sigue la línea: se detiene antes de una casilla opaca o en el primer combatiente, al que ataca.
 // No toca la DB ni el inventario: devuelve { events, land: {x, y}, broke } y game.js mueve el objeto.
+// Vida de los NPC, fase 5: saludo. Cada segundo, la gente de la ciudad (despierta y en paz) saluda a cada personaje que ve a
+// ≤ GREET_R, una vez por día de juego (world.greeted: "charId:Net.id" → día; se vacía al cambiar el día). Evento `say` (texto y
+// globo en game.js).
+const SILENT = new Set(['dormir']);
+export function greetSystem(world, now) {
+  const events = [];
+  if (now < (world.greetAt ?? 0)) return events;
+  world.greetAt = now + 1000;
+  const day = Math.floor(now / DAY_MS);
+  if (world.greetDay !== day) [world.greeted, world.greetDay] = [new Map(), day];
+  const players = query(world, [Player, Position]).filter((p) => !hasComponent(world, p, Ghost) && !hasComponent(world, p, Dying));
+  if (!players.length) return events;
+  for (const c of query(world, [Creature, Position])) {
+    const info = CREATURES[Creature.kind[c]];
+    if (!info.npc || hasComponent(world, c, Dying) || SILENT.has(Creature.state[c]) || Creature.mood[c] === 'hostil') continue;
+    for (const p of players) {
+      const k = `${Player.charId[p]}:${Net.id[c]}`;
+      if (dist(c, p) > GREET_R || world.greeted.get(k) === day || !lineOfSight(c, p)) continue;
+      world.greeted.set(k, day);
+      events.push({ type: 'say', a: c, aName: label(world, c), b: p, text: greetFor(Creature.kind[c], Player.name[p]) });
+      break; // un saludo por NPC y por segundo
+    }
+  }
+  return events;
+}
+
+// La gente de la ciudad (`npc`) y el perro del cazador (vida de los NPC, fase 4: lo sigue a todos lados) caminan con A* (`npcStep`)
+// y abren puertas; los demás animales van en línea recta (`step`) y se traban contra los muros.
+const townFolk = (world, e) => !!traitsOf(world, e)?.npc || !!world.dogs?.has(e);
+// Vida de los NPC, fase 4: estados del cazador fuera de la ciudad (cansan como la jornada y hacen aparecer fauna a su alrededor).
+const OUT_HUNTING = new Set(['batida', 'cazar_npc', 'despiezar']); // fatigueSystem
+const HUNT_R = 30;            // recorre hasta HUNT_R casillas más allá de la muralla
+const HUNT_WALK_MS = 60_000;  // si no llega al punto en este tiempo, elige otro
+// Un punto transitable al azar alrededor de la ciudad, entre la muralla + 6 y + HUNT_R (null si no encontró en 8 intentos).
+function huntSpot(world, c) {
+  const town = gameMap.town, cx = town.x + TOWN_W / 2, cy = town.y + TOWN_H / 2;
+  for (let i = 0; i < 8; i++) {
+    const a = Math.random() * 2 * Math.PI, r = Math.max(TOWN_W, TOWN_H) / 2 + 6 + Math.random() * HUNT_R;
+    const x = Math.round(cx + Math.cos(a) * r), y = Math.round(cy + Math.sin(a) * r);
+    if (inBounds(x, y) && isWalkable(x, y) && canEnter(world, c, x, y)) return { x, y };
+  }
+  return null;
+}
+// Ataque a distancia de la ficha de una criatura (el que tiene `ranged: {inc, max, ammo}`, en casillas), o −1.
+const rangedIndex = (info) => info.attacks?.findIndex((x) => x.ranged) ?? -1;
+// La flecha de una criatura no cae al suelo (game.js no la mueve): el cazador recoge las suyas.
 export function rangedAttack(world, a, tx, ty, shot, now) {
   const events = [], path = [];
   let land = { x: Position.x[a], y: Position.y[a] }, b = -1;
@@ -514,24 +579,33 @@ export function rangedAttack(world, a, tx, ty, shot, now) {
     path.push([x, y]);
     if (isWalkable(x, y)) land = { x, y };
     const o = world.occupancy.get(key(x, y));
-    if (o !== undefined && targetable(world, o)) { b = o; break; }
+    if (o !== undefined && targetable(world, o) && !(hasComponent(world, a, Creature) && friend(world, a, o))) { b = o; break; } // la flecha del cazador pasa junto a su perro
   }
   const look = ITEMS[shot.base];
   const fx = { ranged: shot.mode, path, glyph: look.glyph, color: look.color, ...(shot.weapon.entangle ? { net: true } : {}),
     ...(shot.weapon.lasso ? { lasso: { dc: shot.weapon.lasso, grip: shot.weapon.grip ?? 0, item: shot.itemId } } : {}) }; // lazo: queda en la mano si acierta
+  // Dotes de disparo (vida de los NPC, fase 4): `shot.rapid` = uno de los dos disparos seguidos de Disparo rápido (los decide
+  // `launch` de game.js; la criatura lo tiene en `ranged.shots` y en el bono de su ficha), a −2; Disparo preciso quita el −4
+  // por disparar a un trabado (abajo). El asalto sigue siendo uno: no acelera el cuerpo a cuerpo.
+  const sa = isPlayer(world, a) ? Actor.stats[a] : null;
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
   if (b < 0) {
     events.push({ type: 'missile', a, weapon: shot.weapon.name, ...fx });
-    return { events, land, broke: false };
+    return { events, land, broke: false, b };
   }
-  const p = dnd.rangedProfile(Actor.stats[a], gear(world, a), shot.weapon, shot.mode, dist(a, b), shot.mode === 'fire' ? look : null);
+  // Una criatura (vida de los NPC, fase 4) dispara con el ataque `shot.attack` de su ficha: −2 por incremento de distancia.
+  const p = hasComponent(world, a, Creature)
+    ? (({ atk, ...q }) => ({ ...q, atk: atk - 2 * Math.floor((dist(a, b) - 1) / CREATURES[Creature.kind[a]].attacks[shot.attack].ranged.inc) }))(profile(world, a, shot.attack))
+    : dnd.rangedProfile(Actor.stats[a], gear(world, a), shot.weapon, shot.mode, dist(a, b), shot.mode === 'fire' ? look : null);
   // Disparar a alguien trabado en cuerpo a cuerpo con otro: −4 (D&D 3.5).
   const engaged = [...world.occupancy.values()].some((o) => o !== a && o !== b && targetable(world, o) && dist(o, b) <= 1);
-  if (engaged) p.atk -= 4;
+  const precise = sa ? dnd.hasFeat(sa, 'disparo_preciso') : traitsOf(world, a)?.feats?.includes('Disparo preciso');
+  if (engaged && !precise) p.atk -= 4; // la dote lo anula
+  if (shot.rapid) p.atk -= 2;
   const ev = attack(world, a, b, now, events, p, fx);
   // Al impactar, la munición disparada se rompe la mitad de las veces; lo arrojado se conserva. Un lazo que acierta queda en la
   // mano (held): game.js no lo suelta.
-  return { events, land, broke: ev.hit && shot.mode === 'fire' && Math.random() < 0.5, held: ev.hit && !!shot.weapon.lasso };
+  return { events, land, broke: ev.hit && shot.mode === 'fire' && Math.random() < 0.5, held: ev.hit && !!shot.weapon.lasso, b }; // b: a quién (o −1)
 }
 
 // Choque: si corresponde, convierte el movimiento en ataque. Un jugador sin modo combate que choca contra un critter
@@ -585,7 +659,7 @@ export function canEnter(world, eid, x, y) {
   const fish = traitsOf(world, eid);
   if (fish && hasTrait(fish, 'acuatico')) return fish.waters.includes(tileAt(x, y)); // peces: solo su agua
   if (isWalkable(x, y)) return true;
-  if (fish?.npc && TILES[tileAt(x, y)]?.door) return true; // la gente de la ciudad abre puertas (tryStep)
+  if (townFolk(world, eid) && TILES[tileAt(x, y)]?.door) return true; // la gente de la ciudad (y el perro del cazador) abre puertas (tryStep)
   if (hasComponent(world, eid, Ghost)) return false;
   const t = tileAt(x, y), c = traitsOf(world, eid);
   if (WATER[t] !== undefined) return c ? hasTrait(c, 'nadar') : isPlayer(world, eid);
@@ -889,7 +963,7 @@ function tryStep(world, eid, dx, dy, now, events) {
   // Preso (ciudad, fase 4): empujar la reja o la puerta de la celda es intentar fugarse (una tirada por asalto).
   if (hasComponent(world, eid, Jailed) && !cellSet().has(key(nx, ny))) return breakOut(world, eid, now, events, nx, ny), false;
   const door = TILES[tileAt(nx, ny)];
-  if (door?.door && !door.walkable && (isPlayer(world, eid) || traitsOf(world, eid)?.npc) && canAct(world, eid) && !hasComponent(world, eid, Prone)
+  if (door?.door && !door.walkable && (isPlayer(world, eid) || townFolk(world, eid)) && canAct(world, eid) && !hasComponent(world, eid, Prone)
     && !hasComponent(world, eid, Grappled) && !hasComponent(world, eid, Entangled)) {
     events.push({ type: 'door', a: eid, x: nx, y: ny, into: door.door, private: true }); // sin cerradura: cualquiera la abre
     Actor.nextMove[eid] = now + msPerStep(world, eid);
@@ -1122,9 +1196,10 @@ export function combatSystem(world, now) {
     if (c && inTree(world, b) && !inTree(world, a) && !hasTrait(c, 'trepar')) continue; // no lo alcanza en el árbol
     // Ataque completo: con varios ataques, si no se movió este asalto o si se abalanzó (llegó corriendo).
     const pounce = c && hasTrait(c, 'abalanzarse') && now - Creature.chargedAt[a] < dnd.ROUND_MS;
-    const full = c && c.attacks.length > 1 && (pounce || now - Actor.lastMove[a] >= dnd.ROUND_MS);
+    const melee = c ? c.attacks.filter((x) => !x.ranged).length : 1; // el arco (`ranged`) no entra en el ataque completo
+    const full = c && melee > 1 && (pounce || now - Actor.lastMove[a] >= dnd.ROUND_MS);
     if (pounce) events.push({ type: 'pounce', a, b, aName: label(world, a), bName: label(world, b) });
-    for (let i = 0; i < (full ? c.attacks.length : 1) && targetable(world, b); i++) attack(world, a, b, now, events, profile(world, a, i));
+    for (let i = 0; i < (full ? melee : 1) && targetable(world, b); i++) attack(world, a, b, now, events, profile(world, a, i));
   }
   return events;
 }
@@ -1156,6 +1231,18 @@ const nearest = (world, c, list) => {
   return best;
 };
 const homeDist = (c, e) => Math.max(Math.abs(Position.x[e] - Creature.homeX[c]), Math.abs(Position.y[e] - Creature.homeY[c]));
+// Vida de los NPC, fase 1 (regla `taberna`): comen hasta bajar de NPC_FED (game.js deja el hambre en 0 al comer) y tardan
+// EAT_MS en cada plato (y en volver a pedir si no hubo). La silla o la cama: la suya si ya está en una, si no la libre más cercana
+// (o null si no hay ninguna libre: espera junto a la primera).
+const NPC_FED = 10, EAT_MS = 8000;
+const AT_TAVERN = new Set(['taberna', 'cenar', 'esperar_comida', 'dormir']); // estados de la regla `taberna`
+function tavernSpot(world, c, name) {
+  const spots = townSpots(gameMap.town, name);
+  if (!spots.length) return null;
+  const free = spots.filter((p) => [undefined, c].includes(world.occupancy.get(`${p.x},${p.y}`)));
+  const d = (p) => Math.max(Math.abs(p.x - Position.x[c]), Math.abs(p.y - Position.y[c]));
+  return free.sort((p, q) => d(p) - d(q))[0] ?? { ...spots[0], full: true };
+}
 // Quien la atacó hace poco y sigue a la vista (o -1).
 function attacker(k) {
   const a = Creature.lastHitBy[k.c];
@@ -1173,7 +1260,7 @@ function isPrey(k, o) {
   return info.temper === 'hostil' || (!!info.huntsPeople && (hpFrac(world, o) < 0.5 || hasComponent(world, o, Dying) || k.allies.length >= 2));
 }
 // ¿o es de los suyos? Para una mascota: su dueño y las otras mascotas del mismo dueño (no los ataca ni los caza).
-const friend = (world, c, o) => Creature.owner[c] > 0 && (hasComponent(world, o, Player)
+const friend = (world, c, o) => world.dogs?.get(c) === o || world.dogs?.get(o) === c || Creature.owner[c] > 0 && (hasComponent(world, o, Player)
   ? Player.charId[o] === Creature.owner[c] : hasComponent(world, o, Creature) && Creature.owner[o] === Creature.owner[c]);
 // ¿o caza a c? (o es una criatura que tiene a la especie de c entre sus presas)
 const huntsMe = (world, o, c) => !!kindOf(world, o) && CREATURES[kindOf(world, o)].prey.includes(Creature.kind[c]);
@@ -1249,6 +1336,151 @@ const BEHAVIOR = [
     decide(k) {
       const a = attacker(k);
       return a < 0 || !FIGHTERS.has(k.info.temper) ? null : { state: 'defender', target: a, mood: 'hostil', act: 'attack' };
+    },
+  },
+  { // Taberna (vida de los NPC, fase 1): un vendedor con hambre va a una silla libre de la taberna y come (evento `npcEat`:
+    // game.js le cobra el plato de su bolsa y se lo da, o lo deja esperando si no hay comida o no le alcanza); fatigado, va a
+    // una cama libre y duerme. No vuelve al puesto hasta haber comido y descansado. Los guardias también, pero por turnos: uno
+    // solo deja la patrulla si no hay otro en la taberna (`k.away`), y perseguir a un buscado (regla `justicia`) va antes.
+    name: 'taberna',
+    decide(k) {
+      const { world, c, info, now } = k;
+      if ((!info.vendor && !info.guard && !info.hunter && !info.bard) || !gameMap.town) return null;
+      const st = Creature.state[c], f = Actor.stats[c].fatigue ?? 0;
+      const hungry = st === 'cenar' || st === 'esperar_comida' ? k.hunger >= NPC_FED : k.hunger >= HUNGRY;
+      const tired = st === 'dormir' ? f > 0 : fatigueState(Actor.stats[c]) >= 1;
+      if ((!hungry && !tired) || (info.guard && !AT_TAVERN.has(st) && [...k.away].some((g) => g !== c))) {
+        Creature.mealAt[c] = 0;
+        k.away.delete(c);
+        return null;
+      }
+      if (info.guard) k.away.add(c);
+      const job = world.npcJobs?.get(c); // dejó el trabajo a medias: al volver lo empieza de nuevo
+      if (job?.until) {
+        job.until = 0;
+        world.dirty.add(c);
+      }
+      const spot = tavernSpot(world, c, hungry ? 'silla_taberna' : 'cama_taberna');
+      if (!spot) return null; // sin taberna en el plano
+      if (spot.full) { // todo ocupado: espera cerca hasta que se libere un sitio
+        Creature.mealAt[c] = 0;
+        const near = Math.max(Math.abs(spot.x - Position.x[c]), Math.abs(spot.y - Position.y[c])) <= 2;
+        return near ? { state: 'taberna', mood: 'esperando sitio', act: 'stay' } : { state: 'taberna', x: spot.x, y: spot.y, near: 2, mood: '', act: 'go' };
+      }
+      if (Position.x[c] !== spot.x || Position.y[c] !== spot.y) {
+        Creature.mealAt[c] = 0;
+        return { state: 'taberna', x: spot.x, y: spot.y, mood: '', act: 'go' };
+      }
+      if (!hungry) return { state: 'dormir', mood: 'durmiendo', act: 'stay' };
+      const waiting = st === 'esperar_comida';
+      if (!Creature.mealAt[c]) Creature.mealAt[c] = now + EAT_MS; // se sienta: pide y come durante EAT_MS
+      else if (now >= Creature.mealAt[c]) {
+        Creature.mealAt[c] = now + EAT_MS; // si no pudo comer, vuelve a pedir al rato
+        k.events.push({ type: 'npcEat', a: c, aName: label(world, c), quiet: waiting });
+      }
+      return waiting ? { state: st, mood: 'esperando comida', act: 'stay' } : { state: 'cenar', mood: 'comiendo', act: 'stay' };
+    },
+  },
+  { // Bardo (vida de los NPC, fase 6): se queda junto al hogar de la taberna (su `home`, punto `bardo` del plano) y canta un
+    // rumor cada SING_MS si hay público (un jugador que vea a ≤ SING_R), o ya si le dieron una propina (`force`, handler `tip`).
+    // Evento `sing`: game.js elige qué canta (rumor reciente, pista del mundo o canción) y lo dice como `say`. Comer y dormir
+    // (regla `taberna`) van antes. world.bards: eid → {next, until, force}.
+    name: 'bardo',
+    decide(k) {
+      const { world, c, info, now } = k;
+      if (!info.bard) return null;
+      if (homeDist(c, c)) return { state: 'bardo', x: Creature.homeX[c], y: Creature.homeY[c], mood: '', act: 'go' };
+      world.bards ??= new Map();
+      if (!world.bards.has(c)) world.bards.set(c, { next: now + SING_MS, until: 0, force: false });
+      const b = world.bards.get(c);
+      const audience = k.seen.some((o) => hasComponent(world, o, Player) && !hasComponent(world, o, Ghost) && dist(c, o) <= SING_R);
+      if (b.force || (audience && now >= b.next)) {
+        [b.force, b.next, b.until] = [false, now + SING_MS, now + SING_SHOW];
+        k.events.push({ type: 'sing', a: c, aName: label(world, c) });
+      }
+      return { state: 'bardo', mood: now < b.until ? 'cantando' : '', act: 'stay' };
+    },
+  },
+  { // Cazador (vida de los NPC, fase 4): world.hunters (eid → estado, lo arma game.js en `townDay` y lo planifica `npcPlans`).
+    // Con un cadáver suyo (lo mató él o su perro) va y lo despieza (BUTCHER.ms, foco en la casilla) → `hunterButcher`. Si el plan
+    // es vender, va al puesto de ese vendedor → `hunterSell`. Si es cazar, dispara a la presa más cercana que vea (`prey`) o recorre
+    // los alrededores de la ciudad (`huntSpot`). Sin plan, descansa en la taberna. Comer y dormir (regla `taberna`) van antes.
+    name: 'cazador',
+    decide(k) {
+      const { world, c, info, now } = k, h = info.hunter && world.hunters?.get(c);
+      if (!h) return null;
+      const far = (x, y, n) => Math.max(Math.abs(x - Position.x[c]), Math.abs(y - Position.y[c])) > n;
+      if (h.corpse) {
+        const { x, y } = h.corpse;
+        if (far(x, y, 1)) {
+          h.until = 0;
+          return { state: 'despiezar', x, y, near: 1, mood: '', act: 'go' };
+        }
+        if (!h.until) {
+          h.until = now + BUTCHER[CREATURES[h.corpse.kind].size].ms;
+          world.dirty.add(c);
+        } else if (now >= h.until) {
+          h.until = 0;
+          world.dirty.add(c);
+          k.events.push({ type: 'hunterButcher', a: c, aName: label(world, c), at: [x, y] });
+        }
+        return { state: 'despiezar', mood: '', act: 'stay' };
+      }
+      if (h.plan?.sell) {
+        const { x, y } = h.plan;
+        if (far(x, y, 1)) return { state: 'vender', x, y, near: 1, mood: '', act: 'go' };
+        k.events.push({ type: 'hunterSell', a: c, aName: label(world, c), to: h.plan.sell });
+        h.plan = null; // game.js decide la próxima parada
+        return { state: 'vender', mood: '', act: 'stay' };
+      }
+      if (h.plan === 'hunt') {
+        const cur = Creature.target[c];
+        const t = Creature.state[c] === 'cazar_npc' && k.seen.includes(cur) && targetable(world, cur) ? cur
+          : nearest(world, c, k.seen.filter((o) => info.prey.includes(kindOf(world, o)) && !Creature.owner[o] && targetable(world, o)));
+        if (t >= 0) return { state: 'cazar_npc', target: t, mood: 'hostil', act: 'attack' };
+        if (!h.spot || !far(h.spot.x, h.spot.y, 2) || now - h.spotAt > HUNT_WALK_MS) {
+          h.spot = huntSpot(world, c);
+          h.spotAt = now;
+        }
+        return h.spot ? { state: 'batida', x: h.spot.x, y: h.spot.y, near: 2, mood: '', act: 'go' } : null;
+      }
+      const [bar] = townSpots(gameMap.town, 'tabernero'); // sin nada que hacer: descansa en la taberna, cerca de la barra
+      if (!bar) return null;
+      return far(bar.x, bar.y, 3) ? { state: 'descanso', x: bar.x, y: bar.y, near: 3, mood: '', act: 'go' } : { state: 'descanso', mood: '', act: 'stay' };
+    },
+  },
+  { // Perro del cazador (vida de los NPC, fase 4; world.dogs: perro → cazador): lo sigue a todos lados (lleva sus alforjas),
+    // ataca lo que él caza y come de su mano (no tiene hambre). Sin cazador (murió), espera a que aparezca el nuevo.
+    name: 'jauria',
+    decide(k) {
+      const { world, c } = k, h = world.dogs?.get(c);
+      if (h === undefined) return null;
+      Creature.hunger[c] = 0;
+      if (!world.hunters?.has(h)) return { state: 'jauria', mood: '', act: 'stay' }; // (destroyEntity lo borra: el eid se recicla)
+      const t = Creature.target[h];
+      if (Creature.state[h] === 'cazar_npc' && t >= 0 && k.seen.includes(t) && targetable(world, t)) return { state: 'jauria', target: t, mood: 'hostil', act: 'attack' };
+      return dist(c, h) > 2 ? { state: 'jauria', x: Position.x[h], y: Position.y[h], near: 1, mood: '', act: 'go' } : { state: 'jauria', mood: '', act: 'stay' };
+    },
+  },
+  { // Oficio (vida de los NPC, fase 3): game.js (`npcPlans`) le asigna un trabajo (world.npcJobs: receta, dónde, cuánto) cuando
+    // le falta stock: va a la estación (o se queda en su puesto si la receta no pide estación), trabaja `ms` (foco en la casilla:
+    // `entView.work`) y emite `npcCraft` (game.js gasta del cofre y guarda el producto). Va después de `taberna`.
+    name: 'oficio',
+    decide(k) {
+      const { world, c, now } = k, job = world.npcJobs?.get(c);
+      if (!job) return null;
+      if (Math.max(Math.abs(job.x - Position.x[c]), Math.abs(job.y - Position.y[c])) > job.near) {
+        return { state: 'oficio', x: job.x, y: job.y, near: job.near, mood: '', act: 'go' };
+      }
+      if (!job.until) {
+        job.until = now + job.ms;
+        world.dirty.add(c);
+      } else if (now >= job.until) {
+        world.npcJobs.delete(c);
+        world.dirty.add(c);
+        k.events.push({ type: 'npcCraft', a: c, aName: label(world, c), recipe: job.recipe, at: job.at });
+      }
+      return { state: 'oficio', mood: '', act: 'stay' };
     },
   },
   { // Puesto (ciudad, fase 3): un vendedor de la ciudad (`npc`) vuelve a su puesto y se queda ahí atendiendo. Va después de
@@ -1606,7 +1838,18 @@ function act(world, c, d, now, events, seen = []) {
   const t = d.target ?? -1, moving = hasComponent(world, c, MoveIntent);
   if (d.act !== 'attack' && d.act !== 'flee') removeComponent(world, c, AttackIntent);
   switch (d.act) {
-    case 'attack':
+    case 'attack': {
+      // Vida de los NPC, fase 4: una criatura con ataque a distancia (`ranged` en su ficha) dispara si lo tiene a tiro y a la
+      // vista, sin acercarse; al lado, pelea cuerpo a cuerpo con su primer ataque.
+      const r = rangedIndex(CREATURES[Creature.kind[c]]), at = r >= 0 && CREATURES[Creature.kind[c]].attacks[r];
+      if (at && dist(c, t) > 1 && dist(c, t) <= at.ranged.max && lineOfSight(c, t)) {
+        removeComponent(world, c, AttackIntent);
+        // Disparo rápido (`shots`): varias flechas en el mismo asalto, mientras siga en pie.
+        for (let i = 0; i < (at.ranged.shots ?? 1) && now >= Actor.nextAttack[c] - (i ? dnd.ROUND_MS : 0) && targetable(world, t); i++) {
+          events.push(...rangedAttack(world, c, Position.x[t], Position.y[t], { base: at.ranged.ammo, mode: 'fire', weapon: { name: at.name }, attack: r }, now).events);
+        }
+        break;
+      }
       if (dist(c, t) <= 1) {
         addComponent(world, c, AttackIntent);
         AttackIntent.target[c] = t;
@@ -1615,6 +1858,7 @@ function act(world, c, d, now, events, seen = []) {
         if (!npcStep(world, c, Position.x[t], Position.y[t], 1)) step(world, c, Math.sign(Position.x[t] - Position.x[c]), Math.sign(Position.y[t] - Position.y[c]));
       }
       break;
+    }
     case 'arrest': // ciudad, fase 4: el guardia intenta agarrar al buscado (presa enfrentada, una por asalto) y ponerle grilletes
       if (dist(c, t) > 1 || now < Actor.nextAttack[c]) break;
       Actor.nextAttack[c] = now + dnd.ROUND_MS;
@@ -1698,7 +1942,10 @@ export function aiSystem(world, now) {
   const events = [];
   const actors = query(world, [Actor, Position]).filter((e) => targetable(world, e));
   const owners = new Map(query(world, [Player]).map((p) => [Player.charId[p], p])); // id de personaje -> eid (mascotas)
-  for (const c of query(world, [Creature, Actor, Position])) {
+  const creatures = query(world, [Creature, Actor, Position]);
+  // Vida de los NPC: guardias que están en la taberna (turnos de la regla `taberna`; se arma antes del bucle, como `owners`).
+  const away = new Set(creatures.filter((c) => CREATURES[Creature.kind[c]].guard && AT_TAVERN.has(Creature.state[c])));
+  for (const c of creatures) {
     if (!canAct(world, c) || now < Creature.nextThink[c]) continue;
     const info = { ...CREATURES[Creature.kind[c]], key: Creature.kind[c] };
     // El hambre llega a HUNGRY en hungerMin minutos.
@@ -1712,7 +1959,7 @@ export function aiSystem(world, now) {
     // Percibe lo que ve (FOV + sigilo) y, con olfato, todo lo que esté a TRAITS.olfato.range aunque no lo vea.
     const nose = hasTrait(info, 'olfato') ? TRAITS.olfato.range : -1;
     const seen = actors.filter((o) => o !== c && (dist(c, o) <= nose || (dist(c, o) <= info.perception && perceives(world, c, o))));
-    const k = { world, c, info, now, seen, events, owner, hunger: Creature.hunger[c], allies: seen.filter((o) => kindOf(world, o) === info.key) };
+    const k = { world, c, info, now, seen, events, owner, away, hunger: Creature.hunger[c], allies: seen.filter((o) => kindOf(world, o) === info.key) };
     let d = null;
     for (const rule of BEHAVIOR) if ((d = rule.decide(k))) break;
     if (d.state === 'huir' && Creature.state[c] !== 'huir') events.push({ type: 'flee', a: c, aName: label(world, c) });
@@ -1782,7 +2029,7 @@ function chase(world, c) {
 // El camino se guarda (world.npcPaths) y se sigue mientras el destino no se mueva más de 3 casillas y el próximo paso esté libre:
 // así un guardia vuelve de lejos rodeando el foso hasta el puente sin recalcular cada vez.
 function npcStep(world, c, tx, ty, near) {
-  if (!traitsOf(world, c)?.npc) return false;
+  if (!townFolk(world, c)) return false;
   const x = Position.x[c], y = Position.y[c], ok = (px, py) => canEnter(world, c, px, py) && !isOccupied(world, px, py);
   world.npcPaths ??= new Map();
   let p = world.npcPaths.get(c);
@@ -1859,8 +2106,6 @@ function step(world, eid, dx, dy) {
 }
 
 // ---------- Fauna por bioma (mundo real) ----------
-// Peligrosa = ni asustadiza ni herbívora: no aparece en la zona segura del inicio (SAFE_R).
-const dangerous = (kind) => CREATURES[kind].temper !== 'asustadizo' && CREATURES[kind].diet !== 'herbivoro';
 const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
 // ¿Hay alguno de los tiles `ids` (string de ids) a ≤ r casillas de (x, y)?
@@ -1870,53 +2115,63 @@ export function nearTile(x, y, ids, r) {
 }
 const isCritter = (kind) => !!CREATURES[kind].bait;
 const isFish = (kind) => hasTrait(CREATURES[kind], 'acuatico');
-// Grupos que aparecen por separado, cada uno con su tabla y su tope a FAUNA_R de cada jugador (pesca: los critters y
-// los peces tienen su propio cupo y no le quitan sitio a la fauna). water: aparecen en agua (`waters` de la especie).
+// Grupos que aparecen por separado, cada uno con su tabla y su tope por área (chunk): los critters y los peces tienen su propio
+// cupo y no le quitan sitio a la fauna. water: aparecen en agua (`waters` de la especie).
 const SPAWN_GROUPS = [
   { table: FAUNA, max: FAUNA_MAX, member: (kind) => !isCritter(kind) && !isFish(kind) },
   { table: CRITTERS, max: CRITTER_MAX, member: isCritter },
   { table: FISH, max: FISH_MAX, member: isFish, water: true },
 ];
 
-// Puebla alrededor de los jugadores y quita lo que quedó lejos de todos. Cada SPAWN_MS por jugador vivo y por grupo
-// (SPAWN_GROUPS), si tiene menos de `max` criaturas del grupo a FAUNA_R, prueba una casilla del anillo
-// SPAWN_MIN–SPAWN_MAX que nadie vea y hace aparecer un grupo de una especie del bioma de esa casilla (su tabla, con
-// `near` cumplido), sorteada según cuántas quedan disponibles en la ecología del área: ⌊n⌋ − las que ya andan vivas
-// de esa área. pop(cx, cy) = área de server/ecology.js (la pasa game.js). En la arena biomeAt es null: no aparece
-// nada solo. Devuelve las criaturas a borrar.
+// Zonas activas (vida de los NPC, fase 4; decisión del usuario: la fauna no depende de que haya un jugador ni lo cuida): son
+// activas las áreas (chunks) a ≤ ACTIVE_R chunks de un jugador o del centro de la ciudad. Cada SPAWN_MS, en cada área activa y
+// por grupo (SPAWN_GROUPS), si tiene menos de `max` criaturas de ese grupo, prueba una casilla al azar del área (también a la
+// vista, sin zona segura) y hace aparecer un grupo de una especie del bioma de esa casilla (su tabla, con `near` cumplido),
+// sorteada según cuántas quedan disponibles en la ecología del área: ⌊n⌋ − las que ya andan vivas de esa área. Una criatura
+// que pasa DESPAWN_MS en un área no activa se quita (no se guardan). pop(cx, cy) = área de server/ecology.js (la pasa game.js).
+// En la arena biomeAt es null: no aparece nada solo. Devuelve las criaturas a borrar.
+function activeAreas(world) {
+  const centers = query(world, [Player, Position]).filter((p) => !hasComponent(world, p, Ghost)).map((p) => [Position.x[p], Position.y[p]]);
+  if (gameMap.town) centers.push([gameMap.town.x + TOWN_W / 2, gameMap.town.y + TOWN_H / 2]);
+  const set = new Set();
+  for (const [x, y] of centers) {
+    const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK);
+    for (let dy = -ACTIVE_R; dy <= ACTIVE_R; dy++) for (let dx = -ACTIVE_R; dx <= ACTIVE_R; dx++) set.add(`${cx + dx},${cy + dy}`);
+  }
+  return set;
+}
 export function faunaSystem(world, now, pop) {
-  // Las mascotas (con dueño) no desaparecen lejos de los jugadores ni ocupan el cupo de la fauna.
-  const players = query(world, [Player, Position]), creatures = query(world, [Creature, Position]).filter((c) => !Creature.owner[c] && !CREATURES[Creature.kind[c]].npc), gone = []; // ni mascotas ni vendedores de la ciudad
+  if (now < (world.faunaAt ?? 0)) return [];
+  world.faunaAt = now + SPAWN_MS;
+  const active = activeAreas(world), gone = [];
+  // Ni mascotas, ni la gente de la ciudad, ni el perro del cazador.
+  const creatures = query(world, [Creature, Position]).filter((c) => !Creature.owner[c] && !CREATURES[Creature.kind[c]].npc && !world.dogs?.has(c));
   for (const c of creatures) {
-    if (players.some((p) => dist(c, p) <= DESPAWN_R) || nearFeederTile(world, c)) Creature.awayFrom[c] = 0; // ganado de corral: no se va
+    const here = `${Math.floor(Position.x[c] / CHUNK)},${Math.floor(Position.y[c] / CHUNK)}`;
+    if (active.has(here) || nearFeederTile(world, c)) Creature.awayFrom[c] = 0; // ganado de corral: no se va
     else if (!Creature.awayFrom[c]) Creature.awayFrom[c] = now;
     else if (now - Creature.awayFrom[c] >= DESPAWN_MS) gone.push(c);
   }
-  world.faunaAt ??= new Map(); // eid del jugador -> próximo intento
-  for (const p of players) {
-    if (hasComponent(world, p, Ghost) || now < (world.faunaAt.get(p) ?? 0)) continue;
-    world.faunaAt.set(p, now + SPAWN_MS);
-    for (const g of SPAWN_GROUPS) spawnNear(world, p, players, creatures, g, pop);
+  for (const a of active) {
+    const [cx, cy] = a.split(',').map(Number);
+    if (!inBounds(cx * CHUNK, cy * CHUNK)) continue;
+    for (const g of SPAWN_GROUPS) spawnIn(world, cx, cy, creatures, g, pop);
   }
   return gone;
 }
 
-function spawnNear(world, p, players, creatures, g, pop) {
-  if (creatures.filter((c) => g.member(Creature.kind[c]) && dist(c, p) <= FAUNA_R).length >= g.max) return;
-  const ang = Math.random() * 2 * Math.PI, r = SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN);
-  const x = Math.round(Position.x[p] + r * Math.cos(ang)), y = Math.round(Position.y[p] + r * Math.sin(ang));
+function spawnIn(world, cx, cy, creatures, g, pop) {
+  const mine = creatures.filter((c) => Creature.areaX[c] === cx && Creature.areaY[c] === cy);
+  if (mine.filter((c) => g.member(Creature.kind[c])).length >= g.max) return;
+  const x = cx * CHUNK + Math.floor(Math.random() * CHUNK), y = cy * CHUNK + Math.floor(Math.random() * CHUNK);
   const tile = tileAt(x, y);
-  if ((g.water ? !TILES[tile]?.fish : !isWalkable(x, y)) || isOccupied(world, x, y)) return;
-  if (players.some((q) => world.vision.get(q)?.has(y * gameMap.width + x))) return; // que no aparezca a la vista
+  if (!inBounds(x, y) || (g.water ? !TILES[tile]?.fish : !isWalkable(x, y)) || isOccupied(world, x, y) || inTown(x, y)) return;
   const table = g.table[biomeAt(x, y)];
   if (!table) return;
-  const safe = Math.max(Math.abs(x - gameMap.spawn.x), Math.abs(y - gameMap.spawn.y)) <= SAFE_R;
-  const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK), area = pop(cx, cy);
-  const live = {};
-  for (const c of creatures) if (Creature.areaX[c] === cx && Creature.areaY[c] === cy) live[Creature.kind[c]] = (live[Creature.kind[c]] ?? 0) + 1;
+  const area = pop(cx, cy), live = {};
+  for (const c of mine) live[Creature.kind[c]] = (live[Creature.kind[c]] ?? 0) + 1;
   const rows = table
-    .filter((row) => (!safe || !dangerous(row.kind)) && (!row.near || nearTile(x, y, row.near, NEAR_R))
-      && (!g.water || CREATURES[row.kind].waters.includes(tile)))
+    .filter((row) => (!row.near || nearTile(x, y, row.near, NEAR_R)) && (!g.water || CREATURES[row.kind].waters.includes(tile)))
     .map((row) => ({ ...row, avail: Math.floor(area.n[row.kind] ?? 0) - (live[row.kind] ?? 0) }))
     .filter((row) => row.avail > 0);
   let roll = Math.random() * rows.reduce((t, row) => t + row.avail, 0), pick = null;
@@ -2032,8 +2287,13 @@ export function fatigueSystem(world, now) {
   if (now < (world.fatigueAt ?? 0)) return events;
   world.fatigueAt = now + 1000;
   for (const eid of query(world, [Creature, Actor])) { // criaturas: descansan fuera de combate (BEHAVIOR)
-    if (Actor.stats[eid].fatigue && now - Actor.lastFight[eid] >= dnd.CALM_MS && !hasComponent(world, eid, Running)) {
-      tire(world, eid, -(Creature.state[eid] === 'descansar' ? FATIGUE.creatureRest : FATIGUE.creatureRest / 4), events);
+    const st = Creature.state[eid];
+    // Vida de los NPC, fase 1: el vendedor se cansa atendiendo su puesto y el guardia patrullando (la jornada); descansan
+    // durmiendo en la taberna.
+    const info = CREATURES[Creature.kind[eid]];
+    if (((st === 'puesto' || st === 'oficio') && info.vendor) || (st === 'deambular' && info.guard) || (info.hunter && (OUT_HUNTING.has(st) || st === 'vender')) || (info.bard && st === 'bardo')) tire(world, eid, FATIGUE.npcWork, events);
+    else if (Actor.stats[eid].fatigue && now - Actor.lastFight[eid] >= dnd.CALM_MS && !hasComponent(world, eid, Running)) {
+      tire(world, eid, -(st === 'descansar' || st === 'dormir' ? FATIGUE.creatureRest : FATIGUE.creatureRest / 4), events);
     }
   }
   for (const eid of query(world, [Player, Actor])) {
@@ -2344,11 +2604,11 @@ export function workSystem(world, now) {
     tire(world, eid, dnd.workMs(w.ms, dnd.ranks(s, w.skill)) / 1000 / FATIGUE.workSecs, events); // trabajar cansa
     const tile = workName(w, x, y), check = { roll, bonus, dc: w.dc };
     if (w.corpse) { // despiece: siempre consume el cadáver; si falla, la mitad de la carne y nada de cuero
-      const c = CREATURES[ITEMS[w.corpse.base].kind], b = BUTCHER[c.size];
+      const c = CREATURES[ITEMS[w.corpse.base].kind];
       events.push({
         type: 'butcher', a: eid, aName: label(world, eid), tile, ok, ...check, pile: pileAt(world, x, y), corpseId: w.corpse.id,
         px: Position.x[eid], py: Position.y[eid],
-        yields: { [c.meatItem ?? 'carne']: ok ? c.meat : Math.floor(c.meat / 2), piel: ok ? (c.hide ?? b.hide) : 0, hueso: c.bone ?? b.bone, pluma: c.feathers ?? 0 },
+        yields: butcherYields(c, ok),
       });
       continue;
     }

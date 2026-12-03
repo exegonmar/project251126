@@ -25,7 +25,7 @@ export const CombatMode = {};           // tag: el jugador ataca al chocar (tecl
 export const Creature = {
   kind: [], target: [], nextWander: [], state: [], mood: [], hunger: [], homeX: [], homeY: [],
   lastHit: [], lastHitBy: [], warnedAt: [], nextThink: [], lastThink: [],
-  awayFrom: [], // desde cuándo no hay jugadores a DESPAWN_R (faunaSystem); 0 = hay alguno cerca
+  awayFrom: [], // desde cuándo está en un área no activa (faunaSystem: lejos de jugadores y de la ciudad); 0 = en una activa
   areaX: [], areaY: [], // chunk de la ecología del que salió (faunaSystem); −1 = sin área (/spawn)
   chargedAt: [], // último paso dado corriendo (abalanzarse)
   // Mascotas (rules/pets.js): owner = id de PERSONAJE dueño (0 = salvaje) y ownerName su nombre; tame = domesticación
@@ -36,6 +36,8 @@ export const Creature = {
   // gear = {silla, alforjas} puestas; bag = [{id, base, qty}] lo que lleva en las alforjas; rider = eid del jinete o −1.
   sex: [], born: [], bred: [], prod: [], gear: [], bag: [], rider: [],
   tricks: [], carry: [], // fase 3: trucos aprendidos ({truco: sesiones}) y lo que lleva en la boca (traer: {id, base, qty} o null)
+  nick: [], // vida de los NPC, fase 2: nombre propio (NPC: de rules/names.js; mascota: el que le puso su dueño); '' = sin nombre
+  mealAt: [], // vida de los NPC, fase 1: cuándo termina de comer en la taberna (o vuelve a pedir); 0 = no está comiendo
 };
 export const AttackIntent = { target: [] };
 export const Dying = { nextBleed: [], stable: [] }; // PG ≤ 0: no se mueve ni ataca

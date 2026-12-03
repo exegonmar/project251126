@@ -113,6 +113,13 @@ export const TILE_ACTIONS = [
   },
   { name: () => 'ver tus mascotas (m)', when: (c) => c.mine, reach: null, run: (c) => c.ui.pets() },
   { name: () => 'soltarlo del lazo', when: (c) => c.who?.lassoed && c.self?.lassoing, reach: null, run: (c) => c.ui.send({ t: 'unlasso' }) },
+  // Vida de los NPC, fase 6: propina al bardo (va a su bolsa y te canta un rumor). La cantidad se pide antes de ir.
+  {
+    name: (c) => `dar una propina a ${c.who.name} (te canta un rumor)`, when: (c) => c.who?.bard, reach: [1, 1], follow: true,
+    run: (c, go) => c.ui.ask('Propina en monedas de cobre (100 = 1 po) · Enter dar · Esc cancelar', '10', (v) => go({ t: 'tip', pc: Number(v) })),
+  },
+  // Vida de los NPC, fase 5: hablar con la gente de la ciudad (saluda sola; Hablar da un consejo de su oficio).
+  { name: (c) => `hablar con ${c.who.name} (un consejo de su oficio)`, when: (c) => c.who?.npc, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'talk' }) },
   // Ciudad, fase 3: los vendedores venden lo de su cofre (ventana de la tienda, ui/shop.js).
   { name: (c) => `comerciar con el ${c.who.name} (ver lo que vende)`, when: (c) => c.who?.vendor, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'trade' }) },
   // Ciudad, fase 4: trepar un muro de piedra (Trepar, muy difícil; arriba se anda por encima) y robar a un vendedor (de su cofre).
@@ -136,6 +143,7 @@ export const TILE_ACTIONS = [
 // Acciones de tu mascota c.pet (de self.pets; c.who = su entidad). Las de "a su lado" van hasta ella siguiéndola.
 const order = (o) => (c) => c.ui.send({ t: 'order', pet: c.pet.id, order: o });
 export const PET_ACTIONS = [
+  { key: 'N', name: (c) => (c.pet.nick ? `cambiarle el nombre (${c.pet.nick})` : 'ponerle nombre'), when: () => true, reach: null, run: (c) => c.ui.namePet(c.pet) }, // vida de los NPC, fase 2
   { key: 'M', name: () => 'bajarte', when: (c) => c.self?.mounted && c.pet.ridden, reach: null, run: (c) => c.ui.send({ t: 'mount' }) },
   {
     key: 'M', name: (c) => `montarla${c.pet.gear.silla ? '' : ' — necesita silla'}`, when: (c) => c.pet.mountable && !c.pet.young && !c.pet.ridden,

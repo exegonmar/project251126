@@ -9,6 +9,12 @@ export const BUTCHER = {
   mediano: { ms: 15000, dc: 12, lb: 120, hide: 2, bone: 2 },
   grande: { ms: 30000, dc: 15, lb: 600, hide: 4, bone: 4 },
 };
+// Lo que da despiezar un cadáver de la especie `c` (ficha de creatures.js): carne (o su `meatItem`), piel, hueso y plumas;
+// al fallar, la mitad de la carne y nada de piel. Lo usan el despiece de los jugadores y el cazador NPC (vida de los NPC, fase 4).
+export function butcherYields(c, ok = true) {
+  const b = BUTCHER[c.size];
+  return { [c.meatItem ?? 'carne']: ok ? c.meat : Math.floor(c.meat / 2), piel: ok ? (c.hide ?? b.hide) : 0, hueso: c.bone ?? b.bone, pluma: c.feathers ?? 0 };
+}
 export const CORPSE_ROT_MIN = 20; // un cadáver se pudre a los 20 min
 export const CORPSE_FOOD = 70;    // hambre que quita a una criatura comerse un cadáver entero
 

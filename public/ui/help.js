@@ -48,12 +48,16 @@ const TOPICS = (bar) => [
   ])],
   ['Mascotas', () => li([
     'Se domestican dándoles de comer poco a poco (mirar → Enter → darle de comer). La comida tirada cerca los atrae.',
-    `${k('m')} tus mascotas: órdenes (seguir, quedarse, atacar, atar…), trucos que se entrenan, montar con silla y alforjas.`,
+    `${k('m')} tus mascotas: órdenes (seguir, quedarse, atacar, atar…), trucos que se entrenan, montar con silla y alforjas; N les pone nombre.`,
     'Con hambre o cansadas dejan las órdenes: dales de comer. Un comedero en el corral las alimenta solas.',
   ])],
   ['La ciudad', () => li([
     'Apareces en la ciudad de arranque: talleres con estaciones para trabajar gratis, taberna con hogar y camas, y la casa de la guardia.',
     '<b>Vendedores</b> (@ de colores): mirar → Enter → comerciar. Venden lo de su cofre al doble del precio y te compran lo de su oficio a la mitad (Tab).',
+    'Los vendedores comen y duermen en la taberna (%, z; ? = esperan comida): si su puesto está vacío, búscalos ahí o espera. Los guardias también, por turnos.',
+    'El cazador (@ verde) y su perro traen la carne de la taberna: si no caza, véndele carne al tabernero.',
+    'El bardo (@ lila, junto al hogar de la taberna) canta rumores (♪): lo que pasó, dónde abunda la caza. Con una propina (mirar → Enter) te canta uno.',
+    `La gente de la ciudad te saluda (una vez por día) y, si le hablas (${k('T')} o mirar → Enter), te da un consejo de su oficio.`,
     '<b>Trueque</b> con otro jugador: mirar → Enter → comerciar. Espacio ofrece, = iguala con monedas, Enter acepta.',
     `<b>Guardia</b>: robo y agresión a la vista = cárcel; asesinato y asedio = muerte en el acto. Si te roban o te atacan, ${k('a')} pide auxilio.`,
     'Dentro de la muralla no se construye ni se tala. Los muros de piedra se trepan (muy difícil) desde mirar.',

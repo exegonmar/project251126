@@ -13,18 +13,21 @@ import {
   conditionSystem, toxinSystem, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee,
-  tire, isMine, inTownArea, cellEntrance,
+  tire, isMine, inTownArea, cellEntrance, label, setNick, greetSystem,
 } from './ecs/systems.js';
+import { personFor, cleanName, dogFor } from './rules/names.js';
+import { tipFor, TALK_R } from './rules/dialogue.js';
+import { RUMOR, RUMOR_MAX, RUMOR_DAYS, SONGS, hint, pick } from './rules/rumors.js';
 import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, biomeAt, CHUNK, ARENA } from './world/map.js';
 import { BIOME_NAMES } from './world/generate.js';
 import { TILES } from './world/tiles.js';
 import { townTile, townSpots, TOWN_W, TOWN_H } from './world/town.js';
-import { SHOPS, dailyOf, salePrice, buyPrice, buys, PURSE_PC } from './rules/shops.js';
+import { SHOPS, dailyOf, salePrice, buyPrice, buys, PURSE_PC, salary, MAKER, PRODUCER, TARGETS, STARTING, NEEDS, HUNT_WANT, HUNT_SELL } from './rules/shops.js';
 import { maxHp, stage } from './rules/structures.js';
 import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches, coinsFor, money, priceOf, COINS } from './rules/items.js';
-import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks } from './rules/dnd.js';
+import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks, hasFeat } from './rules/dnd.js';
 import { petLimit, hdOf, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
-import { DAY_MS } from './rules/time.js';
+import { DAY_MS, WEEK_MS } from './rules/time.js';
 import { limits, fatigueState, FATIGUE } from './rules/load.js';
 import { ARCHETYPES, SKILLS, START_PURSE } from './rules/progression.js';
 import { RECIPES, FIRE_MS, recipeTab, TABS } from './rules/recipes.js';
@@ -32,7 +35,7 @@ import { TRAPS } from './rules/fishing.js';
 import { CREATURES } from './rules/creatures.js';
 import * as ecology from './ecology.js';
 import { WATER, WALLS } from './rules/traits.js';
-import { MEALS, FED_MAX } from './rules/hunting.js';
+import { MEALS, FED_MAX, butcherYields } from './rules/hunting.js';
 import * as db from './db.js';
 import { describe } from './messages.js';
 import { runCommand, ROLES, BAN_MOD_DAYS } from './commands.js';
@@ -45,7 +48,7 @@ const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 // Ir y hacer (handler goto): acciones que se pueden pedir a distancia (el personaje va y al llegar se pasan a su handler)
 // y hasta dónde. Una acción nueva sobre una casilla o entidad = su `t` aquí y su fila en TILE_ACTIONS (public/ui/actions.js).
-const GOTO_THEN = new Set(['barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw']);
+const GOTO_THEN = new Set(['tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw']);
 const GOTO_MAX = FOV_RADIUS * 2;
 const CHASE = new Set(['attack', 'fire']); // acciones que se repiten persiguiendo (goto con chase)
 // Lo que corta el viaje si el jugador lo hace a mano mientras va (dar órdenes a una mascota no).
@@ -95,6 +98,9 @@ function entView(eid) {
   if (hasComponent(world, eid, Resting)) v.resting = true;
   if (hasComponent(world, eid, Actor) && fatigueState(Actor.stats[eid])) v.tired = fatigueState(Actor.stats[eid]); // 1 fatigado, 2 exhausto
   if (hasComponent(world, eid, Working)) v.work = [Working.x[eid], Working.y[eid]]; // el cliente hace parpadear ese tile
+  if (world.npcJobs?.get(eid)?.until) v.work = world.npcJobs.get(eid).at;
+  const hw = world.hunters?.get(eid); // fase 4: el cazador despiezando
+  if (hw?.until && hw.corpse) v.work = [hw.corpse.x, hw.corpse.y]; // vida de los NPC, fase 3: el NPC trabajando (estación)
   if (hasComponent(world, eid, Fishing)) v.hook = [Fishing.x[eid], Fishing.y[eid]]; // pesca: el anzuelo parpadea
   if (hasComponent(world, eid, Creature) && Creature.mood[eid]) v.mood = Creature.mood[eid]; // alerta / hostil / huye
   if (hasComponent(world, eid, Creature) && Creature.owner[eid]) v.owner = Creature.ownerName[eid]; // mascota de ese personaje
@@ -109,6 +115,8 @@ function entView(eid) {
     if (Creature.rider[eid] >= 0) v.ridden = true; // va bajo su jinete (el cliente dibuja al jinete encima)
   }
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].vendor) v.vendor = true; // vendedor de la ciudad (comerciar)
+  if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].npc) v.npc = true;
+  if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].bard) v.bard = true; // fase 6: se le puede dar propina // vida de los NPC, fase 5: se puede hablar con él
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].guard) v.guard = true; // guardia (fase 4)
   if (hasComponent(world, eid, Player) && world.wanted.has(Player.charId[eid])) v.wanted = world.wanted.get(Player.charId[eid]).death ? 'muerte' : 'arresto';
   if (hasComponent(world, eid, Jailed)) v.jailed = true; // preso (fase 4)
@@ -151,7 +159,7 @@ function sendSelf(eid) {
     fishing: hasComponent(world, eid, Fishing) // pesca: carnada y si viene un pez al anzuelo
       ? { bait: Fishing.bait[eid], lured: Fishing.fish[eid] >= 0 } : null,
     pets: petsOf(world, Player.charId[eid]).map((c) => ({ // mascotas en el mundo (menú m)
-      id: Net.id[c], kind: Creature.kind[c], name: CREATURES[Creature.kind[c]].name, glyph: Look.glyph[c], color: Look.color[c], x: Position.x[c], y: Position.y[c],
+      id: Net.id[c], kind: Creature.kind[c], name: Look.name[c], nick: Creature.nick[c], glyph: Look.glyph[c], color: Look.color[c], x: Position.x[c], y: Position.y[c],
       hp: Actor.stats[c].hp, hpMax: Actor.stats[c].hpMax, hd: hdOf(CREATURES[Creature.kind[c]]),
       tame: Math.ceil(Creature.tame[c]), hunger: Math.round(Creature.hunger[c]), order: Creature.order[c],
       carry: Creature.carry[c]?.base ?? null,
@@ -183,7 +191,8 @@ function petData(c) {
   return {
     owner: Creature.owner[c], kind: Creature.kind[c], tame: Creature.tame[c], hp: s.hp, hpMax: s.hpMax, hunger: Creature.hunger[c],
     order, x: Position.x[c], y: Position.y[c], loose: STAYS.includes(order), tricks: Creature.tricks[c],
-    extra: { sex: Creature.sex[c], born: Creature.born[c], bred: Creature.bred[c], prod: Creature.prod[c], gear: Creature.gear[c] }, // fase 4
+    extra: { sex: Creature.sex[c], born: Creature.born[c], bred: Creature.bred[c], prod: Creature.prod[c], gear: Creature.gear[c], // fase 4
+      name: Creature.nick[c] }, // vida de los NPC, fase 2: el nombre que le puso su dueño (va en `extra`: sin migración)
   };
 }
 const storePet = (c) => Creature.petId[c] && db.savePet(Creature.petId[c], petData(c));
@@ -205,6 +214,7 @@ function spawnPet(row, x, y) {
   Creature.bred[c] = ex.bred ?? 0;
   Creature.prod[c] = ex.prod ?? {};
   Creature.gear[c] = ex.gear ?? {};
+  if (ex.name) setNick(world, c, ex.name);
   Creature.bag[c] = db.loadBag(row.id).filter((i) => ITEMS[i.base]).map(({ id, base, qty }) => ({ id, base, qty }));
   return c;
 }
@@ -365,7 +375,9 @@ function dropCorpse(eid) {
   // Muerto en el agua (un pez): flota hasta la orilla más cercana, si la hay (en el agua no se puede recoger).
   const land = isWalkable(Position.x[eid], Position.y[eid]) ? null : freeTileNear(world, Position.x[eid], Position.y[eid], 4);
   const x = land?.x ?? Position.x[eid], y = land?.y ?? Position.y[eid];
-  addToPile(world, x, y, [{ id: db.createItem(null, base, { x, y }), base, qty: 1 }]);
+  const id = db.createItem(null, base, { x, y });
+  addToPile(world, x, y, [{ id, base, qty: 1 }]);
+  return { x, y, id }; // vida de los NPC, fase 4: el cazador va a despiezarlo
 }
 
 // Despiece terminado (workSystem): el cadáver desaparece y lo obtenido cae a los pies del cazador.
@@ -455,6 +467,8 @@ function witnesses(ev) {
 // Destello en la casilla de `b` (animación del cliente: golpe, fallo, caída, muerte). null = sin destello.
 const FLASH = {
   buy: () => 'found', // ciudad, fase 3: destello ámbar en el vendedor al comprarle
+  npcCraft: (ev) => (ev.failed ? null : 'found'),
+  hunterButcher: (ev) => (ev.failed ? null : 'found'), // fase 4: el cazador terminó de despiezar (en el cadáver, ev.at) // vida de los NPC, fase 3: terminó una pieza (en la estación, ev.at)
   sell: () => 'found', // fase 5: y al venderle
   arrestTry: (ev) => (ev.ok ? 'down' : 'miss'), // ciudad, fase 4: el guardia intenta agarrar al buscado
   jailBreak: (ev) => (ev.ok ? 'hit' : null),
@@ -514,6 +528,16 @@ function handleEvents(events) {
   const now = Date.now();
   for (const ev of events) {
     crimesOf(ev); // ciudad, fase 4: ¿lo vio la guardia?
+    const heard = rumorOf(ev); // vida de los NPC, fase 6: lo que el bardo contará
+    if (heard) {
+      rumors.push({ text: heard, at: now });
+      if (rumors.length > RUMOR_MAX) rumors.shift();
+    }
+    if (ev.type === 'sing') Object.assign(ev, { type: 'say', sung: true, text: bardLine(now) }); // fase 6: qué canta el bardo
+    if (ev.type === 'npcEat') npcEat(ev); // vida de los NPC: antes de describirlo (el texto dice qué comió o por qué no)
+    if (ev.type === 'npcCraft') npcCraft(ev); // fase 3: gasta y guarda (también antes: el texto dice qué hizo)
+    if (ev.type === 'hunterButcher') hunterButcher(ev); // fase 4: el cazador despieza y vende (antes de describirlo)
+    if (ev.type === 'hunterSell') hunterSell(ev);
     if (ev.type === 'peaceful') {
       if (now - (hintAt.get(ev.a) ?? 0) < HINT_MS) continue;
       hintAt.set(ev.a, now);
@@ -529,6 +553,8 @@ function handleEvents(events) {
       if (m) log(r, m.kind, m.text);
       if (ev.path?.length) send(sockets.get(r), { t: 'fx', path: ev.path, glyph: ev.glyph, color: ev.color });
       if (flash && !heard) send(sockets.get(r), { t: 'fx', flash });
+      // Vida de los NPC, fase 5: lo que dice alguien se ve como globo sobre su cabeza (el texto entero, en el log).
+      if (ev.type === 'say' && !heard && entityExists(world, ev.a)) send(sockets.get(r), { t: 'say', id: Net.id[ev.a], text: ev.text });
     }
     // Ir y hacer: llegó; la acción pedida va a su handler de siempre (valida como si la hubiera mandado estando al lado).
     if (ev.type === 'arrive' && ev.msg && GOTO_THEN.has(ev.msg.t) && sockets.has(ev.a)) {
@@ -548,7 +574,15 @@ function handleEvents(events) {
         if (m) log(o, m.kind, m.text);
         if (o !== undefined) world.dirtySelf.add(o);
       }
-      dropCorpse(ev.b);
+      hunterDeath(ev); // vida de los NPC, fase 4: lo que llevaban el cazador o su perro cae al suelo
+      if (world.purses?.get(ev.b)) { // fase 6: la bolsa del bardo
+        const x = Position.x[ev.b], y = Position.y[ev.b];
+        addToPile(world, x, y, coinsFor(world.purses.get(ev.b)).map(([base, qty]) => ({ id: db.createItem(null, base, { x, y, qty }), base, qty })));
+      }
+      const corpse = dropCorpse(ev.b);
+      // Lo mató el cazador o su perro: va a despiezarlo.
+      const hk = world.hunters?.get(world.hunters.has(ev.a) ? ev.a : world.dogs?.get(ev.a));
+      if (hk && corpse && !hk.corpse) hk.corpse = { ...corpse, kind: Creature.kind[ev.b] };
       despawn(ev.b);
     }
     else if (ev.type === 'eat') { // una criatura comió carne del montón (aiSystem ya lo quitó del mundo)
@@ -1154,6 +1188,9 @@ function repairTown(now, force = false) {
 // no se guardan (como la fauna) y una vez por día de juego (y al arrancar) reaparece el que murió y la ciudad le repone el
 // cofre hasta el cupo de cada artículo. `vendors` = clave → eid (se comprueba que siga vivo y sea el mismo: los eid se reciclan).
 const vendors = new Map();
+// Vida de los NPC, fase 2: cuántas veces murió cada puesto (en memoria). Su nombre sale del puesto y de esto (`personFor`): el
+// mismo herrero tras reiniciar el servidor; si muere, el que aparece al día siguiente es otra persona.
+const deaths = new Map();
 let vendorDayAt = 0;
 function townDay(now, force = false) {
   const town = gameMap.town;
@@ -1162,43 +1199,381 @@ function townDay(now, force = false) {
   let made = 0;
   // Vendedores (clave = su tipo) y guardias (fase 4: `guardia0`, `guardia1`…, uno por punto `guardia` del plano).
   const posts = [...Object.keys(SHOPS).map((kind) => [kind, kind, townSpots(town, kind)[0]]),
-    ...townSpots(town, 'guardia').map((at, i) => [`guardia${i}`, 'guardia', at])];
+    ...townSpots(town, 'guardia').map((at, i) => [`guardia${i}`, 'guardia', at]), ['bardo', 'bardo', townSpots(town, 'bardo')[0]]];
   for (const [id, kind, at] of posts) {
     const e = vendors.get(id);
     if (at && (e === undefined || !entityExists(world, e) || !hasComponent(world, e, Creature) || Creature.kind[e] !== kind)) {
       const pos = isOccupied(world, at.x, at.y) ? spawnSpot(world, kind, at.x, at.y, 4) : at;
       if (pos) {
         const c = spawnCreature(world, kind, pos.x, pos.y);
+        if (e !== undefined) deaths.set(id, (deaths.get(id) ?? 0) + 1); // había uno y ya no está: murió
+        const who = personFor(`${id}:${deaths.get(id) ?? 0}`);
+        Creature.sex[c] = who.sex;
+        setNick(world, c, who.name);
         Creature.homeX[c] = at.x; // su puesto, aunque aparezca al lado
         Creature.homeY[c] = at.y;
         vendors.set(id, c);
+        if (CREATURES[kind].bard) (world.purses ??= new Map()).set(c, PURSE_PC / 5); // fase 6: la bolsa del bardo (en memoria)
         made++;
       }
     }
   }
   for (const kind of Object.keys(SHOPS)) restock(kind);
+  return made + townHunter(town);
+}
+// Vida de los NPC, fase 6: rumores del bardo. `rumors` = los últimos RUMOR_MAX hechos notables {text, at} (en memoria: se pierden
+// al reiniciar); `rumorOf(ev)` dice si un evento lo es (RUMOR de rules/rumors.js); `bardLine` elige qué canta: un hecho de los
+// últimos RUMOR_DAYS días (la mitad de las veces), una pista del mundo (`worldHint`) o una canción fija.
+const rumors = [];
+function rumorOf(ev) {
+  const pl = (e) => e >= 0 && entityExists(world, e) && hasComponent(world, e, Player), crime = (c) => (c === 'agresion' ? 'agresión' : c);
+  const info = ev.creature && ev.b >= 0 && entityExists(world, ev.b) && hasComponent(world, ev.b, Creature) ? CREATURES[Creature.kind[ev.b]] : null;
+  if (ev.type === 'death' && !ev.creature && pl(ev.b)) return RUMOR.death({ who: Player.name[ev.b], by: ev.aName ?? 'alguien' });
+  if (ev.type === 'death' && info && !info.npc && pl(ev.a) && info.cr >= 2) return RUMOR.hunt({ who: Player.name[ev.a], what: info.name });
+  if (ev.type === 'wanted' && pl(ev.a)) return RUMOR.wanted({ who: Player.name[ev.a], crime: crime(ev.crime) });
+  if (ev.type === 'arrest' && pl(ev.b)) return RUMOR.arrest({ who: Player.name[ev.b] });
+  if (ev.type === 'jailBreak' && ev.ok && pl(ev.a)) return RUMOR.jailBreak({ who: Player.name[ev.a] });
+  if (ev.type === 'level' && pl(ev.a) && ev.level >= 3) return RUMOR.level({ who: Player.name[ev.a] });
+  return null;
+}
+// La especie que más abunda en un área al azar a 1-2 chunks de la ciudad (ecología), con su dirección, o null.
+const DIRS = ['este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste', 'norte', 'noreste'];
+function worldHint(now) {
+  const town = gameMap.town;
+  if (!town) return null;
+  const tx = town.x + TOWN_W / 2, ty = town.y + TOWN_H / 2;
+  const dx = Math.floor(Math.random() * 5) - 2, dy = Math.floor(Math.random() * 5) - 2;
+  if (!dx && !dy) return null;
+  const cx = Math.floor(tx / CHUNK) + dx, cy = Math.floor(ty / CHUNK) + dy;
+  if (!inBounds(cx * CHUNK, cy * CHUNK)) return null;
+  const [kind] = Object.entries(ecology.area(cx, cy, now).n)
+    .filter(([k, n]) => n >= 2 && CREATURES[k] && !CREATURES[k].bait && !CREATURES[k].npc && !CREATURES[k].traits.includes('acuatico'))
+    .sort((a, b) => b[1] - a[1])[0] ?? [];
+  if (!kind) return null;
+  return hint(DIRS[(Math.round(Math.atan2((cy + 0.5) * CHUNK - ty, (cx + 0.5) * CHUNK - tx) / (Math.PI / 4)) + 8) % 8], CREATURES[kind].name);
+}
+function bardLine(now) {
+  const fresh = rumors.filter((r) => now - r.at < RUMOR_DAYS * DAY_MS), roll = Math.random();
+  if (fresh.length && roll < 0.5) return pick(fresh).text;
+  return (roll < 0.8 && worldHint(now)) || pick(SONGS);
+}
+
+// Vida de los NPC, fase 4: el cazador y su perro (con las alforjas) aparecen en la taberna si faltan. Sin puesto ni cofre: su
+// estado vive en world.hunters (eid → {dog, bag: [{base, qty}] (en las alforjas, en memoria), purse (pc), corpse, until, plan,
+// sold, spot, spotAt}); world.dogs: perro → cazador. No se guardan: al reiniciar vuelven con la bolsa inicial (PURSE_PC / 5).
+function townHunter(town) {
+  const [at] = townSpots(town, 'tabernero');
+  if (!at) return 0;
+  world.hunters ??= new Map();
+  world.dogs ??= new Map();
+  const alive = (id, kind, map) => {
+    const e = vendors.get(id);
+    return e !== undefined && entityExists(world, e) && hasComponent(world, e, Creature) && Creature.kind[e] === kind && map.has(e) ? e : -1;
+  };
+  const born = (id, kind) => {
+    const pos = spawnSpot(world, kind, at.x, at.y, 4);
+    if (!pos) return -1;
+    if (vendors.has(id)) deaths.set(id, (deaths.get(id) ?? 0) + 1);
+    const e = spawnCreature(world, kind, pos.x, pos.y);
+    Creature.homeX[e] = at.x;
+    Creature.homeY[e] = at.y;
+    vendors.set(id, e);
+    return e;
+  };
+  let made = 0, c = alive('cazador', 'cazador', world.hunters), d = alive('perro_cazador', 'perro', world.dogs);
+  if (c < 0 && (c = born('cazador', 'cazador')) >= 0) {
+    const who = personFor(`cazador:${deaths.get('cazador') ?? 0}`);
+    Creature.sex[c] = who.sex;
+    setNick(world, c, who.name);
+    world.hunters.set(c, { dog: -1, bag: [], purse: PURSE_PC / 5, corpse: null, until: 0, plan: null, sold: new Set(), spot: null, spotAt: 0 });
+    made++;
+  }
+  if (c < 0) return made;
+  if (d < 0 && (d = born('perro_cazador', 'perro')) >= 0) {
+    setNick(world, d, dogFor(`perro:${deaths.get('perro_cazador') ?? 0}`));
+    made++;
+  }
+  if (d >= 0) {
+    world.dogs.set(d, c);
+    world.hunters.get(c).dog = d;
+  }
   return made;
 }
-// Repone el cofre del vendedor `kind` hasta dailyOf de cada artículo (no más: lo que ya hay cuenta).
-function restock(kind) {
+// Planificación del cazador (en npcPlans): sale a cazar si la taberna tiene menos de HUNT_WANT de comida (o con /cazar); vuelve
+// a vender cuando las alforjas están casi llenas o lo que trae ya alcanza, parando en cada vendedor de HUNT_SELL que le compre
+// algo y tenga monedas. Sin perro no caza (no tiene dónde llevar la carga).
+function hunterPlan(c, h) {
+  if (h.dog >= 0 && world.dogs?.get(h.dog) !== c) h.dog = -1;
+  const inn = vendorChest('tabernero'), cap = h.dog >= 0 ? packLb(CREATURES.perro) * 0.8 : 0, lb = weightOf(h.bag);
+  const food = inn ? inn.list.reduce((t, i) => t + (ITEMS[i.base].cat === 'comida' ? i.qty : 0), 0) : HUNT_WANT;
+  const meat = h.bag.reduce((t, i) => t + (buys('tabernero', i.base) ? i.qty : 0), 0);
+  const enough = food + meat >= HUNT_WANT && !h.force;
+  if (h.bag.length && (lb >= cap || enough)) {
+    const to = HUNT_SELL.find((v) => {
+      const ch = !h.sold.has(v) && vendorChest(v);
+      return ch && chestPurse(ch.list) > 0 && h.bag.some((i) => buys(v, i.base));
+    });
+    const [post] = to ? townSpots(gameMap.town, to) : [];
+    if (post) return (h.plan = { sell: to, x: post.x, y: post.y });
+  }
+  h.sold.clear();
+  if (lb >= cap) h.force = false;
+  h.plan = !enough && lb < cap ? 'hunt' : null;
+}
+// Terminó de despiezar: el cadáver se va y lo obtenido va a las alforjas mientras quepa (lo demás queda en el suelo).
+function hunterButcher(ev) {
+  const h = world.hunters?.get(ev.a), cp = h?.corpse;
+  if (!cp) return (ev.failed = true);
+  h.corpse = null;
+  const pile = pileAt(world, cp.x, cp.y);
+  if (pile === undefined || !Pile.items[pile]?.some((i) => i.id === cp.id)) return (ev.failed = true); // se lo llevaron
+  takeFromPile(world, pile, [cp.id]);
+  if (!Pile.items[pile].length) despawn(pile);
+  db.deleteItem(cp.id);
+  const cap = h.dog >= 0 ? packLb(CREATURES.perro) : 0, left = [];
+  ev.got = [];
+  for (const [base, qty] of Object.entries(butcherYields(CREATURES[cp.kind]))) {
+    if (qty <= 0) continue;
+    if (weightOf([...h.bag, { base, qty }]) > cap) left.push({ id: db.createItem(null, base, { x: cp.x, y: cp.y, qty }), base, qty });
+    else {
+      const same = h.bag.find((i) => i.base === base);
+      if (same) same.qty += qty;
+      else h.bag.push({ base, qty });
+      ev.got.push([base, qty]);
+    }
+  }
+  if (left.length) addToPile(world, cp.x, cp.y, left);
+}
+// En el puesto de `ev.to`: le vende todo lo que le compre, a buyPrice, mientras le alcancen las monedas (de su cofre a la bolsa).
+function hunterSell(ev) {
+  const h = world.hunters?.get(ev.a), ch = h && vendorChest(ev.to);
+  if (!h) return;
+  h.sold.add(ev.to);
+  ev.sold = [];
+  ev.pc = 0;
+  if (!ch) return;
+  for (const it of [...h.bag]) {
+    const price = buyPrice(it.base);
+    if (!buys(ev.to, it.base) || !price) continue;
+    const n = Math.min(it.qty, Math.floor(chestPurse(ch.list) / price));
+    if (n <= 0 || !room(ch, it.base, n)) continue;
+    takeCoins(ch.list, ch.x, ch.y, n * price);
+    putIn(ch, it.base, n);
+    h.purse += n * price;
+    ev.pc += n * price;
+    ev.sold.push([it.base, n]);
+    if (!(it.qty -= n)) h.bag.splice(h.bag.indexOf(it), 1);
+  }
+  const v = vendors.get(ev.to);
+  ev.bName = v !== undefined && entityExists(world, v) && hasComponent(world, v, Creature) ? label(world, v) : `el ${ev.to}`;
+}
+// Murió el cazador (su bolsa y lo de las alforjas caen donde cayó) o su perro (las alforjas caen ahí).
+function hunterDeath(ev) {
+  const h = world.hunters?.get(ev.b), owner = world.dogs?.get(ev.b), hd = owner !== undefined && world.hunters?.get(owner);
+  const load = h ? { bag: h.bag, pc: h.purse } : hd ? { bag: hd.bag, pc: 0 } : null;
+  if (!load) return;
+  const x = Position.x[ev.b], y = Position.y[ev.b];
+  const got = [...load.bag.map(({ base, qty }) => [base, qty]), ...coinsFor(load.pc)]
+    .map(([base, qty]) => ({ id: db.createItem(null, base, { x, y, qty }), base, qty }));
+  if (got.length) addToPile(world, x, y, got);
+  if (h) [h.bag, h.purse] = [[], 0];
+  if (hd) [hd.bag, hd.dog] = [[], -1];
+}
+// Vida de los NPC: sueldo semanal del ayuntamiento (rules/shops.js: `salary`; crea las monedas, excepción del usuario). Una vez
+// por WEEK_MS; la última paga queda en el record `sueldo_at` (sobrevive a los reinicios). Cobran los vendedores menos el
+// tabernero y, por cada puesto de guardia, el cofre del garito. Devuelve el total pagado (comando /sueldo).
+let payAt = null; // cuándo toca la próxima paga (se lee de la DB una sola vez)
+function payroll(now, force = false) {
+  const town = gameMap.town;
+  payAt ??= db.getRecord('sueldo_at') + WEEK_MS;
+  if (!town || (!force && now < payAt)) return 0;
+  db.setRecord('sueldo_at', now);
+  payAt = now + WEEK_MS;
+  const pay = salary(), to = [...Object.keys(SHOPS).filter((k) => k !== 'tabernero'), ...townSpots(town, 'guardia').map(() => 'alguacil')];
+  let total = 0;
+  for (const kind of to) {
+    const [at] = townSpots(town, `cofre_${kind}`);
+    if (!at || !TILES[tileAt(at.x, at.y)]?.chest) continue; // el cofre cayó: esta semana no cobra
+    addCoins(chestAt(at.x, at.y), at.x, at.y, pay);
+    total += pay;
+  }
+  for (const c of world.purses?.keys() ?? []) { // vida de los NPC, fase 6: el bardo cobra en su bolsa
+    world.purses.set(c, world.purses.get(c) + pay);
+    total += pay;
+  }
+  return total;
+}
+// El cofre de un vendedor: {x, y, list} o null (el cofre cayó: la reparación diaria lo vuelve a poner).
+function vendorChest(kind) {
   const [at] = townSpots(gameMap.town, `cofre_${kind}`);
-  if (!at || !TILES[tileAt(at.x, at.y)]?.chest) return; // el cofre cayó: la reparación diaria lo vuelve a poner
-  const list = chestAt(at.x, at.y);
-  // Fase 5: la bolsa del vendedor (monedas en su cofre), una sola vez por mundo (records `bolsa_<vendedor>`); no se repone.
-  if (kind !== 'alguacil' && !db.getRecord(`bolsa_${kind}`)) {
-    addCoins(list, at.x, at.y, PURSE_PC);
+  return at && TILES[tileAt(at.x, at.y)]?.chest ? { x: at.x, y: at.y, list: chestAt(at.x, at.y) } : null;
+}
+// Contenido de un cofre (vida de los NPC, fase 3): cuántos hay de `need` (grupos con `matches`), sacar n (borra o ajusta las
+// filas) y poner n de `base` (se junta con su pila si se apila y no se pudre). `room`: ¿cabe `base` (pila existente o fila libre)?
+const countIn = (list, need) => list.reduce((t, i) => t + (matches(i.base, need) ? i.qty : 0), 0);
+function takeFrom(list, need, n) {
+  for (const i of list.filter((it) => matches(it.base, need))) {
+    if (n <= 0) break;
+    const k = Math.min(n, i.qty);
+    n -= k;
+    if (k === i.qty) {
+      list.splice(list.indexOf(i), 1);
+      db.deleteItem(i.id);
+    } else {
+      i.qty -= k;
+      db.setQty(i.id, i.qty);
+    }
+  }
+}
+function putIn(ch, base, n) {
+  const it = ITEMS[base], same = it.stack && !it.rotMin && ch.list.find((i) => i.base === base);
+  if (same) {
+    same.qty += n;
+    db.setQty(same.id, same.qty);
+  } else if (it.stack) ch.list.push({ id: db.createItem(null, base, { x: ch.x, y: ch.y, qty: n }), base, qty: n });
+  else for (let k = 0; k < n; k++) ch.list.push({ id: db.createItem(null, base, { x: ch.x, y: ch.y }), base, qty: 1 });
+}
+const room = (ch, base, n = 1) => (ITEMS[base].stack && !ITEMS[base].rotMin && ch.list.some((i) => i.base === base))
+  || ch.list.length + (ITEMS[base].stack ? 1 : n) <= CHEST_MAX;
+// Una vez por mundo, el cofre de cada vendedor recibe su bolsa (fase 5, records `bolsa_<vendedor>`) y su material inicial
+// (vida de los NPC, fase 3: STARTING, records `stock_<vendedor>`). Ya no se repone nada de la nada (decisión del usuario):
+// lo fabrican ellos (`npcPlan`). Excepción temporal: la comida de la taberna se repone cada día hasta que el cazador (fase 4)
+// la traiga.
+function restock(kind) {
+  const ch = vendorChest(kind);
+  if (!ch) return;
+  if (!db.getRecord(`bolsa_${kind}`)) { // el alguacil también (vida de los NPC): con esa bolsa la ciudad paga la comida de los guardias
+    addCoins(ch.list, ch.x, ch.y, PURSE_PC);
     db.setRecord(`bolsa_${kind}`, 1);
   }
-  for (const base of SHOPS[kind]) {
-    const it = ITEMS[base], want = dailyOf(kind, base, it), have = list.filter((i) => i.base === base).reduce((t, i) => t + i.qty, 0);
-    if (have >= want) continue;
-    const n = want - have, same = it.stack && !it.rotMin && list.find((i) => i.base === base);
-    if (same) {
-      same.qty += n;
-      db.setQty(same.id, same.qty);
-    } else if (it.stack) list.push({ id: db.createItem(null, base, { x: at.x, y: at.y, qty: n }), base, qty: n });
-    else for (let k = 0; k < n; k++) list.push({ id: db.createItem(null, base, { x: at.x, y: at.y }), base, qty: 1 });
+  if (STARTING[kind] && !db.getRecord(`stock_${kind}`)) {
+    for (const [base, n] of Object.entries(STARTING[kind])) putIn(ch, base, n);
+    db.setRecord(`stock_${kind}`, 1);
   }
+}
+
+// Vida de los NPC, fase 3: qué hace ahora el vendedor `kind` (eid c) para tener su stock (TARGETS de shops.js). Recorre lo que le
+// falta; si lo fabrica él, baja por la receta hasta un paso que pueda hacer con lo que hay en su cofre (`stepFor`) y devuelve el
+// trabajo {recipe, x, y, near, at, ms} para la regla `oficio`; si lo fabrica otro NPC, se lo compra ya (de cofre a cofre, a
+// `buyPrice`). null = nada que hacer (o le falta materia prima: espera a que se la vendan).
+const NPC_PLAN_MS = 5000;
+let npcPlanAt = 0;
+function npcPlans(now) {
+  if (now < npcPlanAt || !gameMap.town) return;
+  npcPlanAt = now + NPC_PLAN_MS;
+  world.npcJobs ??= new Map();
+  for (const [id, c] of vendors) {
+    if (!TARGETS[id] || !entityExists(world, c) || !hasComponent(world, c, Creature) || Creature.kind[c] !== id) continue;
+    if (world.npcJobs.has(c) || Creature.state[c] !== 'puesto' || hasComponent(world, c, Dying)) continue;
+    const job = npcPlan(id, c);
+    if (job) world.npcJobs.set(c, job);
+  }
+  for (const [c, h] of world.hunters ?? []) if (!h.corpse && !h.plan?.sell && !hasComponent(world, c, Dying)) hunterPlan(c, h);
+}
+function npcPlan(kind, c) {
+  const ch = vendorChest(kind);
+  if (!ch) return null;
+  for (const [base, want] of TARGETS[kind]) {
+    if (countIn(ch.list, base) >= want) continue;
+    const job = stepFor(kind, c, ch, base, 1, 0);
+    if (job) return job;
+  }
+  return null;
+}
+function stepFor(kind, c, ch, base, n, depth) {
+  const key = MAKER[kind]?.[base];
+  if (!key) return (npcBuy(kind, ch, base, n), null); // lo hace otro: se lo compra (si puede) y sigue con lo demás
+  const r = RECIPES[key];
+  if (!room(ch, base, r.qty ?? 1)) return null; // cofre lleno
+  for (const [need, k] of Object.entries(r.needs)) {
+    const have = countIn(ch.list, need);
+    if (have >= k) continue;
+    return depth < 4 ? stepFor(kind, c, ch, need, k - have, depth + 1) : null; // primero el material (lo hace él o lo compra)
+  }
+  const at = stationFor(r, Creature.homeX[c], Creature.homeY[c]);
+  if (!at) return null; // sin la estación en la ciudad (no debería pasar)
+  return { recipe: key, x: at.x, y: at.y, near: at.near, at: [at.x, at.y], ms: r.ms ?? ROUND_MS * 2, until: 0 };
+}
+// El vendedor `kind` le compra a quien lo fabrica n de `base` (lo que haya, si le alcanza la bolsa y le cabe).
+function npcBuy(kind, ch, base, n) {
+  const p = PRODUCER[base], from = p && vendorChest(p), price = buyPrice(base);
+  if (!from || !price) return;
+  n = Math.min(n, countIn(from.list, base), Math.floor(chestPurse(ch.list) / price));
+  if (n <= 0 || !room(ch, base, n)) return;
+  takeFrom(from.list, base, n);
+  putIn(ch, base, n);
+  takeCoins(ch.list, ch.x, ch.y, n * price);
+  addCoins(from.list, from.x, from.y, n * price);
+}
+// Dónde se hace la receta `r` para quien tiene el puesto en (hx, hy): la estación de la ciudad más cercana (al lado: near 1; el
+// hogar si pide fuego) o el propio puesto si no pide estación. Cacheado por receta y puesto.
+const stations = new Map();
+function stationFor(r, hx, hy) {
+  if (!r.station && !r.fire) return { x: hx, y: hy, near: 0 };
+  const k = `${r.item},${hx},${hy}`;
+  if (stations.has(k)) return stations.get(k);
+  const town = gameMap.town, ok = (t) => (r.station ? r.station.includes(t) : TILES[t]?.fire);
+  let best = null, d = Infinity;
+  for (let y = town.y; y < town.y + TOWN_H; y++) {
+    for (let x = town.x; x < town.x + TOWN_W; x++) {
+      const dd = Math.max(Math.abs(x - hx), Math.abs(y - hy));
+      if (dd < d && ok(tileAt(x, y))) [best, d] = [{ x, y, near: 1 }, dd];
+    }
+  }
+  stations.set(k, best);
+  return best;
+}
+// Evento `npcCraft` (regla `oficio`): terminó la receta. Revalida (el cofre pudo cambiar mientras caminaba), gasta y guarda el
+// producto en su cofre. Completa el evento con `item`/`qty` (o `failed`).
+function npcCraft(ev) {
+  const r = RECIPES[ev.recipe], ch = vendorChest(Creature.kind[ev.a]);
+  if (!ch || Object.entries(r.needs).some(([need, k]) => countIn(ch.list, need) < k) || !room(ch, r.item, r.qty ?? 1)) return (ev.failed = true);
+  for (const [need, k] of Object.entries(r.needs)) takeFrom(ch.list, need, k);
+  putIn(ch, r.item, r.qty ?? 1);
+  Object.assign(ev, { item: r.item, qty: r.qty ?? 1 });
+}
+// Vida de los NPC, fase 1 (evento `npcEat` de la regla `taberna`): el vendedor sentado en la taberna le compra al tabernero el
+// plato más barato de su cofre, con las monedas de su propio cofre (el tabernero come de lo suyo, gratis; a los guardias se lo
+// paga la ciudad, del cofre del garito: `cofre_alguacil`). Completa el evento:
+// `item` si comió (hambre a 0), si no `why` ('comida' o 'bolsa') y queda esperando (estado `esperar_comida`).
+function npcEat(ev) {
+  const c = ev.a, kind = Creature.kind[c], chest = (k) => {
+    const [at] = townSpots(gameMap.town, `cofre_${k}`);
+    return at && TILES[tileAt(at.x, at.y)]?.chest ? { ...at, list: chestAt(at.x, at.y) } : null;
+  };
+  const inn = chest('tabernero');
+  const it = inn?.list.filter((i) => ITEMS[i.base].cat === 'comida' && salePrice(i.base)).sort((a, b) => salePrice(a.base) - salePrice(b.base))[0];
+  const wait = (why) => { ev.why = why; Creature.state[c] = 'esperar_comida'; };
+  if (!it) return wait('comida');
+  const price = salePrice(it.base);
+  const h = world.hunters?.get(c);
+  if (h) { // vida de los NPC, fase 4: el cazador paga de su bolsa (no tiene cofre)
+    if (h.purse < price) return wait('bolsa');
+    h.purse -= price;
+    addCoins(inn.list, inn.x, inn.y, price);
+    ev.price = price;
+  } else if (world.purses?.has(c)) { // fase 6: el bardo, de la suya (propinas y sueldo)
+    if (world.purses.get(c) < price) return wait('bolsa');
+    world.purses.set(c, world.purses.get(c) - price);
+    addCoins(inn.list, inn.x, inn.y, price);
+    ev.price = price;
+  } else if (kind !== 'tabernero') {
+    const own = chest(CREATURES[kind].guard ? 'alguacil' : kind);
+    if (!own || chestPurse(own.list) < price) return wait('bolsa');
+    takeCoins(own.list, own.x, own.y, price);
+    addCoins(inn.list, inn.x, inn.y, price);
+    ev.price = price;
+  }
+  if (it.qty > 1) {
+    it.qty--;
+    db.setQty(it.id, it.qty);
+  } else {
+    inn.list.splice(inn.list.indexOf(it), 1);
+    db.deleteItem(it.id);
+  }
+  ev.item = it.base;
+  Creature.hunger[c] = 0;
+  Creature.state[c] = 'cenar';
 }
 // El vendedor vecino en {dx, dy} que está en su puesto y su cofre: {v, kind, x, y, list} o null (con aviso).
 function vendorAt(eid, msg) {
@@ -1206,16 +1581,18 @@ function vendorAt(eid, msg) {
   const v = world.occupancy.get(`${Position.x[eid] + dx},${Position.y[eid] + dy}`);
   const kind = v !== undefined && hasComponent(world, v, Creature) ? Creature.kind[v] : null;
   if ((!dx && !dy) || !SHOPS[kind] || !CREATURES[kind].npc) return log(eid, 'warn', 'No tienes a ningún vendedor al lado.'), null;
-  if (Creature.state[v] !== 'puesto' || Position.x[v] !== Creature.homeX[v] || Position.y[v] !== Creature.homeY[v]) return log(eid, 'warn', `El ${CREATURES[kind].name} no está atendiendo ahora.`), null;
+  if (!['puesto', 'oficio'].includes(Creature.state[v]) || Position.x[v] !== Creature.homeX[v] || Position.y[v] !== Creature.homeY[v]) return log(eid, 'warn', `El ${CREATURES[kind].name} no está atendiendo ahora.`), null;
   const [at] = townSpots(gameMap.town, `cofre_${kind}`);
   if (!at || !TILES[tileAt(at.x, at.y)]?.chest) return log(eid, 'warn', `El ${CREATURES[kind].name} no tiene dónde guardar su mercancía: hoy no vende.`), null;
   return { v, kind, dx, dy, x: at.x, y: at.y, list: chestAt(at.x, at.y) };
 }
+// Vida de los NPC, fase 3: la materia prima con la que trabaja (NEEDS) no está a la venta, salvo que también la venda (SHOPS).
+const forSale = (kind, base) => SHOPS[kind].includes(base) || ![...(NEEDS[kind] ?? [])].some((n) => matches(base, n));
 // Lo que vende (su cofre, sin las monedas), lo que te compraría de tu inventario (fase 5) y su bolsa.
 function sendShop(eid, s) {
-  const items = s.list.map((i) => ({ id: i.id, base: i.base, qty: i.qty, price: salePrice(i.base) })).filter((i) => i.price);
+  const items = s.list.filter((i) => forSale(s.kind, i.base)).map((i) => ({ id: i.id, base: i.base, qty: i.qty, price: salePrice(i.base) })).filter((i) => i.price);
   const wants = Inventory.items[eid].filter((i) => !i.equipped && buys(s.kind, i.base)).map((i) => ({ id: i.id, base: i.base, qty: i.qty, price: buyPrice(i.base) }));
-  send(sockets.get(eid), { t: 'shop', dx: s.dx, dy: s.dy, name: CREATURES[s.kind].name, items, buys: wants, purse: chestPurse(s.list) });
+  send(sockets.get(eid), { t: 'shop', dx: s.dx, dy: s.dy, name: Look.name[s.v], items, buys: wants, purse: chestPurse(s.list) });
 }
 // Monedas de un cofre (la bolsa de un vendedor, fase 5): cuánto suman, agregar (en las menos monedas, juntando pilas) y sacar
 // (se juntan todas y vuelve el resto: como pay). Nunca crean ni destruyen valor salvo la bolsa inicial.
@@ -1288,7 +1665,7 @@ function crime(culprit, kind, victim = -1) {
   if (!hasComponent(world, culprit, Player) || hasComponent(world, culprit, Ghost)) return;
   if (victim >= 0 && hasComponent(world, victim, Player)) lastCrime.set(Player.charId[victim], { culprit: Player.charId[culprit], crime: kind, at: Date.now() });
   const cry = victim >= 0 && entityExists(world, victim) && npcOf(victim) && !isGuard(victim) && alive(victim) && perceives(world, victim, culprit);
-  if (cry) handleEvents([{ type: 'cry', a: victim, aName: Look.name[victim] }]);
+  if (cry) handleEvents([{ type: 'cry', a: victim, aName: label(world, victim) }]);
   if (cry || seenByGuard(culprit)) wantFor(culprit, kind);
 }
 // ¿Está protegido b de a? Un jugador no buscado, un NPC de la ciudad o la mascota de otro (no buscado); no si b atacó a a hace
@@ -1570,9 +1947,18 @@ function launch(eid, msg, mode, weapon, it) {
   const max = mode === 'fire' ? weapon.fireTiles : ITEMS[it.base].throwTiles;
   if (tiles > max) return log(eid, 'warn', `Está fuera de alcance (máximo ${max} casillas).`);
   if (now < Actor.nextAttack[eid]) return log(eid, 'warn', 'Todavía te estás recuperando del último ataque.');
-  const r = rangedAttack(world, eid, x, y, { mode, weapon, base: it.base, itemId: it.id }, now);
+  // Disparo rápido (dote, vida de los NPC, fase 4): dos disparos seguidos en el mismo asalto, los dos a −2; el segundo solo si el
+  // primero dio en alguien que sigue en pie y queda munición (o algo igual para arrojar). No con red ni lazo.
+  const rapid = hasFeat(Actor.stats[eid], 'disparo_rapido') && !weapon.entangle && !weapon.lasso;
+  const r = rangedAttack(world, eid, x, y, { mode, weapon, base: it.base, itemId: it.id, rapid }, now);
   if (!r.held) launchOne(eid, it, r.land, r.broke); // un lazo que enlaza sigue en la mano
   handleEvents(r.events);
+  const again = rapid && r.b >= 0 && entityExists(world, r.b) && !hasComponent(world, r.b, Dying) && !hasComponent(world, r.b, Ghost)
+    && Inventory.items[eid]?.find((i) => i.base === it.base);
+  if (!again || !entityExists(world, eid) || hasComponent(world, eid, Dying)) return;
+  const r2 = rangedAttack(world, eid, Position.x[r.b], Position.y[r.b], { mode, weapon, base: again.base, itemId: again.id, rapid }, now);
+  launchOne(eid, again, r2.land, r2.broke);
+  handleEvents(r2.events);
 }
 
 // Puede manipular objetos (ni fantasma ni moribundo).
@@ -1654,8 +2040,37 @@ function commandCtx(eid) {
     setIntegrity,
     // Repara ya la ciudad de arranque (comando /reparar_ciudad): cuántas casillas arregló.
     repairTown: () => repairTown(Date.now(), true),
-    // Hace aparecer a los vendedores que faltan y les repone el cofre (comando /reponer): cuántos aparecieron.
+    // Hace aparecer a los vendedores (y al cazador y su perro) que faltan (comando /reponer): cuántos aparecieron.
     townDay: () => townDay(Date.now(), true),
+    // Vida de los NPC, fase 6 (comando /rumor): un hecho más para el bardo.
+    addRumor: (text) => {
+      rumors.push({ text, at: Date.now() });
+      if (rumors.length > RUMOR_MAX) rumors.shift();
+    },
+    // Vida de los NPC, fase 4 (comandos /cazar y /alforjas): mandar al cazador a cazar ya (hasta llenar las alforjas) y lo que
+    // lleva. null = no hay cazador.
+    forceHunt: () => {
+      const [c, h] = [...(world.hunters ?? [])][0] ?? [];
+      if (!h) return null;
+      h.force = true;
+      hunterPlan(c, h);
+      return label(world, c);
+    },
+    hunterLoad: () => {
+      const [c, h] = [...(world.hunters ?? [])][0] ?? [];
+      return h ? { name: label(world, c), bag: h.bag, purse: h.purse, dog: h.dog >= 0 ? label(world, h.dog) : null, plan: h.plan?.sell ? `vender al ${h.plan.sell}` : h.plan === 'hunt' ? 'cazar' : 'descansar' } : null;
+    },
+    // Vida de los NPC: paga ya el sueldo semanal (comando /sueldo): el total pagado.
+    payroll: () => payroll(Date.now(), true),
+    // Fase 3 (comandos /stock y /materiales): lo que hay en el cofre de un vendedor ([{base, qty}] o null sin cofre) y volver a
+    // ponerle su material inicial (false si no fabrica nada).
+    vendorStock: (kind) => vendorChest(kind)?.list.map(({ base, qty }) => ({ base, qty })) ?? null,
+    addStarting: (kind) => {
+      const ch = vendorChest(kind);
+      if (!ch || !STARTING[kind]) return false;
+      for (const [base, n] of Object.entries(STARTING[kind])) putIn(ch, base, n);
+      return true;
+    },
     // Ciudad, fase 4: cárcel (/carcel, /liberar), buscados (/delito) y auxilio (/auxilio).
     jail: (to, ms) => jail(to, ms),
     freeJail: (to) => freeJail(to),
@@ -1930,7 +2345,7 @@ const HANDLERS = {
     if (!canHandle(eid)) return;
     const s = vendorAt(eid, msg);
     if (!s) return;
-    const it = s.list.find((i) => i.id === msg.id), qty = Number(msg.qty ?? 1), price = it && salePrice(it.base);
+    const it = s.list.find((i) => i.id === msg.id), qty = Number(msg.qty ?? 1), price = it && forSale(s.kind, it.base) && salePrice(it.base);
     if (!it || !price) return sendShop(eid, s);
     if (!Number.isInteger(qty) || qty < 1 || qty > it.qty) return log(eid, 'warn', 'No le quedan tantos.');
     const total = price * qty, name = CREATURES[s.kind].name;
@@ -1947,7 +2362,7 @@ const HANDLERS = {
       db.setQty(it.id, it.qty);
       addToInventory(eid, [{ id: db.createItem(Player.charId[eid], it.base, { qty }), base: it.base, qty }]);
     }
-    const events = [{ type: 'buy', a: eid, b: s.v, bName: name, item: it.base, qty, price: total, private: true }];
+    const events = [{ type: 'buy', a: eid, b: s.v, bName: label(world, s.v), item: it.base, qty, price: total, private: true }];
     tire(world, eid, FATIGUE.trade, events);
     handleEvents(events);
     sendShop(eid, s);
@@ -1956,6 +2371,40 @@ const HANDLERS = {
   // Fase 6: trueque. `barter {dx, dy}` lo abre con el jugador vecino (también de lejos, por goto); los demás actúan sobre el
   // trueque en curso: `barterSet {id, qty}` (tu oferta), `barterEven` (igualar con monedas), `barterOk` (aceptar o retirar la
   // aceptación), `barterCancel`.
+  // Vida de los NPC, fase 6: dar una propina al bardo que tienes al lado ({dx, dy, pc}): va a su bolsa y te canta ya un rumor.
+  tip(eid, msg) {
+    if (!canHandle(eid)) return;
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0), pc = Number(msg.pc);
+    const c = world.occupancy.get(`${Position.x[eid] + dx},${Position.y[eid] + dy}`);
+    if ((!dx && !dy) || c === undefined || !world.purses?.has(c) || hasComponent(world, c, Dying)) return log(eid, 'warn', 'No tienes al bardo al lado.');
+    if (!Number.isInteger(pc) || pc < 1 || pc > 100_000) return log(eid, 'warn', 'La propina va en monedas de cobre (1 o más).');
+    if (Creature.state[c] === 'dormir') return log(eid, 'warn', `${label(world, c)} está durmiendo.`);
+    if (!pay(eid, pc)) return log(eid, 'warn', 'No te alcanzan las monedas.');
+    world.purses.set(c, world.purses.get(c) + pc);
+    const b = world.bards?.get(c);
+    if (b) b.force = true; // canta en su próxima decisión
+    world.dirtySelf.add(eid);
+    const events = [];
+    tire(world, eid, FATIGUE.talk, events);
+    events.push({ type: 'tip', a: eid, b: c, bName: label(world, c), pc, private: true });
+    handleEvents(events);
+  },
+  // Vida de los NPC, fase 5: Hablar con la gente de la ciudad que tienes al lado: te cuenta un consejo de su oficio (evento `say`).
+  // Cansa poco (FATIGUE.talk). Desde lejos llega por mirar → Enter (GOTO_THEN).
+  talk(eid, msg) {
+    if (hasComponent(world, eid, Ghost) || hasComponent(world, eid, Dying)) return log(eid, 'warn', 'Ahora no puedes hablar con nadie.');
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
+    const c = world.occupancy.get(`${Position.x[eid] + dx},${Position.y[eid] + dy}`);
+    if ((!dx && !dy) || c === undefined || !hasComponent(world, c, Creature) || !CREATURES[Creature.kind[c]].npc || Math.max(Math.abs(dx), Math.abs(dy)) > TALK_R) {
+      return log(eid, 'warn', 'No tienes a nadie de la ciudad al lado para hablar.');
+    }
+    if (hasComponent(world, c, Dying)) return log(eid, 'warn', `${label(world, c)} no está para charlas.`);
+    if (Creature.state[c] === 'dormir') return log(eid, 'warn', `${label(world, c)} está durmiendo.`);
+    const events = [];
+    tire(world, eid, FATIGUE.talk, events);
+    events.push({ type: 'say', a: c, aName: label(world, c), b: eid, text: tipFor(Creature.kind[c]) });
+    handleEvents(events);
+  },
   barter(eid, msg) {
     if (!canHandle(eid)) return;
     const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
@@ -2034,7 +2483,7 @@ const HANDLERS = {
     takeCoins(s.list, s.x, s.y, total);
     for (const [base, n] of coinsFor(total)) giveOrDrop(eid, base, n);
     world.dirtySelf.add(eid);
-    const events = [{ type: 'sell', a: eid, b: s.v, bName: name, item: it.base, qty, price: total, private: true }];
+    const events = [{ type: 'sell', a: eid, b: s.v, bName: label(world, s.v), item: it.base, qty, price: total, private: true }];
     tire(world, eid, FATIGUE.trade, events);
     handleEvents(events);
     sendShop(eid, s);
@@ -2141,6 +2590,18 @@ const HANDLERS = {
     const r = orderPet(world, eid, c, msg.order, t, Date.now());
     if (typeof r === 'string') return log(eid, 'warn', r);
     handleEvents(r);
+  },
+
+  // Vida de los NPC, fase 2: ponerle nombre {pet, name} a una mascota propia ('' se lo quita), desde cualquier distancia.
+  petName(eid, msg) {
+    const c = byNet(msg.pet), name = msg.name === '' ? '' : cleanName(msg.name);
+    if (c === undefined || !hasComponent(world, c, Creature) || Creature.owner[c] !== Player.charId[eid]) return log(eid, 'warn', 'Esa mascota no es tuya o no está en el mundo.');
+    if (name === null) return log(eid, 'warn', 'El nombre tiene que tener de 1 a 20 letras (y espacios).');
+    const before = label(world, c);
+    setNick(world, c, name);
+    storePet(c);
+    world.dirtySelf.add(eid); // el menú m muestra el nombre
+    handleEvents([{ type: 'petName', a: eid, b: c, before, name, private: true }]);
   },
 
   // Arrear (mascotas, fase 2): alterna; tus mascotas cercanas se apartan de ti y se quedan donde las dejes.
@@ -2394,6 +2855,9 @@ function tick() {
   regrowth(now);
   repairTown(now);
   townDay(now);
+  payroll(now);
+  npcPlans(now);
+  handleEvents(greetSystem(world, now)); // vida de los NPC, fase 5: saludos
   prisons(now);
   barterCheck(now);
   camp(now);

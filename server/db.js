@@ -296,7 +296,7 @@ export function saveWorld(w) {
     db.exec('DELETE FROM builds');
     db.exec('DELETE FROM integrity');
     db.exec('DELETE FROM regrow');
-    db.exec("DELETE FROM records WHERE key LIKE 'bolsa_%'"); // ciudad, fase 5: las bolsas de los vendedores estaban en sus cofres (borrados)
+    db.exec("DELETE FROM records WHERE key LIKE 'bolsa_%' OR key LIKE 'stock_%' OR key = 'sueldo_at'"); // ciudad, fase 5: las bolsas de los vendedores estaban en sus cofres (borrados); vida de los NPC: el sueldo se paga de nuevo
     db.exec('DELETE FROM fauna');
     db.exec('UPDATE pets SET loose = 0, x = NULL, y = NULL'); // las que quedaron sueltas vuelven con su dueño
     db.exec('COMMIT');

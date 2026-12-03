@@ -9,7 +9,7 @@ import { ITEMS } from './items.js';
 import { limits } from './load.js';
 
 export const LOYAL_MAX = 100;
-export const LOYAL_DECAY_MS = DAY_MS; // −1 de lealtad por día de juego con hambre (de 100 a 0: ~8 h reales sin comer)
+export const LOYAL_DECAY_MS = DAY_MS; // −1 de lealtad por día de juego con hambre (de 100 a 0: 100 días de juego sin comer; a balancear)
 export const OBEY_DC = 10;            // "manejar" un animal (3.5: Trato con animales CD 10)
 export const OBEY_FREE = 75;          // con esta lealtad obedece sin tirada
 export const FOLLOW_R = 2;            // siguiendo, se acerca al dueño si está más lejos que esto

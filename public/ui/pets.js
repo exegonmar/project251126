@@ -9,7 +9,7 @@ import { menuDir, esc } from './keys.js';
 import { letterFor } from './menu.js';
 
 const ORDER_NAMES = { seguir: 'te sigue', quedarse: 'quieta aquí', atar: 'atada', atacar: 'atacando', guardar: 'guardando', traer: 'trayendo', rastrear: 'rastreando' };
-const KEYS = new Set(['S', 'Q', 'T', 'A', 'G', 'R', 'F', 'L', 'E', 'M']); // las filas con `key` de PET_ACTIONS (ui/actions.js)
+const KEYS = new Set(['S', 'Q', 'T', 'A', 'G', 'R', 'F', 'L', 'E', 'M', 'N']); // las filas con `key` de PET_ACTIONS (ui/actions.js)
 
 // ctx: { self(), catalog(), send(msg), petActions(pet) (Enter: todas sus acciones), petKey(pet, tecla) (la acción de esa
 // mayúscula: la misma fila de PET_ACTIONS que en Enter; lo que pide estar a su lado va hasta ella) }
@@ -74,12 +74,13 @@ export function petsView(ctx) {
           + line('', 'F - traer algo de un montón (truco)')
           + line('', 'E - entrenar un truco (va hasta ella)')
           + line('', p.ridden ? 'M - bajarte' : p.mountable && !p.young ? 'M - montarla (con silla; va hasta ella)' : '')
+          + line('', `N - ${p.nick ? 'cambiarle el nombre' : 'ponerle nombre'}`)
           + line('', 'Enter - todas sus acciones (silla, alforjas, ordeñar, esquilar…; si está lejos, vas hasta ella)')
           + line(freeing === p.id ? 'log-warn' : '', freeing === p.id ? 'L - ¿seguro? pulsa L otra vez para liberarla' : 'L - liberar (vuelve a ser salvaje)');
       }
       html += `<div class="split"><div class="split-list">${left}</div><div class="split-info">${info}</div></div>`;
       html += `<div class="menu-group">Rebaño</div><div>H - ${ctx.self()?.herding ? 'dejar de arrear' : 'arrear: tus mascotas cercanas se apartan de ti y se quedan donde las dejes (para meterlas en un corral)'}</div>`;
-      return html + '<div class="menu-help">letra: elegir · ↑↓ / numpad / Ctrl+j k: mover · S Q T A G R F L: órdenes · E: entrenar · M: montar · Enter: más · H: arrear · Esc: cerrar</div>';
+      return html + '<div class="menu-help">letra: elegir · ↑↓ / numpad / Ctrl+j k: mover · S Q T A G R F L: órdenes · E: entrenar · M: montar · N: nombre · Enter: más · H: arrear · Esc: cerrar</div>';
     },
   };
 }

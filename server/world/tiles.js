@@ -7,7 +7,7 @@
 // left = si existe, cada extracción buena agota el tile con probabilidad 1/left (si no, se convierte siempre).
 // regrow = ms tras los que el tile agotado vuelve a ser el que era (rebrote, genérico: Map `regrow` + tabla `regrow` en
 // game.js/db.js). Vuelve solo si la casilla sigue siendo `into` (si se construyó encima, se olvida) y, si el tile original
-// no se pisa, si no hay nadie ni nada encima. En días de juego (DAY_MS de rules/time.js: 1 día = 5 min).
+// no se pisa, si no hay nadie ni nada encima. En días de juego (DAY_MS de rules/time.js: 1 día = 2 h).
 // item puede ser una lista [[objeto, peso]]: se sortea uno por extracción (gemas).
 // Los tiles trabajados se guardan en el chunk (setTile en world/map.js): `npm run generate` los borra.
 //

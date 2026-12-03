@@ -201,8 +201,23 @@ const FORMAT = {
   confiscate: (e) => ({ kind: 'death', text: `La guardia confisca tus pertenencias (${e.n}): se venden en el garito de la casa de la guardia.` }),
   // Ciudad, fase 3: comprarle a un vendedor (solo lo ve quien compra).
   barterDone: (e) => ({ kind: 'level', text: `Trueque con ${e.bName}: das ${e.gave || 'nada'} y recibes ${e.got || 'nada'}.` }),
-  sell: (e) => ({ kind: 'info', text: `Le vendes ${itemName(e.item, e.qty)} al ${e.bName} por ${money(e.price)}.` }),
-  buy: (e) => ({ kind: 'info', text: `Le compras ${itemName(e.item, e.qty)} al ${e.bName} por ${money(e.price)}.` }),
+  sell: (e) => ({ kind: 'info', text: `Le vendes ${itemName(e.item, e.qty)} ${toA(e.bName)} por ${money(e.price)}.` }),
+  buy: (e) => ({ kind: 'info', text: `Le compras ${itemName(e.item, e.qty)} ${toA(e.bName)} por ${money(e.price)}.` }),
+  // Vida de los NPC, fase 5: lo que dice alguien (saludo, consejo); el globo lo manda game.js aparte.
+  say: (e) => ({ kind: 'say', text: `${cap(e.aName)} ${e.sung ? 'canta' : 'dice'}: «${e.text}»` }), // sung: el bardo (fase 6)
+  tip: (e) => ({ kind: 'info', text: `Le das ${money(e.pc)} de propina a ${e.bName}.` }),
+  // Vida de los NPC, fase 4: el cazador despieza su presa y vende lo que trae (se calla si no pudo o no vendió nada).
+  hunterButcher: (e) => (e.failed || !e.got?.length ? null : { kind: 'info', text: `${cap(e.aName)} despieza su presa: ${e.got.map(([b, n]) => itemName(b, n)).join(', ')}.` }),
+  hunterSell: (e) => (!e.sold?.length ? null
+    : { kind: 'info', text: `${cap(e.aName)} le vende ${toA(e.bName)} ${e.sold.map(([b, n]) => itemName(b, n)).join(', ')} por ${money(e.pc)}.` }),
+  // Vida de los NPC, fase 3: un vendedor terminó una pieza en su taller (se calla si no pudo: le cambiaron el cofre).
+  npcCraft: (e) => (e.failed ? null : { kind: 'info', text: `${cap(e.aName)} termina: ${itemName(e.item, e.qty)}.` }),
+  // Vida de los NPC, fase 1: un vendedor come en la taberna (o espera: sin comida o sin monedas; `quiet` = ya lo había dicho).
+  npcEat(e) {
+    if (e.item) return { kind: 'info', text: `${cap(e.aName)} come en la taberna: ${itemName(e.item, 1)}${e.price ? `, por ${money(e.price)}` : ''}.` };
+    if (e.quiet) return null;
+    return { kind: 'info', text: `${cap(e.aName)} espera en la taberna: ${e.why === 'bolsa' ? 'no le alcanzan las monedas para comer' : 'no queda comida'}.` };
+  },
   craftStop: (e) => ({ kind: 'warn', text: `Dejas de fabricar: ${e.text}` }),
   restStart: (e, v) => (v === e.a
     ? { kind: 'info', text: 'Te pones a descansar: te curas más rápido. Moverte o pelear lo interrumpe.' }
@@ -388,6 +403,7 @@ const FORMAT = {
   wild: (e) => ({ kind: 'warn', text: `${cap(e.bName)} ha pasado demasiada hambre y ya no confía en ti: vuelve a ser salvaje.` }),
   release: (e) => ({ kind: 'info', text: `Liberas ${toA(e.bName)}: vuelve a ser salvaje.${e.untied ? ' Recuperas la correa.' : ''}` }),
   petDied: (e) => ({ kind: 'death', text: `Ha muerto tu mascota: ${e.bName}.` }),
+  petName: (e) => ({ kind: 'info', text: e.name ? `Ahora ${e.before} se llama ${e.name}.` : `${cap(e.before)} ya no tiene nombre.` }),
   // Agotamiento (rules/load.js): cambios de estado. Los demás solo ven cuando alguien queda exhausto.
   fatigue(e, v) {
     if (v !== e.a) return e.state === 2 ? { kind: 'info', text: `${cap(e.aName)} se tambalea, exhausto.` } : null;

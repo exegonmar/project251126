@@ -66,6 +66,10 @@ export const FEATS = {
   golpe_mortal: { name: 'Golpe mortal', requires: { skills: { apunalar: 8, esconderse: 6 }, ab: { des: 15 } } },
   // Mascotas, fase 4 (D&D 3.5). skill: bono a esas habilidades mientras se tiene la dote (dnd.skillBonus).
   afinidad:     { name: 'Afinidad con los animales', requires: { skills: { trato_con_animales: 4 } }, skill: { trato_con_animales: 2, montar: 2 }, text: '+2 a Trato con animales y a Montar.' },
+  // Vida de los NPC, fase 4 (D&D 3.5; las tiene el cazador de la ciudad, así que también los jugadores). Sin Disparo a
+  // bocajarro como requisito: lo reemplaza el rango en Tiro con arco. Valen para todo ataque a distancia (también arrojar).
+  disparo_preciso: { name: 'Disparo preciso', requires: { skills: { tiro_con_arco: 4 } }, text: 'disparas a quien pelea cuerpo a cuerpo con otro sin el −4.' },
+  disparo_rapido:  { name: 'Disparo rápido', requires: { skills: { tiro_con_arco: 6 }, ab: { des: 13 } }, text: 'dos disparos seguidos por asalto al mismo blanco, los dos a −2. No con red ni lazo.' },
   empatia:      { name: 'Empatía salvaje', requires: { skills: { trato_con_animales: 8 }, ab: { car: 13 } }, text: 'los animales salvajes confían antes en ti: −4 a la dificultad de domesticarlos.' },
 };
 export const SNEAK_RANGE = 6;   // casillas (30 pies): ataque furtivo a distancia

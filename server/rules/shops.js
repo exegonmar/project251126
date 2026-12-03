@@ -5,12 +5,16 @@
 // con su propia bolsa finita (más abajo): las monedas siguen naciendo solo al acuñar (y de las bolsas iniciales). Robar del cofre es un crimen (fase 4).
 //
 // Mercancía (decisión del usuario): herramientas de iniciación y lo más básico; nada de acero, espadas, cotas ni materiales.
-import { priceOf, ITEMS } from './items.js';
+import { priceOf, ITEMS, matches } from './items.js';
 import { RECIPES } from './recipes.js';
 
 export const MARKUP = 2;   // precio = el de D&D (priceOf) × 2: el jugador que fabrica lo mismo vende más barato
 export const PER_DAY = 2;  // por artículo y día de juego
 export const FOOD_DAY = 10; // comida de la taberna por día
+// Vida de los NPC, fase 4: el cazador sale cuando la taberna tiene menos de HUNT_WANT platos y carne (cruda o asada) y vende lo
+// que trae en este orden (cada uno lo que le compra: carne y pescado, pieles, plumas, y el buhonero el resto, como los huesos).
+export const HUNT_WANT = FOOD_DAY;
+export const HUNT_SELL = ['tabernero', 'curtidor', 'carpintero', 'buhonero'];
 
 
 // Fase 5 (los NPC compran, decisión del usuario): cada vendedor arranca con PURSE_PC en monedas EN SU COFRE (no se repone: solo
@@ -18,6 +22,14 @@ export const FOOD_DAY = 10; // comida de la taberna por día
 // (`BUYS`: el oficio de la receta que fabrica el objeto) y lo que él mismo vende; lo guarda en su cofre y lo revende a × MARKUP.
 export const PURSE_PC = 5000; // 50 po
 export const BUY_RATE = 0.5;
+
+// Vida de los NPC (decisión del usuario): el ayuntamiento les paga un SUELDO SEMANAL (WEEK_MS) a la gente de la ciudad, para la
+// comida: SALARY_RATE (ajustable) de lo más que pueden gastar en una semana (MEALS_WEEK platos del más caro de la taberna).
+// Excepción decidida por el usuario a "las monedas solo nacen al acuñar": el sueldo las crea. Lo cobran los vendedores en su
+// cofre (no el tabernero, que come de lo suyo) y, por cada guardia, el cofre del garito (que paga su comida).
+export const SALARY_RATE = 0.8;
+export const MEALS_WEEK = 14; // 2 comidas por día de juego (hungerMin de los NPC) × 7
+export const salary = () => Math.round(SALARY_RATE * MEALS_WEEK * Math.max(...SHOPS.tabernero.map(salePrice).filter(Boolean)));
 const BUYS = { herrero: ['herrero'], carpintero: ['carpintero', 'flechero'], curtidor: ['curtidor'], tabernero: [], buhonero: [], alguacil: [] };
 
 // vendedor → artículos que la ciudad repone en su cofre.
@@ -45,10 +57,67 @@ export function buyPrice(base) {
 // Oficio que fabrica cada objeto (la primera receta que lo da; fundir no cuenta: da barras de cualquier cosa).
 const SKILL_OF = {};
 for (const [key, r] of Object.entries(RECIPES)) if (r.item && !key.startsWith('fundir_') && !SKILL_OF[r.item]) SKILL_OF[r.item] = r.skill;
-// ¿Le compra `vendor` el objeto `base`? El tabernero, comida; el buhonero, de todo; los demás, lo de su oficio y lo que venden.
+// ¿Le compra `vendor` el objeto `base`? El tabernero, comida; el buhonero, de todo; los demás, lo de su oficio, lo que venden y
+// la materia prima de sus recetas.
 export function buys(vendor, base) {
   if (!BUYS[vendor] || !buyPrice(base)) return false;
   if (vendor === 'tabernero') return ITEMS[base].cat === 'comida';
   if (vendor === 'buhonero') return true;
-  return SHOPS[vendor].includes(base) || BUYS[vendor].includes(SKILL_OF[base]);
+  // Vida de los NPC, fase 3: también la materia prima de lo que fabrica (NEEDS: mineral, troncos, pieles, fibra…).
+  return SHOPS[vendor].includes(base) || BUYS[vendor].includes(SKILL_OF[base]) || [...(NEEDS[vendor] ?? [])].some((n) => matches(base, n));
+}
+
+// ---------- Vida de los NPC, fase 3: producción en el puesto ----------
+// Decisiones del usuario: sin reposición gratis (salvo la comida de la taberna hasta que llegue el cazador, fase 4); cada
+// artesano fabrica desde la materia prima lo de su oficio, se compran entre ellos lo que hace otro y arrancan (una vez por
+// mundo) con material para una semana. Los NPC no fallan ni necesitan herramienta: son veteranos con su taller.
+// MAKES: vendedor → claves de RECIPES que fabrica (intermedios incluidos).
+export const MAKES = {
+  herrero: ['barra_hierro', 'carbon', 'martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'serrucho', 'lanza', 'cuchillo_de_cazador', 'jabalina'],
+  carpintero: ['tablas', 'tablas_roble', 'mango', 'cana', 'arco_rustico', 'flechas_madera', 'nasa'],
+  curtidor: ['cuero_curtido', 'correas', 'armadura_cuero', 'odre', 'lazo_de_fibra', 'acolchada'],
+  tabernero: ['asar', 'asar_pescado', 'asar_huevo'],
+};
+export const START_UNITS = 7; // material inicial: para fabricar 7 de cada artículo a la venta (≈ una venta por día, una semana)
+// Derivados: MAKER[vendedor][objeto] = receta; PRODUCER[objeto] = quién lo fabrica; NEEDS[vendedor] = materiales de sus recetas.
+export const MAKER = {}, PRODUCER = {}, NEEDS = {};
+for (const [v, keys] of Object.entries(MAKES)) {
+  MAKER[v] = {};
+  NEEDS[v] = new Set();
+  for (const key of keys) {
+    const r = RECIPES[key];
+    if (!r?.item) throw new Error(`shops.js: MAKES.${v} pide la receta ${key}, que no existe o no da un objeto`);
+    MAKER[v][r.item] = key;
+    PRODUCER[r.item] = v;
+    for (const need of Object.keys(r.needs)) NEEDS[v].add(need);
+  }
+}
+// Stock que cada vendedor quiere tener: lo que vende (dailyOf) y, lo que fabrica para otro NPC (a la venta o de material),
+// lo que alcance para dos veces lo que pide la receta más golosa (al menos PER_DAY).
+export const TARGETS = {};
+for (const v of Object.keys(SHOPS)) TARGETS[v] = new Map(SHOPS[v].map((b) => [b, dailyOf(v, b, ITEMS[b])]));
+for (const v of Object.keys(SHOPS)) {
+  for (const need of [...(NEEDS[v] ?? []), ...SHOPS[v]]) {
+    const p = PRODUCER[need];
+    if (!p || p === v) continue;
+    const per = Math.max(0, ...(MAKES[v] ?? []).map((k) => RECIPES[k].needs[need] ?? 0));
+    TARGETS[p].set(need, Math.max(TARGETS[p].get(need) ?? 0, PER_DAY, 2 * per));
+  }
+}
+// Material inicial (STARTING[vendedor] = {materia prima: cantidad}): para START_UNITS de cada artículo a la venta (menos la
+// comida, que se pudre), bajando por las recetas hasta la materia prima; cada paso lo pone en el cofre de quien lo fabrica.
+export const STARTING = {};
+function expand(v, key, times) {
+  const r = RECIPES[key];
+  for (const [need, n] of Object.entries(r.needs)) {
+    const p = PRODUCER[need], total = n * times;
+    if (p) expand(p, MAKER[p][need], Math.ceil(total / (RECIPES[MAKER[p][need]].qty ?? 1)));
+    else (STARTING[v] ??= {})[need] = (STARTING[v][need] ?? 0) + total;
+  }
+}
+for (const [v, items] of Object.entries(SHOPS)) {
+  for (const b of items) {
+    const p = PRODUCER[b];
+    if (p && p !== 'tabernero') expand(p, MAKER[p][b], Math.ceil(START_UNITS / (RECIPES[MAKER[p][b]].qty ?? 1)));
+  }
 }

@@ -34,7 +34,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - **Animaciones de foco y estado** (estilo Dwarf Fortress): toda mecánica con foco o estado se ve en el mapa (`FRAME_MS`, `STATUS`, `FLASH`/`flashes`, `anim` de tiles), no solo en el log. Sin animaciones CSS.
 - **Menús**: en dos columnas `| lista | info de lo seleccionado |` (`.split`); la barra de acciones (`#bar`, tabla `BAR`) a la derecha del chat, y una ventana con `col: true` la reemplaza en el mismo lugar sin achicar nunca el mapa (se cierra con `Esc` o con una tecla que no use, `'pass'`). Toda tecla nueva del mapa va en `MAP_KEYS` y en `BAR`.
 - **Criaturas**: si un animal no existe en D&D 3.5, su ficha sale del más parecido que sí (anotarlo: "Adaptado: ficha del …"). Ninguna ataca "porque sí" (salvo `temper: 'hostil'`). Si una criatura tiene una habilidad que tiene sentido para personas, también la tienen los jugadores (Nadar, Trepar).
-- **Tiempo de juego**: la unidad es el día de juego, `DAY_MS` = 5 min (`rules/time.js`); todo lo que dure días se expresa en múltiplos de `DAY_MS`.
+- **Tiempo de juego**: la unidad es el día de juego, `DAY_MS` = **2 horas** (`rules/time.js`); todo lo que dure días se expresa en múltiplos de `DAY_MS`. Vale para todo (cárcel, enfermedades, mascotas, granja, rebrote, ciudad, NPC); el balance de cada mecánica lo hace el usuario con jugadores reales.
 - **Mascotas**: el instinto (defenderse, huir, comer, descansar) manda sobre las órdenes.
 - **No es una economía de consumo**: arreglar o mantener algo nunca cuesta más que hacerlo de nuevo (≤ costo total y más benigno). Ej.: reparar estructuras = ½ del material principal de su receta (`repairPlan`).
 
@@ -66,7 +66,8 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - Caducidad de sesiones, límite de frecuencia de chat (el de login ya está, en `server/index.js`).
 - Cerrajería (cerraduras de puertas y cofres, llaves) y durabilidad de herramientas.
 - Guardar el ganado sin dueño (hoy se pierde al reiniciar); sed y bebederos.
-- Revivir fantasmas fuera de la arena; magia como habilidades (mismo patrón que `SKILLS`); más dotes; rebrote de árboles y minerales (basta `regrow` en su `work`); criaturas que se ocultan o disparan; vuelo; tiempo de colocarse armadura.
+- Guardar la bolsa del cazador y del bardo y las alforjas del perro (hoy en memoria: reiniciar borra lo ganado y les da 10 po nuevas, una excepción no decidida a "las monedas solo nacen al acuñar").
+- Revivir fantasmas fuera de la arena; magia como habilidades (mismo patrón que `SKILLS`); más dotes; rebrote de árboles y minerales (basta `regrow` en su `work`); criaturas que se ocultan (disparar ya: ataque con `ranged` en su ficha); vuelo; tiempo de colocarse armadura.
 - Balancear `FATIGUE` con el juego; Leñador se estanca con árboles fáciles (aceptado por ahora).
 - **Mejoras de calidad de vida/juego** (lista abierta del usuario; agregar aquí las nuevas):
   - Confirmar las acciones muy difíciles: si una acción depende de una prueba (d20 + bonificador contra una CD) que el jugador casi no puede superar, preguntarle antes si la quiere hacer (sí/no), como el aviso de DCSS. Falta definir qué es "muy difícil" (p. ej. solo pasa con un 20 natural, o probabilidad < 25 %) y en qué acciones aplica.

@@ -76,6 +76,10 @@ const phase = () => Math.floor(Date.now() / FRAME_MS);
 const blink = () => phase() % 2 === 1;
 // Destellos en una casilla (golpe, fallo, caída, muerte; mensaje fx.flash): "x,y" -> {cls, until}.
 const flashes = new Map();
+// Vida de los NPC, fase 5: globos de lo que dice alguien (mensaje `say`): Net.id → {text, until}. Se dibujan en render() en la
+// fila de arriba de quien habla (abajo si no entra), cortados a SAY_LEN; la frase entera está en el log.
+const says = new Map();
+const SAY_MS = 4000, SAY_LEN = 32;
 const FLASH_MS = { hit: 300, miss: 250, down: 700, death: 900, poison: 600, found: 600, splash: 400 };
 // Estados que alternan el glifo de una entidad (orden = prioridad; agregar un estado = una fila).
 // when(p, mine): p = entidad, mine = es el propio jugador. glyph: el que alterna (null = el mismo); cls: clase CSS.
@@ -94,6 +98,11 @@ const STATUS = [
   { when: (p) => p.mood === 'hostil', glyph: null, cls: 'st-hostile' },
   { when: (p) => p.mood === 'alerta', glyph: '!', cls: 'st-alert' },
   { when: (p) => p.mood === 'huye', glyph: null, cls: 'st-flee' },
+  // Vida de los NPC (regla `taberna`): durmiendo (z), comiendo (%) o esperando comida o un sitio libre (?).
+  { when: (p) => p.mood === 'durmiendo', glyph: 'z', cls: 'st-rest' },
+  { when: (p) => p.mood === 'comiendo', glyph: '%', cls: 'st-eat' },
+  { when: (p) => p.mood?.startsWith('esperando'), glyph: '?', cls: 'st-hungry' },
+  { when: (p) => p.mood === 'cantando', glyph: '♪', cls: 'st-sing' }, // vida de los NPC, fase 6: el bardo canta
   // Mascotas: la tuya alterna con ♥; la de otro se tiñe (así se distingue de la fauna salvaje).
   { when: (p) => p.mount, glyph: (p) => p.mount.glyph, cls: 'st-mounted' }, // montado: alterna con el glifo de su montura (fase 4)
   { when: (p) => p.tied, glyph: '=', cls: 'st-tied' }, // atada con una correa (alterna con =)
@@ -194,6 +203,9 @@ const ON = {
   gone(msg) { msg.ids.forEach((id) => ents.delete(id)); },
   log(msg) { addLog(msg.kind, msg.text); return false; },
   chat(msg) { addLog(msg.from ? 'chat' : 'sys', msg.text, msg.from); return false; },
+  say(msg) {
+    says.set(msg.id, { text: String(msg.text ?? ''), until: Date.now() + SAY_MS });
+  },
   fx(msg) {
     if (msg.flash) {
       const { x, y, kind } = msg.flash;
@@ -332,6 +344,17 @@ function render() {
 
   const ox = me.x - Math.floor(viewW / 2);
   const oy = me.y - Math.floor(viewH / 2);
+  // Globos (fase 5 de la vida de los NPC): casilla → letra, sobre lo que haya debajo.
+  const bubbleAt = new Map();
+  for (const [id, b] of says) {
+    const p = ents.get(id);
+    if (b.until < now || !p) { says.delete(id); continue; }
+    if (!visible.has(p.y * worldW + p.x)) continue;
+    const text = b.text.length > SAY_LEN ? `${b.text.slice(0, SAY_LEN - 1)}…` : b.text;
+    const row = p.y - 1 >= oy ? p.y - 1 : p.y + 1;
+    const x0 = Math.max(ox, Math.min(ox + viewW - text.length, p.x - Math.floor(text.length / 2)));
+    [...text].forEach((ch, i) => bubbleAt.set(`${x0 + i},${row}`, ch));
+  }
   let html = '';
   for (let y = oy; y < oy + viewH; y++) {
     // Casillas consecutivas del mismo color comparten un <span>.
@@ -341,7 +364,13 @@ function render() {
       run = '';
     };
     for (let x = ox; x < ox + viewW; x++) {
-      const key = `${x},${y}`, p = at.get(key), m = flying.get(key), mark = marks.get(key);
+      const key = `${x},${y}`, p = at.get(key), m = flying.get(key), mark = marks.get(key), bub = bubbleAt.get(key);
+      if (bub !== undefined) {
+        flush();
+        color = null;
+        html += `<span class="bubble">${esc(bub)}</span>`;
+        continue;
+      }
       const k = y * worldW + x;
       const seen = visible.has(k), known = seen || memory.has(k);
       const tile = known && x >= 0 && y >= 0 && x < worldW ? tileset[tileAt(x, y)] : undefined;
@@ -549,6 +578,9 @@ const ui = {
   },
   // La mayúscula `key` del menú m (S Q T A G R F E M L) sobre la mascota p: la fila de PET_ACTIONS con esa tecla. Devuelve
   // 'close' si no abrió otra ventana (para el onKey de ui/pets.js).
+  // Ponerle nombre a una mascota (N): se escribe en el campo del chat; vacío se lo quita.
+  ask: (hint, value, fn) => askText(hint, value, fn), // texto corto en el campo del chat (propina al bardo)
+  namePet: (p) => askText(`Nombre para ${p.name} · Enter guardar (vacío: sin nombre) · Esc cancelar`, p.nick ?? '', (name) => send({ t: 'petName', pet: p.id, name })),
   petKey: (p, key) => {
     const before = overlay, a = petRows(petCtx(p), send, () => ents.get(selfId)).find((r) => r.key === key);
     if (!a) return;
@@ -700,7 +732,7 @@ function pickupAt(dx, dy) {
 // abierta marca su tecla (`barKey`). Una acción nueva del mapa con tecla propia = una fila aquí además de en MAP_KEYS.
 const BAR = [
   ['Personaje', [['@', 'hoja'], ['i', 'inventario'], ['w', 'empuñar'], ['W', 'ponerse'], ['m', 'mascotas']]],
-  ['Mundo', [['x', 'mirar'], ['X', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['z', 'descansar']]],
+  ['Mundo', [['x', 'mirar'], ['X', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['z', 'descansar'], ['T', 'hablar']]],
   ['Hacer', [['C', 'fabricar'], ['B', 'construir'], ['-', 'repetir fabricar'], ['_', 'repetir construir']]],
   ['Combate', [['!', 'modo combate'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['r', 'robar'], ['a', 'pedir auxilio']]],
   ['Otros', [['?', 'ayuda'], ['t', 'chat'], ['Q', 'salir del juego']]],
@@ -720,6 +752,17 @@ $('bar').addEventListener('click', (e) => {
 
 // ---------- Input ----------
 const chatInput = $('chat-input');
+const CHAT_HINT = chatInput.placeholder;
+// Vida de los NPC, fase 2: el campo del chat también pide un texto (el nombre de una mascota): `asking` recibe lo escrito.
+let asking = null;
+function askText(hint, value, fn) {
+  overlay = null; // cierra el menú que lo pidió (m, mirar)
+  asking = fn;
+  chatInput.disabled = false;
+  chatInput.placeholder = hint;
+  chatInput.value = value;
+  chatInput.focus();
+}
 
 // Teclas del mapa (sin ventana abierta). Los símbolos (! @ ,) se aceptan con Alt/AltGr porque en
 // algunos teclados (p. ej. español) se escriben así.
@@ -753,6 +796,7 @@ const MAP_KEYS = {
   f: () => ui.aim('fire'),
   F: () => ui.open(throwMenu(ui)),
   m: () => ui.pets(), // mascotas: lista y órdenes
+  T: () => ui.open(directionPrompt('¿Hablar con quién? (la gente de la ciudad te da consejos de su oficio)', (dx, dy) => send({ t: 'talk', dx, dy }))), // vida de los NPC, fase 5
   Q: () => ui.open(quitPrompt()), // salir del juego (pide confirmar)
   '?': () => ui.open(helpView(BAR)), // ayuda rápida (como la de DCSS: ?? = teclas)
 };
@@ -821,10 +865,13 @@ window.addEventListener('blur', stopHold);
 chatInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     const text = chatInput.value.trim();
-    if (text) send({ t: 'chat', text });
+    if (asking) asking(text);
+    else if (text) send({ t: 'chat', text });
   } else if (e.key !== 'Escape') {
     return;
   }
+  asking = null;
+  chatInput.placeholder = CHAT_HINT;
   chatInput.value = '';
   chatInput.blur();
   chatInput.disabled = true;

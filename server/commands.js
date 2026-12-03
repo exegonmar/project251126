@@ -10,8 +10,9 @@
 //   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown(), townDay(), jail(eid, ms), freeJail(eid), wantFor(eid, crimen|null),
 //   auxilio() }
 import { query, hasComponent } from 'bitecs';
-import { Position, Actor, Creature, Pile, Ghost, Player } from './ecs/components.js';
-import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setTame, setTricks, isMine } from './ecs/systems.js';
+import { Position, Actor, Creature, Pile, Ghost, Player, Look } from './ecs/components.js';
+import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setTame, setTricks, isMine, setNick, label } from './ecs/systems.js';
+import { personFor } from './rules/names.js';
 import { TRICKS } from './rules/pets.js';
 import { world as gameMap, biomeAt, findBiome, CHUNK, tileAt } from './world/map.js';
 import { maxHp, STAGES, stage } from './rules/structures.js';
@@ -416,10 +417,10 @@ export const COMMANDS = {
     run: (ctx) => ctx.auxilio(),
   },
   carcel: {
-    role: 'admin', target: true, args: '[días]', help: 'a la cárcel por esos días de juego (por defecto 1; 0,1 = medio minuto)',
+    role: 'admin', target: true, args: '[días]', help: 'a la cárcel por esos días de juego (por defecto 1 = 2 h; 0,01 = poco más de un minuto)',
     run: (ctx, [d]) => {
       const days = d === undefined ? 1 : Number(String(d).replace(',', '.'));
-      if (!gameMap.town || !(days > 0 && days <= 30)) return ctx.reply('warn', 'Uso: /carcel [días 0,1-30] [@jugador] (hace falta la ciudad).');
+      if (!gameMap.town || !(days > 0 && days <= 30)) return ctx.reply('warn', 'Uso: /carcel [días 0,01-30] [@jugador] (hace falta la ciudad).');
       if (!ctx.jail(ctx.target, Math.round(days * DAY_MS))) return ctx.reply('warn', 'No hay celda libre.');
       ctx.reply('sys', `${nameOf(ctx.target)} va a la cárcel por ${days} día(s) de juego.`);
       notify(ctx, `${nameOf(ctx.eid)} te manda a la cárcel.`);
@@ -449,10 +450,53 @@ export const COMMANDS = {
     },
   },
   reponer: {
-    role: 'admin', args: '', help: 'lo que la ciudad hace sola cada día de juego con sus vendedores: aparece el que falta y les repone el cofre',
+    role: 'admin', args: '', help: 'lo que la ciudad hace sola cada día de juego: aparece el vendedor (o el cazador y su perro) que falta o murió',
     run: (ctx) => {
       if (!gameMap.town) return ctx.reply('warn', 'Este mundo no tiene ciudad.');
-      ctx.reply('sys', `Cofres de los vendedores repuestos; aparecen ${ctx.townDay()} vendedores.`);
+      ctx.reply('sys', `Aparecen ${ctx.townDay()} de la gente de la ciudad.`);
+    },
+  },
+  // Vida de los NPC, fase 4: el cazador.
+  cazar: {
+    role: 'admin', args: '', help: 'manda al cazador a cazar ya, aunque a la taberna no le falte comida (hasta llenar las alforjas de su perro)',
+    run: (ctx) => {
+      const who = ctx.forceHunt();
+      ctx.reply(who ? 'sys' : 'warn', who ? `${who} sale de caza.` : 'No hay cazador (/reponer).');
+    },
+  },
+  alforjas: {
+    role: 'admin', args: '', help: 'lo que lleva el cazador en las alforjas de su perro, su bolsa y qué piensa hacer',
+    run: (ctx) => {
+      const h = ctx.hunterLoad();
+      if (!h) return ctx.reply('warn', 'No hay cazador (/reponer).');
+      const bag = h.bag.map((i) => itemName(i.base, i.qty)).join(', ') || 'nada';
+      ctx.reply('sys', `${h.name}: ${h.dog ? `alforjas de ${h.dog}` : 'sin perro'}: ${bag}. Bolsa: ${money(h.purse)}. Ahora: ${h.plan}.`);
+    },
+  },
+  // Vida de los NPC, fase 3: el cofre de un vendedor (stock y materia prima) y volver a darle el material inicial.
+  stock: {
+    role: 'admin', args: '<vendedor>', help: 'lista lo que hay en el cofre de un vendedor (lo que vende, su materia prima y su bolsa)',
+    run: (ctx, [kind]) => {
+      const list = Object.hasOwn(CREATURES, kind ?? '') && CREATURES[kind].vendor ? ctx.vendorStock(kind) : null;
+      if (!list) return ctx.reply('warn', 'Uso: /stock <vendedor> (herrero, carpintero, curtidor, tabernero, buhonero, alguacil).');
+      const coins = list.filter((i) => ITEMS[i.base].coin).reduce((t, i) => t + ITEMS[i.base].coin * i.qty, 0);
+      const rest = list.filter((i) => !ITEMS[i.base].coin).map((i) => itemName(i.base, i.qty));
+      ctx.reply('sys', `Cofre del ${kind}: ${rest.join(', ') || 'vacío'}. Bolsa: ${money(coins)}.`);
+    },
+  },
+  materiales: {
+    role: 'admin', args: '<vendedor>', help: 'le vuelve a poner en el cofre su material inicial (lo de una semana) para ver la producción',
+    run: (ctx, [kind]) => {
+      if (!Object.hasOwn(CREATURES, kind ?? '') || !ctx.addStarting(kind)) return ctx.reply('warn', 'Uso: /materiales <herrero|carpintero|curtidor>.');
+      ctx.reply('sys', `El ${kind} recibe su material inicial.`);
+    },
+  },
+  // Vida de los NPC: el sueldo semanal del ayuntamiento, ya (lo que pasa solo cada semana de juego).
+  sueldo: {
+    role: 'admin', args: '', help: 'paga ya el sueldo semanal del ayuntamiento a los vendedores y al garito (por los guardias)',
+    run: (ctx) => {
+      if (!gameMap.town) return ctx.reply('warn', 'Este mundo no tiene ciudad.');
+      ctx.reply('sys', `Sueldo pagado: ${money(ctx.payroll())} en total. La próxima paga, en una semana de juego.`);
     },
   },
   reparar_ciudad: {
@@ -475,6 +519,73 @@ export const COMMANDS = {
         n++;
       }
       ctx.reply('sys', `Hambre = ${value} para ${n} criatura${n === 1 ? '' : 's'}.`);
+    },
+  },
+  // Vida de los NPC, fase 2: otro nombre para la gente de la ciudad (lo que pasa cuando uno muere y aparece otro; solo en
+  // memoria: al reiniciar vuelve el nombre de su puesto).
+  // Vida de los NPC, fase 5: diálogos sin esperar un día de juego.
+  saludos: {
+    role: 'admin', args: '', help: 'la gente de la ciudad olvida a quién saludó hoy: te vuelve a saludar al acercarte',
+    run: (ctx) => {
+      ctx.world.greeted = new Map();
+      ctx.reply('sys', 'La gente de la ciudad te volverá a saludar.');
+    },
+  },
+  decir: {
+    role: 'admin', args: '<criatura> <texto>', help: 'la criatura más cercana de ese tipo (a ≤ 8) dice el texto: globo sobre el mapa y log',
+    run: (ctx, [kind, ...words]) => {
+      const c = Object.hasOwn(CREATURES, kind ?? '') && words.length ? nearestAnimal(ctx, kind) : undefined;
+      if (c === undefined) return ctx.reply('warn', 'Uso: /decir <criatura> <texto> (una a ≤ 8 casillas).');
+      ctx.emit([{ type: 'say', a: c, aName: label(ctx.world, c), text: words.join(' ').slice(0, 120) }]);
+    },
+  },
+  // Vida de los NPC, fase 6: el bardo.
+  cantar: {
+    role: 'admin', args: '', help: 'el bardo canta ya (un rumor, una pista del mundo o una canción), aunque no haya pasado su rato',
+    run: (ctx) => {
+      const n = [...(ctx.world.bards?.values() ?? [])].map((b) => (b.force = true)).length;
+      ctx.reply(n ? 'sys' : 'warn', n ? 'El bardo afina el laúd…' : 'No hay bardo junto al hogar (/reponer y espera a que llegue).');
+    },
+  },
+  rumor: {
+    role: 'admin', args: '<texto>', help: 'agrega un hecho a lo que el bardo cuenta (lo canta la mitad de las veces durante un día de juego)',
+    run: (ctx, words) => {
+      if (!words.length) return ctx.reply('warn', 'Uso: /rumor <texto>.');
+      ctx.addRumor(words.join(' ').slice(0, 160));
+      ctx.reply('sys', 'El rumor corre por la taberna.');
+    },
+  },
+  renombrar_npc: {
+    role: 'admin', args: '<criatura>', help: 'le sortea otro nombre (y sexo) a los NPC de ese tipo, como si hubiera aparecido otro',
+    run: (ctx, [kind]) => {
+      if (!Object.hasOwn(CREATURES, kind ?? '') || !CREATURES[kind].npc) return ctx.reply('warn', 'Uso: /renombrar_npc <criatura de la ciudad> (herrero, guardia…).');
+      const names = [];
+      for (const c of query(ctx.world, [Creature])) {
+        if (Creature.kind[c] !== kind) continue;
+        const who = personFor(String(Math.random()));
+        Creature.sex[c] = who.sex;
+        setNick(ctx.world, c, who.name);
+        names.push(Look.name[c]);
+      }
+      ctx.reply('sys', names.length ? `Ahora: ${names.join(', ')}.` : `No hay ningún ${kind} en el mundo.`);
+    },
+  },
+  // Vida de los NPC, fase 1: agotamiento de las criaturas (desde 50 los vendedores se van a dormir a la taberna).
+  fatiga_npc: {
+    role: 'admin', args: '<criatura|todas> <0-100>', help: 'fija el agotamiento de las criaturas (50 fatigado: los vendedores van a dormir a la taberna)',
+    run: (ctx, [kind, v]) => {
+      const value = int(v, undefined, 0, 100);
+      if ((kind !== 'todas' && !Object.hasOwn(CREATURES, kind ?? '')) || value === null) return ctx.reply('warn', 'Uso: /fatiga_npc <criatura|todas> <0-100>.');
+      const events = [];
+      let n = 0;
+      for (const c of query(ctx.world, [Creature])) {
+        if (kind !== 'todas' && Creature.kind[c] !== kind) continue;
+        setFatigue(ctx.world, c, value, events);
+        Creature.nextThink[c] = 0;
+        n++;
+      }
+      ctx.emit(events);
+      ctx.reply('sys', `Agotamiento = ${value} para ${n} criatura${n === 1 ? '' : 's'}.`);
     },
   },
   // Mascotas: confianza (salvaje) o lealtad (mascota) del animal vivo más cercano a ≤ 8 casillas (de esa especie, si se da).

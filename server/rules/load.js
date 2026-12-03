@@ -1,3 +1,4 @@
+import { DAY_MS } from './time.js';
 // Carga (D&D 3.5, por Fuerza) y agotamiento (stats.fatigue 0–100). Datos y funciones puras.
 // Ver WORKFLOW -  Sistema de Profesiones y Supervivencia.md (§7–9) y el README ("Carga y agotamiento").
 
@@ -32,7 +33,8 @@ export const FATIGUE = {
   workSecs: 3,       // +1 por cada 3 s de trabajo terminado (talar, picar, inspeccionar)
   demolishSecs: 2,   // +1 por cada 2 s demoliendo (estructuras: cansa más que cualquier oficio)
   catch: 0.5,        // +0,5 por intento de atrapar un critter (chocando contra él)
-  survey: 0.2,       // +0,2 por leer la zona (tecla X)
+  survey: 0.2,
+  talk: 0.05,        // vida de los NPC, fase 5: por hablar con la gente de la ciudad (Hablar)       // +0,2 por leer la zona (tecla X)
   tame: 0.5,         // +0,5 por intento de alimentar/domesticar un animal (mascotas)
   order: 0.1,        // +0,1 por orden dada a una mascota
   herd: 0.3,         // +0,3 por asalto arreando con rebaño cerca
@@ -51,6 +53,7 @@ export const FATIGUE = {
   idle: 1 / 60,      // −1 por minuto quieto, fuera de combate y con carga ligera
   idleMs: 5000,      // "quieto" = sin moverse durante esto
   creatureRest: 1,   // criaturas: −1 por segundo descansando (¼ deambulando), fuera de combate
+  npcWork: 50 / (DAY_MS / 1000), // vida de los NPC: por segundo atendiendo o patrullando (la jornada: fatigado en ~1 día de juego)
 };
 export const FATIGUED = 50;
 export const EXHAUSTED = 90;

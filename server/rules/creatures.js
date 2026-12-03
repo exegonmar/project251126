@@ -1,3 +1,4 @@
+import { DAY_MS } from './time.js';
 // Catálogo de criaturas con su bloque de estadísticas completo de D&D 3.5 (Manual de Monstruos).
 // Se guarda todo aunque el combate todavía use solo una parte (CA, ataque, daño, iniciativa, velocidad, VD).
 // Los PG se tiran con `hd` al aparecer. article: artículo para los mensajes ("el perro salvaje"). glyph/color: cómo se dibuja.
@@ -528,9 +529,12 @@ Object.assign(CREATURES, {
 //         en BEHAVIOR), faunaSystem no lo borra y reaparece cada día de juego si murió (game.js). Vende lo de su cofre
 //         (rules/shops.js). Asustadizo con `wary` 0: no huye de quien se acerca, sí de quien lo ataca. Dieta `insectivoro`: no
 //         come nada del suelo (como los critters).
-const vendor = (name, color) => ({
-  name, article: 'el', glyph: '@', color, perception: 10, traits: [], npc: true, vendor: true,
-  diet: 'insectivoro', temper: 'asustadizo', wary: 0, prey: [], pack: false, courage: 1, hungerMin: 1e6, meat: 0,
+//   Vida de los NPC, fase 1: tienen hambre dos veces por día de juego (hungerMin = medio DAY_MS) y se cansan atendiendo
+//         (FATIGUE.npcWork): comen y duermen en la taberna (regla `taberna` en BEHAVIOR) y pagan el plato de su bolsa.
+//   Vida de los NPC, fase 2: tienen nombre (rules/names.js) y `fem`, su oficio en femenino (para las mujeres).
+const vendor = (name, color, fem) => ({
+  name, fem, article: 'el', glyph: '@', color, perception: 10, traits: [], npc: true, vendor: true,
+  diet: 'insectivoro', temper: 'asustadizo', wary: 0, prey: [], pack: false, courage: 1, hungerMin: DAY_MS / 2 / 60_000, meat: 0,
   size: 'mediano', type: 'humanoide (humano)', hd: '6d6+6', hpAvg: 27, init: 1,
   speed: { land: 30 },
   ac: { total: 13, size: 0, dex: 1, natural: 0, armor: 2, touch: 11, flat: 12 },
@@ -547,12 +551,13 @@ const vendor = (name, color) => ({
 // completa, escudo pesado de acero y espada larga de gran calidad; velocidad 30 (no 20 por la armadura) para que puedan
 // perseguir. Épicos: casi nadie puede con ellos, pero no son invulnerables (decisión del usuario); si mueren, reaparecen al día
 // siguiente. guard: persigue a los buscados (regla `justicia` en BEHAVIOR, world.wanted) y los apresa o los ejecuta; si no,
-// patrulla (deambula a `territory` de su puesto). Defensivo: si lo atacan, pelea.
+// patrulla (deambula a `territory` de su puesto). Defensivo: si lo atacan, pelea. Vida de los NPC, fase 1: como los vendedores,
+// tienen hambre y se cansan patrullando; comen y duermen en la taberna por turnos (regla `taberna`) y la comida la paga el garito.
 //   alguacil: el guardia del garito, un vendedor más (vende lo confiscado, de su cofre).
 Object.assign(CREATURES, {
   guardia: {
-    name: 'guardia', article: 'el', glyph: '@', color: '#68f', perception: 20, traits: [], npc: true, guard: true,
-    diet: 'insectivoro', temper: 'defensivo', prey: [], pack: false, courage: 0, hungerMin: 1e6, meat: 0, territory: 22,
+    name: 'guardia', fem: 'guardia', article: 'el', glyph: '@', color: '#68f', perception: 20, traits: [], npc: true, guard: true,
+    diet: 'insectivoro', temper: 'defensivo', prey: [], pack: false, courage: 0, hungerMin: DAY_MS / 2 / 60_000, meat: 0, territory: 22,
     size: 'mediano', type: 'humanoide (humano)', hd: '15d8+60', hpAvg: 127, init: 5,
     speed: { land: 30 },
     ac: { total: 21, size: 0, dex: 1, natural: 0, armor: 8, shield: 2, touch: 11, flat: 20 },
@@ -565,10 +570,47 @@ Object.assign(CREATURES, {
     feats: ['Dureza', 'Alerta', 'Soltura con un arma (espada larga)', 'Iniciativa mejorada', 'Ataque poderoso', 'Hendedura'],
     environment: 'ciudad', organization: 'patrulla (2)', cr: 14, treasure: 'ninguno', alignment: 'legal neutral',
   },
-  alguacil: vendor('alguacil', '#89f'),
-  tabernero: vendor('tabernero', '#fc6'),
-  herrero: vendor('herrero', '#f84'),
-  carpintero: vendor('carpintero', '#c95'),
-  curtidor: vendor('curtidor', '#a86'),
-  buhonero: vendor('buhonero', '#6cf'),
+  alguacil: vendor('alguacil', '#89f', 'alguacila'),
+  tabernero: vendor('tabernero', '#fc6', 'tabernera'),
+  herrero: vendor('herrero', '#f84', 'herrera'),
+  carpintero: vendor('carpintero', '#c95', 'carpintera'),
+  curtidor: vendor('curtidor', '#a86', 'curtidora'),
+  buhonero: vendor('buhonero', '#6cf', 'buhonera'),
+  // Vida de los NPC, fase 6: el bardo de la taberna. Canta rumores junto al hogar (regla `bardo`); vive de las propinas y del
+  // sueldo (su bolsa en memoria, world.purses). Adaptado: bardo humano de nivel 6 (Guía del Dungeon Master 3.5, PNJ), como el
+  // experto 6 de los vendedores: 6d6+6 PG, CA 15 (cuero tachonado +3, Des +2), estoque +6 (BAB +4, Des +2 con Sutileza).
+  bardo: {
+    ...vendor('bardo', '#d7f', 'barda'), vendor: false, bard: true, treasure: 'su bolsa',
+    ac: { total: 15, size: 0, dex: 2, natural: 0, armor: 3, touch: 12, flat: 13 },
+    attacks: [{ name: 'estoque', verb: 'pincha con su estoque', bonus: 6, dmg: '1d6', crit: [18, 2], dmgType: 'perforante' }],
+    special: ['música de bardo', 'saber de bardo'],
+    abilities: { fue: 10, des: 14, con: 12, int: 12, sab: 10, car: 16 },
+    skills: { interpretar: 12, diplomacia: 10, saber: 8, avistar: 4, escuchar: 6 },
+    feats: ['Soltura con una habilidad (Interpretar)', 'Sutileza con las armas', 'Persuasivo'], cr: 6,
+  },
+  // Vida de los NPC, fase 4: el cazador de la ciudad. Sin puesto ni cofre: caza con arco (el primer ataque es el cuerpo a
+  // cuerpo; el de `ranged` lo dispara la IA a distancia, en casillas) y lleva lo que caza en las alforjas de su perro.
+  // Adaptado: explorador humano de nivel 6, estilo de combate arquería (Guía del Dungeon Master 3.5, PNJ; como el experto de
+  // nivel 6 de los vendedores y el guerrero de nivel 15 del guardia). 6d8+12 PG, CA 16 (cuero tachonado, Des 16), BAB +6.
+  // Arco largo compuesto (+1 Fue) obra maestra: +6 BAB +3 Des +1 obra maestra +1 Soltura = +11; con Disparo rápido, dos flechas
+  // por asalto a +9 (`shots`). Enemigo predilecto (animales): +2 al daño (1d8+1+2). Incremento de 110 pies = 22 casillas.
+  // Disparo preciso: sin el −4 por disparar a alguien trabado en cuerpo a cuerpo (su perro suele estar al lado de la presa).
+  cazador: {
+    ...vendor('cazador', '#7b5', 'cazadora'), vendor: false, hunter: true, treasure: 'su bolsa',
+    perception: 20, temper: 'defensivo', courage: 0,
+    prey: ['conejo', 'ciervo', 'jabali', 'pato', 'perdiz', 'paloma', 'gorrion', 'gallina', 'nandu'],
+    hd: '6d8+12', hpAvg: 39, init: 3,
+    ac: { total: 16, size: 0, dex: 3, natural: 0, armor: 3, touch: 13, flat: 13 },
+    bab: 6, grapple: 7,
+    attacks: [
+      { name: 'espada corta', verb: 'acuchilla con su espada corta', bonus: 7, dmg: '1d6+1', crit: [19, 2], dmgType: 'perforante' },
+      { name: 'arco largo compuesto', verb: 'dispara', bonus: 9, dmg: '1d8+3', crit: [20, 3], dmgType: 'perforante', ranged: { inc: 22, max: 30, ammo: 'flechas', shots: 2 } },
+    ],
+    special: ['enemigo predilecto (animales) +2', 'Disparo rápido: dos flechas por asalto (+9/+9)', 'empatía salvaje', 'rastrear'],
+    saves: { fort: 7, ref: 8, vol: 3 },
+    abilities: { fue: 13, des: 16, con: 14, int: 10, sab: 12, car: 8 },
+    skills: { avistar: 10, escuchar: 10, esconderse: 12, moverse_sigilosamente: 12, supervivencia: 10 },
+    feats: ['Rastrear', 'Aguante', 'Disparo a bocajarro', 'Disparo preciso', 'Soltura con un arma (arco largo)', 'Disparo rápido', 'Disparo múltiple'],
+    cr: 6, alignment: 'neutral bueno',
+  },
 });
