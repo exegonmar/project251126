@@ -326,6 +326,8 @@ Los artefactos especiales constituyen una excepción, ya que pueden existir prev
 
 # 12. NPCs y establecimientos
 
+**Hecho (hoja de ruta de la vida de los NPC):** la gente de la ciudad come, duerme y cobra un sueldo; los artesanos fabrican lo que venden desde la materia prima (que compran a los jugadores) y se compran entre ellos; un cazador surte la taberna; los NPC tienen nombre, saludan y dan consejos; el bardo canta rumores del mundo. Los establecimientos de jugadores con NPC siguen pendientes.
+
 Las profesiones también permitirán crear establecimientos capaces de atraer o alojar NPCs relacionados con una determinada actividad.
 
 Por ejemplo, un carpintero podría crear un establecimiento y atraer un NPC especializado en productos de carpintería.
