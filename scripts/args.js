@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util';
 import { DEFAULTS } from '../server/world/generate.js';
 
-const KEYS = ['ocean', 'mountains', 'lakes', 'rivers', 'forest', 'grassland', 'desert', 'cold', 'swamp', 'volcanoes'];
+const KEYS = ['ocean', 'mountains', 'lakes', 'rivers', 'forest', 'grassland', 'desert', 'cold', 'swamp', 'volcanoes', 'hermits'];
 
 // Devuelve { seed, opts, given }: given = se pasó algún flag o seed (el visor genera una vista previa).
 export function parseWorldArgs() {

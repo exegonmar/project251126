@@ -25,7 +25,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - La lógica de juego va en sistemas (`server/ecs/systems.js`), que no envían nada ni escriben en la DB: devuelven eventos `{type, a, b, …}`. `game.js` orquesta conexiones, mensajes (`HANDLERS`) y persistencia; el texto del log solo en `server/messages.js` (`FORMAT`); reglas D&D 3.5 puras en `server/rules/`.
 - Extender por tablas: `CREATURES`, `ITEMS`, `SKILLS`, `FEATS`, `ARCHETYPES`, `STYLES`, `RECIPES`, `TRAITS`, `TRICKS`, `PRODUCTS`, `FORMAT`, `COMMANDS`, `HANDLERS`, `FLASH`, `BEHAVIOR` (servidor); `ON`, `MAP_KEYS`, `BAR`, `STATUS`, `ACTIONS` (cliente).
 - El servidor es autoritativo: validar todo lo que llega por WebSocket. Los tiles se definen solo en `server/world/tiles.js`; el cliente los recibe en `init`.
-- **Sin clases de personaje** (diseño del usuario, `WORKFLOW-SistemaDePersonajesProgresionYHabilitdades.md`): atributos (tirada, +1 manual en niveles 4/8/12/16/20) → habilidades (`SKILLS`, XP por uso) → nivel. La identidad es el título (`titles.js`); el arquetipo es solo el comienzo.
+- **Sin clases de personaje** (diseño del usuario, `sprints/ROADMAP - SistemaDePersonajesProgresionYHabilitdades.md`): atributos (tirada, +1 manual en niveles 4/8/12/16/20) → habilidades (`SKILLS`, XP por uso) → nivel. La identidad es el título (`titles.js`); el arquetipo es solo el comienzo.
 - **Toda progresión** entra por `trainSkill(world, eid, key, xp, events)` con XP antigrind (`rollXp(need, ok)`: 0 si no podía fallar). **Todo agotamiento** entra por `tire(world, eid, n, events)` con su tasa en `FATIGUE` (`rules/load.js`). Equipo para las reglas: `gear(world, eid)`, no `equipped`.
 
 ## Reglas del usuario (MÁXIMAS)
@@ -67,7 +67,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - Cerrajería (cerraduras de puertas y cofres, llaves) y durabilidad de herramientas.
 - Guardar el ganado sin dueño (hoy se pierde al reiniciar); sed y bebederos.
 - Guardar la bolsa del cazador y del bardo y las alforjas del perro (hoy en memoria: reiniciar borra lo ganado y les da 10 po nuevas, una excepción no decidida a "las monedas solo nacen al acuñar").
-- Revivir fantasmas fuera de la arena; magia como habilidades (mismo patrón que `SKILLS`); más dotes; rebrote de árboles y minerales (basta `regrow` en su `work`); criaturas que se ocultan (disparar ya: ataque con `ranged` en su ficha); vuelo; tiempo de colocarse armadura.
+- Magia como habilidades (mismo patrón que `SKILLS`); más dotes; rebrote de árboles y minerales (basta `regrow` en su `work`); criaturas que se ocultan (disparar ya: ataque con `ranged` en su ficha); vuelo; tiempo de colocarse armadura.
 - Balancear `FATIGUE` con el juego; Leñador se estanca con árboles fáciles (aceptado por ahora).
 - **Mejoras de calidad de vida/juego** (lista abierta del usuario; agregar aquí las nuevas):
   - Confirmar las acciones muy difíciles: si una acción depende de una prueba (d20 + bonificador contra una CD) que el jugador casi no puede superar, preguntarle antes si la quiere hacer (sí/no), como el aviso de DCSS. Falta definir qué es "muy difícil" (p. ej. solo pasa con un 20 natural, o probabilidad < 25 %) y en qué acciones aplica.

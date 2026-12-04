@@ -26,6 +26,7 @@
 import { CREATURES } from './creatures.js';
 import { BUTCHER, CORPSE_ROT_MIN } from './hunting.js';
 import { BAIT } from './fishing.js';
+import { DAY_MS } from './time.js';
 
 const W = (name, prof, hands, dmg, crit, dmgType, cost, lb, light = false, extra = {}) =>
   ({ name, cat: 'arma', glyph: ')', color: '#ccc', prof, hands, light, dmg, crit, dmgType, cost, lb, ...extra });
@@ -204,6 +205,15 @@ for (const [kind, c] of Object.entries(CREATURES)) {
   };
 }
 
+// Muerte y resurrección, fase 1: el cadáver de un jugador o de un NPC (cat 'restos': no se despieza ni lo comen los animales).
+// Queda en el montón de lo que llevaba (updatePileLook lo dibuja como %) y se pudre a los CORPSE_DAYS días de juego: lo
+// demás sigue en el suelo. Pesa como una persona mediana; su precio, el de un cadáver mediano (CORPSE_COST).
+export const PERSON_CORPSE = 'cadaver_persona', CORPSE_DAYS = 3;
+ITEMS[PERSON_CORPSE] = {
+  name: 'cadáver de una persona', plural: 'cadáveres de personas', cat: 'restos', glyph: '%', color: '#dcb',
+  stack: 1, cost: CORPSE_COST.mediano, lb: 150, rotMin: CORPSE_DAYS * DAY_MS / 60_000,
+};
+
 // Carnada (pesca, fase 1): un objeto por critter de BAIT. Se encuentra inspeccionando (e) o atrapando (a).
 for (const [key, b] of Object.entries(BAIT)) {
   ITEMS[key] = { name: b.name, plural: b.plural, cat: 'carnada', glyph: ',', color: b.color, stack: 1, cost: '1 pc', lb: 0.05 };
@@ -252,7 +262,7 @@ export const weightOf = (items) => items.reduce((t, i) => t + (ITEMS[i.base]?.lb
 // Nombre con cantidad: "flecha", "20 flechas".
 export const itemName = (base, qty = 1) => (qty > 1 ? `${qty} ${ITEMS[base].plural ?? ITEMS[base].name}` : ITEMS[base].name);
 
-export const CATEGORY_ORDER = ['moneda', 'arma', 'armadura', 'escudo', 'municion', 'herramienta', 'mueble', 'joya', 'comida', 'carnada', 'material', 'cadaver'];
+export const CATEGORY_ORDER = ['moneda', 'arma', 'armadura', 'escudo', 'municion', 'herramienta', 'mueble', 'joya', 'comida', 'carnada', 'material', 'cadaver', 'restos'];
 
 // Valor de una unidad del objeto `base` en piezas de cobre (ciudad, fase 2), leído de su `cost` de D&D ('2 po', '1 pp (10)' =
 // por 10 unidades, '15 po + 300 po' del acero); las monedas, su `coin`. null si no tiene precio ('—', '0 po').

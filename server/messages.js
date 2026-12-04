@@ -65,10 +65,18 @@ const FORMAT = {
     ? { kind: 'info', text: 'Recobras el sentido.' }
     : { kind: 'info', text: `${cap(e.bName)} se levanta.` }),
   death(e, v) {
-    if (v === e.b) return { kind: 'death', text: 'Has muerto. Ahora eres un fantasma; tus objetos quedaron en el suelo.' };
+    if (v === e.b) {
+      return { kind: 'death', text: 'Has muerto. Ahora eres un fantasma: atraviesas todo, pero no puedes tocar nada. Tu cadáver quedó donde caíste '
+        + 'con lo que llevabas (cualquiera puede registrarlo). Para volver a la vida, ve al altar del templo de la ciudad (mirar x → Enter).' };
+    }
     if (v === e.a) return { kind: 'kill', text: `¡Matas ${toA(e.bName)}!` };
     return { kind: 'kill', text: `${cap(e.bName)} muere.` };
   },
+  // Muerte y resurrección, fase 1: un fantasma vuelve a la vida junto a un altar (handler pray de game.js).
+  revive: (e, v) => (v === e.a
+    ? { kind: 'info', text: `Vuelves a la vida junto al ${e.where}, desnudo y débil: −${e.weak} a Fuerza, Destreza y Constitución (se recupera `
+      + '1 por día de juego, más rápido junto a una fogata), la mitad de tus PG y fatigado. Tu cadáver sigue donde moriste.' }
+    : { kind: 'info', text: `${cap(e.aName)} vuelve a la vida junto al ${e.where}.` }),
   xp: (e) => ({ kind: 'xp', text: `+${e.xp} XP.` }),
   level: (e) => ({
     kind: 'level',

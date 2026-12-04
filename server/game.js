@@ -13,7 +13,7 @@ import {
   conditionSystem, toxinSystem, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee,
-  tire, isMine, inTownArea, cellEntrance, label, setNick, greetSystem,
+  tire, isMine, inTownArea, cellEntrance, label, setNick, greetSystem, revive, REVIVE_WEAK, kill as slay,
 } from './ecs/systems.js';
 import { personFor, cleanName, dogFor } from './rules/names.js';
 import { tipFor, TALK_R } from './rules/dialogue.js';
@@ -22,9 +22,10 @@ import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, t
 import { BIOME_NAMES } from './world/generate.js';
 import { TILES } from './world/tiles.js';
 import { townTile, townSpots, TOWN_W, TOWN_H } from './world/town.js';
+import { hermitTile, HERMIT_W, HERMIT_H } from './world/hermitage.js';
 import { SHOPS, dailyOf, salePrice, buyPrice, buys, PURSE_PC, salary, MAKER, PRODUCER, TARGETS, STARTING, NEEDS, HUNT_WANT, HUNT_SELL } from './rules/shops.js';
 import { maxHp, stage } from './rules/structures.js';
-import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches, coinsFor, money, priceOf, COINS } from './rules/items.js';
+import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE } from './rules/items.js';
 import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks, hasFeat } from './rules/dnd.js';
 import { petLimit, hdOf, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
 import { DAY_MS, WEEK_MS } from './rules/time.js';
@@ -48,7 +49,7 @@ const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 // Ir y hacer (handler goto): acciones que se pueden pedir a distancia (el personaje va y al llegar se pasan a su handler)
 // y hasta dónde. Una acción nueva sobre una casilla o entidad = su `t` aquí y su fila en TILE_ACTIONS (public/ui/actions.js).
-const GOTO_THEN = new Set(['tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw']);
+const GOTO_THEN = new Set(['tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray']);
 const GOTO_MAX = FOV_RADIUS * 2;
 const CHASE = new Set(['attack', 'fire']); // acciones que se repiten persiguiendo (goto con chase)
 // Lo que corta el viaje si el jugador lo hace a mano mientras va (dar órdenes a una mascota no).
@@ -368,10 +369,10 @@ function changeTile(x, y, id) {
 
 // Un animal muerto deja carne (`meat` de su especie) donde cayó: comida de carnívoros y carroñeros.
 // Un animal muerto deja su cadáver (`cadaver_<especie>`, si tiene carne): se despieza con un cuchillo (Cazador) y
-// lo comen carnívoros y carroñeros.
+// lo comen carnívoros y carroñeros. La gente de la ciudad (npc) deja el de una persona (muerte y resurrección, fase 1).
 function dropCorpse(eid) {
-  const base = `cadaver_${Actor.stats[eid].kind}`;
-  if (!ITEMS[base]) return;
+  const kind = Actor.stats[eid].kind, base = ITEMS[`cadaver_${kind}`] ? `cadaver_${kind}` : CREATURES[kind]?.npc ? PERSON_CORPSE : null;
+  if (!base) return;
   // Muerto en el agua (un pez): flota hasta la orilla más cercana, si la hay (en el agua no se puede recoger).
   const land = isWalkable(Position.x[eid], Position.y[eid]) ? null : freeTileNear(world, Position.x[eid], Position.y[eid], 4);
   const x = land?.x ?? Position.x[eid], y = land?.y ?? Position.y[eid];
@@ -595,6 +596,9 @@ function handleEvents(events) {
       world.wanted.delete(Player.charId[ev.b]);
       if (w?.death && isGuard(ev.a)) confiscate(ev);
       else db.groundItems(ev.dropped, ev.x, ev.y);
+      // Muerte y resurrección, fase 1: su cadáver queda con lo que llevaba (se registra como un montón; se pudre a los
+      // CORPSE_DAYS días y lo demás sigue en el suelo).
+      addToPile(world, ev.x, ev.y, [{ id: db.createItem(null, PERSON_CORPSE, { x: ev.x, y: ev.y }), base: PERSON_CORPSE, qty: 1 }]);
     } else if (ev.type === 'arrest') arrest(ev);
     else if (ev.type === 'release' && isGuard(ev.a) && releaseJail(ev.b)) handleEvents([{ type: 'freed', a: ev.b, aName: Look.name[ev.b], by: ev.aName }]);
     else if (ev.type === 'jailBreak' && ev.ok && entityExists(world, ev.a)) {
@@ -612,7 +616,7 @@ function handleEvents(events) {
     else if (ev.type === 'craft' || ev.type === 'craftFail') crafted(ev);
     else if (ev.type === 'door' && TILES[tileAt(ev.x, ev.y)]?.door) changeTile(ev.x, ev.y, ev.into); // chocar abre la puerta
     else if (['tame', 'tameSet', 'obey', 'wild', 'release', 'train', 'fetchTake', 'fetchDrop', 'petGear', 'produce', 'lay', 'birth', 'grown'].includes(ev.type)) petEvent(ev, now);
-    if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'harvest', 'demolish', 'repair', 'butcher', 'meal', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
+    if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'revive', 'harvest', 'demolish', 'repair', 'butcher', 'meal', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
       for (const e of [ev.a, ev.b]) {
         if (e >= 0 && entityExists(world, e) && hasComponent(world, e, Player)) db.saveStats(Player.charId[e], Actor.stats[e]);
       }
@@ -1161,16 +1165,23 @@ function regrowth(now) {
 // Ciudad de arranque (hoja de ruta de la ciudad): una vez por día de juego (y al arrancar) se repara sola. Lo dañado
 // vuelve a estar entero y lo demolido o cambiado vuelve a ser lo del plano (world/town.js) con place(), que maneja los
 // cofres y la integridad; una puerta abierta o cerrada se respeta. Lo que no se pisa espera si hay alguien o un montón
-// encima (al día siguiente). Devuelve cuántas casillas arregló (comando /reparar_ciudad).
+// encima (al día siguiente). Las ermitas (world/hermitage.js, muerte y resurrección, fase 2) se reparan igual. Devuelve
+// cuántas casillas arregló (comando /reparar_ciudad).
 let townRepairAt = 0;
 function repairTown(now, force = false) {
-  const town = gameMap.town;
-  if (!town || (!force && now < townRepairAt)) return 0;
+  if (!force && now < townRepairAt) return 0;
   townRepairAt = now + DAY_MS;
+  const plans = gameMap.hermits.map((h) => [h, HERMIT_W, HERMIT_H, hermitTile]);
+  if (gameMap.town) plans.push([gameMap.town, TOWN_W, TOWN_H, townTile]);
   let fixed = 0;
-  for (let y = town.y; y < town.y + TOWN_H; y++) {
-    for (let x = town.x; x < town.x + TOWN_W; x++) {
-      const k = `${x},${y}`, want = townTile(town, x, y), t = tileAt(x, y);
+  for (const [o, w, h, tileOf] of plans) fixed += repairPlan(o, w, h, tileOf);
+  return fixed;
+}
+function repairPlan(o, w, h, tileOf) {
+  let fixed = 0;
+  for (let y = o.y; y < o.y + h; y++) {
+    for (let x = o.x; x < o.x + w; x++) {
+      const k = `${x},${y}`, want = tileOf(o, x, y), t = tileAt(x, y);
       if (t !== want && TILES[want].door !== t) {
         if (!TILES[want].walkable && (world.occupancy.has(k) || world.piles.has(k))) continue;
         place(x, y, want);
@@ -1764,7 +1775,12 @@ function releaseJail(eid, toGate = false) {
   world.dirtySelf.add(eid);
   return true;
 }
-const freeJail = (eid) => releaseJail(eid, true); // /liberar
+// /liberar: también le quita los grilletes si un guardia lo lleva (si no, el guardia lo seguía llevando a la celda).
+function freeJail(eid) {
+  const cuffs = cuffed(eid);
+  if (cuffs) freeLasso(world, eid, []);
+  return releaseJail(eid, true) || cuffs;
+}
 // Cada segundo: el que cumplió pasa a la lista de los guardias (world.releases; si en RELEASE_WAIT nadie vino, o no hay guardias
 // vivos, sale solo a la calle del portón), y las celdas abiertas se cierran cuando su preso ya salió.
 const RELEASE_WAIT = 60_000;
@@ -2015,6 +2031,23 @@ function commandCtx(eid) {
     world, eid, role: Player.role[eid], arena: ARENA,
     reply: (kind, t) => log(eid, kind, t),
     tell: (to, kind, t) => log(to, kind, t),
+    // Muerte y resurrección, fase 1 (comandos /morir y /pudrir): muere en el acto (sin asesino) y pudre ya lo perecedero
+    // de los montones a ≤ r casillas (los cadáveres incluidos; lo que no se pudre queda en el suelo).
+    slay: (to) => { const events = []; slay(world, to, -1, events); handleEvents(events); },
+    rotNear: (x, y, r) => {
+      const now = Date.now();
+      let n = 0;
+      for (const pile of query(world, [Pile])) {
+        if (Math.max(Math.abs(Position.x[pile] - x), Math.abs(Position.y[pile] - y)) > r) continue;
+        for (const it of Pile.items[pile]) {
+          if (!ITEMS[it.base]?.rotMin) continue;
+          rotting.set(it.id, now - ITEMS[it.base].rotMin * 60_000);
+          n++;
+        }
+      }
+      rotAt = 0; // el próximo tick los pudre
+      return n;
+    },
     emit: handleEvents,
     despawn,
     teleport,
@@ -2145,7 +2178,9 @@ const HANDLERS = {
   // casilla (o de la entidad target, Net.id, que sigue si se mueve) y entonces pasa `then` (una acción de GOTO_THEN, sin
   // dx/dy) a su handler, que valida como siempre. Sin `then`, solo va.
   goto(eid, msg) {
-    if (hasComponent(world, eid, Ghost) || hasComponent(world, eid, Dying)) return; // nadando sí (ir a la orilla); la acción valida lo suyo al llegar
+    if (hasComponent(world, eid, Dying)) return; // nadando sí (ir a la orilla); la acción valida lo suyo al llegar
+    // Un fantasma solo se desplaza o va a volver a la vida (muerte y resurrección, fase 1).
+    if (hasComponent(world, eid, Ghost) && msg.then && msg.then.t !== 'pray') return log(eid, 'warn', 'Eres un fantasma: no puedes tocar nada.');
     const x = Number(msg.x), y = Number(msg.y);
     if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y)) return;
     // reach: el alcance de la acción tal cual (un arco: 1–120); lo que no se ve lo filtran `sight` y el handler.
@@ -2170,6 +2205,19 @@ const HANDLERS = {
     const r = b === undefined ? 'Ya no está.' : startMelee(world, eid, b);
     if (typeof r === 'string') return log(eid, 'warn', r); // persiguiendo, handleEvents (arrive) corta la persecución
     handleEvents(r);
+  },
+
+  // Muerte y resurrección, fase 1: un fantasma junto a un altar (o encima: lo atraviesa) vuelve a la vida, débil (revive).
+  pray(eid, msg) {
+    if (!hasComponent(world, eid, Ghost)) return log(eid, 'warn', 'Estás vivo: el altar devuelve la vida a los fantasmas.');
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0), t = TILES[tileAt(Position.x[eid] + dx, Position.y[eid] + dy)];
+    if (!t?.altar) return log(eid, 'warn', 'Ahí no hay ningún altar.');
+    const events = [];
+    if (!revive(world, eid, true, events)) return;
+    handleEvents([...events, { type: 'revive', a: eid, aName: Look.name[eid], where: t.name, weak: REVIVE_WEAK }]);
+    syncChunks(eid);
+    notePile(eid);
+    db.savePosition(Player.charId[eid], Position.x[eid], Position.y[eid]);
   },
 
   move(eid, msg) {

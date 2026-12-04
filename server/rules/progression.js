@@ -3,7 +3,7 @@
 // - Nivel (1–20): sale de toda la XP ganada por las habilidades. Da PG, salvaciones y puntos de característica.
 // - Dotes (FEATS): se tienen mientras se cumplen sus requisitos (habilidades, características, nivel).
 // - Arquetipos (ARCHETYPES): solo el punto de partida al crear el personaje (orden de la tirada y kit).
-// Datos puros: sin ECS ni red. Ver WORKFLOW-SistemaDePersonajesProgresionYHabilitdades.md.
+// Datos puros: sin ECS ni red. Ver sprints/ROADMAP - SistemaDePersonajesProgresionYHabilitdades.md.
 
 export const SAVES = { fort: 'Fortaleza', ref: 'Reflejos', vol: 'Voluntad' };
 

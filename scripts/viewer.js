@@ -30,7 +30,7 @@ if (given) {
 }
 
 const mw = w.width / ZONE, mh = w.height / ZONE;
-const ctx = { seed: w.seed, macro: w.macro, mw, mh, volcanoes: w.features.volcanoes, town: w.features.town ?? null, ...indexFeatures(w.features) };
+const ctx = { seed: w.seed, macro: w.macro, mw, mh, volcanoes: w.features.volcanoes, town: w.features.town ?? null, hermits: w.features.hermits ?? [], ...indexFeatures(w.features) };
 const chunkAt = (cx, cy) => (given ? null : loadChunk(cx, cy)) ?? generateChunk(ctx, cx, cy);
 
 // Máscara de zonas que cruza un río (muestreando las polilíneas cada 4 m).

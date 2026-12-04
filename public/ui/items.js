@@ -3,8 +3,8 @@
 import { menu, letterFor } from './menu.js';
 import { esc } from './keys.js';
 
-const GROUPS = { moneda: 'Monedas', arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', herramienta: 'Herramientas', mueble: 'Muebles', joya: 'Joyas', comida: 'Comida', carnada: 'Carnada', material: 'Materiales', cadaver: 'Cadáveres' };
-const ORDER = ['moneda', 'arma', 'armadura', 'escudo', 'municion', 'herramienta', 'mueble', 'joya', 'comida', 'carnada', 'material', 'cadaver'];
+const GROUPS = { moneda: 'Monedas', arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', herramienta: 'Herramientas', mueble: 'Muebles', joya: 'Joyas', comida: 'Comida', carnada: 'Carnada', material: 'Materiales', cadaver: 'Cadáveres', restos: 'Restos' };
+const ORDER = ['moneda', 'arma', 'armadura', 'escudo', 'municion', 'herramienta', 'mueble', 'joya', 'comida', 'carnada', 'material', 'cadaver', 'restos'];
 const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña', cuchillo: 'despiezar cadáveres y peces y cortar juncos', cana: 'pescar (p) con carnada',
   martillo: 'construir y desmontar lo construido (c)', serrucho: 'aserrar y tallar madera (recetas de carpintería)', cincel: 'labrar piedra (recetas de mampostería)' };
 const WORK_TOOLS = new Set(['hacha', 'pico', 'cuchillo', 'martillo']); // las que trabajan casillas con c
@@ -49,6 +49,7 @@ export function stats(it) {
   if (it.cat === 'mueble') return ['Mueble: colócalo en una casilla libre con C (colocar); se desmonta con martillo (c)', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'carnada') return ['Carnada para pescar (p): se encuentra inspeccionando (e) o atrapando bichos (chocando contra ellos). No se pudre', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'comida') return ['Comida: se come sola descansando junto a una fogata (z) y te cura más rápido', ...rot, `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.cat === 'restos') return ['Cadáver de una persona: no se despieza. Al pudrirse desaparece; lo que llevaba queda en el suelo', ...rot, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'cadaver') return ['Cadáver: despiézalo con un cuchillo (c hacia él) para sacar carne, piel y hueso', ...rot, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'municion') return [`Munición (${it.ammo}): se dispara con f (desde aquí, con esta)`,
     ...(it.ammoAtk ? [`${it.mw ? 'Acero, obra maestra' : 'Material'}: ${sg(it.ammoAtk)} al ataque`] : []),

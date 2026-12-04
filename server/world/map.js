@@ -2,8 +2,9 @@ import { loadWorld, saveWorld, loadChunk, saveChunk } from '../db.js';
 import { generateWorld, CHUNK, ZONE } from './generate.js';
 import { generateChunk, indexFeatures } from './chunk.js';
 import { TILES } from './tiles.js';
-import { arenaChunk, ARENA_SIZE, ARENA_SPAWN, ARENA_TOWN } from './arena.js';
+import { arenaChunk, ARENA_SIZE, ARENA_SPAWN, ARENA_TOWN, ARENA_HERMIT } from './arena.js';
 import { inTownRect } from './town.js';
+import { inHermitRect } from './hermitage.js';
 
 export { CHUNK };
 // Modo arena (`npm run arena`): mundo fijo de ARENA_SIZE² sin generador ni world_meta.
@@ -11,7 +12,8 @@ export const ARENA = process.env.ARENA === '1';
 
 // Mundo en memoria; se rellena con ensureWorld() al arrancar. Los tiles viven en chunks (getChunk).
 // town = ciudad de arranque ({x, y}: esquina del plano de world/town.js) o null (mundo viejo, generado sin ciudad).
-export const world = { seed: 0, width: 0, height: 0, spawn: { x: 0, y: 0 }, town: null };
+// hermits = ermitas ([{x, y}, …], world/hermitage.js); vacío en un mundo generado antes de la fase 2 de muerte y resurrección.
+export const world = { seed: 0, width: 0, height: 0, spawn: { x: 0, y: 0 }, town: null, hermits: [] };
 
 const CACHE_MAX = 4096; // chunks en memoria (4 KB cada uno ≈ 16 MB)
 const cache = new Map(); // clave numérica -> Uint8Array; el orden del Map sirve de LRU
@@ -27,7 +29,7 @@ for (const [id, t] of Object.entries(TILES)) {
 // Carga el mundo de la DB; si no existe, lo genera con los valores por defecto y lo guarda.
 export function ensureWorld() {
   if (ARENA) {
-    Object.assign(world, { seed: 0, width: ARENA_SIZE, height: ARENA_SIZE, spawn: ARENA_SPAWN, town: ARENA_TOWN });
+    Object.assign(world, { seed: 0, width: ARENA_SIZE, height: ARENA_SIZE, spawn: ARENA_SPAWN, town: ARENA_TOWN, hermits: [ARENA_HERMIT] });
     cache.clear();
     console.log(`Arena ${ARENA_SIZE}x${ARENA_SIZE} m`);
     return;
@@ -39,10 +41,11 @@ export function ensureWorld() {
     w = generateWorld(seed);
     saveWorld(w);
   }
-  Object.assign(world, { seed: w.seed, width: w.width, height: w.height, spawn: w.spawn, town: w.features.town ?? null });
+  Object.assign(world, { seed: w.seed, width: w.width, height: w.height, spawn: w.spawn, town: w.features.town ?? null,
+    hermits: w.features.hermits ?? [] });
   ctx = {
     seed: w.seed, macro: w.macro, mw: w.width / ZONE, mh: w.height / ZONE,
-    volcanoes: w.features.volcanoes, town: world.town, ...indexFeatures(w.features),
+    volcanoes: w.features.volcanoes, town: world.town, hermits: world.hermits, ...indexFeatures(w.features),
   };
   cache.clear();
   console.log(`Mundo ${w.width}x${w.height} m (seed=${w.seed})`);
@@ -105,7 +108,8 @@ export function findBiome(x, y, code) {
 }
 
 // ¿(x, y) es de la ciudad de arranque? (protegida: isMine en systems.js, reparación diaria en game.js)
-export const inTown = (x, y) => inTownRect(world.town, x, y);
+// Lo de la ciudad y las ermitas no es de nadie (isMine, craftCheck, oficios y fauna de systems.js).
+export const inTown = (x, y) => inTownRect(world.town, x, y) || world.hermits.some((h) => inHermitRect(h, x, y));
 
 export const isWalkable = (x, y) => inBounds(x, y) && WALK[tileCode(x, y)] === 1;
 export const isOpaque = (x, y) => !inBounds(x, y) || OPAQUE[tileCode(x, y)] === 1; // fuera del mundo tapa

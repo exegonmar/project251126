@@ -8,7 +8,7 @@
 //   ~ foso   = puente   g hierba   f flores   t roble   { fuente   - banco
 //   # muro de piedra   w muro de madera   . empedrado   , suelo de madera   _ suelo de piedra   + puerta   ! reja
 //   & hogar   E mesa   h silla   R cama   Y horno   Z fragua   T mesa de carpintero   W banco de sierra
-//   Q banco de cantero   U tina de curtido   B carbonera
+//   Q banco de cantero   U tina de curtido   B carbonera   É altar (templo: los fantasmas vuelven a la vida a su lado)
 //   ( puerta de hierro (la de cada celda)   j delante de la puerta de una celda (ahí el guardia deja al preso; la puerta
 //   de esa celda es la casilla de arriba)   y cofre de depósito (armas y herramientas de los presos, se devuelven al salir)
 //   @ aparición   G puesto de un guardia (en la calle del portón)   k celda   x cofre del garito (lo vende el alguacil, 9)   1-5 y 9 puestos de vendedores   6 el bardo (junto al hogar)   a-e el cofre de cada vendedor
@@ -16,7 +16,8 @@
 // De afuera hacia adentro: foso de 2 m (se cruza nadando o por el puente del portón, al sur), un borde de hierba, la
 // muralla y una calle de 2 m antes de los edificios (ninguno toca la muralla ni a otro: calles de 2 m o más). Edificios:
 // herrería (noroeste), carpintería (norte), cantería y curtiembre (noreste); en el centro la plaza (robles, flores,
-// bancos, la fuente y el puesto del buhonero, cruzada por dos caminos); al sur, junto a la calle del portón, la casa de
+// bancos, la fuente y el puesto del buhonero, cruzada por dos caminos) con el templo en su mitad este (muerte y resurrección,
+// fase 1: altar y bancos; los mundos ya generados lo reciben con repairTown, sin regenerar); al sur, junto a la calle del portón, la casa de
 // la guardia (celdas, garito, camas) y la taberna (hogar, mesas, barra, camas).
 const PLAN = [
   '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
@@ -37,13 +38,13 @@ const PLAN = [
   '~~g#................................................#g~~',
   '~~g#................................................#g~~',
   '~~g#..tggfffgggtgggfffggg......gggfffgggtgggfffggt..#g~~',
-  '~~g#..ggggggggggggggE5Egg......ggggggggggggggggggg..#g~~',
-  '~~g#..gggggggggggggggeggg......ggggggggggggggggggg..#g~~',
-  '~~g#..ggg-ggggg-ggggg-ggg......ggg-ggggg-ggggg-ggg..#g~~',
-  '~~g#......................{{{{......................#g~~',
-  '~~g#......................{{{{......................#g~~',
-  '~~g#......................{{{{......................#g~~',
-  '~~g#..ggg-ggggg-ggggg-ggg......ggg-ggggg-ggggg-ggg..#g~~',
+  '~~g#..ggggggggggggggE5Egg......gg#############gggg..#g~~',
+  '~~g#..gggggggggggggggeggg......gg#_____É_____#gggg..#g~~',
+  '~~g#..ggg-ggggg-ggggg-ggg......gg#__hh___hh__#-ggg..#g~~',
+  '~~g#......................{{{{...#__hh___hh__#......#g~~',
+  '~~g#......................{{{{...#__hh___hh__#......#g~~',
+  '~~g#......................{{{{...#___________#......#g~~',
+  '~~g#..ggg-ggggg-ggggg-ggg......gg######+######-ggg..#g~~',
   '~~g#..ggggggggggggggggggg......ggggggggggggggggggg..#g~~',
   '~~g#..ggggggggggggggggggg......ggggggggggggggggggg..#g~~',
   '~~g#..tggfffgggtgggfffggg......gggfffgggtgggfffggt..#g~~',
@@ -70,7 +71,7 @@ const PLAN = [
 const LEGEND = {
   '~': '~', '=': '=', g: 'g', f: 'f', t: 't', '{': '{', '-': '-',
   '(': '(', '#': 'M', w: 'V', '.': ':', ',': 'P', _: 'S', '+': 'D', '!': '!', '&': '&',
-  E: 'E', h: 'h', R: 'R', Y: 'Y', Z: 'Z', T: 'T', W: 'W', Q: 'Q', U: 'U', B: 'B',
+  E: 'E', h: 'h', R: 'R', Y: 'Y', Z: 'Z', T: 'T', W: 'W', Q: 'Q', U: 'U', B: 'B', É: '|',
 };
 // Marca → [tile, nombre del punto].
 const MARKS = {

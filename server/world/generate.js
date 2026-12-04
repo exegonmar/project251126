@@ -4,6 +4,7 @@
 import { hash2, fbm, valueNoise } from './noise.js';
 import { shortestPath, neighbors } from './path.js';
 import { TOWN_W, TOWN_H, townSpots } from './town.js';
+import { HERMIT_W, HERMIT_H } from './hermitage.js';
 
 export const CHUNK = 64;  // lado de un chunk en tiles
 export const ZONE = 16;    // zona: lado de una celda macro en tiles
@@ -15,10 +16,13 @@ export const DEFAULTS = {
   ocean: 35, mountains: 8, lakes: 0.5, rivers: 0.2,           // % de la superficie total
   forest: 33, grassland: 27, desert: 20, cold: 13, swamp: 7,  // % de la tierra (se normalizan)
   volcanoes: 2,
+  hermits: 6,                                                 // ermitas por cada size×size de los valores por defecto
 };
 
 const FEATURES = 6;  // cantidad aproximada de rasgos de ruido a lo ancho del mundo
 const MAX_LAKES = 5;
+const HERMIT_GAP = 3000; // m entre ermitas y de cada una a la ciudad
+const HERMIT_RING = 2;   // zonas de tierra alrededor (el warp de chunk.js mueve los bordes hasta 16 m)
 
 // Biomas macro: se guardan como el código del carácter.
 export const B = Object.fromEntries(Object.entries({
@@ -124,12 +128,13 @@ export function generateWorld(seed, opts = {}) {
   const cell = findSpawnCell(bio, walk, flow, mw, mh);
   const town = placeTown(bio, walk, flow, mw, mh, cell);
   const spawn = town ? townSpots(town, 'aparicion')[0] : cell; // se aparece dentro del portón de la ciudad
+  const hermits = placeHermits(bio, walk, flow, mw, mh, town, seed, Math.round(p.hermits * width * height / DEFAULTS.size ** 2));
 
   return {
     seed, width, height,
     params: { ...p, width, height },
     macro: bio,
-    features: { rivers, fords, volcanoes, town },
+    features: { rivers, fords, volcanoes, town, hermits },
     spawn,
   };
 }
@@ -380,4 +385,30 @@ function placeTown(bio, walk, flow, mw, mh, cell) {
     }
   }
   return best;
+}
+
+// Ermitas (world/hermitage.js): hasta `count` en zonas de tierra de la región principal, sin río y con HERMIT_RING zonas de
+// tierra alrededor, al menos HERMIT_GAP entre sí y de la ciudad. Orden pseudoaleatorio por la semilla: quedan repartidas en
+// cualquier bioma de tierra. Devuelve [{x, y}, …] (esquina del plano, en metros).
+function placeHermits(bio, walk, flow, mw, mh, town, seed, count) {
+  if (count <= 0) return [];
+  const { region, main } = labelRegions(walk, mw, mh);
+  const ok = (i) => region[i] === main && !flow[i] && isLand(bio[i]);
+  const R = HERMIT_RING, cand = [];
+  for (let zy = R; zy < mh - R; zy++) {
+    for (let zx = R; zx < mw - R; zx++) {
+      let fits = true;
+      for (let y = zy - R; fits && y <= zy + R; y++) for (let x = zx - R; fits && x <= zx + R; x++) fits = ok(y * mw + x);
+      if (fits) cand.push([zx, zy, hash2(zx, zy, seed + 7000)]);
+    }
+  }
+  cand.sort((a, b) => a[2] - b[2]);
+  const out = [], far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) >= HERMIT_GAP;
+  const center = town && { x: town.x + TOWN_W / 2, y: town.y + TOWN_H / 2 };
+  for (const [zx, zy] of cand) {
+    if (out.length >= count) break;
+    const h = { x: zx * ZONE + ((ZONE - HERMIT_W) >> 1), y: zy * ZONE + ((ZONE - HERMIT_H) >> 1) };
+    if ((!center || far(h, center)) && out.every((o) => far(h, o))) out.push(h);
+  }
+  return out;
 }

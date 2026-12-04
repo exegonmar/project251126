@@ -1,19 +1,23 @@
 // Arena de pruebas (`npm run arena`): círculo de piedra (chunk 0,0) con obstáculos para probar
 // combate, FOV, persecución, oficios (árboles, rocas, montaña) y pesca: un río que la cruza con dos vados, mar con playa
 // al sur, estanque, hierba, barro y un charco de lava junto a la montaña. Al este, la ciudad de arranque (world/town.js),
-// unida al círculo por un pasillo que llega a su portón. Función pura (mismo resultado siempre), como chunk.js.
+// unida al círculo por un pasillo que llega a su portón, y una ermita (world/hermitage.js) dentro del círculo. Función pura (mismo resultado siempre), como chunk.js.
 import { CHUNK } from './generate.js';
 import { townTile } from './town.js';
+import { hermitTile } from './hermitage.js';
 
 export const ARENA_SIZE = 2 * CHUNK;         // 128×128 m (múltiplo de CHUNK); lo que no es círculo, pasillo ni ciudad es muro
 const C = CHUNK / 2;                         // centro del círculo
 const R = 28;                                // radio del círculo de piedra
 export const ARENA_SPAWN = { x: C, y: C };
 export const ARENA_TOWN = { x: 70, y: 4 };   // ciudad 56×47: x 70–125, y 4–50; puente del portón en x 96–99, y 49–50
+export const ARENA_HERMIT = { x: 36, y: 34 }; // ermita 7×5 (world/hermitage.js) al sureste del centro: x 36–42, y 34–38
 
 function tileAt(x, y) {
   const town = townTile(ARENA_TOWN, x, y);
   if (town) return town;
+  const hermit = hermitTile(ARENA_HERMIT, x, y);
+  if (hermit) return hermit;
   if (x >= 50 && x <= 99 && y >= 51 && y <= 53) return 'S';         // pasillo del círculo al puente de la ciudad
   const dx = x - C, dy = y - C, d = Math.hypot(dx, dy);
   if (d > R) return 'M';                                              // muro exterior

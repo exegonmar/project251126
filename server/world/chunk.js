@@ -3,6 +3,7 @@
 import { hash2, fbm } from './noise.js';
 import { B, CHUNK, ZONE, isPeak } from './generate.js';
 import { townTile, TOWN_W, TOWN_H } from './town.js';
+import { hermitTile, HERMIT_W, HERMIT_H } from './hermitage.js';
 
 const GORGE = 3; // metros de paso a cada lado de un río que cruza montañas
 const WARP = 32; // amplitud del domain warp de los bordes entre biomas (m)
@@ -81,7 +82,8 @@ export function indexFeatures({ rivers, fords }) {
   return { segs, fords: fordIdx };
 }
 
-// ctx = { seed, macro, mw, mh, segs, fords, volcanoes, town } (ver map.js). La ciudad (world/town.js) pisa todo lo demás.
+// ctx = { seed, macro, mw, mh, segs, fords, volcanoes, town, hermits } (ver map.js). La ciudad (world/town.js) y las ermitas
+// (world/hermitage.js) pisan todo lo demás.
 export function generateChunk(ctx, cx, cy) {
   const { seed, macro, mw, mh, volcanoes } = ctx;
   const segs = ctx.segs.get(key(cx, cy)) ?? [];
@@ -94,6 +96,7 @@ export function generateChunk(ctx, cx, cy) {
   }
   const t0 = ctx.town;
   const town = t0 && t0.x < x0 + CHUNK && t0.x + TOWN_W > x0 && t0.y < y0 + CHUNK && t0.y + TOWN_H > y0 ? t0 : null;
+  const hermits = (ctx.hermits ?? []).filter((h) => h.x < x0 + CHUNK && h.x + HERMIT_W > x0 && h.y < y0 + CHUNK && h.y + HERMIT_H > y0);
 
   const out = new Uint8Array(CHUNK * CHUNK);
   for (let ly = 0; ly < CHUNK; ly++) {
@@ -130,6 +133,7 @@ export function generateChunk(ctx, cx, cy) {
       if (t === 'm' || t === 'K') t = vein(t, x, y, seed);
       if (vols.some(([vx, vy, r]) => (px - vx) ** 2 + (py - vy) ** 2 <= r * r)) t = 'L';
       if (town) t = townTile(town, x, y) ?? t;
+      for (const h of hermits) t = hermitTile(h, x, y) ?? t;
       out[ly * CHUNK + lx] = t.charCodeAt(0);
     }
   }

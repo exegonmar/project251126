@@ -15,6 +15,7 @@
 //   sight       true = hay que verlo desde donde te paras (disparar, arrojar): el servidor busca una casilla con línea libre
 //   reachOf(c)  en vez de reach, si depende de la casilla
 //   memory      true = también en una casilla que solo recuerdas (las demás piden verla ahora)
+//   ghost       true = también se ofrece a un fantasma (muerte y resurrección, fase 1: solo desplazarse y volver a la vida)
 //   group       grupo propio en el menú (si no: "Al alcance", "A n m: vas y…" o "Desde aquí", según la distancia)
 //   run(c, go)  hace la acción. go(msg, reach?) manda `msg` ({t, …} sin dx/dy): ya, con la dirección, si estás a `reach`; si no,
 //               como `goto` (el servidor va y la hace al llegar). Lo que pide elegir algo (la comida, qué recoger) se elige
@@ -35,8 +36,14 @@ const lassoOf = (c) => items(c).find((i) => c.catalog[i.base]?.lasso);
 const throwMax = (c) => Math.max(1, ...items(c).map((i) => c.catalog[i.base]?.throwTiles ?? 1));
 
 export const TILE_ACTIONS = [
+  // Muerte y resurrección, fase 1: un fantasma junto al altar (o encima: lo atraviesa) vuelve a la vida.
   {
-    name: (c) => `recoger (${c.pile.items.length === 1 ? c.catalog[c.pile.items[0].base].name : `${c.pile.items.length} cosas`})`,
+    name: () => 'volver a la vida (desnudo y débil: −2 a Fue, Des y Con por unos días, la mitad de los PG, fatigado)',
+    when: (c) => c.t.altar && c.self?.sheet?.ghost, reach: [0, 1], ghost: true, run: (c, go) => go({ t: 'pray' }),
+  },
+  {
+    name: (c) => (c.pile.items.some((i) => c.catalog[i.base]?.cat === 'restos') ? `registrar el cadáver (${c.pile.items.length - 1} cosas)`
+      : `recoger (${c.pile.items.length === 1 ? c.catalog[c.pile.items[0].base].name : `${c.pile.items.length} cosas`})`),
     when: (c) => c.pile, reach: [0, 1],
     run: (c, go) => (c.pile.items.length === 1 ? go({ t: 'pickup', ids: [c.pile.items[0].id] })
       : c.ui.open(pickupMenu(c.ui, () => c.pile.items, 0, 0, (ids) => go({ t: 'pickup', ids })))),
@@ -136,7 +143,7 @@ export const TILE_ACTIONS = [
   // Desplazarse también es una acción: ir hasta la casilla (o al lado, si no se pisa o hay alguien; a alguien, siguiéndolo).
   {
     name: (c) => `${c.who ? `ir hasta ${c.who.name}` : 'ir hasta aquí'} (${c.d} m)`, when: (c) => c.d > 0, memory: true, follow: true,
-    reachOf: (c) => (c.who || !c.t.walkable ? [1, 1] : [0, 0]), group: 'Moverte', run: (c, go) => go(null),
+    reachOf: (c) => (c.who || !c.t.walkable ? [1, 1] : [0, 0]), group: 'Moverte', ghost: true, run: (c, go) => go(null),
   },
 ];
 
@@ -186,7 +193,7 @@ export const petRows = (c, send, me) => actionRows(PET_ACTIONS, c, send, me);
 function actionRows(table, c, send, me) {
   const out = [];
   for (const a of table) {
-    if ((!c.seen && !a.memory) || (a.when && !a.when(c))) continue;
+    if ((!c.seen && !a.memory) || (a.when && !a.when(c)) || (c.self?.sheet?.ghost && !a.ghost)) continue;
     const reach = a.reachOf?.(c) ?? a.reach, follow = a.follow && c.who;
     // r: otro alcance para esta vez (arrojar: el del objeto elegido). Al alcance manda la acción ya (con dx/dy y la casilla
     // x/y, que usan disparar y arrojar); si no, goto.

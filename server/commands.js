@@ -8,7 +8,7 @@
 //   emit(events), despawn(eid), giveItem(base, eid), teleport(eid, x, y), findPlayer(nombre), kick(eid, motivo),
 //   mute(eid, ms), setRole(personaje o usuario, rol), ban(personaje o usuario, ms | -1 | 0, motivo), account(personaje o usuario), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
 //   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown(), townDay(), jail(eid, ms), freeJail(eid), wantFor(eid, crimen|null),
-//   auxilio() }
+//   auxilio(), slay(eid), rotNear(x, y, r) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player, Look } from './ecs/components.js';
 import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setTame, setTricks, isMine, setNick, label } from './ecs/systems.js';
@@ -243,6 +243,25 @@ export const COMMANDS = {
       notify(ctx, `${nameOf(ctx.eid)} te devuelve a la vida.`);
     },
   },
+  // Muerte y resurrección, fase 1: morir sin pelear (cadáver, fantasma, altar) y pudrir ya los cadáveres de alrededor.
+  morir: {
+    role: 'mod', target: true, args: '', help: 'muere en el acto (deja su cadáver y queda como fantasma)',
+    run: (ctx) => {
+      if (hasComponent(ctx.world, ctx.target, Ghost)) return ctx.reply('warn', 'Ya es un fantasma.');
+      ctx.slay(ctx.target);
+      if (!isSelf(ctx)) ctx.reply('sys', `${nameOf(ctx.target)} muere.`);
+      notify(ctx, `${nameOf(ctx.eid)} te mata con un comando.`);
+    },
+  },
+  pudrir: {
+    role: 'mod', args: '[radio]', help: 'pudre ya lo perecedero de los montones cercanos (cadáveres incluidos; por defecto a 5 casillas)',
+    run: (ctx, [r]) => {
+      const radius = int(r, 5, 0, 30);
+      if (radius === null) return ctx.reply('warn', 'Uso: /pudrir [radio 0-30].');
+      const n = ctx.rotNear(Position.x[ctx.eid], Position.y[ctx.eid], radius);
+      ctx.reply('sys', n ? `Se pudren ${n} cosas en ${radius} casillas (en unos segundos).` : 'No hay nada perecedero cerca.');
+    },
+  },
   fatiga: {
     role: 'mod', target: true, args: '<0-100>', help: 'fija el agotamiento (50 fatigado, 90 exhausto)',
     run: (ctx, [v]) => {
@@ -411,6 +430,22 @@ export const COMMANDS = {
       ctx.reply('sys', `${nameOf(ctx.target)} está en la ciudad.`);
     },
   },
+  // Muerte y resurrección, fase 2: ermitas (world/hermitage.js).
+  ermita: {
+    role: 'admin', target: true, args: '[n]', help: 'lleva delante de la puerta de la ermita n (1, 2…; sin número, la más cercana) y lista cuántas hay',
+    run: (ctx, [n]) => {
+      const hs = gameMap.hermits;
+      if (!hs.length) return ctx.reply('warn', 'Este mundo no tiene ermitas: corre npm run generate.');
+      const px = Position.x[ctx.target], py = Position.y[ctx.target];
+      const dist = (h) => Math.hypot(h.x + 3 - px, h.y + 2 - py);
+      const k = n === undefined ? hs.indexOf(hs.reduce((a, b) => (dist(b) < dist(a) ? b : a))) : Math.trunc(Number(n)) - 1;
+      if (!(k >= 0 && k < hs.length)) return ctx.reply('warn', `Hay ${hs.length} ermitas: /ermita 1 a /ermita ${hs.length}.`);
+      const h = hs[k];
+      ctx.teleport(ctx.target, h.x + 3, h.y + 5); // la casilla de afuera de la puerta (plano 7×5, puerta abajo al medio)
+      const b = biomeAt(h.x + 3, h.y + 5);
+      ctx.reply('sys', `${nameOf(ctx.target)} está en la ermita ${k + 1} de ${hs.length} (${h.x + 3}, ${h.y + 5}, ${b === null ? 'arena' : BIOME_NAMES[b] ?? '?'}).`);
+    },
+  },
   // Ciudad, fase 4: guardia y justicia.
   auxilio: {
     role: 'jugador', args: '', help: 'pide auxilio a la guardia (igual que la tecla a): si alguien te robó o te atacó hace poco en la ciudad, lo buscan',
@@ -500,10 +535,10 @@ export const COMMANDS = {
     },
   },
   reparar_ciudad: {
-    role: 'admin', args: '', help: 'repara ya la ciudad (lo que hace sola cada día de juego): lo dañado y lo demolido',
+    role: 'admin', args: '', help: 'repara ya la ciudad y las ermitas (lo que hacen solas cada día de juego): lo dañado y lo demolido',
     run: (ctx) => {
-      if (!gameMap.town) return ctx.reply('warn', 'Este mundo no tiene ciudad.');
-      ctx.reply('sys', `Ciudad reparada: ${ctx.repairTown()} casillas.`);
+      if (!gameMap.town && !gameMap.hermits.length) return ctx.reply('warn', 'Este mundo no tiene ciudad.');
+      ctx.reply('sys', `Ciudad y ermitas reparadas: ${ctx.repairTown()} casillas.`);
     },
   },
   hambre: {

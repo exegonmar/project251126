@@ -1,6 +1,6 @@
 import { DAY_MS } from './time.js';
 // Carga (D&D 3.5, por Fuerza) y agotamiento (stats.fatigue 0–100). Datos y funciones puras.
-// Ver WORKFLOW -  Sistema de Profesiones y Supervivencia.md (§7–9) y el README ("Carga y agotamiento").
+// Ver sprints/ROADMAP -  Sistema de Profesiones y Supervivencia.md (§7–9) y el README ("Carga y agotamiento").
 
 // Carga pesada máxima (lb) para Fue 1–29 (Manual del Jugador 3.5); por encima, ×4 cada +10.
 const HEAVY_LOAD = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 115, 130, 150, 175, 200, 230, 260, 300, 350,

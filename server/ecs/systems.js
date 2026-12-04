@@ -26,7 +26,7 @@ import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAI
 import { computeFov, line } from '../../public/fov.js';
 import { ITEMS, equipped, itemName, bestTool, weightOf, matches, needName } from '../rules/items.js';
 import { BUTCHER, CORPSE_FOOD, butcherYields } from '../rules/hunting.js';
-import { loadOf, FATIGUE, fatigueState, conFactor, FATIGUE_PENALTY } from '../rules/load.js';
+import { loadOf, FATIGUE, FATIGUED, fatigueState, conFactor, FATIGUE_PENALTY } from '../rules/load.js';
 import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
 import { SNEAK_RANGE, STUDY_ROUNDS, WINDED_ROUNDS, RUN_XP, SKILLS } from '../rules/progression.js';
@@ -219,9 +219,12 @@ export function setNick(world, c, nick) {
 // ---------- Montones de objetos en el suelo ----------
 export function updatePileLook(world, eid) {
   const items = Pile.items[eid], last = items[items.length - 1], top = ITEMS[last.base];
-  Look.glyph[eid] = top.glyph;
-  Look.color[eid] = items.length > 1 ? '#fff' : top.color; // blanco = varios objetos
-  Look.name[eid] = items.length > 1 ? `${items.length} objetos` : itemName(last.base, last.qty);
+  // Muerte y resurrección, fase 1: con un cadáver de persona, el montón se ve como el cadáver (con lo que llevaba encima).
+  const body = items.find((i) => ITEMS[i.base].cat === 'restos');
+  Look.glyph[eid] = body ? ITEMS[body.base].glyph : top.glyph;
+  Look.color[eid] = body ? ITEMS[body.base].color : items.length > 1 ? '#fff' : top.color; // blanco = varios objetos
+  Look.name[eid] = body ? `${ITEMS[body.base].name}${items.length > 1 ? ` (y ${items.length - 1} objetos)` : ''}`
+    : items.length > 1 ? `${items.length} objetos` : itemName(last.base, last.qty);
   world.dirty.add(eid);
 }
 
@@ -394,7 +397,7 @@ function makeGhost(world, eid, ev) {
 
 // killer = eid del que dio el golpe final o -1 (se desangró); skill = habilidad con la que lo dio (recibe la
 // XP por la víctima, según su VD o su nivel).
-function kill(world, b, killer, events, skill) {
+export function kill(world, b, killer, events, skill) {
   const creature = hasComponent(world, b, Creature);
   const ev = { type: 'death', a: killer, b, aName: killer >= 0 ? label(world, killer) : null, bName: label(world, b), creature };
   events.push(ev);
@@ -660,7 +663,7 @@ export function canEnter(world, eid, x, y) {
   if (fish && hasTrait(fish, 'acuatico')) return fish.waters.includes(tileAt(x, y)); // peces: solo su agua
   if (isWalkable(x, y)) return true;
   if (townFolk(world, eid) && TILES[tileAt(x, y)]?.door) return true; // la gente de la ciudad (y el perro del cazador) abre puertas (tryStep)
-  if (hasComponent(world, eid, Ghost)) return false;
+  if (hasComponent(world, eid, Ghost)) return inBounds(x, y); // muerte y resurrección, fase 1: incorpóreo, atraviesa todo (muros, puertas, agua)
   const t = tileAt(x, y), c = traitsOf(world, eid);
   if (WATER[t] !== undefined) return c ? hasTrait(c, 'nadar') : isPlayer(world, eid);
   if (TREES.has(t)) return c ? hasTrait(c, 'trepar') : isPlayer(world, eid);
@@ -1084,6 +1087,7 @@ export function stopTravel(world, eid, events, reason) {
 // ¿Puede pisar (x, y) yendo solo? Solo lo transitable (no se mete en el agua honda ni trepa árboles sin querer) y libre,
 // salvo una mascota propia (tryStep cambia de lugar) o una puerta cerrada (tryStep la abre al chocar).
 function travelPassable(world, eid, x, y) {
+  if (hasComponent(world, eid, Ghost)) return inBounds(x, y); // el fantasma va en línea recta: atraviesa todo y a todos
   const who = hasComponent(world, eid, Mounted) ? Mounted.mount[eid] : eid;
   const t = TILES[tileAt(x, y)];
   if (!(t?.door && !t.walkable) && !(isWalkable(x, y) && canEnter(world, who, x, y))) return false;
@@ -1741,12 +1745,17 @@ export function freeLasso(world, b, events, why = '') {
 }
 
 // Arrastrar al enlazado t un paso hacia (nx, ny), adonde va su dueño a: d20 + presa de a contra d20 + presa de t. Entrena Cuerpo a
-// cuerpo y cansa. true si lo arrastró (a puede avanzar).
+// cuerpo y cansa. true si lo arrastró (a puede avanzar). El paso de t sigue el camino (A*) hasta quedar al lado de a: rodea
+// muebles y paredes y pasa por la puerta que a abrió (en línea recta se trababa entre una silla y una puerta).
+const DRAG_NODES = 400;
 function drag(world, a, t, nx, ny, now, events) {
   const hold = grappleBonus(world, a) + (Lassoed.grip[t] ?? 0); // el lazo de cuero agarra mejor
   const mine = dnd.d20() + hold, theirs = dnd.d20() + grappleBonus(world, t), ok = mine >= theirs;
-  const tx = Position.x[t] + Math.sign(nx - Position.x[t]), ty = Position.y[t] + Math.sign(ny - Position.y[t]);
-  const free = !isOccupied(world, tx, ty) && canEnter(world, t, tx, ty);
+  const pass = (x, y) => (x !== nx || y !== ny) && !isOccupied(world, x, y) && canEnter(world, t, x, y); // (nx, ny): adonde va a
+  const [sx, sy] = findPath({ x: Position.x[t], y: Position.y[t] }, { x: Position.x[a], y: Position.y[a] }, [1, 1], pass, DRAG_NODES)?.[0]
+    ?? [Math.sign(nx - Position.x[t]), Math.sign(ny - Position.y[t])];
+  const tx = Position.x[t] + sx, ty = Position.y[t] + sy;
+  const free = (sx || sy) && pass(tx, ty);
   if (isPlayer(world, a)) trainSkill(world, a, 'cuerpo_a_cuerpo', dnd.rollXp(theirs - hold, ok), events); // lo que necesitaba el d20
   tire(world, a, FATIGUE.drag, events);
   if (!ok || !free) {
@@ -2317,16 +2326,26 @@ export function heal(world, eid) {
   world.dirtySelf.add(eid);
 }
 
-// Fantasma → vivo en una casilla libre cercana, con PG completos.
-export function revive(world, eid) {
+// Fantasma → vivo en una casilla libre cercana (el fantasma atraviesa muros: puede estar dentro de uno), con PG completos.
+// weak (muerte y resurrección, fase 1: volver a la vida en un altar): con REVIVE_WEAK de Fue/Des/Con perdido (temporal, se
+// recupera como el veneno; nunca baja de 1), la mitad de los PG y fatigado. `/revivir` de un mod, sin castigo.
+export const REVIVE_WEAK = 2;
+export function revive(world, eid, weak = false, events = []) {
   if (!hasComponent(world, eid, Ghost)) return false;
-  const pos = isOccupied(world, Position.x[eid], Position.y[eid]) ? freeTileNear(world, Position.x[eid], Position.y[eid]) : null;
+  const x = Position.x[eid], y = Position.y[eid];
+  const pos = isOccupied(world, x, y) || !isWalkable(x, y) ? freeTileNear(world, x, y) : null;
   if (pos) [Position.x[eid], Position.y[eid]] = [pos.x, pos.y];
   removeComponent(world, eid, Ghost);
   addComponent(world, eid, Collider);
   occupy(world, eid);
-  Actor.stats[eid].ghost = false;
+  const s = Actor.stats[eid];
+  s.ghost = false;
   heal(world, eid);
+  if (weak) {
+    for (const ab of ['fue', 'des', 'con']) dnd.damageAbility(s, ab, Math.min(REVIVE_WEAK, dnd.eff(s, ab) - 1));
+    s.hp = Math.max(1, Math.ceil(dnd.hpMax(s) / 2));
+    setFatigue(world, eid, Math.max(s.fatigue ?? 0, FATIGUED), events);
+  }
   updateVision(world, eid);
   return true;
 }
@@ -3471,7 +3490,7 @@ function craftCheck(world, eid, r, x, y) {
   if (r.fire && !nearFire(px, py)) return `Necesitas una fogata encendida a ${REST_R} casillas o menos para ${r.name.toLowerCase()}.`;
   if (r.station && !stationNear(px, py, r.station)) return `Necesitas estar junto a: ${r.station.map((id) => TILES[id].name).join(' o ')}.`;
   if (r.place) {
-    if (inTown(x, y)) return 'Dentro de la ciudad no se construye.';
+    if (inTown(x, y)) return 'Dentro de la ciudad o de una ermita no se construye.';
     const t = tileAt(x, y);
     const ok = r.on ? r.on.includes(t) && !isOccupied(world, x, y)
       : (isWalkable(x, y) || t === 'e') && !isOccupied(world, x, y) && pileAt(world, x, y) === undefined;

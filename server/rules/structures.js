@@ -1,5 +1,5 @@
 // Integridad y demolición de lo construido (hoja de ruta de estructuras; diseño en
-// "Documento de diseno - # Sistema de Integridad y Destrucción de.md"). Datos puros: sin ECS ni red.
+// "sprints/ROADMAP - Sistema de Integridad y Destrucción de.md"). Datos puros: sin ECS ni red.
 //
 // Lo construido por otro no se desmonta: se demuele por ciclos (tecla c, habilidad Demolición). Cada ciclo es una tirada
 // d20 + Demolición (+ bono de la herramienta) contra la CD del material; si sale, resta integridad según herramienta ×

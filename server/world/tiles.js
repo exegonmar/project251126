@@ -139,5 +139,8 @@ export const TILES = {
   '=': { name: 'puente',             glyph: '=', color: '#a73', walkable: true, art: 'un' },
   '{': { name: 'fuente',             glyph: '{', color: '#5af', walkable: false, anim: ['#5af', '#7cf', '#5af', '#39e'] },
   '-': { name: 'banco',              glyph: '-', color: '#a73', walkable: true, art: 'un' },
+  // Muerte y resurrección, fase 1: el altar del templo (y de las ermitas, fase 2). Un fantasma a su lado vuelve a la vida
+  // (handler `pray` de game.js). No se desmonta ni se demuele.
+  '|': { name: 'altar',              glyph: 'É', color: '#fd6', walkable: false, altar: true, art: 'un' },
   $: { name: 'comedero',            glyph: 'u', color: '#9c4', walkable: false, chest: true, feeder: true, art: 'un', work: BUILT('carpintero', 'tabla', 2, 'madera') },
 };
