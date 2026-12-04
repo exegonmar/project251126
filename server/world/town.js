@@ -11,7 +11,7 @@
 //   Q banco de cantero   U tina de curtido   B carbonera   É altar (templo: los fantasmas vuelven a la vida a su lado)
 //   ( puerta de hierro (la de cada celda)   j delante de la puerta de una celda (ahí el guardia deja al preso; la puerta
 //   de esa celda es la casilla de arriba)   y cofre de depósito (armas y herramientas de los presos, se devuelven al salir)
-//   @ aparición   G puesto de un guardia (en la calle del portón)   k celda   x cofre del garito (lo vende el alguacil, 9)   1-5 y 9 puestos de vendedores   6 el bardo (junto al hogar)   a-e el cofre de cada vendedor
+//   @ aparición   G puesto de un guardia (en la calle del portón)   k celda   x cofre del garito (lo vende el alguacil, 9)   1-5 y 9 puestos de vendedores   6 el bardo (junto al hogar)   7 el sacerdote (junto al altar)   n los barriles del tabernero (cerveza, hidromiel)   a-e el cofre de cada vendedor
 //   (vende lo que hay en él: fase 3, rules/shops.js)   m silla y r cama de la taberna (ahí comen y duermen los vendedores)
 // De afuera hacia adentro: foso de 2 m (se cruza nadando o por el puente del portón, al sur), un borde de hierba, la
 // muralla y una calle de 2 m antes de los edificios (ninguno toca la muralla ni a otro: calles de 2 m o más). Edificios:
@@ -39,7 +39,7 @@ const PLAN = [
   '~~g#................................................#g~~',
   '~~g#..tggfffgggtgggfffggg......gggfffgggtgggfffggt..#g~~',
   '~~g#..ggggggggggggggE5Egg......gg#############gggg..#g~~',
-  '~~g#..gggggggggggggggeggg......gg#_____É_____#gggg..#g~~',
+  '~~g#..gggggggggggggggeggg......gg#____7É_____#gggg..#g~~',
   '~~g#..ggg-ggggg-ggggg-ggg......gg#__hh___hh__#-ggg..#g~~',
   '~~g#......................{{{{...#__hh___hh__#......#g~~',
   '~~g#......................{{{{...#__hh___hh__#......#g~~',
@@ -56,7 +56,7 @@ const PLAN = [
   '~~g#..#kkk#kkk#______#............+,,,,,,,,,,,,,,#..#g~~',
   '~~g#..#!(!#!(!#______+............#,mEm,,mEm,,,6&#..#g~~',
   '~~g#..#_j___j________#..G..@....G.#,,,,,,,,,,,,,,#..#g~~',
-  '~~g#..#_________E9E__#............#EEE1a,,,,,,,,,#..#g~~',
+  '~~g#..#_________E9E__#............#EEE1a,nn,,,,,,#..#g~~',
   '~~g#..#__________x___#............#wwwww+wwwwwwww#..#g~~',
   '~~g#..#R_R_R________y#............#r,r,r,r,r,r,r,#..#g~~',
   '~~g#..#______________#............#,,,,,,,,,,,,,,#..#g~~',
@@ -79,6 +79,8 @@ const MARKS = {
   a: ['X', 'cofre_tabernero'], b: ['X', 'cofre_herrero'], c: ['X', 'cofre_carpintero'], d: ['X', 'cofre_curtidor'], e: ['X', 'cofre_buhonero'],
   m: ['h', 'silla_taberna'], r: ['R', 'cama_taberna'], // vida de los NPC, fase 1: donde comen y duermen los vendedores
   6: ['P', 'bardo'], // vida de los NPC, fase 6: junto al hogar de la taberna
+  n: ['}', 'barril_taberna'], // supervivencia, fase 7: los barriles del tabernero (el primero cerveza, el segundo hidromiel)
+  7: ['S', 'sacerdote'], // supervivencia, fase 2: junto al altar del templo (solo punto: el tile no cambia, no hace falta regenerar)
   1: ['P', 'tabernero'], 2: ['S', 'herrero'], 3: ['P', 'carpintero'], 4: ['S', 'curtidor'], 5: [':', 'buhonero'], 9: ['S', 'alguacil'],
 };
 

@@ -40,6 +40,13 @@ export const STYLES = {
   // Mascotas (fase 1): domesticar y manejar animales (Trato con animales).
   jinete: { name: 'jinete', skills: { montar: 2, trato_con_animales: 0.5 },
     titles: ['Jinete novato', 'Jinete', 'Caballista', 'Señor de los caballos', 'Centauro'] },
+  granjero: { name: 'granjero', skills: { agricultura: 2, supervivencia: 0.5, trato_con_animales: 0.5 },
+    titles: ['Labriego', 'Granjero', 'Hortelano', 'Maestro granjero', 'Señor de las cosechas'] },
+  // Supervivencia y agricultura, fase 7: cocinar y fermentar.
+  cocinero: { name: 'cocinero', skills: { cocina: 2, supervivencia: 0.5 },
+    titles: ['Pinche', 'Cocinero', 'Cocinero de fogón', 'Maestro cocinero', 'Señor de los banquetes'] },
+  cervecero: { name: 'cervecero', skills: { cerveceria: 2, agricultura: 0.5 },
+    titles: ['Aprendiz de cervecero', 'Cervecero', 'Maestro de barricas', 'Maestro cervecero', 'Señor del hidromiel'] },
   pastor: { name: 'pastor', skills: { trato_con_animales: 2, supervivencia: 0.5 },
     titles: ['Pastorcillo', 'Pastor', 'Domador', 'Señor de las bestias', 'Voz de la manada'] },
   carpintero: { name: 'carpintero', skills: { carpintero: 2, lenador: 0.5 },

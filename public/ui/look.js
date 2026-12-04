@@ -27,6 +27,7 @@ function entText(p, catalog) {
   if (p.mood) st.unshift(MOODS[p.mood] ?? p.mood);
   if (p.owner) st.unshift(`mascota de ${p.owner}`); // domesticada (mascotas)
   if (p.hungry) st.push('con hambre');
+  if (p.drunk) st.push(p.drunk >= 2 ? 'mareado' : 'ebrio'); // cerveza (supervivencia, fase 5)
   // Mascotas, fase 4: sexo, cría, equipo y jinete.
   if (p.sex) st.push(p.sex === 'h' ? 'hembra' : 'macho');
   if (p.young) st.push('cría');
@@ -48,6 +49,7 @@ function tileText(t, dmg = 0) {
   const out = [dmg ? `${t.name} (${DAMAGE[dmg]}; /estado para ver cuánto)` : t.name];
   if (t.work) out.push(`se puede ${t.work.verb}${t.work.tool ? ` con ${t.work.tool}` : ' (c)'}`);
   if (t.fish) out.push('se pesca (p)');
+  if (t.drink) out.push('agua dulce: se bebe (Enter)');
   if (!t.walkable) out.push('no se pisa');
   return out.join(', ');
 }
@@ -68,6 +70,8 @@ export function lookView(ctx) {
     if (!ctx.known(x, y)) return 'no conoces ese lugar';
     const t = ctx.tile(x, y);
     const parts = [t ? tileText(t, ctx.seen(x, y) ? ctx.damage?.(x, y) : 0) : '¿?'];
+    const crop = ctx.crop?.(x, y); // agricultura: lo sembrado en el surco
+    if (crop) parts.push(crop);
     if (!ctx.seen(x, y)) return `${parts[0]} (de memoria)`;
     const me = ctx.me();
     if (x === me.x && y === me.y) parts.unshift('tú');

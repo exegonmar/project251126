@@ -150,7 +150,8 @@ export const hpMax = (s) => Math.max(level(s), s.hdHp + level(s) * mod(eff(s, 'c
 
 export function saves(s) {
   const base = CLASS.save(s.level);
-  return { fort: base + mod(s.ab.con), ref: base + mod(eff(s, 'des')), vol: base + mod(s.ab.sab) };
+  // Cocina y cerveza (supervivencia, fase 5): ebrio = +2 a la Voluntad (coraje de taberna), aunque la Sab baje.
+  return { fort: base + mod(s.ab.con), ref: base + mod(eff(s, 'des')), vol: base + mod(eff(s, 'sab')) + (s.drunk ? 2 : 0) };
 }
 
 // ¿Competente con ese peso de armadura (o 'escudo')? Sale de los rangos de Armadura / Escudo.
@@ -219,6 +220,12 @@ export function migrateCharacter(s) {
   s.abDamage ??= {};
   s.poison ??= null;
   s.disease ??= null;
+  // Supervivencia, fase 1: hambre y sed (rules/needs.js); `starve` = tiradas de Con en curso por necesidad. fedUntil ya no se usa.
+  s.hunger ??= 0;
+  s.thirst ??= 0;
+  s.starve ??= {};
+  delete s.fedUntil;
+  delete s.hungryWarned;
   return s;
 }
 
@@ -265,11 +272,14 @@ export const sneakDice = (s) => Math.ceil(ranks(s, 'apunalar') / 2);
 export const runMultiplier = (s, eq) =>
   Math.min(eq.armor?.weight === 'pesada' ? 3 : 4, LOADS[eq.load ?? 0].run ?? 4) + (hasFeat(s, 'correr') ? 1 : 0);
 // Fatigado o exhausto no se puede correr (3.5).
-export const canRun = (s) => fatigueState(s) === 0;
+export const canRun = (s) => fatigueState(s) === 0 && !(s.drunk?.level >= 2); // mareado (cerveza) no corre
 // Característica efectiva: Fue y Des bajan con el agotamiento (FATIGUE_PENALTY); las demás, no.
 // Característica efectiva: Fue y Des bajan con el agotamiento (FATIGUE_PENALTY); todas, con el daño temporal
 // de característica (abDamage: veneno, enfermedad).
-export const eff = (s, a) => s.ab[a] - (a === 'fue' || a === 'des' ? FATIGUE_PENALTY[fatigueState(s)] : 0) - (s.abDamage?.[a] ?? 0);
+// Cocina y cerveza (supervivencia, fase 5): ebrio (`s.drunk`) = −2 a Des, Sab e Int mientras dure.
+const DRUNK_ABS = new Set(['des', 'sab', 'int']);
+export const eff = (s, a) => s.ab[a] - (a === 'fue' || a === 'des' ? FATIGUE_PENALTY[fatigueState(s)] : 0) - (s.abDamage?.[a] ?? 0)
+  - (s.drunk && DRUNK_ABS.has(a) ? 2 : 0);
 
 // Daño temporal de característica (3.5): baja el valor efectivo y, si es Con, los PG máximos y los actuales.
 // Fue, Des y las demás no bajan de 1 (para no bloquear al personaje); la Con sí puede llegar a 0: muerte.
@@ -297,6 +307,8 @@ function conCheck(con, endurance, extra) {
   return { roll, bonus, dc, ok: roll + bonus >= dc };
 }
 export const runCheck = (s, extra) => conCheck(s.ab.con, hasFeat(s, 'aguante'), extra);
+// Hambre y sed (supervivencia, fase 1; rules/needs.js): famélico o deshidratado, tirada de Con contra CD 10 + las anteriores.
+export const needCheck = (s, extra) => conCheck(s.ab.con, hasFeat(s, 'aguante'), extra);
 export const creatureRunCheck = (c, extra) => conCheck(c.abilities.con, (c.feats ?? []).some((f) => f.startsWith('Aguante')), extra);
 export const deathAttackDC = (s) => 10 + sneakDice(s) + mod(s.ab.int);
 
@@ -349,6 +361,7 @@ export function characterProfile(s, eq) {
   // Sin competencia, el penalizador de armadura/escudo se aplica al ataque.
   let atk = base + str + (w.mwAtk ?? 0); // arma de acero: obra maestra, +1 (industria, fase 3)
   if (untrained(s, w, skill)) atk -= 4;
+  if (s.drunk?.level >= 2) atk -= 2; // mareado (cerveza, supervivencia fase 5)
   if (missing.armor) atk += armor.penalty;
   if (missing.shield) atk += shield.penalty;
   const strDmg = w.hands === 2 && str > 0 ? Math.floor(str * 1.5) : str;
@@ -373,6 +386,7 @@ export function rangedProfile(s, eq, w, mode, tiles, ammo = null) {
   if (improvised || untrained(s, w, skill)) atk -= 4;
   if (!improvised) atk += w.mwAtk ?? 0; // arma de acero: obra maestra (el arco rústico, −1)
   atk += ammo?.ammoAtk ?? 0;            // munición: madera −2, piedra/hueso −1, acero +1
+  if (s.drunk?.level >= 2) atk -= 2;    // mareado (cerveza)
   if (base.missing.armor) atk += eq.armor.penalty;
   if (base.missing.shield) atk += eq.shield.penalty;
   const strDmg = w.strDmg === 'none' ? 0 : w.strDmg === 'penalty' ? Math.min(0, str) : str;
@@ -423,9 +437,10 @@ export function sheet(s, eq) {
     ac: p.ac, acParts: p.acParts, atk: p.atk, base: p.base, dmg: p.dmg, crit: p.crit, weapon: p.weapon,
     init: p.init, speed: p.speed, saves: saves(s), perception: perception(s),
     abilities: ABILITIES.map((a) => ({ key: a, name: ABILITY_NAMES[a], score: s.ab[a], eff: eff(s, a), mod: mod(eff(s, a)), damage: s.abDamage?.[a] ?? 0 })),
-    poisoned: !!s.poison, sick: !!s.disease,
+    poisoned: !!s.poison, sick: !!s.disease, drunk: s.drunk?.level ?? 0, // cerveza (supervivencia, fase 5): 1 ebrio, 2 mareado
     load: { lb: eq.lb ?? 0, ...limits(s.ab.fue), tier: eq.load ?? 0, name: LOADS[eq.load ?? 0].name },
     fatigue: { value: Math.floor(s.fatigue ?? 0), state: fatigueState(s), name: FATIGUE_NAMES[fatigueState(s)], penalty: FATIGUE_PENALTY[fatigueState(s)] },
+    needs: { hunger: Math.floor(s.hunger ?? 0), thirst: Math.floor(s.thirst ?? 0) }, // supervivencia, fase 1 (rules/needs.js)
     abilityPoints: s.abilityPoints,
     skills: Object.entries(SKILLS).map(([key, k]) => {
       const xp = s.skillXp[key] ?? 0, r = rankOf(xp);

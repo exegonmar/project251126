@@ -18,18 +18,9 @@ export function butcherYields(c, ok = true) {
 export const CORPSE_ROT_MIN = 20; // un cadáver se pudre a los 20 min
 export const CORPSE_FOOD = 70;    // hambre que quita a una criatura comerse un cadáver entero
 
-// Comida de campamento: descansando junto a la fogata se come sola una ración cada tanto (game.js, camp). Mientras
-// dura (stats.fedUntil), el descanso cura a ritmo de campamento (REST_MULT); sin comida, al ritmo normal.
-// Orden de preferencia: la primera que se lleve. raw = puede contagiar la fiebre (Fortaleza, TRAITS.fiebre).
-// También se come a mano desde el inventario (acción comer): suma su `ms` a lo que quede, hasta FED_MAX.
-export const FED_MAX = 15 * 60_000; // comer de más no alimenta para siempre: como mucho 15 min de comida por delante
-export const MEALS = [
-  { base: 'carne_asada', ms: 5 * 60_000 },
-  { base: 'pescado_asado', ms: 4 * 60_000 },
-  { base: 'carne', ms: 2 * 60_000, raw: true },
-  { base: 'pescado', ms: 2 * 60_000, raw: true },
-  // Mascotas, fase 4: huevos y leche (el odre vacío vuelve al beberla: `empty` en items.js).
-  { base: 'huevo_asado', ms: 3 * 60_000 },
-  { base: 'odre_de_leche', ms: 3 * 60_000 },
-  { base: 'huevo', ms: 1 * 60_000, raw: true },
-];
+// Campamento: descansando junto a la fogata (o una cama), con hambre o con sed se come y se bebe solo lo que se lleve
+// (game.js, camp). Sin hambre ni sed (rules/needs.js) el descanso cura REST_MULT veces más rápido; con hambre o sed no cura.
+// Orden de preferencia: la primera que se lleve (lo asado antes que lo crudo, que puede contagiar la fiebre). Lo que
+// alimenta y lo que quita la sed es `food`/`water` de cada objeto (items.js). (Supervivencia, fase 1: antes era stats.fedUntil.)
+export const MEALS = ['carne_asada', 'pescado_asado', 'huevo_asado', 'pan', 'arroz_cocido', 'odre_de_leche', 'balde_de_leche', 'nabo', 'miel', 'carne', 'pescado', 'huevo'];
+export const DRINKS = ['odre_de_agua', 'balde_de_agua', 'odre_de_leche', 'balde_de_leche']; // fase 7: de a un trago; la cerveza no (emborracha)

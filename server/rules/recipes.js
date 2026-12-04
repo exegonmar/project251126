@@ -7,6 +7,7 @@
 //   place   id de tile que se coloca en una casilla vecina (pide dirección)
 //   on      tiles sobre los que se puede colocar (sin nadie encima); sin `on`, una casilla transitable, libre y sin objetos
 //   fire    hace falta una fogata encendida a REST_R casillas o menos (cocinar)
+//   liquid  {líquido: tragos} que se gastan de los recipientes que lleva (el agua del pan; LIQUIDS en rules/items.js)
 //   qty     cuántos `item` salen (si no, la pila nueva del objeto o 1)
 // Industria (fase 1): fabricar es un trabajo con duración (Working, como talar): moverse o pelear lo corta y cansa.
 //   ms      duración con rango 0 (dnd.workMs la acorta con el rango; por defecto un asalto)
@@ -19,15 +20,24 @@ import { TRAP_WATERS } from './fishing.js';
 import { ITEMS } from './items.js';
 
 export const RECIPES = {
+  // Supervivencia y agricultura, fases 5 y 7 (Cocina): moler en el molino de piedra (estación `>`), hornear pan con harina y agua,
+  // cocer arroz. La cerveza y el hidromiel no son recetas: se preparan en el barril (handler brew de game.js, Cervecería).
+  moler: { name: 'Moler trigo', skill: 'cocina', dc: 5, needs: { trigo: 1 }, item: 'harina', qty: 2, station: ['>'], ms: 6000, verb: 'moler' },
+  pan: { name: 'Pan', skill: 'cocina', dc: 10, needs: { harina: 2 }, liquid: { agua: 1 }, lose: { harina: 1 }, item: 'pan', qty: 2, fire: true, ms: 8000, verb: 'hornear' },
+  cocer_arroz: { name: 'Cocer arroz', skill: 'cocina', dc: 8, needs: { arroz: 1 }, liquid: { agua: 1 }, lose: { arroz: 1 }, item: 'arroz_cocido', qty: 2, fire: true, ms: 6000, verb: 'cocer' },
+  // Supervivencia y agricultura, fase 3: arar un surco (tile `;`, rules/farming.js) donde se siembra. Es de quien lo ara (`field`: le llegan los avisos), pero cualquiera siembra y cosecha.
+  arar: { name: 'Arar un surco', skill: 'agricultura', dc: 5, needs: {}, tool: 'azada', place: ';', on: ['g', 'p', 'f', 'y', 'j', 'b', 'e'], ms: 6000, verb: 'arar' },
   pedernal: { name: 'Pedernal', skill: 'supervivencia', dc: 10, needs: { piedra: 2 }, lose: { piedra: 1 }, item: 'pedernal' },
   fogata:   { name: 'Fogata', skill: 'supervivencia', dc: 12, needs: { tronco: 3, pedernal: 1 }, place: 'F' },
   avivar:   { name: 'Avivar una fogata (o la ceniza)', skill: 'supervivencia', dc: 5, needs: { tronco: 1 }, place: 'F', on: ['F', 'e'] },
-  asar:     { name: 'Asar carne', skill: 'supervivencia', dc: 5, needs: { carne: 1 }, lose: { carne: 1 }, item: 'carne_asada', fire: true },
+  asar:     { name: 'Asar carne', skill: 'cocina', dc: 5, needs: { carne: 1 }, lose: { carne: 1 }, item: 'carne_asada', fire: true },
   // Pesca (fase 2): la fibra sale de cortar juncos con cuchillo (tecla c).
   cana:     { name: 'Caña de pescar', skill: 'supervivencia', dc: 10, needs: { tronco: 1, fibra: 2 }, lose: { fibra: 1 }, item: 'cana_de_pescar' },
   lazo_de_fibra: { name: 'Lazo de fibra', skill: 'supervivencia', dc: 8, needs: { fibra: 4 }, item: 'lazo_de_fibra', ms: 8000, verb: 'trenzar' },
-  asar_huevo: { name: 'Asar un huevo', skill: 'supervivencia', dc: 3, needs: { huevo: 1 }, lose: { huevo: 1 }, item: 'huevo_asado', fire: true },
-  asar_pescado: { name: 'Asar pescado', skill: 'supervivencia', dc: 5, needs: { pescado: 1 }, lose: { pescado: 1 }, item: 'pescado_asado', fire: true },
+  asar_huevo: { name: 'Asar un huevo', skill: 'cocina', dc: 3, needs: { huevo: 1 }, lose: { huevo: 1 }, item: 'huevo_asado', fire: true },
+  // Supervivencia, fase 2: el remedio de hierbas (se aplica contra una enfermedad: handler treat de game.js).
+  remedio_de_hierbas: { name: 'Remedio de hierbas', skill: 'supervivencia', dc: 10, needs: { hierbas: 2 }, lose: { hierbas: 1 }, item: 'remedio_de_hierbas', fire: true, ms: 8000, verb: 'preparar' },
+  asar_pescado: { name: 'Asar pescado', skill: 'cocina', dc: 5, needs: { pescado: 1 }, lose: { pescado: 1 }, item: 'pescado_asado', fire: true },
   // Pesca, fase 3: trampas. Se fabrican (Supervivencia) y se tienden en el agua vecina (Pesca, place + on).
   nasa:     { name: 'Nasa', skill: 'supervivencia', dc: 12, needs: { tronco: 2, fibra: 2 }, lose: { fibra: 1 }, item: 'nasa' },
   red:      { name: 'Red', skill: 'supervivencia', dc: 14, needs: { fibra: 6 }, lose: { fibra: 2 }, item: 'red' },
@@ -60,12 +70,16 @@ export const RECIPES = {
   silla:      { name: 'Silla', skill: 'carpintero', dc: 10, needs: { tabla: 3 }, item: 'silla', station: ['T'], tool: 'martillo', ms: 10000 },
   mesa:       { name: 'Mesa', skill: 'carpintero', dc: 12, needs: { tabla: 5 }, item: 'mesa', station: ['T'], tool: 'martillo', ms: 15000 },
   cama:       { name: 'Cama', skill: 'carpintero', rank: 2, dc: 12, needs: { tabla: 4, piel: 2 }, item: 'cama', station: ['T'], tool: 'martillo', ms: 15000 },
+  balde:      { name: 'Balde', skill: 'carpintero', dc: 8, needs: { tabla: 3 }, item: 'balde', station: ['T'], tool: 'martillo', ms: 8000 }, // fase 7: 12 tragos
+  barril:     { name: 'Barril', skill: 'carpintero', rank: 1, dc: 12, needs: { tabla: 4, correa: 2 }, lose: { correa: 1 }, item: 'barril', station: ['T'], tool: 'martillo', ms: 15000 }, // cerveza (supervivencia, fase 5)
   cofre:      { name: 'Cofre', skill: 'carpintero', rank: 2, dc: 12, needs: { tabla: 5, correa: 2 }, lose: { correa: 1 }, item: 'cofre', station: ['T'], tool: 'martillo', ms: 15000 },
   puerta:     { name: 'Puerta', skill: 'carpintero', rank: 3, dc: 14, needs: { tabla: 4, correa: 2 }, lose: { correa: 1 }, item: 'puerta', station: ['T'], tool: 'martillo', ms: 15000 },
   muro_madera: { name: 'Muro de madera', skill: 'carpintero', dc: 8, needs: { tabla: 4 }, tool: 'martillo', place: 'V', ms: 8000, verb: 'construir' },
   suelo_madera: { name: 'Suelo de madera', skill: 'carpintero', dc: 5, needs: { tabla: 2 }, tool: 'martillo', place: 'P', ms: 5000, verb: 'construir' },
   // Mampostería (banco de cantero → bloques; muros, suelos y columnas de piedra; colocar puertas).
   banco_cantero: { name: 'Banco de cantero', skill: 'mampostero', dc: 10, needs: { piedra: 4, tronco: 2 }, tool: 'cincel', place: 'Q', ms: 10000, verb: 'construir' },
+  // Supervivencia y agricultura, fase 7: el molino de piedra (dos piedras y una palanca; estación de moler, tile `>`).
+  molino:     { name: 'Molino de piedra', skill: 'mampostero', dc: 12, needs: { bloque_piedra: 2, mango: 1 }, tool: 'cincel', place: '>', ms: 12000, verb: 'construir' },
   bloque:     { name: 'Bloque de piedra', skill: 'mampostero', dc: 10, needs: { piedra: 2 }, lose: { piedra: 1 }, item: 'bloque_piedra', station: ['Q'], tool: 'cincel', ms: 8000, verb: 'labrar' },
   muro_piedra: { name: 'Muro de piedra', skill: 'mampostero', dc: 10, needs: { bloque_piedra: 3 }, tool: 'martillo', place: 'M', ms: 10000, verb: 'construir' },
   suelo_piedra: { name: 'Suelo de piedra', skill: 'mampostero', dc: 5, needs: { bloque_piedra: 1 }, tool: 'martillo', place: 'S', ms: 5000, verb: 'construir' },
@@ -99,6 +113,7 @@ const FORGE = {
   cuchillo_de_cazador: [{ barra_hierro: 1, mango: 1 }, 0, 10, 15],
   daga:                [{ barra_hierro: 1 }, 0, 10, 15],
   hachuela:            [{ barra_hierro: 1, mango: 1 }, 1, 12, 20],
+  azada:               [{ barra_hierro: 1, mango: 1 }, 0, 10, 15], // agricultura (supervivencia, fase 3)
   pico_ligero:         [{ barra_hierro: 1, mango: 1 }, 1, 12, 20],
   pico_pesado:         [{ barra_hierro: 2, mango: 1 }, 2, 13, 25],
   hacha_de_batalla:    [{ barra_hierro: 2, mango: 1 }, 2, 13, 25],
@@ -205,17 +220,17 @@ for (const r of Object.values({ ...RECIPES })) {
 export const CRAFT_R = 6;
 // Pestaña de cada receta según lo que se obtiene (como CDDA). Fabricar: por categoría del objeto; construir: por el tile.
 const CRAFT_TABS = { herramienta: 'Herramientas', arma: 'Armas', municion: 'Munición', armadura: 'Armaduras', escudo: 'Armaduras',
-  comida: 'Comida', material: 'Materiales', carnada: 'Materiales', mueble: 'Muebles', joya: 'Joyas', moneda: 'Monedas' };
-const BUILD_TABS = { F: 'Fuego y estaciones', B: 'Fuego y estaciones', U: 'Fuego y estaciones', W: 'Fuego y estaciones', T: 'Fuego y estaciones',
+  comida: 'Comida', remedio: 'Comida', material: 'Materiales', carnada: 'Materiales', mueble: 'Muebles', joya: 'Joyas', moneda: 'Monedas' };
+const BUILD_TABS = { '}': 'Fuego y estaciones', '>': 'Fuego y estaciones', F: 'Fuego y estaciones', B: 'Fuego y estaciones', U: 'Fuego y estaciones', W: 'Fuego y estaciones', T: 'Fuego y estaciones',
   Q: 'Fuego y estaciones', Y: 'Fuego y estaciones', Z: 'Fuego y estaciones', h: 'Muebles', E: 'Muebles', R: 'Muebles', X: 'Muebles',
   V: 'Muros y suelos', P: 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', '!': 'Muros y suelos',
   D: 'Puertas', '(': 'Puertas', '[': 'Puertas', N: 'Trampas', H: 'Trampas',
-  '#': 'Corrales', 9: 'Corrales', $: 'Corrales' };
+  '#': 'Corrales', 9: 'Corrales', $: 'Corrales', ';': 'Campo' };
 // `tab` en la receta la pisa (fundir: todas juntas en su pestaña).
 export const recipeTab = (r) => r.tab ?? (r.place ? BUILD_TABS[r.place] ?? 'Otros' : CRAFT_TABS[ITEMS[r.item]?.cat] ?? 'Otros');
 // Orden de las pestañas en el cliente.
 export const TABS = { craft: ['Herramientas', 'Armas', 'Munición', 'Armaduras', 'Comida', 'Materiales', 'Muebles', 'Joyas', 'Monedas', 'Fundir', 'Otros'],
-  build: ['Fuego y estaciones', 'Muebles', 'Muros y suelos', 'Puertas', 'Trampas', 'Corrales', 'Otros'] };
+  build: ['Fuego y estaciones', 'Muebles', 'Muros y suelos', 'Puertas', 'Trampas', 'Corrales', 'Campo', 'Otros'] };
 
 export const FIRE_MS = 30 * 60_000; // lo que arde una fogata (avivarla la renueva)
 export const REST_R = 2;            // casillas hasta la fogata para poder descansar

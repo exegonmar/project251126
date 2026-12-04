@@ -52,9 +52,10 @@ export function sheetView(ui, name) {
         `Iniciativa ${sg(s.init)}   Velocidad ${s.speed} pies   Percepción ${sg(s.perception)}`,
         `Carga ${Math.round(s.load.lb)} lb: ${esc(s.load.name)}   (ligera hasta ${s.load.light}, media hasta ${s.load.medium}, máximo ${s.load.heavy} lb)`,
         `Agotamiento ${s.fatigue.value} / 100: ${esc(s.fatigue.name)}${s.fatigue.penalty ? ` (−${s.fatigue.penalty} Fue y Des, no corres${s.fatigue.state === 2 ? ', media velocidad, no trabajas' : ''})` : ''}   fatigado desde 50, exhausto desde 90`,
+        ...(s.needs && !s.ghost ? [`Hambre ${s.needs.hunger} / 100   Sed ${s.needs.thirst} / 100   con hambre o sed desde 50 (no te curas, te cansas el doble), famélico o deshidratado desde 80 (pierdes Con)`] : []),
         `Salvaciones: Fortaleza ${sg(s.saves.fort)}  Reflejos ${sg(s.saves.ref)}  Voluntad ${sg(s.saves.vol)}`,
         `<div class="menu-group">Características</div>${s.abilityPoints ? `<span class="log-level">Tienes ${s.abilityPoints} punto${s.abilityPoints > 1 ? 's' : ''} para repartir: pulsa +</span>` : 'Se ganan puntos en los niveles 4, 8, 12, 16 y 20'}`,
-        ...s.abilities.map((a) => `${pad(a.name, 13)} ${pad(a.score, 3)} (${sg(a.mod)})${a.eff !== a.score ? `  <span class="log-warn">${a.eff} efectiva${a.damage ? ` (−${a.damage} de daño: veneno o enfermedad, se recupera descansando)` : ' (agotamiento)'}</span>` : ''}`),
+        ...s.abilities.map((a) => `${pad(a.name, 13)} ${pad(a.score, 3)} (${sg(a.mod)})${a.eff !== a.score ? `  <span class="log-warn">${a.eff} efectiva${a.damage ? ` (−${a.damage} de daño: veneno, enfermedad, hambre o sed; se recupera descansando sin hambre ni sed)` : ' (agotamiento)'}</span>` : ''}`),
         `<div class="menu-group">Habilidades</div>Rangos ${s.totalRanks} / ${s.skillCap} en total (al pasarlo baja la menos usada que no esté bloqueada)`,
         ...s.skills.map((k, i) => {
           const bar = k.progress === null ? 'máximo' : k.waiting ? 'esperando: tope total' : `${k.progress} %`;

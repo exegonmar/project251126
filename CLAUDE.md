@@ -36,6 +36,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - **Criaturas**: si un animal no existe en D&D 3.5, su ficha sale del más parecido que sí (anotarlo: "Adaptado: ficha del …"). Ninguna ataca "porque sí" (salvo `temper: 'hostil'`). Si una criatura tiene una habilidad que tiene sentido para personas, también la tienen los jugadores (Nadar, Trepar).
 - **Tiempo de juego**: la unidad es el día de juego, `DAY_MS` = **2 horas** (`rules/time.js`); todo lo que dure días se expresa en múltiplos de `DAY_MS`. Vale para todo (cárcel, enfermedades, mascotas, granja, rebrote, ciudad, NPC); el balance de cada mecánica lo hace el usuario con jugadores reales.
 - **Mascotas**: el instinto (defenderse, huir, comer, descansar) manda sobre las órdenes.
+- **El trabajo es libre** (cooperativo, aunque haya riesgo de robo): cualquiera puede hacer cualquier trabajo sobre lo de otro (sembrar, cosechar, regar, preparar el barril, avivar el fuego, reparar…); nada de comprobar dueño en un trabajo. La propiedad (`isMine`) solo decide desmontar vs. demoler (destruir lo ajeno es demolición y, en la ciudad, delito), el robo de cofres en la ciudad y a quién le llegan los avisos.
 - **No es una economía de consumo**: arreglar o mantener algo nunca cuesta más que hacerlo de nuevo (≤ costo total y más benigno). Ej.: reparar estructuras = ½ del material principal de su receta (`repairPlan`).
 
 ## Patrones: dónde tocar
@@ -48,6 +49,8 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - **Pertenencia de lo construido** (desmontar o demoler, más adelante facciones): solo `isMine(world, eid, x, y)` de systems.js. Un crimen nuevo (ciudad, fase 4) = un caso en `crimesOf` (game.js) sobre su evento; todo lo que la guardia castiga pasa por `crime()`. Lo de la ciudad de arranque (`inTown` de map.js) no es de nadie: `isMine` da falso y `craftCheck` no deja construir dentro; su plano es `server/world/town.js` y `repairTown` (game.js) lo restaura cada día.
 - **Relación "es de los suyos"** (mascota, dueño): `friend()` en todo lo que use `Creature.target` como hostilidad (flanqueo, `bump`, `inDanger`, reglas de `BEHAVIOR`).
 - **Evento nuevo**: texto en `FORMAT`, color `.log-<kind>` si es un tipo nuevo, destello en `FLASH` si tiene foco, y su efecto en `handleEvents`/`petEvent` (game.js) si toca la DB.
+- **Comida o bebida nueva** (hambre y sed del jugador, `rules/needs.js`): `food`/`water` en su fila de `ITEMS` (y `raw`, `drink`); una bebida es un **líquido** (fila en `LIQUIDS` de items.js: se generan sus odres y baldes) y se bebe de a un trago; su lugar en `MEALS`/`DRINKS` (hunting.js) si el campamento debe usarla. Toda curación o recuperación nueva respeta `needy` (con hambre o sed no se cura).
+- **Líquidos** (odre, balde, barril): los tragos que le quedan a un recipiente van en `world.fills` (id → n, columna `items.fill`; sin entrada = lleno), no en `qty`: leer con `fillOf`/`tragosIn` (systems.js), gastar con `spendLiquid`/`sip` y llenar con `fillVessels` (game.js). Los llenos no se apilan (`giveOrDrop` los da sueltos). Una receta que pide líquido usa `liquid` (no `needs`).
 - **Columna nueva en la DB**: migración con `ALTER TABLE` en db.js (nada de comillas invertidas en el SQL del esquema) y su línea en la sección "Base de datos" del README.
 
 ## Trampas que cruzan áreas

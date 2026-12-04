@@ -42,6 +42,18 @@ const chunks = new Map();
 // Estructuras, fase 2: etapa de daño de lo construido ("x,y" → 1 dañada, 2 muy dañada, 3 crítica; sin entrada = intacto).
 // Llega con cada chunk (`dmg`) y con el mensaje `dmg` al cambiar.
 const damage = new Map();
+// Agricultura (supervivencia y agricultura, fase 3): lo sembrado, "x,y" → {g, c, text, ripe, dry} (cropView del servidor).
+// Se dibuja encima del surco; con sed parpadea en ocre (estado visible, estilo DF).
+const crops = new Map();
+const CROP_DRY = '#b83';
+// Barriles (supervivencia y agricultura, fase 7): "x,y" → {liquid, n, brew, look} (barrelView del servidor). El barril con
+// líquido se dibuja del color del líquido; mirar dice cuánto tiene.
+const barrels = new Map();
+const BARREL_CAP = 160;
+function setBarrel([x, y, liquid, n, brew, tav]) { // tav: es un barril de la taberna (del tabernero: sacar es robo)
+  const look = brew ? null : { ...tileset['}'], color: catalog[`odre_de_${liquid}`]?.color ?? tileset['}'].color };
+  barrels.set(`${x},${y}`, { liquid, n, brew, look, tav: !!tav, text: `${brew ? `fermentando: ${n} tragos de agua que serán ${brew}` : `${n}/${BARREL_CAP} tragos de ${liquid}`}${tav ? ' (del tabernero)' : ''}` });
+}
 const DAMAGE_COLORS = [null, '#cb9', '#d84', '#e43']; // dañada → crítica (la crítica parpadea con el color del tile)
 let chunkSize = 64, keepR = 3;
 // Entidades que el servidor dice que vemos: id de red -> {id, kind, name, glyph, color, x, y, ghost?, down?, items?}
@@ -53,7 +65,6 @@ const missiles = new Set(); // proyectiles en vuelo (animación de `fx`): {x, y,
 const lastTarget = { id: null }; // objetivo recordado entre disparos
 let windedEnd = 0;   // hasta cuándo estás sin aliento (reloj local)
 let work = null;     // trabajo en curso (oficios): {verb, end} (reloj local)
-let fedEnd = 0;      // hasta cuándo dura la comida de campamento (reloj local)
 let chest = null;    // cofre abierto (industria, fase 2): {dx, dy, items, max} del último `chest`
 let chestWin = null; // su ventana
 let shop = null;     // tienda abierta (ciudad, fase 3): {dx, dy, name, items} del último `shop`
@@ -73,6 +84,10 @@ let lastBuild = null;    // recetas de fabricación (init): [{key, name, needs, 
 // Ver .claude/rules/client.md: toda mecánica nueva con foco o estado se muestra con esto.
 const FRAME_MS = 250;
 const phase = () => Math.floor(Date.now() / FRAME_MS);
+// Clima (supervivencia y agricultura, fase 4): lluvia y nieve animadas sobre las casillas vistas (self.weather, la región
+// donde estás). Cada fase cae en otras casillas (hash de x, y y la fase): se ve como gotas o copos que se mueven.
+const SKY = { lluvia: { glyph: "'", color: '#7af', pct: 5 }, nieve: { glyph: '*', color: '#fff', pct: 4 } };
+const skyAt = (x, y, sky, ph) => (((Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(ph, 83492791)) >>> 0) % 100) < sky.pct;
 const blink = () => phase() % 2 === 1;
 // Destellos en una casilla (golpe, fallo, caída, muerte; mensaje fx.flash): "x,y" -> {cls, until}.
 const flashes = new Map();
@@ -114,6 +129,9 @@ const STATUS = [
   { when: (p) => p.swim, glyph: '~', cls: 'st-swim' },
   { when: (p) => p.tree, glyph: null, cls: 'st-tree' },
   { when: (p) => p.sick, glyph: null, cls: 'st-sick' },
+  // Supervivencia, fase 1: famélico o deshidratado (hambre o sed ≥ 80): alterna con % en naranja oscuro.
+  { when: (p, mine) => (mine ? self?.sheet && !self.sheet.ghost && (self.sheet.needs?.hunger >= 80 || self.sheet.needs?.thirst >= 80) : p.starving), glyph: '%', cls: 'st-starving' },
+  { when: (p, mine) => (mine ? self?.sheet?.drunk : p.drunk), glyph: '¿', cls: 'st-drunk' }, // cerveza (fase 5): ebrio o mareado
   { when: (p, mine) => (mine ? self?.sheet?.fatigue?.state : p.tired) === 2, glyph: '~', cls: 'st-exhausted' },
   { when: (p, mine) => mine && self?.sheet && !self.sheet.ghost && self.sheet.hp < self.sheet.hpMax / 3, glyph: null, cls: 'st-hurt' },
   { when: (p, mine) => (mine ? self?.sheet?.fatigue?.state : p.tired) === 1, glyph: null, cls: 'st-fatigued' },
@@ -151,7 +169,6 @@ const ON = {
     self = msg;
     windedEnd = Date.now() + (msg.winded ?? 0);
     work = msg.work ? { verb: msg.work.verb, end: Date.now() + msg.work.ms } : null;
-    fedEnd = Date.now() + (msg.fed ?? 0); // comida de campamento
     if (craftWin && overlay === craftWin) send({ t: 'near' }); // cambió el inventario: lo cercano también pudo cambiar
   },
   online(msg) { online = msg.names; },
@@ -163,7 +180,27 @@ const ON = {
         if (Math.floor(x / chunkSize) === c.cx && Math.floor(y / chunkSize) === c.cy) damage.delete(k);
       }
       for (const [x, y, st] of c.dmg ?? []) if (st) damage.set(`${x},${y}`, st);
+      for (const k of crops.keys()) { // agricultura: igual con los cultivos
+        const [x, y] = k.split(',').map(Number);
+        if (Math.floor(x / chunkSize) === c.cx && Math.floor(y / chunkSize) === c.cy) crops.delete(k);
+      }
+      for (const v of c.crops ?? []) setCrop(v);
+      for (const k of barrels.keys()) { // fase 7: igual con los barriles
+        const [x, y] = k.split(',').map(Number);
+        if (Math.floor(x / chunkSize) === c.cx && Math.floor(y / chunkSize) === c.cy) barrels.delete(k);
+      }
+      for (const v of c.barrels ?? []) setBarrel(v);
     }
+  },
+  // Agricultura: cambió un cultivo (creció, tiene sed, se regó, se cosechó o se secó: v null = ya no hay).
+  crop(msg) {
+    if (msg.v) setCrop(msg.v);
+    else crops.delete(`${msg.x},${msg.y}`);
+  },
+  // Fase 7: cambió lo que tiene un barril (v null = vacío).
+  barrel(msg) {
+    if (msg.v) setBarrel(msg.v);
+    else barrels.delete(`${msg.x},${msg.y}`);
   },
   // Cambió el daño de algo construido (demoler, reparar): 0 = intacto.
   dmg(msg) {
@@ -301,6 +338,10 @@ function entHtml(p) {
 }
 
 // Color de un tile: los que tienen `anim` (fuego) lo alternan con el reloj; en la memoria, gris.
+function setCrop([x, y, g, c, text, ripe, dry, irrigated]) {
+  crops.set(`${x},${y}`, { glyph: g, color: c, text, ripe, dry, irrigated, anim: dry ? [c, CROP_DRY] : null });
+}
+
 function tileColor(tile, seen) {
   if (!seen) return MEMORY_COLOR;
   return tile.anim ? tile.anim[phase() % tile.anim.length] : tile.color;
@@ -356,6 +397,7 @@ function render() {
     [...text].forEach((ch, i) => bubbleAt.set(`${x0 + i},${row}`, ch));
   }
   let html = '';
+  const sky = SKY[self?.weather], ph = phase();
   for (let y = oy; y < oy + viewH; y++) {
     // Casillas consecutivas del mismo color comparten un <span>.
     let color = null, run = '';
@@ -373,7 +415,7 @@ function render() {
       }
       const k = y * worldW + x;
       const seen = visible.has(k), known = seen || memory.has(k);
-      const tile = known && x >= 0 && y >= 0 && x < worldW ? tileset[tileAt(x, y)] : undefined;
+      const tile = known && x >= 0 && y >= 0 && x < worldW ? crops.get(key) ?? (tileAt(x, y) === '}' ? barrels.get(key)?.look : null) ?? tileset[tileAt(x, y)] : undefined; // lo sembrado tapa el surco
       const st = seen ? damage.get(key) : 0; // daño de lo construido (estructuras, fase 2): color por etapa; la crítica parpadea
       const c = tile ? (st && !(st === 3 && blink()) ? DAMAGE_COLORS[st] : tileColor(tile, seen)) : null;
       const fx = seen || key === goalKey ? fxAt.get(key) : null;
@@ -384,6 +426,11 @@ function render() {
           : p ? entHtml(p) : `<span style="color:${c ?? 'inherit'}">${tile ? esc(tile.glyph) : ' '}</span>`;
         const cls = [mark, fx].filter(Boolean).join(' ');
         html += cls ? `<span class="${cls}">${cell}</span>` : cell;
+        continue;
+      }
+      if (sky && seen && skyAt(x, y, sky, ph)) { // clima: una gota o un copo encima del suelo
+        if (sky.color !== color) { flush(); color = sky.color; }
+        run += esc(sky.glyph);
         continue;
       }
       if (c !== color) { flush(); color = c; }
@@ -406,9 +453,12 @@ function render() {
   const working = work ? `<span class="work-on">[${gerund(work.verb)} ${Math.max(0, Math.ceil((work.end - Date.now()) / 1000))} s]</span> ` : '';
   const fishing = !self?.fishing ? '' : self.fishing.lured ? '<span class="log-warn">[PESCANDO · ¡ALGO SE ACERCA!]</span> '
     : `<span class="work-on">[PESCANDO · ${esc(catalog[self.fishing.bait]?.name ?? '')}]</span> `;
-  const fedMin = Math.ceil((fedEnd - Date.now()) / 60_000);
-  const resting = !self?.resting ? (fedMin > 0 ? `<span class="rest-on">[COMIDO ${fedMin} min]</span> ` : '')
-    : fedMin > 0 ? `<span class="rest-on">[CAMPAMENTO · comida ${fedMin} min]</span> ` : '<span class="log-warn">[DESCANSANDO · SIN COMIDA]</span> ';
+  // Supervivencia, fase 1: hambre y sed (sheet.needs, 0–100): 50 con hambre/sed, 80 famélico/deshidratado.
+  const nd = s && !s.ghost ? s.needs : null;
+  const need = (v, a, b) => (v >= 80 ? `<span class="log-death">[${b} ${v}]</span> ` : v >= 50 ? `<span class="log-warn">[${a} ${v}]</span> ` : '');
+  const needs = nd ? need(nd.hunger, 'HAMBRE', 'FAMÉLICO') + need(nd.thirst, 'SED', 'DESHIDRATADO') : '';
+  const resting = !self?.resting ? '' : nd && (nd.hunger >= 50 || nd.thirst >= 50)
+    ? `<span class="log-warn">[DESCANSANDO · ${nd.hunger >= 50 ? 'CON HAMBRE' : 'CON SED'}: NO CURAS]</span> ` : '<span class="rest-on">[CAMPAMENTO]</span> ';
   const fat = s?.fatigue, load = s?.load;
   const tired = fat?.state ? `<span class="${fat.state === 2 ? 'log-death' : 'log-warn'}">[${fat.state === 2 ? 'EXHAUSTO' : 'FATIGADO'} ${fat.value}]</span> ` : '';
   const carry = load?.tier ? `<span class="${load.tier >= 2 ? 'log-warn' : 'work-on'}">[CARGA ${load.name.toUpperCase()} ${Math.round(load.lb)}/${load.heavy} lb]</span> ` : '';
@@ -421,7 +471,9 @@ function render() {
     + (s?.poisoned ? '<span class="st-sick">[ENVENENADO]</span> ' : '') + (s?.sick ? '<span class="st-sick">[ENFERMO]</span> ' : '');
   const herding = (self?.herding ? '<span class="work-on">[ARREANDO]</span> ' : '')
     + (self?.lassoing ? `<span class="work-on">[ENLAZADO · ${esc(self.lassoing)}]</span> ` : '') + (self?.lassoed ? '<span class="log-warn">[TE ENLAZARON]</span> ' : '') + (self?.mounted ? `<span class="run-on">[MONTADO · ${esc(self.mounted)}]</span> ` : '');
-  const flags = cond + going + working + fishing + herding + resting + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
+  const drunk = s?.drunk ? `<span class="st-drunk">[${s.drunk >= 2 ? 'MAREADO' : 'EBRIO'}]</span> ` : ''; // cerveza (fase 5)
+  const weather = self?.weather === 'lluvia' ? '<span class="sky-rain">[LLUEVE]</span> ' : self?.weather === 'nieve' ? '<span class="sky-snow">[NIEVA]</span> ' : ''; // clima, fase 4
+  const flags = cond + going + working + fishing + herding + resting + needs + drunk + weather + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
     + (s?.ghost ? '<span class="log-death">[FANTASMA]</span> ' : self?.down ? '<span class="log-death">[EN EL SUELO]</span> ' : '');
   $('status').innerHTML = `${esc(me.name)}  ${hp}${flags} (${me.x},${me.y})   `
     + esc(overlay?.hint?.() ?? 'mover: hjkl yubn / flechas / numpad (mantener) · las demás teclas, en la barra de la derecha');
@@ -469,6 +521,25 @@ const ui = {
   // Pescar (p): elegir carnada (si llevas más de una) y apuntar el anzuelo al agua.
   // Trabajar (c): pide la dirección (o tu casilla) y manda `work`.
   work: () => ui.open(directionPrompt('¿Trabajar en qué dirección? (hacha: árboles · pico: rocas, montaña y vetas · cuchillo: cadáveres, peces y juncos · martillo: desmontar lo construido)', (dx, dy) => send({ t: 'work', dx, dy }), true)),
+  // Supervivencia, fase 2: aplicar el remedio `itemId` a ti (. / 5) o a otro jugador de al lado.
+  treat: (itemId) => ui.open(directionPrompt('¿A quién aplicas el remedio? (. / 5: a ti)', (dx, dy) => send({ t: 'treat', id: itemId, dx, dy }), true)),
+  // Supervivencia, fase 1: llenar los odres vacíos en el agua dulce vecina o la tuya (ficha del odre).
+  // Agricultura (fase 3): sembrar las semillas `itemId` en un surco (. / 5: el que pisas) y regar con un odre de agua.
+  sow: (itemId) => ui.open(directionPrompt('¿En qué surco siembras? (. / 5: el que pisas)', (dx, dy) => send({ t: 'sow', id: itemId, dx, dy }), true)),
+  water: () => ui.open(directionPrompt('¿Qué riegas? (riega esa casilla y sus vecinas; . / 5: la que pisas)', (dx, dy) => send({ t: 'water', dx, dy }), true)),
+  // Elegir semillas (si llevas varias) antes de ir a sembrar.
+  chooseSeed: (fn) => {
+    const seeds = (self?.items ?? []).filter((i) => catalog[i.base]?.seed || i.base === 'hierbas');
+    if (!seeds.length) return addLog('warn', 'No llevas semillas (las vende el buhonero; también se encuentran inspeccionando el campo).');
+    if (seeds.length === 1) return fn(seeds[0].id);
+    ui.open(menu({
+      title: '¿Qué siembras?',
+      items: () => seeds.map((i) => ({ id: i.id, name: `${catalog[i.base].name} (${i.qty ?? 1})`, group: 'Semillas' })),
+      onPick: (it) => (fn(it.id), 'close'),
+      help: 'letra o Enter: sembrar · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
+    }));
+  },
+  fill: () => ui.open(directionPrompt('¿Llenar los odres en qué agua? (río, lago, arroyo, vado, foso o fuente; . / 5: la que pisas)', (dx, dy) => send({ t: 'fill', dx, dy }), true)),
   // Fabricar (C): menú de recetas (solo las que cumplen `filter`, p. ej. las que usan un objeto); las que colocan algo
   // (fogata) piden después la dirección.
   near: () => near,
@@ -672,7 +743,7 @@ function tileCtx(x, y) {
   const pile = there.find((p) => p.kind === 'pile'), who = there.find((p) => p.kind !== 'pile' && !p.ghost);
   return {
     x, y, dx, dy, d: Math.max(Math.abs(dx), Math.abs(dy)), id, t, seen, pile, who,
-    corpse: pile?.items?.some((i) => catalog[i.base]?.cat === 'cadaver'), damaged: damage.has(`${x},${y}`),
+    corpse: pile?.items?.some((i) => catalog[i.base]?.cat === 'cadaver'), damaged: damage.has(`${x},${y}`), crop: crops.get(`${x},${y}`), barrel: barrels.get(`${x},${y}`),
     mine: who?.kind === 'creature' && who.owner === me.name, myName: me.name, self, recipes, catalog, ui,
     pet: who && (self?.pets ?? []).find((p) => p.id === who.id),
   };
@@ -693,6 +764,7 @@ const lookCtx = {
   known: (x, y) => x >= 0 && y >= 0 && x < worldW && y < worldH && (visible.has(y * worldW + x) || memory.has(y * worldW + x)),
   catalog: () => catalog,
   damage: (x, y) => damage.get(`${x},${y}`) ?? 0,
+  crop: (x, y) => crops.get(`${x},${y}`)?.text ?? barrels.get(`${x},${y}`)?.text, // agricultura; fase 7: lo que tiene el barril
   act: (x, y) => ui.tileMenu(x, y),
 };
 

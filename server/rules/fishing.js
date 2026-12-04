@@ -11,6 +11,7 @@ export const BAIT = {
   rana:     { name: 'rana', plural: 'ranas', color: '#5c4', dc: 13 },
   mosca:    { name: 'mosca', plural: 'moscas', color: '#999', dc: 14 },
   mariposa: { name: 'mariposa', plural: 'mariposas', color: '#e8e', dc: 14 },
+  abeja:    { name: 'abeja', plural: 'abejas', color: '#fc4', dc: 16 }, // supervivencia, fase 7: andan junto a los panales
   camaron:  { name: 'camarón', plural: 'camarones', color: '#f98', dc: 12 },
   mejillon: { name: 'mejillón', plural: 'mejillones', color: '#66a', dc: 10 },
   cangrejo: { name: 'cangrejo', plural: 'cangrejos', color: '#e63', dc: 13 },
@@ -22,21 +23,24 @@ export const FRESH = new Set(['l', 'r', 'a', 'v', 'z']);
 
 // Materiales que también se encuentran inspeccionando (armas a distancia), con su CD de Buscar: plumas entre la hierba y
 // bajo los árboles, ramas (un tronco) bajo los árboles, piedras en el suelo pelado. Pocos: peso bajo en FORAGE.
-export const FIND = { pluma: 12, tronco: 10, piedra: 6, semillas: 6 };
+export const FIND = { pluma: 12, tronco: 10, piedra: 6, semillas: 6, hierbas: 14, // hierbas medicinales: supervivencia, fase 2
+  // Agricultura (fase 3): semillas silvestres de cada cultivo en el suelo de su bioma (hierba → trigo, pasto → cebada y alfalfa,
+  // pasto seco → alfalfa, musgo → nabo, barro → arroz).
+  semillas_de_trigo: 12, semillas_de_cebada: 12, semillas_de_nabo: 12, semillas_de_arroz: 14, semillas_de_alfalfa: 12 };
 
 // Qué se puede encontrar inspeccionando: [carnada | material de FIND | null (nada), peso]. Por tile (cada bioma tiene los suyos:
 // el pantano barro y juncos, el bosque hierba y árboles…); en la orilla, la lista de su agua. Sin fila: nada
 // (arena del desierto, nieve, hielo, roca, ceniza).
 export const FORAGE = {
-  g: [['gusano', 5], ['caracol', 2], ['pluma', 1], ['semillas', 3], [null, 3]],             // hierba (bosque)
-  p: [['gusano', 4], ['mariposa', 1], ['pluma', 1], ['semillas', 4], [null, 4]],            // pasto (pradera)
-  f: [['mariposa', 3], ['gusano', 2], [null, 3]],            // flores
-  y: [['gusano', 1], ['mosca', 1], ['piedra', 1], ['semillas', 3], [null, 6]],               // pasto seco (sabana)
-  j: [['gusano', 3], ['caracol', 3], [null, 3]],             // musgo (taiga)
+  g: [['gusano', 5], ['caracol', 2], ['pluma', 1], ['semillas', 3], ['hierbas', 1], ['semillas_de_trigo', 1], [null, 3]],             // hierba (bosque)
+  p: [['gusano', 4], ['mariposa', 1], ['pluma', 1], ['semillas', 4], ['hierbas', 1], ['semillas_de_cebada', 1], ['semillas_de_alfalfa', 1], [null, 4]],            // pasto (pradera)
+  f: [['mariposa', 3], ['gusano', 2], ['hierbas', 2], [null, 3]],            // flores
+  y: [['gusano', 1], ['mosca', 1], ['piedra', 1], ['semillas', 3], ['semillas_de_alfalfa', 1], [null, 6]],               // pasto seco (sabana)
+  j: [['gusano', 3], ['caracol', 3], ['hierbas', 2], ['semillas_de_nabo', 1], [null, 3]],             // musgo (taiga)
   t: [['caracol', 2], ['mosca', 1], ['tronco', 1], ['pluma', 1], [null, 4]],              // árbol (corteza)
   A: [['caracol', 1], ['tronco', 1], ['pluma', 1], [null, 4]],                            // conífera
   q: [['mosca', 1], ['tronco', 1], [null, 5]],                              // acacia
-  b: [['gusano', 5], ['caracol', 2], ['rana', 1], [null, 2]], // barro (pantano)
+  b: [['gusano', 5], ['caracol', 2], ['rana', 1], ['semillas_de_arroz', 1], [null, 2]], // barro (pantano)
   u: [['caracol', 3], ['rana', 3], ['mosca', 2], [null, 2]],  // juncos
   s: [['piedra', 1], [null, 6]],                             // arena
   x: [['piedra', 2], [null, 4]],                             // paso / tierra

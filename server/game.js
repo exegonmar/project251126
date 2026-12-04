@@ -10,10 +10,10 @@ import {
   isOccupied, updateVision, raiseAbility, toggleLock,
   perceives, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
   startWork, startRepair, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
-  conditionSystem, toxinSystem, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
+  conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee,
-  tire, isMine, inTownArea, cellEntrance, label, setNick, greetSystem, revive, REVIVE_WEAK, kill as slay,
+  tire, reapCrop, isMine, inTownArea, cellEntrance, label, setNick, greetSystem, revive, REVIVE_WEAK, kill as slay,
 } from './ecs/systems.js';
 import { personFor, cleanName, dogFor } from './rules/names.js';
 import { tipFor, TALK_R } from './rules/dialogue.js';
@@ -23,20 +23,23 @@ import { BIOME_NAMES } from './world/generate.js';
 import { TILES } from './world/tiles.js';
 import { townTile, townSpots, TOWN_W, TOWN_H } from './world/town.js';
 import { hermitTile, HERMIT_W, HERMIT_H } from './world/hermitage.js';
-import { SHOPS, dailyOf, salePrice, buyPrice, buys, PURSE_PC, salary, MAKER, PRODUCER, TARGETS, STARTING, NEEDS, HUNT_WANT, HUNT_SELL } from './rules/shops.js';
+import { SHOPS, dailyOf, salePrice, buyPrice, tragoSale, tragoBuy, buys, PURSE_PC, salary, MAKER, PRODUCER, TARGETS, STARTING, NEEDS, HUNT_WANT, HUNT_SELL } from './rules/shops.js';
 import { maxHp, stage } from './rules/structures.js';
-import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE } from './rules/items.js';
+import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE, LIQUIDS, BARREL_CAP, TRAGO_LB, filled } from './rules/items.js';
 import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks, hasFeat } from './rules/dnd.js';
 import { petLimit, hdOf, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
 import { DAY_MS, WEEK_MS } from './rules/time.js';
 import { limits, fatigueState, FATIGUE } from './rules/load.js';
 import { ARCHETYPES, SKILLS, START_PURSE } from './rules/progression.js';
-import { RECIPES, FIRE_MS, recipeTab, TABS } from './rules/recipes.js';
+import { RECIPES, FIRE_MS, REST_R, recipeTab, TABS } from './rules/recipes.js';
 import { TRAPS } from './rules/fishing.js';
 import { CREATURES } from './rules/creatures.js';
 import * as ecology from './ecology.js';
-import { WATER, WALLS } from './rules/traits.js';
-import { MEALS, FED_MAX, butcherYields } from './rules/hunting.js';
+import { WATER, WALLS, TRAITS, CURE_PC } from './rules/traits.js';
+import { MEALS, DRINKS, butcherYields } from './rules/hunting.js';
+import { needState, needy, SATED, BREW_MS, BREWS, BREW_PER } from './rules/needs.js';
+import { FREEZE_CHANCE } from './rules/weather.js';
+import { CROPS, SEEDS, FIELD, WET_MS, IRRIGATE_R, WATER_R, WATER_TRAGOS, CROP_TICK, advance, growsIn, biomesText, stageOf, withered, cropView } from './rules/farming.js';
 import * as db from './db.js';
 import { describe } from './messages.js';
 import { runCommand, ROLES, BAN_MOD_DAYS } from './commands.js';
@@ -49,7 +52,7 @@ const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 // Ir y hacer (handler goto): acciones que se pueden pedir a distancia (el personaje va y al llegar se pasan a su handler)
 // y hasta dónde. Una acción nueva sobre una casilla o entidad = su `t` aquí y su fila en TILE_ACTIONS (public/ui/actions.js).
-const GOTO_THEN = new Set(['tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray']);
+const GOTO_THEN = new Set(['pour', 'draw', 'brew', 'tavern', 'sow', 'water', 'reap', 'treat', 'cure', 'drink', 'fill', 'tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray']);
 const GOTO_MAX = FOV_RADIUS * 2;
 const CHASE = new Set(['attack', 'fire']); // acciones que se repiten persiguiendo (goto con chase)
 // Lo que corta el viaje si el jugador lo hace a mano mientras va (dar órdenes a una mascota no).
@@ -115,8 +118,10 @@ function entView(eid) {
     if (Creature.gear[eid].alforjas) v.bags = true;
     if (Creature.rider[eid] >= 0) v.ridden = true; // va bajo su jinete (el cliente dibuja al jinete encima)
   }
-  if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].vendor) v.vendor = true; // vendedor de la ciudad (comerciar)
+  if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].vendor) v.vendor = Creature.kind[eid]; // vendedor de la ciudad (comerciar; su oficio: la taberna sirve tragos)
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].npc) v.npc = true;
+  if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].priest) v.priest = true;
+  if (hasComponent(world, eid, Player) && Actor.stats[eid].drunk) v.drunk = Actor.stats[eid].drunk.level; // cerveza (fase 5) // supervivencia, fase 2: cura enfermedades
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].bard) v.bard = true; // fase 6: se le puede dar propina // vida de los NPC, fase 5: se puede hablar con él
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].guard) v.guard = true; // guardia (fase 4)
   if (hasComponent(world, eid, Player) && world.wanted.has(Player.charId[eid])) v.wanted = world.wanted.get(Player.charId[eid]).death ? 'muerte' : 'arresto';
@@ -133,6 +138,11 @@ function entView(eid) {
     if (hasComponent(world, eid, Entangled)) v.net = true; // enredado en una red (pesca, fase 3)
     if (Actor.stats[eid].poison || Actor.stats[eid].disease) v.sick = true;
   }
+  // Supervivencia, fase 1: famélico o deshidratado (rules/needs.js): los demás lo ven (STATUS del cliente).
+  if (hasComponent(world, eid, Player) && !hasComponent(world, eid, Ghost)) {
+    const s = Actor.stats[eid];
+    if (needState(s.hunger) === 2 || needState(s.thirst) === 2) v.starving = true;
+  }
   if (hasComponent(world, eid, Pile)) v.items = Pile.items[eid];
   return v;
 }
@@ -141,7 +151,7 @@ function entView(eid) {
 function sendSelf(eid) {
   const s = Actor.stats[eid], items = Inventory.items[eid];
   send(sockets.get(eid), {
-    t: 'self', sheet: sheet(s, gear(world, eid)), items,
+    t: 'self', sheet: sheet(s, gear(world, eid)), items: items.map(withFill),
     combat: hasComponent(world, eid, CombatMode), down: hasComponent(world, eid, Dying),
     sneak: hasComponent(world, eid, Sneaking), hidden: hasComponent(world, eid, Hidden),
     seenBy: world.spotted.get(eid)?.size ?? 0, // cuántos lo detectaron estando oculto
@@ -150,13 +160,13 @@ function sendSelf(eid) {
     wanted: world.wanted.get(Player.charId[eid]) ?? null, // ciudad, fase 4: {crime, death}
     jailed: hasComponent(world, eid, Jailed) ? Math.max(0, Jailed.until[eid] - Date.now()) : 0, // ms de cárcel que quedan
     swim: WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined, tree: inTree(world, eid),
+    weather: s.sky ?? 'despejado', // clima, fase 4: lo que hace donde está (barra y lluvia o nieve en el mapa)
     air: hasComponent(world, eid, Underwater) ? Underwater.air[eid] : null, // asaltos de aire bajo el agua
     prone: hasComponent(world, eid, Prone), grappled: hasComponent(world, eid, Grappled), net: hasComponent(world, eid, Entangled),
     breath: { used: Actor.breath[eid], max: breathMax(world, eid) },
     winded: Math.max(0, Actor.windedUntil[eid] - Date.now()), // ms que faltan para poder volver a correr
     work: hasComponent(world, eid, Working) // trabajo en curso (oficios, inspeccionar): verbo y ms que faltan
       ? { verb: workVerb(world, eid), ms: Math.max(0, Working.until[eid] - Date.now()) } : null,
-    fed: Math.max(0, (s.fedUntil ?? 0) - Date.now()), // ms de comida de campamento que quedan
     fishing: hasComponent(world, eid, Fishing) // pesca: carnada y si viene un pez al anzuelo
       ? { bait: Fishing.bait[eid], lured: Fishing.fish[eid] >= 0 } : null,
     pets: petsOf(world, Player.charId[eid]).map((c) => ({ // mascotas en el mundo (menú m)
@@ -216,7 +226,7 @@ function spawnPet(row, x, y) {
   Creature.prod[c] = ex.prod ?? {};
   Creature.gear[c] = ex.gear ?? {};
   if (ex.name) setNick(world, c, ex.name);
-  Creature.bag[c] = db.loadBag(row.id).filter((i) => ITEMS[i.base]).map(({ id, base, qty }) => ({ id, base, qty }));
+  Creature.bag[c] = db.loadBag(row.id).filter((i) => ITEMS[i.base]).map((r) => (noteFill(r), { id: r.id, base: r.base, qty: r.qty }));
   return c;
 }
 // Lo que una mascota lleva puesto y en las alforjas queda en el suelo donde está (muere, se asilvestra o se libera).
@@ -337,7 +347,7 @@ function syncChunks(eid, force = false) {
       const k = `${x},${y}`;
       if (v.sent.has(k)) continue;
       v.sent.add(k);
-      list.push({ cx: x, cy: y, data: Buffer.from(getChunk(x, y)).toString('latin1'), dmg: damageIn(x, y) });
+      list.push({ cx: x, cy: y, data: Buffer.from(getChunk(x, y)).toString('latin1'), dmg: damageIn(x, y), crops: cropsIn(x, y, Date.now()), barrels: barrelsIn(x, y) });
     }
   }
   if (list.length) send(sockets.get(eid), { t: 'chunks', list });
@@ -357,6 +367,8 @@ function damageIn(cx, cy) {
 // jugadores cercanos (pudo dejar de tapar, o de bloquear el paso).
 function changeTile(x, y, id) {
   setTile(x, y, id);
+  if (id !== FIELD && crops.has(`${x},${y}`)) saveCrop(x, y, null, Date.now()); // agricultura: sin surco no hay cultivo
+  if (id !== BARREL && id !== BREWING && barrels.has(`${x},${y}`)) saveBarrel(x, y, null); // fase 7: el barril desmontado se derrama
   const k = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`;
   for (const [eid, v] of views) {
     if (v.sent.has(k)) send(sockets.get(eid), { t: 'tile', x, y, id });
@@ -398,7 +410,7 @@ function butcher(ev) {
 function harvest(ev) {
   if (ev.into) {
     spillChest(ev.x, ev.y, ev.px, ev.py); // desmontar un cofre vuelca lo que tenía a los pies
-    setOwner(ev.x, ev.y, null);           // lo desmontado ya no es de nadie
+    if (!TILES[tileAt(ev.x, ev.y)]?.field) setOwner(ev.x, ev.y, null); // lo desmontado ya no es de nadie (el barril vaciado sigue siendo suyo)
     setIntegrity(ev.x, ev.y, null);
     changeTile(ev.x, ev.y, ev.into);
   }
@@ -481,6 +493,19 @@ const FLASH = {
   death: () => 'death',
   // Rasgos (fase 4 de fauna). Si el evento no tiene `b`, el destello va en `a` (quien se ahoga, cae…).
   poison: (ev) => (ev.saved ? null : 'poison'),
+  starve: (ev) => (ev.ok ? null : 'poison'), // supervivencia, fase 1: pierde Con de hambre o de sed
+  drink: () => 'splash', // y bebe o llena los odres (en el agua, `at`)
+  treat: (ev) => (ev.ok ? 'found' : 'miss'), // supervivencia, fase 2: remedio de hierbas (en quien lo recibe)
+  cure: () => 'found', // y el sacerdote cura
+  sow: () => 'found', // agricultura (fase 3): sembrar, regar y cosechar, en el surco (`at`)
+  water: () => 'splash',
+  reap: (ev) => (ev.ok ? 'found' : 'miss'),
+  rainFire: (ev) => (ev.ok ? 'found' : 'splash'),
+  cropEat: () => 'miss', // fase 6: un animal se come lo sembrado // clima, fase 4: la lluvia sobre la fogata
+  fill: () => 'splash',
+  pour: () => 'splash', // fase 7: echar al barril, sacar de él y prepararlo (en el barril, `at`)
+  draw: () => 'splash',
+  brew: (ev) => (ev.ok ? 'found' : 'miss'),
   trip: () => 'down',
   grab: () => 'hit',
   crush: () => 'hit',
@@ -586,6 +611,11 @@ function handleEvents(events) {
       if (hk && corpse && !hk.corpse) hk.corpse = { ...corpse, kind: Creature.kind[ev.b] };
       despawn(ev.b);
     }
+    else if (ev.type === 'cropEat') { // animales y cultivos (fase 6): un animal se comió lo sembrado; se avisa al dueño conectado
+      const owner = byUser.get(world.builds.get(`${ev.x},${ev.y}`));
+      saveCrop(ev.x, ev.y, null, Date.now());
+      if (owner !== undefined) handleEvents([{ type: 'cropLost', a: owner, bName: ev.aName, name: CROPS[ev.kind].name, x: ev.x, y: ev.y, private: true }]);
+    }
     else if (ev.type === 'eat') { // una criatura comió carne del montón (aiSystem ya lo quitó del mundo)
       if (ev.left > 0) db.setQty(ev.itemId, ev.left);
       else db.deleteItem(ev.itemId);
@@ -616,7 +646,7 @@ function handleEvents(events) {
     else if (ev.type === 'craft' || ev.type === 'craftFail') crafted(ev);
     else if (ev.type === 'door' && TILES[tileAt(ev.x, ev.y)]?.door) changeTile(ev.x, ev.y, ev.into); // chocar abre la puerta
     else if (['tame', 'tameSet', 'obey', 'wild', 'release', 'train', 'fetchTake', 'fetchDrop', 'petGear', 'produce', 'lay', 'birth', 'grown'].includes(ev.type)) petEvent(ev, now);
-    if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'revive', 'harvest', 'demolish', 'repair', 'butcher', 'meal', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
+    if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'revive', 'harvest', 'demolish', 'repair', 'butcher', 'meal', 'need', 'starve', 'drink', 'treat', 'cure', 'sow', 'water', 'reap', 'beer', 'sober', 'tavern', 'expose', 'brew', 'pour', 'draw', 'fill', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
       for (const e of [ev.a, ev.b]) {
         if (e >= 0 && entityExists(world, e) && hasComponent(world, e, Player)) db.saveStats(Player.charId[e], Actor.stats[e]);
       }
@@ -718,7 +748,7 @@ export function joinPlayer(ws, user, char) {
   kickUser(user.id); // una cuenta = una conexión activa (aunque sea con otro personaje)
 
   const stats = migrateCharacter(JSON.parse(char.stats));
-  const items = db.loadInventory(char.id).filter((i) => ITEMS[i.base]);
+  const items = db.loadInventory(char.id).filter((i) => ITEMS[i.base]).map(({ fill, ...i }) => (noteFill({ id: i.id, fill }), i));
 
   let pos = { x: char.x, y: char.y };
   if (pos.x == null || !isWalkable(pos.x, pos.y) || (!stats.ghost && isOccupied(world, pos.x, pos.y))) {
@@ -743,7 +773,7 @@ export function joinPlayer(ws, user, char) {
     t: 'init', selfId: Net.id[eid], width: gameMap.width, height: gameMap.height,
     chunk: CHUNK, keep: KEEP_R, fov: FOV_RADIUS, tileset: TILES, items: ITEMS, arena: ARENA,
     recipes: Object.entries(RECIPES).map(([key, r]) => ({
-      key, name: r.name, needs: r.needs, place: !!r.place, fire: !!r.fire, skill: SKILLS[r.skill].name, skillKey: r.skill, on: r.on ?? null,
+      key, name: r.name, needs: r.needs, liquid: r.liquid ?? null, place: !!r.place, fire: !!r.fire, skill: SKILLS[r.skill].name, skillKey: r.skill, on: r.on ?? null,
       rank: r.rank ?? 0, tool: r.tool ?? null, station: r.station ?? null, stationName: r.station?.map((id) => TILES[id].name).join(' o ') ?? null,
       tab: recipeTab(r), dc: r.dc, item: r.item ?? null, verb: r.verb ?? 'fabricar', // menús de construir/fabricar (fase 4)
     })),
@@ -900,6 +930,10 @@ function consume(eid, needs) {
 
 // Da `qty` de un objeto nuevo `base` al jugador: al inventario si cabe (letras y peso), si no a sus pies.
 function giveOrDrop(eid, base, qty) {
+  if (ITEMS[base].holds && qty > 1) { // supervivencia, fase 7: los odres y baldes llenos no se apilan (cada uno lleva sus tragos)
+    for (let k = 0; k < qty; k++) giveOrDrop(eid, base, 1);
+    return;
+  }
   const mine = ITEMS[base].stack && !ITEMS[base].rotMin && Inventory.items[eid].some((i) => i.base === base);
   if ((mine || Inventory.items[eid].length < INVENTORY_MAX) && fits(eid, ITEMS[base].lb * qty)) {
     addToInventory(eid, [{ id: db.createItem(Player.charId[eid], base, { qty }), base, qty }]);
@@ -945,6 +979,7 @@ function crafted(ev) {
   if (!entityExists(world, ev.a) || !hasComponent(world, ev.a, Player)) return;
   consumeNear(ev.a, ev.spend);
   if (ev.type !== 'craft') return;
+  for (const [l, n] of Object.entries(ev.liquid ?? {})) spendLiquid(ev.a, l, n); // fase 7: el agua del pan (de los odres y baldes)
   if (ev.item) giveOrDrop(ev.a, ev.item, ev.qty);
   if (ev.place) place(ev.place.x, ev.place.y, ev.place.id, Player.userId[ev.a]);
 }
@@ -955,7 +990,7 @@ function crafted(ev) {
 function place(x, y, id, owner = null) {
   if (!TILES[id].chest) spillChest(x, y, x, y); // /colocar encima de un cofre: lo que tenía queda en el suelo
   else chestAt(x, y);
-  setOwner(x, y, TILES[id].work?.built ? owner : null);
+  setOwner(x, y, TILES[id].work?.built || TILES[id].field ? owner : null); // el surco (agricultura) también es de quien lo ara
   setIntegrity(x, y, null); // lo recién colocado está entero
   if (id === 'F') lightFire(x, y);
   else if (TILES[id].trap) setTrap(x, y, id);
@@ -1006,7 +1041,7 @@ function spillChest(x, y, tx, ty) {
 
 // Manda el contenido del cofre de la casilla vecina (dx, dy) (ventana del cofre del cliente).
 function sendChest(eid, box) {
-  send(sockets.get(eid), { t: 'chest', dx: box.dx, dy: box.dy, name: box.name, items: box.list.map(({ id, base, qty }) => ({ id, base, qty })), max: CHEST_MAX, maxLb: box.maxLb ?? null });
+  send(sockets.get(eid), { t: 'chest', dx: box.dx, dy: box.dy, name: box.name, items: box.list.map(({ id, base, qty }) => withFill({ id, base, qty })), max: CHEST_MAX, maxLb: box.maxLb ?? null });
 }
 
 // Contenedor de la casilla vecina {dx, dy} de un mensaje (o la propia): las alforjas de una mascota tuya que esté ahí (fase 4,
@@ -1074,9 +1109,12 @@ function rot(now) {
     for (const it of Pile.items[pile]) if (ITEMS[it.base]?.rotMin) seen.add(it.id);
     const gone = Pile.items[pile].filter((it) => rotten(it, now)).map((it) => it.id);
     if (!gone.length) continue;
+    const empties = Pile.items[pile].filter((it) => gone.includes(it.id) && ITEMS[it.base].empty).map((it) => ITEMS[it.base].empty);
     takeFromPile(world, pile, gone);
     for (const id of gone) db.deleteItem(id);
-    if (!Pile.items[pile].length) despawn(pile);
+    const x = Position.x[pile], y = Position.y[pile];
+    if (empties.length) addToPile(world, x, y, empties.map((base) => ({ id: db.createItem(null, base, { x, y }), base, qty: 1 }))); // fase 7: la leche agria deja el odre
+    else if (!Pile.items[pile].length) despawn(pile);
   }
   for (const eid of query(world, [Player, Inventory])) {
     for (const it of Inventory.items[eid]) if (ITEMS[it.base]?.rotMin) seen.add(it.id);
@@ -1084,6 +1122,7 @@ function rot(now) {
     if (!gone.length) continue;
     Inventory.items[eid] = Inventory.items[eid].filter((it) => !gone.includes(it));
     for (const it of gone) db.deleteItem(it.id);
+    for (const it of gone) if (ITEMS[it.base].empty) giveOrDrop(eid, ITEMS[it.base].empty, 1); // fase 7: se agria la leche, queda el odre
     log(eid, 'warn', `Se te pudre: ${names(gone)}.`);
     world.dirtySelf.add(eid);
   }
@@ -1106,40 +1145,82 @@ function rot(now) {
   for (const id of rotting.keys()) if (!seen.has(id)) rotting.delete(id); // comido, gastado o borrado
 }
 
-// Campamento (fauna, fase 5): descansando junto a la fogata, cuando se acaba la comida anterior (stats.fedUntil)
-// el personaje come solo una ración (MEALS: primero la asada; la cruda puede contagiar la fiebre). Con comida,
-// regenSystem cura a ritmo de campamento; sin comida, al normal.
+// Campamento (fauna, fase 5; supervivencia, fase 1): descansando junto a una fogata o una cama, con hambre o con sed el
+// personaje come y bebe solo lo que lleva (MEALS y DRINKS de hunting.js, en ese orden: lo asado antes que lo crudo, que
+// puede contagiar la fiebre). Sin hambre ni sed el descanso cura REST_MULT veces más rápido (regenSystem); con hambre o sed
+// no cura. stats.campWarned: ya se le avisó que no lleva qué comer o beber (hasta que se le pase).
 let campAt = 0;
 function camp(now) {
   if (now < campAt) return;
   campAt = now + 1000;
   const events = [];
   for (const eid of query(world, [Player, Resting])) {
-    const s = Actor.stats[eid];
-    if ((s.fedUntil ?? 0) > now) continue;
-    const meal = MEALS.find((m) => Inventory.items[eid].some((i) => i.base === m.base));
-    if (!meal) {
-      if (!s.hungryWarned) log(eid, 'warn', 'No tienes comida: el descanso cura poco. Asa carne o pescado en la fogata (C) y llévalo.');
-      s.hungryWarned = true;
-      continue;
+    const s = Actor.stats[eid], first = (list) => list.map((b) => vessels(eid, (i) => i.base === b)[0]).find(Boolean);
+    const food = needState(s.hunger) >= 1 && first(MEALS), drink = needState(s.thirst) >= 1 && first(DRINKS);
+    if (food || drink) eatMeal(eid, food || drink, now, events);
+    else if (needy(s) && !s.campWarned) {
+      s.campWarned = true;
+      log(eid, 'warn', needState(s.hunger) >= 1
+        ? 'Tienes hambre y no llevas comida: así el descanso no cura. Asa carne o pescado en la fogata (C) y llévalo.'
+        : 'Tienes sed y no llevas agua: así el descanso no cura. Bebe en un río, un lago o una fuente y llena tu odre.');
     }
-    s.hungryWarned = false;
-    eatMeal(eid, meal, now, events);
+    if (!needy(s)) s.campWarned = false;
   }
   handleEvents(events);
 }
 
-// Come una ración de `meal` (MEALS): la gasta, suma su duración a la comida que quede (hasta FED_MAX) y, si es cruda,
-// puede contagiar la fiebre. La usan el campamento (come solo) y la acción comer del inventario.
-function eatMeal(eid, meal, now, events) {
-  const s = Actor.stats[eid];
-  consume(eid, { [meal.base]: 1 });
-  if (ITEMS[meal.base].empty) giveOrDrop(eid, ITEMS[meal.base].empty, 1); // el odre vacío vuelve (fase 4)
-  s.fedUntil = Math.min(now + FED_MAX, Math.max(now, s.fedUntil ?? 0) + meal.ms);
-  const ev = { type: 'meal', a: eid, base: meal.base, mins: Math.round((s.fedUntil - now) / 60_000), raw: !!meal.raw, resting: hasComponent(world, eid, Resting), private: true };
+// Come o bebe una ración del objeto `item` de su inventario (`food`/`water` de items.js): baja el hambre y la sed (setNeed); de
+// un odre o balde bebe un trago (sip) y lo crudo puede contagiar la fiebre. La usan el campamento (come solo) y la acción
+// comer/beber de la ficha.
+function eatMeal(eid, item, now, events) {
+  const s = Actor.stats[eid], base = item.base, it = ITEMS[base], left = it.holds && !item.bar ? fillOf(world, item) - 1 : null;
+  if (item.bar) {} // fase 7: un trago servido en la taberna (no sale de un recipiente tuyo)
+  else if (it.holds) sip(eid, item);
+  else consume(eid, { [base]: 1 });
+  if (it.food) setNeed(world, eid, 'hunger', s.hunger - it.food, events);
+  if (it.water) setNeed(world, eid, 'thirst', s.thirst - it.water, events);
+  const ev = { type: 'meal', a: eid, base, sip: it.holds ? LIQUIDS[it.holds].name : null, left, bar: !!item.bar, drink: !!it.drink, hunger: Math.floor(s.hunger), thirst: Math.floor(s.thirst), raw: !!it.raw, resting: hasComponent(world, eid, Resting), private: true };
   events.push(ev);
-  if (meal.raw) ev.sick = catchDisease(world, eid, 'fiebre', now, events);
+  if (it.raw) ev.sick = catchDisease(world, eid, 'fiebre', now, events);
+  if (it.beer) drinkBeer(world, eid, now, events); // cocina y cerveza (fase 5): Fortaleza o ebrio
   world.dirtySelf.add(eid);
+}
+
+// Líquidos (supervivencia y agricultura, fase 7; LIQUIDS y VESSELS de rules/items.js): cada odre o balde lleno lleva los tragos
+// que le quedan en world.fills (id → n; columna items.fill; sin entrada = lleno: fillOf de systems.js). No se apilan; al
+// vaciarse vuelven a ser el recipiente vacío (que sí se apila).
+const fills = (world.fills = new Map());
+function noteFill(r) {
+  if (r.fill !== null && r.fill !== undefined) fills.set(r.id, r.fill);
+}
+const withFill = (i) => (ITEMS[i.base]?.holds ? { ...i, fill: fillOf(world, i) } : i); // para el cliente
+function setFill(it, n) {
+  fills.set(it.id, n);
+  db.setFill(it.id, n);
+}
+// Los objetos de eid que cumplen `test`; los odres y baldes, los menos llenos primero (se beben y se gastan antes).
+const vessels = (eid, test) => Inventory.items[eid].filter(test).sort((a, b) => (ITEMS[a.base].holds ? fillOf(world, a) : 0) - (ITEMS[b.base].holds ? fillOf(world, b) : 0));
+// Saca n tragos (los que tenga, como mucho) del odre o balde `it` de eid; si se vacía, queda el recipiente vacío.
+function sip(eid, it, n = 1) {
+  const left = fillOf(world, it) - n;
+  if (left > 0) setFill(it, left);
+  else {
+    const inv = Inventory.items[eid];
+    inv.splice(inv.indexOf(it), 1);
+    db.deleteItem(it.id);
+    fills.delete(it.id);
+    giveOrDrop(eid, ITEMS[it.base].empty, 1);
+  }
+  world.dirtySelf.add(eid);
+}
+// Gasta n tragos de `liquid` de los odres y baldes de eid (ya se comprobó que alcanzan: tragosIn).
+function spendLiquid(eid, liquid, n) {
+  for (const it of vessels(eid, (i) => ITEMS[i.base].holds === liquid)) {
+    if (n <= 0) break;
+    const take = Math.min(n, fillOf(world, it));
+    sip(eid, it, take);
+    n -= take;
+  }
 }
 
 // Rebrote (genérico, campo `regrow` del `work` de un tile): "x,y" → {tile, into, at}, en la tabla `regrow`. Cada 10 s
@@ -1160,6 +1241,213 @@ function regrowth(now) {
     regrow.delete(k);
     db.deleteRegrow(x, y);
   }
+}
+
+// Cultivos (supervivencia y agricultura, fase 3; rules/farming.js): "x,y" → {kind, grown, t, wet, irrigated, view} sobre un
+// surco (tile FIELD), en la tabla `crops`. Crecen solo regados (`advance`); `cropTick` revisa cada CROP_TICK etapas (manda
+// `crop` a quien tiene el chunk si cambió lo que se ve) y los que se secaron (sin agua DRY_MS: mueren). Cambiar el tile de
+// debajo (changeTile) los borra. Lo que se ve: `cropView` → `chunks.crops` y el mensaje `crop`.
+const crops = (world.crops = new Map()); // también lo lee la IA (animales que comen lo sembrado, fase 6)
+let cropAt = 0;
+// ¿Hay agua dulce (tile con `drink`) a ≤ IRRIGATE_R? Riego natural: el cultivo nunca pasa sed.
+function irrigated(x, y) {
+  for (let dy = -IRRIGATE_R; dy <= IRRIGATE_R; dy++) {
+    for (let dx = -IRRIGATE_R; dx <= IRRIGATE_R; dx++) if (inBounds(x + dx, y + dy) && TILES[tileAt(x + dx, y + dy)]?.drink) return true;
+  }
+  return false;
+}
+// Manda lo que se ve del cultivo de (x, y) (null = ya no hay) a quien tiene su chunk, si cambió.
+function sendCrop(x, y, now) {
+  const k = `${x},${y}`, c = crops.get(k), v = c ? cropView(x, y, c, now) : null, j = JSON.stringify(v);
+  if (c) {
+    if (c.view === j) return;
+    c.view = j;
+  }
+  const ck = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`;
+  for (const [eid, vw] of views) if (vw.sent.has(ck)) send(sockets.get(eid), { t: 'crop', x, y, v });
+}
+function saveCrop(x, y, c, now) {
+  if (c) {
+    crops.set(`${x},${y}`, c);
+    db.setCrop(x, y, c);
+  } else if (crops.delete(`${x},${y}`)) db.deleteCrop(x, y);
+  sendCrop(x, y, now);
+}
+// Cultivos del chunk (cx, cy) para `chunks`.
+function cropsIn(cx, cy, now) {
+  const out = [];
+  for (const [k, c] of crops) {
+    const [x, y] = k.split(',').map(Number);
+    if (Math.floor(x / CHUNK) === cx && Math.floor(y / CHUNK) === cy) {
+      advance(c, now);
+      out.push(cropView(x, y, c, now));
+    }
+  }
+  return out;
+}
+function cropTick(now) {
+  if (now < cropAt) return;
+  cropAt = now + CROP_TICK;
+  const wk = weatherKey(world, now), events = [];
+  for (const [k, c] of crops) {
+    const [x, y] = k.split(',').map(Number);
+    advance(c, now);
+    if (c.wk !== wk) { // clima, fase 4: una vez por clima, la lluvia riega y la nieve puede helar lo que no la aguanta
+      c.wk = wk;
+      const w = weatherAt(world, x, y, now);
+      if (w === 'lluvia' && !c.irrigated) c.wet = Math.max(c.wet, now + WET_MS);
+      if (w === 'nieve' && !CROPS[c.kind].hardy && stageOf(c) < 2 && Math.random() < FREEZE_CHANCE) {
+        const owner = byUser.get(world.builds.get(k));
+        if (owner !== undefined) events.push({ type: 'frost', a: owner, name: CROPS[c.kind].name, x, y, private: true });
+        saveCrop(x, y, null, now);
+        continue;
+      }
+      if (w === 'lluvia') db.setCrop(x, y, c);
+    }
+    if (withered(c, now)) saveCrop(x, y, null, now); // se secó: el surco queda vacío
+    else sendCrop(x, y, now);
+  }
+  rainOnFires(now, wk, events);
+  if (events.length) handleEvents(events);
+}
+// Barriles (supervivencia y agricultura, fase 7): "x,y" → {liquid, n, brew, until} sobre un barril (tile BARREL, o BREWING
+// mientras fermenta), en la tabla `barrels`. Lleva un solo líquido, hasta BARREL_CAP tragos: se le echa lo de los odres y
+// baldes (pour) y se llenan de él (draw); su dueño hace fermentar el agua en cerveza o hidromiel (brew, BREWS). barrelTick
+// termina lo fermentado; cambiar el tile (desmontarlo) lo derrama (changeTile). Lo que se ve: chunks.barrels y `barrel`.
+const barrels = new Map();
+const BARREL = '}', BREWING = '<';
+const barrelView = (x, y, b) => [x, y, b.liquid, b.n, b.brew ?? null, tavernLiquid(x, y) ? 1 : 0];
+// Los barriles de la taberna (punto `barril_taberna` del plano): son del tabernero (sacar de ellos es robo) y cada uno lleva
+// siempre su líquido (TAVERN_LIQUIDS, en el orden del plano). Los llena con los odres que le venden (sell) y vende de ellos
+// por trago (handler tavern). tavernLiquid: el líquido del barril de la taberna en (x, y) o null; tavernBarrel: {x, y, b} del de `l`.
+const TAVERN_LIQUIDS = ['cerveza', 'hidromiel'];
+const tavernLiquid = (x, y) => TAVERN_LIQUIDS[townSpots(gameMap.town, 'barril_taberna').findIndex((p) => p.x === x && p.y === y)] ?? null;
+function tavernBarrel(l) {
+  const at = townSpots(gameMap.town, 'barril_taberna')[TAVERN_LIQUIDS.indexOf(l)];
+  return at && tileAt(at.x, at.y) === BARREL ? { x: at.x, y: at.y, b: barrels.get(`${at.x},${at.y}`) ?? null } : null;
+}
+// Le vendes al tabernero (s: vendorAt) el odre o balde `it` de cerveza o hidromiel: si cabe en su barril, lo vacía ahí, se
+// queda el recipiente vacío (a su cofre) y te paga el recipiente más tragoBuy por trago. false = no va al barril (no es de
+// esas bebidas, el barril no está o no le cabe): se vende entero, como cualquier objeto (al cofre).
+function sellToBarrel(eid, s, it) {
+  const l = ITEMS[it.base].holds, at = TAVERN_LIQUIDS.includes(l) && tavernBarrel(l), n = at && fillOf(world, it);
+  if (!at || (at.b?.n ?? 0) + n > BARREL_CAP) return false;
+  const vessel = ITEMS[it.base].empty, total = (buyPrice(vessel) ?? 0) + tragoBuy(l) * n;
+  if (chestPurse(s.list) < total) return log(eid, 'warn', `Al tabernero no le alcanza: tiene ${money(chestPurse(s.list))} y eso vale ${money(total)}.`), true;
+  if (!room(s, vessel)) return log(eid, 'warn', 'El tabernero no tiene dónde guardar el recipiente: su cofre está lleno.'), true;
+  Inventory.items[eid] = Inventory.items[eid].filter((i) => i !== it);
+  db.deleteItem(it.id);
+  fills.delete(it.id);
+  putIn(s, vessel, 1);
+  saveBarrel(at.x, at.y, { liquid: l, n: (at.b?.n ?? 0) + n });
+  takeCoins(s.list, s.x, s.y, total);
+  for (const [base, k] of coinsFor(total)) giveOrDrop(eid, base, k);
+  world.dirtySelf.add(eid);
+  const events = [{ type: 'sell', a: eid, b: s.v, bName: label(world, s.v), item: it.base, qty: 1, price: total, private: true }];
+  tire(world, eid, FATIGUE.trade, events);
+  handleEvents(events);
+  sendShop(eid, s);
+  return true;
+}
+function saveBarrel(x, y, b) {
+  const k = `${x},${y}`;
+  if (b?.n > 0) {
+    barrels.set(k, b);
+    db.setBarrel(x, y, b);
+  } else {
+    barrels.delete(k);
+    db.deleteBarrel(x, y);
+  }
+  const ck = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`, v = barrels.has(k) ? barrelView(x, y, b) : null;
+  for (const [eid, vw] of views) if (vw.sent.has(ck)) send(sockets.get(eid), { t: 'barrel', x, y, v });
+}
+function barrelsIn(cx, cy) {
+  const out = [];
+  for (const [k, b] of barrels) {
+    const [x, y] = k.split(',').map(Number);
+    if (Math.floor(x / CHUNK) === cx && Math.floor(y / CHUNK) === cy) out.push(barrelView(x, y, b));
+  }
+  return out;
+}
+let barrelAt = 0;
+function barrelTick(now) {
+  if (now < barrelAt) return;
+  barrelAt = now + CROP_TICK;
+  for (const [k, b] of barrels) {
+    if (!b.brew || now < b.until) continue;
+    const [x, y] = k.split(',').map(Number);
+    saveBarrel(x, y, { liquid: b.brew, n: b.n });
+    changeTile(x, y, BARREL);
+  }
+}
+// El barril de la casilla {dx, dy} de eid (vecina), o null (avisa). fermenting: también uno que fermenta.
+function barrelNear(eid, msg, fermenting = false) {
+  const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0), x = Position.x[eid] + dx, y = Position.y[eid] + dy, t = tileAt(x, y);
+  if (t === BREWING && !fermenting) return log(eid, 'warn', 'Ese barril está fermentando: espera a que termine.'), null;
+  if (t !== BARREL && t !== BREWING) return log(eid, 'warn', 'Ahí no hay un barril.'), null;
+  return { x, y, b: barrels.get(`${x},${y}`) ?? null };
+}
+// Llena de `liquid` los odres y baldes de eid: primero los que ya tienen ese líquido a medias, después los vacíos; como mucho
+// `max` tragos y lo que pueda cargar (TRAGO_LB lb por trago). Devuelve {n: tragos, k: recipientes, of: los que había}.
+function fillVessels(eid, liquid, max) {
+  const inv = Inventory.items[eid];
+  let room = limits(Actor.stats[eid].ab.fue).heavy - weightOf(inv), n = 0, k = 0, of = 0;
+  const take = (want) => Math.max(0, Math.min(want, max - n, Math.floor(room / TRAGO_LB)));
+  for (const it of vessels(eid, (i) => ITEMS[i.base].holds === liquid && fillOf(world, i) < ITEMS[i.base].cap)) {
+    of++;
+    const t = take(ITEMS[it.base].cap - fillOf(world, it));
+    if (!t) continue;
+    setFill(it, fillOf(world, it) + t);
+    n += t; k++; room -= t * TRAGO_LB;
+  }
+  for (const it of inv.filter((i) => ITEMS[i.base].vessel)) {
+    for (let q = it.qty; q > 0; q--) {
+      of++;
+      const cap = ITEMS[it.base].vessel, t = take(cap);
+      if (!t || (it.qty > 1 && inv.length >= INVENTORY_MAX)) continue; // el lleno va suelto: necesita una letra libre
+      consume(eid, { [it.base]: 1 });
+      const id = db.createItem(Player.charId[eid], filled(it.base, liquid));
+      addToInventory(eid, [{ id, base: filled(it.base, liquid), qty: 1 }]);
+      if (t < cap) setFill({ id }, t);
+      n += t; k++; room -= t * TRAGO_LB;
+    }
+  }
+  world.dirtySelf.add(eid);
+  return { n, k, of };
+}
+
+// Clima, fase 4: al empezar a llover donde hay una fogata, se apaga, salvo que el jugador más cercano a REST_R la proteja
+// (Supervivencia contra FIRE_DC; entrena). Una vez por clima (`fireWk`).
+const fireWk = new Map();
+function rainOnFires(now, wk, events) {
+  for (const [k] of fires) {
+    if (fireWk.get(k) === wk) continue;
+    fireWk.set(k, wk);
+    const [x, y] = k.split(',').map(Number);
+    if (weatherAt(world, x, y, now) !== 'lluvia') continue;
+    let near = -1, best = Infinity;
+    for (const eid of byUser.values()) {
+      const d = Math.max(Math.abs(Position.x[eid] - x), Math.abs(Position.y[eid] - y));
+      if (d <= REST_R && d < best && !hasComponent(world, eid, Ghost)) [near, best] = [eid, d];
+    }
+    if (near < 0) {
+      fires.set(k, now); // nadie la cuida: burnOut la apaga
+      continue;
+    }
+    const ev = guardFire(world, near, x, y);
+    events.push(...ev);
+    if (!ev[0].ok) fires.set(k, now);
+  }
+  for (const k of fireWk.keys()) if (!fires.has(k)) fireWk.delete(k);
+}
+// Riega (x, y) hasta now + WET_MS si hay un cultivo (lo usan el odre y, en la fase 4, la lluvia). Devuelve si regó algo.
+function waterCrop(x, y, now) {
+  const c = crops.get(`${x},${y}`);
+  if (!c || c.irrigated) return false;
+  advance(c, now);
+  c.wet = now + WET_MS;
+  saveCrop(x, y, c, now);
+  return true;
 }
 
 // Ciudad de arranque (hoja de ruta de la ciudad): una vez por día de juego (y al arrancar) se repara sola. Lo dañado
@@ -1210,7 +1498,8 @@ function townDay(now, force = false) {
   let made = 0;
   // Vendedores (clave = su tipo) y guardias (fase 4: `guardia0`, `guardia1`…, uno por punto `guardia` del plano).
   const posts = [...Object.keys(SHOPS).map((kind) => [kind, kind, townSpots(town, kind)[0]]),
-    ...townSpots(town, 'guardia').map((at, i) => [`guardia${i}`, 'guardia', at]), ['bardo', 'bardo', townSpots(town, 'bardo')[0]]];
+    ...townSpots(town, 'guardia').map((at, i) => [`guardia${i}`, 'guardia', at]), ['bardo', 'bardo', townSpots(town, 'bardo')[0]],
+    ['sacerdote', 'sacerdote', townSpots(town, 'sacerdote')[0]]]; // supervivencia, fase 2: el sacerdote del templo
   for (const [id, kind, at] of posts) {
     const e = vendors.get(id);
     if (at && (e === undefined || !entityExists(world, e) || !hasComponent(world, e, Creature) || Creature.kind[e] !== kind)) {
@@ -1224,7 +1513,7 @@ function townDay(now, force = false) {
         Creature.homeX[c] = at.x; // su puesto, aunque aparezca al lado
         Creature.homeY[c] = at.y;
         vendors.set(id, c);
-        if (CREATURES[kind].bard) (world.purses ??= new Map()).set(c, PURSE_PC / 5); // fase 6: la bolsa del bardo (en memoria)
+        if (CREATURES[kind].bard || CREATURES[kind].priest) (world.purses ??= new Map()).set(c, PURSE_PC / 5); // fase 6: la bolsa del bardo (en memoria); y la del sacerdote
         made++;
       }
     }
@@ -1316,7 +1605,7 @@ function townHunter(town) {
 function hunterPlan(c, h) {
   if (h.dog >= 0 && world.dogs?.get(h.dog) !== c) h.dog = -1;
   const inn = vendorChest('tabernero'), cap = h.dog >= 0 ? packLb(CREATURES.perro) * 0.8 : 0, lb = weightOf(h.bag);
-  const food = inn ? inn.list.reduce((t, i) => t + (ITEMS[i.base].cat === 'comida' ? i.qty : 0), 0) : HUNT_WANT;
+  const food = inn ? inn.list.reduce((t, i) => t + (ITEMS[i.base].food && !ITEMS[i.base].holds ? i.qty : 0), 0) : HUNT_WANT; // los odres de bebida no son platos
   const meat = h.bag.reduce((t, i) => t + (buys('tabernero', i.base) ? i.qty : 0), 0);
   const enough = food + meat >= HUNT_WANT && !h.force;
   if (h.bag.length && (lb >= cap || enough)) {
@@ -1553,7 +1842,7 @@ function npcEat(ev) {
     return at && TILES[tileAt(at.x, at.y)]?.chest ? { ...at, list: chestAt(at.x, at.y) } : null;
   };
   const inn = chest('tabernero');
-  const it = inn?.list.filter((i) => ITEMS[i.base].cat === 'comida' && salePrice(i.base)).sort((a, b) => salePrice(a.base) - salePrice(b.base))[0];
+  const it = inn?.list.filter((i) => ITEMS[i.base].food && !ITEMS[i.base].holds && salePrice(i.base)).sort((a, b) => salePrice(a.base) - salePrice(b.base))[0];
   const wait = (why) => { ev.why = why; Creature.state[c] = 'esperar_comida'; };
   if (!it) return wait('comida');
   const price = salePrice(it.base);
@@ -1979,6 +2268,22 @@ function launch(eid, msg, mode, weapon, it) {
 
 // Puede manipular objetos (ni fantasma ni moribundo).
 const cuffed = (eid) => hasComponent(world, eid, Lassoed) && Lassoed.item[eid] === null; // grilletes de un guardia (ciudad, fase 4)
+// Supervivencia, fase 1: el agua dulce de la casilla {dx, dy} (vecina o la propia) para beber o llenar odres, o null (avisa).
+function freshWater(eid, msg) {
+  const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0), x = Position.x[eid] + dx, y = Position.y[eid] + dy;
+  const id = tileAt(x, y), t = TILES[id];
+  if (t?.drink) return { x, y, t };
+  log(eid, 'warn', id === 'w' ? 'El agua del mar no se bebe: busca un río, un lago, un arroyo o una fuente.' : 'Ahí no hay agua dulce.');
+  return null;
+}
+// Gasta el asalto de una acción (como comer); false si todavía se está recuperando de la anterior (avisa).
+function spendRound(eid) {
+  const now = Date.now();
+  if (now < Actor.nextAttack[eid]) return log(eid, 'warn', 'Todavía te estás recuperando de tu última acción.'), false;
+  Actor.nextAttack[eid] = now + ROUND_MS;
+  return true;
+}
+
 function canHandle(eid) {
   if (hasComponent(world, eid, Ghost)) return log(eid, 'warn', 'Eres un fantasma: no puedes tocar nada.'), false;
   if (cuffed(eid)) return log(eid, 'warn', 'Llevas grilletes: no puedes usar las manos.'), false;
@@ -2031,6 +2336,34 @@ function commandCtx(eid) {
     world, eid, role: Player.role[eid], arena: ARENA,
     reply: (kind, t) => log(eid, kind, t),
     tell: (to, kind, t) => log(to, kind, t),
+    // Agricultura (supervivencia y agricultura, fase 3; comando /crecer): los cultivos a ≤ r casillas de (x, y) crecen `days`
+    // días de juego regados (0 = solo se riegan) y quedan regados por un día. Devuelve cuántos.
+    // Cervecería (fases 5 y 7; comando /fermentar): los barriles que fermentan a ≤ r casillas terminan en unos segundos. Devuelve cuántos.
+    brewNow: (x, y, r) => {
+      let n = 0;
+      for (const [k, b] of barrels) {
+        const [bx, by] = k.split(',').map(Number);
+        if (!b.brew || Math.max(Math.abs(bx - x), Math.abs(by - y)) > r) continue;
+        b.until = 0;
+        n++;
+      }
+      barrelAt = 0;
+      return n;
+    },
+    growCrops: (x, y, r, days) => {
+      const now = Date.now();
+      let n = 0;
+      for (const [k, c] of crops) {
+        const [cx, cy] = k.split(',').map(Number);
+        if (Math.max(Math.abs(cx - x), Math.abs(cy - y)) > r) continue;
+        advance(c, now);
+        c.grown += days * DAY_MS;
+        c.wet = now + WET_MS;
+        saveCrop(cx, cy, c, now);
+        n++;
+      }
+      return n;
+    },
     // Muerte y resurrección, fase 1 (comandos /morir y /pudrir): muere en el acto (sin asesino) y pudre ya lo perecedero
     // de los montones a ≤ r casillas (los cadáveres incluidos; lo que no se pudre queda en el suelo).
     slay: (to) => { const events = []; slay(world, to, -1, events); handleEvents(events); },
@@ -2052,6 +2385,11 @@ function commandCtx(eid) {
     despawn,
     teleport,
     giveItem: (base, to, qty = ITEMS[base].stack ?? 1) => {
+      if (ITEMS[base].holds && qty > 1) { // supervivencia, fase 7: los odres y baldes llenos van sueltos
+        let n = 0;
+        while (n < qty && Inventory.items[to].length < INVENTORY_MAX) { addToInventory(to, [{ id: db.createItem(Player.charId[to], base), base, qty: 1 }]); n++; }
+        return n > 0;
+      }
       const stacks = ITEMS[base].stack && Inventory.items[to].some((i) => i.base === base);
       if (!stacks && Inventory.items[to].length >= INVENTORY_MAX) return false;
       addToInventory(to, [{ id: db.createItem(Player.charId[to], base, { qty }), base, qty }]);
@@ -2424,7 +2762,7 @@ const HANDLERS = {
     if (!canHandle(eid)) return;
     const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0), pc = Number(msg.pc);
     const c = world.occupancy.get(`${Position.x[eid] + dx},${Position.y[eid] + dy}`);
-    if ((!dx && !dy) || c === undefined || !world.purses?.has(c) || hasComponent(world, c, Dying)) return log(eid, 'warn', 'No tienes al bardo al lado.');
+    if ((!dx && !dy) || c === undefined || !world.purses?.has(c) || !CREATURES[Creature.kind[c]]?.bard || hasComponent(world, c, Dying)) return log(eid, 'warn', 'No tienes al bardo al lado.');
     if (!Number.isInteger(pc) || pc < 1 || pc > 100_000) return log(eid, 'warn', 'La propina va en monedas de cobre (1 o más).');
     if (Creature.state[c] === 'dormir') return log(eid, 'warn', `${label(world, c)} está durmiendo.`);
     if (!pay(eid, pc)) return log(eid, 'warn', 'No te alcanzan las monedas.');
@@ -2510,6 +2848,7 @@ const HANDLERS = {
     const it = Inventory.items[eid].find((i) => i.id === msg.id), qty = Number(msg.qty ?? 1);
     if (!it || it.equipped || !buys(s.kind, it.base)) return sendShop(eid, s);
     if (!Number.isInteger(qty) || qty < 1 || qty > it.qty) return log(eid, 'warn', 'No tienes tantos.');
+    if (s.kind === 'tabernero' && sellToBarrel(eid, s, it)) return;
     const total = buyPrice(it.base) * qty, name = CREATURES[s.kind].name;
     if (chestPurse(s.list) < total) return log(eid, 'warn', `Al ${name} no le alcanza: tiene ${money(chestPurse(s.list))} y eso vale ${money(total)}.`);
     const same = ITEMS[it.base].stack && !ITEMS[it.base].rotMin && s.list.find((i) => i.base === it.base);
@@ -2607,16 +2946,250 @@ const HANDLERS = {
     handleEvents(r);
   },
 
-  // Comer una comida del inventario {id} (acción de su ficha): gasta el asalto; lo crudo puede contagiar la fiebre.
+  // Comer o beber una comida o bebida del inventario {id} (acción de su ficha): gasta el asalto; lo crudo puede contagiar la
+  // fiebre. Supervivencia, fase 1: no si no hace falta (ni hambre ni sed de lo que quita).
   eat(eid, msg) {
     if (!canHandle(eid) || !Number.isInteger(msg.id)) return;
-    const it = Inventory.items[eid].find((i) => i.id === msg.id), meal = it && MEALS.find((m) => m.base === it.base);
-    if (!meal) return log(eid, 'warn', 'Eso no se come.');
+    const it = Inventory.items[eid].find((i) => i.id === msg.id), food = it && ITEMS[it.base];
+    if (!food?.food && !food?.water) return log(eid, 'warn', 'Eso no se come.');
+    const s = Actor.stats[eid];
+    if ((!food.food || s.hunger < SATED) && (!food.water || s.thirst < SATED)) return log(eid, 'warn', food.food ? 'No tienes hambre.' : 'No tienes sed.');
     const now = Date.now();
     if (now < Actor.nextAttack[eid]) return log(eid, 'warn', 'Todavía te estás recuperando de tu última acción.');
     Actor.nextAttack[eid] = now + ROUND_MS;
     const events = [];
-    eatMeal(eid, meal, now, events);
+    eatMeal(eid, it, now, events);
+    handleEvents(events);
+  },
+
+  // Agricultura (supervivencia y agricultura, fase 3): sembrar las semillas {id} en el surco vecino o propio {dx, dy}, sin
+  // cultivo (cualquiera siembra y cosecha en cualquier surco: decisión del usuario, fase 7) y en un bioma donde crezca. Sin tirada (la tirada está al arar y al cosechar); gasta el
+  // asalto y cansa. También desde mirar → Enter (GOTO_THEN).
+  sow(eid, msg) {
+    if (!canHandle(eid) || !Number.isInteger(msg.id)) return;
+    const it = Inventory.items[eid].find((i) => i.id === msg.id), kind = it && SEEDS[it.base];
+    if (!kind) return log(eid, 'warn', 'Eso no se siembra.');
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0), x = Position.x[eid] + dx, y = Position.y[eid] + dy;
+    if (tileAt(x, y) !== FIELD) return log(eid, 'warn', 'Se siembra en un surco: ara la tierra antes (B, con una azada).');
+    if (crops.has(`${x},${y}`)) return log(eid, 'warn', 'Ese surco ya está sembrado.');
+    if (!growsIn(kind, biomeAt(x, y))) return log(eid, 'warn', `${CROPS[kind].name} no crece aquí: solo en ${biomesText(kind, BIOME_NAMES)}.`);
+    if (!spendRound(eid)) return;
+    const now = Date.now();
+    consume(eid, { [it.base]: 1 });
+    saveCrop(x, y, { kind, grown: 0, t: now, wet: now, irrigated: irrigated(x, y), wk: weatherKey(world, now) }, now);
+    const events = [];
+    tire(world, eid, FATIGUE.sow, events);
+    events.unshift({ type: 'sow', a: eid, aName: Player.name[eid], name: CROPS[kind].name, irrigated: crops.get(`${x},${y}`).irrigated, at: [x, y], private: true });
+    handleEvents(events);
+  },
+
+  // Agricultura: regar el cultivo de {dx, dy} y sus vecinos (WATER_R) con WATER_TRAGOS tragos de agua de los odres o baldes
+  // que lleve (fase 7). También desde mirar → Enter y desde la ficha del odre o balde de agua.
+  water(eid, msg) {
+    if (!canHandle(eid)) return;
+    if (tragosIn(world, Inventory.items[eid], 'agua') < WATER_TRAGOS) return log(eid, 'warn', `Necesitas ${WATER_TRAGOS} tragos de agua para regar (llena un odre o un balde en un río, un lago o la fuente).`);
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0), x = Position.x[eid] + dx, y = Position.y[eid] + dy;
+    const thirsty = [];
+    for (let j = -WATER_R; j <= WATER_R; j++) for (let i = -WATER_R; i <= WATER_R; i++) {
+      const c = crops.get(`${x + i},${y + j}`);
+      if (c && !c.irrigated) thirsty.push([x + i, y + j]);
+    }
+    if (!thirsty.length) return log(eid, 'warn', crops.has(`${x},${y}`) ? 'Ese cultivo tiene riego: el agua dulce está cerca.' : 'Ahí no hay nada sembrado que regar.');
+    if (!spendRound(eid)) return;
+    const now = Date.now();
+    spendLiquid(eid, 'agua', WATER_TRAGOS);
+    for (const [cx, cy] of thirsty) waterCrop(cx, cy, now);
+    const events = [];
+    tire(world, eid, FATIGUE.water, events);
+    events.unshift({ type: 'water', a: eid, aName: Player.name[eid], n: thirsty.length, at: [x, y], private: true });
+    handleEvents(events);
+  },
+
+  // Agricultura: cosechar el cultivo maduro de {dx, dy} (tuyo): Agricultura contra su CD (reapCrop) → producto y semillas al
+  // inventario (o a los pies). El surco queda libre (la alfalfa vuelve a brotar). También desde mirar → Enter.
+  reap(eid, msg) {
+    if (!canHandle(eid)) return;
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0), x = Position.x[eid] + dx, y = Position.y[eid] + dy;
+    const c = crops.get(`${x},${y}`), now = Date.now();
+    if (!c) return log(eid, 'warn', 'Ahí no hay nada sembrado.');
+    advance(c, now);
+    if (stageOf(c) < 2) return log(eid, 'warn', `${CROPS[c.kind].name} todavía no está maduro.`);
+    if (!spendRound(eid)) return;
+    const events = reapCrop(world, eid, c.kind, x, y), ev = events[0], info = CROPS[c.kind];
+    if (info.regrow) saveCrop(x, y, { ...c, grown: 0, t: now, view: null }, now);
+    else saveCrop(x, y, null, now);
+    giveOrDrop(eid, info.item, ev.qty);
+    if (ev.seeds) giveOrDrop(eid, info.seed, ev.seeds);
+    for (const [base, n] of Object.entries(info.extra ?? {})) giveOrDrop(eid, base, n); // fase 6: la paja
+    handleEvents(events);
+  },
+
+  // Supervivencia, fase 2: aplicar el remedio {id} a quien está en {dx, dy} (0, 0 = a ti mismo; si no, un jugador vecino)
+  // contra su enfermedad (treatDisease: Supervivencia contra la CD; si sale, cuenta como una salvación superada). Se gasta
+  // salga o no; gasta el asalto. También desde mirar → Enter (GOTO_THEN).
+  treat(eid, msg) {
+    if (!canHandle(eid) || !Number.isInteger(msg.id)) return;
+    const it = Inventory.items[eid].find((i) => i.id === msg.id);
+    if (!it || !ITEMS[it.base].cure) return log(eid, 'warn', 'Eso no es un remedio.');
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
+    const b = !dx && !dy ? eid : world.occupancy.get(`${Position.x[eid] + dx},${Position.y[eid] + dy}`);
+    if (b === undefined || !hasComponent(world, b, Player) || hasComponent(world, b, Ghost)) return log(eid, 'warn', 'Ahí no hay nadie a quien curar.');
+    if (!Actor.stats[b].disease) return log(eid, 'warn', b === eid ? 'No estás enfermo.' : `${Player.name[b]} no está enfermo.`);
+    if (!spendRound(eid)) return;
+    const r = treatDisease(world, eid, b, Date.now());
+    if (typeof r === 'string') return log(eid, 'warn', r);
+    consume(eid, { [it.base]: 1 });
+    handleEvents(r);
+  },
+
+  // Supervivencia, fase 2: pedirle al sacerdote del templo (al lado, despierto) que te quite la enfermedad: CURE_PC (150 po, el
+  // precio de D&D) que van a su bolsa. Lo perdido (Des, Con) no lo devuelve: se recupera solo. También desde mirar → Enter.
+  cure(eid, msg) {
+    if (!canHandle(eid)) return;
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
+    const c = world.occupancy.get(`${Position.x[eid] + dx},${Position.y[eid] + dy}`);
+    if ((!dx && !dy) || c === undefined || !hasComponent(world, c, Creature) || !CREATURES[Creature.kind[c]].priest || hasComponent(world, c, Dying)) {
+      return log(eid, 'warn', 'No tienes al sacerdote al lado.');
+    }
+    if (Creature.state[c] === 'dormir') return log(eid, 'warn', `${label(world, c)} está durmiendo.`);
+    const s = Actor.stats[eid];
+    if (!s.disease) return log(eid, 'warn', 'No estás enfermo.');
+    if (!pay(eid, CURE_PC)) return log(eid, 'warn', `Quitar una enfermedad cuesta ${money(CURE_PC)} y no te alcanza.`);
+    world.purses.set(c, (world.purses.get(c) ?? 0) + CURE_PC);
+    const name = TRAITS[s.disease.key].name;
+    s.disease = null;
+    world.dirtySelf.add(eid);
+    world.dirty.add(eid);
+    const events = [];
+    tire(world, eid, FATIGUE.talk, events);
+    events.push({ type: 'cure', a: c, b: eid, aName: label(world, c), bName: label(world, eid), name, pc: CURE_PC });
+    handleEvents(events);
+  },
+
+  // Supervivencia, fase 1: beber del agua dulce de la casilla vecina o la propia {dx, dy} (río, lago, arroyo, vado, foso,
+  // fuente: `drink` en tiles.js; el mar no). Quita toda la sed; gasta el asalto y cansa (FATIGUE.drink).
+  drink(eid, msg) {
+    if (!canHandle(eid)) return;
+    const w = freshWater(eid, msg);
+    if (!w) return;
+    if (Actor.stats[eid].thirst < SATED) return log(eid, 'warn', 'No tienes sed.');
+    if (!spendRound(eid)) return;
+    const events = [];
+    setNeed(world, eid, 'thirst', 0, events);
+    tire(world, eid, FATIGUE.drink, events);
+    events.push({ type: 'drink', a: eid, what: w.t.name, at: [w.x, w.y], private: true });
+    handleEvents(events);
+  },
+
+  // Llenar de agua dulce (la casilla vecina o la propia {dx, dy}) los odres y baldes vacíos y los de agua a medias que lleves:
+  // todos los que pueda cargar (fillVessels). Gasta el asalto y cansa como beber.
+  fill(eid, msg) {
+    if (!canHandle(eid)) return;
+    const w = freshWater(eid, msg);
+    if (!w) return;
+    const inv = Inventory.items[eid];
+    if (!inv.some((i) => ITEMS[i.base].vessel || (ITEMS[i.base].holds === 'agua' && fillOf(world, i) < ITEMS[i.base].cap)))
+      return log(eid, 'warn', 'No llevas odres ni baldes vacíos (el curtidor vende odres; el balde lo hace el carpintero).');
+    if (!spendRound(eid)) return;
+    const r = fillVessels(eid, 'agua', Infinity);
+    if (!r.k) return log(eid, 'warn', `No puedes con más peso: el agua pesa ${TRAGO_LB} lb por trago.`);
+    const events = [];
+    tire(world, eid, FATIGUE.drink, events);
+    events.push({ type: 'fill', a: eid, n: r.k, of: r.of, what: w.t.name, at: [w.x, w.y], private: true });
+    handleEvents(events);
+  },
+
+  // Barriles (supervivencia y agricultura, fase 7). Echar al barril vecino {dx, dy} el líquido {liquid} de los odres y baldes que
+  // lleve (el barril vacío o con ese mismo líquido; la leche no: se agria). Sin cerradura, como los cofres. También desde mirar → Enter.
+  pour(eid, msg) {
+    if (!canHandle(eid) || !Object.hasOwn(LIQUIDS, msg.liquid ?? '')) return;
+    const at = barrelNear(eid, msg);
+    if (!at) return;
+    const l = msg.liquid, b = at.b, have = tragosIn(world, Inventory.items[eid], l);
+    if (LIQUIDS[l].rotMin) return log(eid, 'warn', `La ${LIQUIDS[l].name} se agria en el barril: bébela o dásela a alguien.`);
+    const tl = tavernLiquid(at.x, at.y);
+    if (tl && tl !== l) return log(eid, 'warn', `Ese barril de la taberna es solo de ${LIQUIDS[tl].name}.`);
+    if (b && b.liquid !== l) return log(eid, 'warn', `El barril tiene ${LIQUIDS[b.liquid].name}: lleva un solo líquido (sácalo antes).`);
+    if (!have) return log(eid, 'warn', `No llevas ${LIQUIDS[l].name}.`);
+    const n = Math.min(have, BARREL_CAP - (b?.n ?? 0));
+    if (n <= 0) return log(eid, 'warn', `El barril está lleno (${BARREL_CAP} tragos).`);
+    if (!spendRound(eid)) return;
+    spendLiquid(eid, l, n);
+    saveBarrel(at.x, at.y, { liquid: l, n: (b?.n ?? 0) + n });
+    const events = [];
+    tire(world, eid, FATIGUE.drink, events);
+    events.unshift({ type: 'pour', a: eid, liquid: LIQUIDS[l].name, n, total: (b?.n ?? 0) + n, cap: BARREL_CAP, at: [at.x, at.y], private: true });
+    handleEvents(events);
+  },
+  // Llenar del barril vecino {dx, dy} los odres y baldes que lleve (los que tienen ese líquido a medias y los vacíos).
+  draw(eid, msg) {
+    if (!canHandle(eid)) return;
+    const at = barrelNear(eid, msg);
+    if (!at) return;
+    const b = at.b;
+    if (!b) return log(eid, 'warn', 'El barril está vacío.');
+    const inv = Inventory.items[eid];
+    if (!inv.some((i) => ITEMS[i.base].vessel || (ITEMS[i.base].holds === b.liquid && fillOf(world, i) < ITEMS[i.base].cap)))
+      return log(eid, 'warn', 'No llevas odres ni baldes vacíos (ni a medias de lo mismo) para llenar.');
+    if (!spendRound(eid)) return;
+    const r = fillVessels(eid, b.liquid, b.n);
+    if (!r.n) return log(eid, 'warn', `No puedes con más peso: cada trago pesa ${TRAGO_LB} lb.`);
+    saveBarrel(at.x, at.y, { liquid: b.liquid, n: b.n - r.n });
+    if (tavernLiquid(at.x, at.y)) crime(eid, 'robo', vendors.get('tabernero') ?? -1); // el barril del tabernero: es robo
+    const events = [];
+    tire(world, eid, FATIGUE.drink, events);
+    events.unshift({ type: 'draw', a: eid, liquid: LIQUIDS[b.liquid].name, n: r.n, k: r.k, left: b.n - r.n, at: [at.x, at.y], private: true });
+    handleEvents(events);
+  },
+  // Supervivencia, fase 7: comprarle al tabernero vecino {dx, dy} del barril de {liquid} (TAVERN_LIQUIDS): {mode: 'sip'} un trago
+  // que bebes en la barra, {mode: 'fill'} que te llene los odres y baldes (los tragos que te alcancen). Se paga por trago
+  // (tragoSale) y va a su bolsa. También desde mirar → Enter (GOTO_THEN).
+  tavern(eid, msg) {
+    if (!canHandle(eid) || !TAVERN_LIQUIDS.includes(msg.liquid)) return;
+    const s = vendorAt(eid, msg);
+    if (!s) return;
+    if (s.kind !== 'tabernero') return log(eid, 'warn', 'Eso se le pide al tabernero.');
+    const l = msg.liquid, name = LIQUIDS[l].name, at = tavernBarrel(l), b = at?.b, price = tragoSale(l);
+    if (!b?.n) return log(eid, 'warn', `Al tabernero no le queda ${name}.`);
+    const can = Math.floor(purse(eid) / price);
+    if (!can) return log(eid, 'warn', `No te alcanza: el trago de ${name} cuesta ${money(price)}.`);
+    const events = [];
+    let n = 1, k = 0;
+    if (msg.mode === 'sip') eatMeal(eid, { base: filled('odre', l), bar: true }, Date.now(), events);
+    else {
+      const inv = Inventory.items[eid];
+      if (!inv.some((i) => ITEMS[i.base].vessel || (ITEMS[i.base].holds === l && fillOf(world, i) < ITEMS[i.base].cap)))
+        return log(eid, 'warn', `No llevas odres ni baldes vacíos (ni a medias de ${name}) para que te llene.`);
+      ({ n, k } = fillVessels(eid, l, Math.min(b.n, can)));
+      if (!n) return log(eid, 'warn', `No puedes con más peso: cada trago pesa ${TRAGO_LB} lb.`);
+    }
+    pay(eid, n * price, s);
+    saveBarrel(at.x, at.y, { liquid: l, n: b.n - n });
+    world.dirtySelf.add(eid);
+    tire(world, eid, FATIGUE.trade, events);
+    events.unshift({ type: 'tavern', a: eid, bName: label(world, s.v), liquid: name, n, k, sip: msg.mode === 'sip', price: n * price, private: true });
+    handleEvents(events);
+  },
+
+  // Cervecería: cualquiera (el trabajo es libre: decisión del usuario) hace fermentar el agua del barril vecino {dx, dy} en {kind} (BREWS): 1 ingrediente cada BREW_PER
+  // tragos (los lleva encima). Tirada (brewCheck); si sale, gasta los ingredientes y fermenta BREW_MS (tile BREWING); si falla,
+  // pierde uno. Gasta el asalto.
+  brew(eid, msg) {
+    if (!canHandle(eid) || !Object.hasOwn(BREWS, msg.kind ?? '')) return;
+    const at = barrelNear(eid, msg);
+    if (!at) return;
+    const b = at.b, need = BREWS[msg.kind].needs;
+    if (b?.liquid !== 'agua') return log(eid, 'warn', `Para ${msg.kind === 'cerveza' ? 'la cerveza' : 'el hidromiel'} el barril tiene que tener agua (échale la de tus odres o baldes).`);
+    const k = Math.ceil(b.n / BREW_PER), has = Inventory.items[eid].reduce((t, i) => t + (i.base === need ? i.qty : 0), 0);
+    if (has < k) return log(eid, 'warn', `Para ${b.n} tragos de agua necesitas ${itemName(need, k)} (1 cada ${BREW_PER} tragos); llevas ${has}.`);
+    if (!spendRound(eid)) return;
+    const events = brewCheck(world, eid, msg.kind, at.x, at.y), ev = events[0];
+    Object.assign(ev, { n: b.n, need: itemName(need, ev.ok ? k : 1) });
+    consume(eid, { [need]: ev.ok ? k : 1 });
+    if (ev.ok) {
+      saveBarrel(at.x, at.y, { liquid: 'agua', n: b.n, brew: msg.kind, until: Date.now() + BREW_MS });
+      changeTile(at.x, at.y, BREWING);
+    }
     handleEvents(events);
   },
 
@@ -2897,10 +3470,12 @@ function tick() {
   events.unshift(...aiEvents);
   events.push(...combatSystem(world, now), ...dyingSystem(world, now), ...stealthSystem(world, now), ...runSystem(world, now),
     ...workSystem(world, now), ...fishingSystem(world, now, (cx, cy) => ecology.area(cx, cy, now)), ...farmSystem(world, now), ...lassoSystem(world, now));
-  events.push(...regenSystem(world, now), ...fatigueSystem(world, now), ...conditionSystem(world, now), ...toxinSystem(world, now));
+  events.push(...regenSystem(world, now), ...fatigueSystem(world, now), ...conditionSystem(world, now), ...toxinSystem(world, now), ...needsSystem(world, now), ...weatherSystem(world, now));
   burnOut(now);
   rot(now);
   regrowth(now);
+  cropTick(now);
+  barrelTick(now);
   repairTown(now);
   townDay(now);
   payroll(now);
@@ -2930,6 +3505,7 @@ export function startLoop() {
   for (const r of db.loadGroundItems()) {
     if (!ITEMS[r.base]) continue;
     const it = { id: r.id, base: r.base, qty: r.qty };
+    noteFill(r); // supervivencia, fase 7: lo que le queda a un odre o balde
     if (TILES[tileAt(r.x, r.y)]?.chest) chestAt(r.x, r.y).push(it); // dentro de un cofre
     else addToPile(world, r.x, r.y, [it]);
     if (r.born !== null) rotting.set(r.id, r.born); // lo perecedero sigue envejeciendo (rot)
@@ -2943,6 +3519,14 @@ export function startLoop() {
     if (at) spawnPet(row, at.x, at.y);
   }
   for (const r of db.loadRegrow()) regrow.set(`${r.x},${r.y}`, { tile: r.tile, into: r.spent, at: r.at }); // rebrotes pendientes
+  for (const r of db.loadBarrels()) { // fase 7: lo que tiene cada barril (si ya no hay barril, se borra)
+    if (tileAt(r.x, r.y) !== BARREL && tileAt(r.x, r.y) !== BREWING) db.deleteBarrel(r.x, r.y);
+    else barrels.set(`${r.x},${r.y}`, { liquid: r.liquid, n: r.n, brew: r.brew, until: r.until });
+  }
+  for (const r of db.loadCrops()) { // agricultura: lo sembrado (si el surco ya no está o el cultivo no existe, se borra)
+    if (tileAt(r.x, r.y) !== FIELD || !CROPS[r.kind]) db.deleteCrop(r.x, r.y);
+    else crops.set(`${r.x},${r.y}`, { kind: r.kind, grown: r.grown, t: r.t, wet: r.wet, irrigated: irrigated(r.x, r.y), wk: weatherKey(world, Date.now()) });
+  }
   world.dirty.clear();
   setInterval(tick, TICK_MS);
 }

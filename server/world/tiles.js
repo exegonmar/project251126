@@ -13,6 +13,7 @@
 //
 // anim: colores que el cliente alterna con el reloj de animación (fuego, agua viva…); color = el de la memoria.
 // fish: agua donde se pesca (pesca, fase 2) y donde viven los peces (`waters` de cada especie en rules/creatures.js).
+// drink: agua dulce (supervivencia, fase 1): se bebe y se llenan odres (handlers drink/fill de game.js). El mar y el charco turbio no.
 // Madera por especie (industria, fase 1): la conífera da pino (blanda, fácil), el árbol roble y la acacia madera dura (más CD).
 import { DAY_MS } from '../rules/time.js';
 const TREE = { skill: 'lenador', tool: 'hacha', verb: 'talar', dc: 10, ms: 12000, item: 'tronco', qty: 3 };
@@ -46,10 +47,10 @@ const BUILT = (skill, item, qty, built, into = built === 'piedra' ? 'S' : 'x') =
 
 export const TILES = {
   w: { name: 'océano',         glyph: '~', color: '#36f', walkable: false, fish: true },
-  l: { name: 'lago',           glyph: '~', color: '#4af', walkable: false, fish: true },
-  r: { name: 'río',            glyph: '~', color: '#5dd', walkable: false, fish: true },
-  a: { name: 'arroyo',         glyph: '~', color: '#9ee', walkable: true, fish: true },
-  v: { name: 'vado',           glyph: ':', color: '#9df', walkable: true, fish: true },
+  l: { name: 'lago',           glyph: '~', color: '#4af', walkable: false, fish: true, drink: true },
+  r: { name: 'río',            glyph: '~', color: '#5dd', walkable: false, fish: true, drink: true },
+  a: { name: 'arroyo',         glyph: '~', color: '#9ee', walkable: true, fish: true, drink: true },
+  v: { name: 'vado',           glyph: ':', color: '#9df', walkable: true, fish: true, drink: true },
   x: { name: 'paso',           glyph: '.', color: '#a74', walkable: true },
   m: { name: 'montaña',        glyph: '^', color: '#888', walkable: false, opaque: true, work: ROCK },
   K: { name: 'cumbre nevada',  glyph: '^', color: '#fff', walkable: false, opaque: true, work: { ...ROCK, dc: 18 } },
@@ -69,6 +70,23 @@ export const TILES = {
   y: { name: 'pasto seco',     glyph: ',', color: '#cc6', walkable: true },
   q: { name: 'acacia',         glyph: 'T', color: '#9a3', walkable: false, work: { ...TREE, dc: 13, item: 'tronco_acacia', qty: 2, into: 'y' } },
   b: { name: 'barro',          glyph: '.', color: '#864', walkable: true },
+  // Supervivencia y agricultura, fases 5 y 7: el barril (`}`, se coloca y desmonta como un mueble) guarda hasta BARREL_CAP tragos
+  // de un líquido (Map `barrels` de game.js, tabla `barrels`): se le echa lo de los odres y baldes y se llenan de él (mirar →
+  // Enter). Cualquiera prepara cerveza o hidromiel con el agua que tiene (handler brew): fermenta BREW_MS como `<` y vuelve a `}`
+  // con la bebida. Sin cerradura: como los cofres, cualquiera echa y saca. `field`: sigue siendo de su dueño mientras fermenta.
+  // Desmontarlo derrama lo que tenía.
+  '}': { name: 'barril',               glyph: '0', color: '#a73', walkable: false, art: 'un', work: BUILT('carpintero', 'barril', 1, 'madera') },
+  '<': { name: 'barril fermentando',   glyph: '0', color: '#c95', walkable: false, art: 'un', field: true, anim: ['#c95', '#a73'] },
+  // Fase 7: el molino de piedra (Mampostero; dos piedras y una palanca): estación de moler (receta `moler`).
+  '>': { name: 'molino de piedra',     glyph: 'ø', color: '#bbb', walkable: false, art: 'un', work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra', 'x') },
+  // Fase 7: panal silvestre (world/chunk.js, LOOSE: muy pocos en el bosque y la pradera; abejas alrededor, critters). Se
+  // recolecta con c (Supervivencia, sin herramienta): da miel y queda vacío (`+`) hasta que las abejas la reponen (`regrow`).
+  '*': { name: 'panal',                glyph: '¤', color: '#fc4', walkable: false, work: { skill: 'supervivencia', verb: 'recolectar', dc: 12, ms: 6000, item: 'miel', qty: 2, into: '+', regrow: 2 * DAY_MS } },
+  '+': { name: 'panal vacío',          glyph: '¤', color: '#a85', walkable: false },
+  // Supervivencia y agricultura, fase 3: surco arado (receta `arar`); `field` = tiene dueño (builds) aunque no sea `built`
+  // (place se lo pone; harvest no se lo quita).
+  // Lo sembrado se guarda aparte (Map `crops` de game.js) y se dibuja encima.
+  ';': { name: 'surco', glyph: '=', color: '#a64', walkable: true, field: true, art: 'un' },
   u: { name: 'juncos',         glyph: '|', color: '#7a5', walkable: true, opaque: true, work: REEDS },
   // Sueltos (uno por suelo de debajo: el id de tile no guarda qué había). Ids 1–8.
   1: { name: 'ramas caídas',    glyph: '/', color: '#a73', walkable: true, work: LOOSE('tronco', 'g', 2) },
@@ -135,9 +153,9 @@ export const TILES = {
   // (workOf en systems.js): los robles, la hierba y las flores de la plaza son de adorno.
   '&': { name: 'hogar',              glyph: '&', color: '#f80', walkable: false, rest: true, fire: true, art: 'un', anim: ['#f40', '#f80', '#fc0', '#f80'] },
   ':': { name: 'empedrado',          glyph: '.', color: '#bba', walkable: true, art: 'un' },
-  '~': { name: 'foso',               glyph: '~', color: '#358', walkable: false, art: 'un' },
+  '~': { name: 'foso',               glyph: '~', color: '#358', walkable: false, art: 'un', drink: true },
   '=': { name: 'puente',             glyph: '=', color: '#a73', walkable: true, art: 'un' },
-  '{': { name: 'fuente',             glyph: '{', color: '#5af', walkable: false, anim: ['#5af', '#7cf', '#5af', '#39e'] },
+  '{': { name: 'fuente',             glyph: '{', color: '#5af', walkable: false, drink: true, anim: ['#5af', '#7cf', '#5af', '#39e'] },
   '-': { name: 'banco',              glyph: '-', color: '#a73', walkable: true, art: 'un' },
   // Muerte y resurrección, fase 1: el altar del templo (y de las ermitas, fase 2). Un fantasma a su lado vuelve a la vida
   // (handler `pray` de game.js). No se desmonta ni se demuele.

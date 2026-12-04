@@ -11,8 +11,9 @@
 //   auxilio(), slay(eid), rotNear(x, y, r) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player, Look } from './ecs/components.js';
-import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setTame, setTricks, isMine, setNick, label } from './ecs/systems.js';
+import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, isMine, setNick, label } from './ecs/systems.js';
 import { personFor } from './rules/names.js';
+import { STARVING } from './rules/needs.js';
 import { TRICKS } from './rules/pets.js';
 import { world as gameMap, biomeAt, findBiome, CHUNK, tileAt } from './world/map.js';
 import { maxHp, STAGES, stage } from './rules/structures.js';
@@ -22,7 +23,8 @@ import { TILES } from './world/tiles.js';
 import { townSpots } from './world/town.js';
 import { DAY_MS } from './rules/time.js';
 import { ITEMS, itemName, coinsFor, money } from './rules/items.js';
-import { ABILITIES, setAbility, MAX_LEVEL } from './rules/dnd.js';
+import { ABILITIES, setAbility, MAX_LEVEL, roll } from './rules/dnd.js';
+import { TRAITS } from './rules/traits.js';
 import { SKILLS } from './rules/progression.js';
 import { role as ecoRole } from './rules/ecology.js';
 
@@ -68,6 +70,20 @@ function tameCmd(ctx, value, kind, usage) {
 }
 const isSelf = (ctx) => ctx.target === ctx.eid;
 // "Te curas" / "Curas a Juan": el texto para el autor según el objetivo.
+// /hambre <n> y /sed <n> (supervivencia, fase 1): fija el hambre o la sed del objetivo (vivo) con setNeed (avisa la etapa).
+// Famélico o deshidratado (≥ STARVING), la primera tirada de Con va ya (en ≤ 5 s, needsSystem) para probar sin esperar; las
+// siguientes, cada 10 / 5 min (rules/needs.js). Para probar la muerte, bajar antes la Con con /set con <n>.
+function needCmd(ctx, need, v) {
+  const value = int(v, undefined, 0, 100), cmd = need === 'hunger' ? 'hambre' : 'sed';
+  if (value === null) return ctx.reply('warn', `Uso: /${cmd} <0-100> [@jugador].`);
+  if (hasComponent(ctx.world, ctx.target, Ghost)) return ctx.reply('warn', 'Un fantasma no tiene hambre ni sed.');
+  const events = [];
+  setNeed(ctx.world, ctx.target, need, value, events);
+  if (value >= STARVING) Actor.stats[ctx.target].starve[need] = { at: 0, n: 0 };
+  ctx.world.dirtySelf.add(ctx.target);
+  ctx.emit(events);
+  ctx.reply('sys', `${need === 'hunger' ? 'Hambre' : 'Sed'} = ${value}${whom(ctx)}.`);
+}
 const whom = (ctx) => (isSelf(ctx) ? '' : ` (${nameOf(ctx.target)})`);
 // Avisa al objetivo si no es el autor.
 const notify = (ctx, text) => { if (!isSelf(ctx)) ctx.tell(ctx.target, 'sys', text); };
@@ -541,11 +557,74 @@ export const COMMANDS = {
       ctx.reply('sys', `Ciudad y ermitas reparadas: ${ctx.repairTown()} casillas.`);
     },
   },
+  // Supervivencia, fase 1: la fiebre (comer crudo) sin esperar días de juego: contagiarla (incuba 1d3 días), adelantar la
+  // próxima salvación diaria (llega en ≤ 1 s, toxinSystem) o curarla. Lo perdido (Des, Con) no se toca: se recupera solo.
+  enfermedad: {
+    role: 'admin', target: true, args: '<contagiar|avanzar|curar>', help: 'fiebre de la mugre: contagiarla, adelantar su próxima salvación diaria (2 seguidas curan) o curarla',
+    run: (ctx, [what]) => {
+      const s = Actor.stats[ctx.target], t = TRAITS.fiebre;
+      if (hasComponent(ctx.world, ctx.target, Ghost)) return ctx.reply('warn', 'Un fantasma no enferma.');
+      if (what === 'contagiar') {
+        const days = roll(t.incubation);
+        s.disease = { key: 'fiebre', next: Date.now() + days * DAY_MS, streak: 0 };
+        ctx.reply('sys', `Contagiado de ${t.name}${whom(ctx)}: incuba ${days} día${days === 1 ? '' : 's'} de juego (/enfermedad avanzar para no esperar).`);
+      } else if (what === 'avanzar') {
+        if (!s.disease) return ctx.reply('warn', 'No está enfermo.');
+        s.disease.next = 0;
+        ctx.reply('sys', `La próxima salvación contra ${TRAITS[s.disease.key].name}${whom(ctx)} es ya (lleva ${s.disease.streak} de ${TRAITS[s.disease.key].cure} seguidas).`);
+      } else if (what === 'curar') {
+        if (!s.disease) return ctx.reply('warn', 'No está enfermo.');
+        s.disease = null;
+        ctx.reply('sys', `Curado${whom(ctx)}.`);
+      } else return ctx.reply('warn', 'Uso: /enfermedad <contagiar|avanzar|curar> [@jugador].');
+      ctx.world.dirtySelf.add(ctx.target);
+      ctx.world.dirty.add(ctx.target);
+    },
+  },
+  // Supervivencia y agricultura, fase 5: terminar de fermentar la cerveza sin esperar dos días.
+  fermentar: {
+    role: 'admin', target: true, args: '[@jugador]', help: 'los barriles que fermentan a 10 casillas o menos quedan con su cerveza o hidromiel en unos 10 s',
+    run: (ctx) => {
+      const n = ctx.brewNow(Position.x[ctx.target], Position.y[ctx.target], 10);
+      ctx.reply('sys', n ? `${n} barril${n === 1 ? '' : 'es'} fermentando: en unos segundos tendrá${n === 1 ? '' : 'n'} su bebida.` : 'No hay barriles fermentando a 10 casillas.');
+    },
+  },
+  // Supervivencia y agricultura, fase 4: forzar el clima en todo el mundo (sin esperar el cambio de ¼ de día).
+  clima: {
+    role: 'admin', args: '<despejado|lluvia|nieve|auto> [minutos]', help: 'fija el clima en todo el mundo por esos minutos (por defecto 30: un cuarto de día); auto vuelve al de cada región',
+    run: (ctx, [kind, m]) => {
+      if (kind === 'auto') {
+        ctx.world.weatherForce = null;
+        return ctx.reply('sys', 'El clima vuelve a ser el de cada región.');
+      }
+      const min = int(m, 30, 1, 600);
+      if (!['despejado', 'lluvia', 'nieve'].includes(kind) || min === null) return ctx.reply('warn', 'Uso: /clima <despejado|lluvia|nieve|auto> [minutos].');
+      ctx.world.weatherForce = { kind, until: Date.now() + min * 60_000, n: (ctx.world.weatherN = (ctx.world.weatherN ?? 0) + 1) };
+      ctx.reply('sys', `Clima: ${kind} en todo el mundo por ${min} min (la lluvia y la helada llegan a los cultivos y fogatas en unos 10 s).`);
+    },
+  },
+  // Supervivencia y agricultura, fase 3: hacer crecer lo sembrado sin esperar días.
+  crecer: {
+    role: 'admin', target: true, args: '[días] [@jugador]', help: 'los cultivos a 10 casillas o menos crecen esos días de juego (por defecto 1; 0 = solo regarlos) y quedan regados un día',
+    run: (ctx, [d]) => {
+      const days = int(d, 1, 0, 30);
+      if (days === null) return ctx.reply('warn', 'Uso: /crecer [días 0-30] [@jugador].');
+      const n = ctx.growCrops(Position.x[ctx.target], Position.y[ctx.target], 10, days);
+      ctx.reply('sys', n ? `${n} cultivo${n === 1 ? '' : 's'} crece${n === 1 ? '' : 'n'} ${days} día${days === 1 ? '' : 's'} de juego y queda${n === 1 ? '' : 'n'} regado${n === 1 ? '' : 's'}.` : 'No hay nada sembrado a 10 casillas.');
+    },
+  },
+  // Supervivencia, fase 1: la sed de un jugador (la del hambre, en /hambre con un solo número).
+  sed: {
+    role: 'admin', target: true, args: '<0-100>', help: 'fija la sed (50 con sed; desde 80 deshidratado: la primera tirada de Con ya, después cada 5 min)',
+    run: (ctx, [v]) => needCmd(ctx, 'thirst', v),
+  },
   hambre: {
-    role: 'admin', args: '<criatura|todas> <0-100>', help: 'fija el hambre de las criaturas (desde 50 los depredadores cazan)',
+    role: 'admin', target: true, args: '<0-100> [@jugador] | <criatura|todas> <0-100>',
+    help: 'fija el hambre de un jugador (50 con hambre; desde 80 famélico: la primera tirada de Con ya, después cada 10 min) o de las criaturas (desde 50 los depredadores cazan)',
     run: (ctx, [kind, v]) => {
+      if (v === undefined) return needCmd(ctx, 'hunger', kind); // supervivencia, fase 1: la de un jugador
       const value = int(v, undefined, 0, 100);
-      if ((kind !== 'todas' && !Object.hasOwn(CREATURES, kind ?? '')) || value === null) return ctx.reply('warn', 'Uso: /hambre <criatura|todas> <0-100>.');
+      if ((kind !== 'todas' && !Object.hasOwn(CREATURES, kind ?? '')) || value === null) return ctx.reply('warn', 'Uso: /hambre <0-100> [@jugador] o /hambre <criatura|todas> <0-100>.');
       let n = 0;
       for (const c of query(ctx.world, [Creature])) {
         if (kind !== 'todas' && Creature.kind[c] !== kind) continue;

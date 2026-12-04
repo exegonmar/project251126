@@ -12,6 +12,7 @@ export const GREET = {
   buhonero: ['¡{nombre}! Tengo de todo un poco.', 'Mira, mira, {nombre}, sin compromiso.'],
   alguacil: ['{nombre}. Pórtate bien y no nos veremos mucho.', 'Lo confiscado se vende aquí, {nombre}.'],
   guardia: ['Circula, {nombre}.', 'Todo en orden, {nombre}.', 'Ojo con lo que haces, {nombre}.'],
+  sacerdote: ['Que los dioses te guarden, {nombre}.', 'Paz, {nombre}. Si traes fiebre, puedo ayudarte.'],
   bardo: ['¡{nombre}! Siéntate, que la noche es joven.', 'Una moneda, {nombre}, y te canto lo último que se cuenta.'],
   cazador: ['Buena caza, {nombre}.', '{nombre}. El bosque anda movido hoy.'],
 };
@@ -57,6 +58,12 @@ export const TIPS = {
     'Dentro de la muralla no se construye ni se tala.',
     'Si te roban o te atacan, pide auxilio: si lo vemos, vamos.',
     'Afuera del foso vive lo que diga el monte: osos, lobos. No salgas sin arma.',
+  ],
+  sacerdote: [
+    'La carne cruda trae la fiebre de la mugre: ásala siempre en el fuego.',
+    'Quitar una enfermedad son 150 piezas de oro: es el precio de la plegaria.',
+    'Si no tienes oro, busca hierbas medicinales en la hierba, el pasto y el musgo, y prepara un remedio junto al fuego.',
+    'Con hambre o sed el cuerpo no se recupera de nada: come y bebe antes de descansar.',
   ],
   bardo: [
     'Por unas monedas te canto lo último que se cuenta en la ciudad.',

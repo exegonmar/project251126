@@ -99,6 +99,28 @@ db.exec(`
     since INTEGER NOT NULL,
     PRIMARY KEY (x, y)
   ) WITHOUT ROWID;
+  -- Supervivencia y agricultura, fase 3: lo sembrado sobre un surco. grown = ms regados que lleva creciendo, contados hasta t
+  -- (ms); wet = regado hasta (ms). El riego por agua dulce cercana no se guarda (se calcula al cargar).
+  CREATE TABLE IF NOT EXISTS crops (
+    x     INTEGER NOT NULL,
+    y     INTEGER NOT NULL,
+    kind  TEXT NOT NULL,
+    grown REAL NOT NULL,
+    t     INTEGER NOT NULL,
+    wet   INTEGER NOT NULL,
+    PRIMARY KEY (x, y)
+  ) WITHOUT ROWID;
+  -- Barriles (supervivencia y agricultura, fase 7): el líquido de un barril (tile de barril) y cuántos tragos tiene (n); brew
+  -- es la bebida en que fermenta su agua (NULL: no fermenta) y until, cuándo termina (ms).
+  CREATE TABLE IF NOT EXISTS barrels (
+    x      INTEGER NOT NULL,
+    y      INTEGER NOT NULL,
+    liquid TEXT NOT NULL,
+    n      INTEGER NOT NULL,
+    brew   TEXT,
+    until  INTEGER,
+    PRIMARY KEY (x, y)
+  ) WITHOUT ROWID;
   -- Rebrote (genérico): la casilla agotada (spent) vuelve a ser tile a partir de at (ms).
   CREATE TABLE IF NOT EXISTS regrow (
     x     INTEGER NOT NULL,
@@ -213,6 +235,17 @@ if (db.prepare('PRAGMA foreign_key_list(items)').all().some((f) => f.table === '
   }
 }
 
+// Migración (supervivencia y agricultura, fase 7): tragos que le quedan a un odre o balde lleno (NULL = lleno). Los odres de
+// agua y de leche se apilaban: cada pila se separa en odres sueltos (cada uno lleva su propio fill).
+if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'fill')) {
+  db.exec('ALTER TABLE items ADD COLUMN fill INTEGER');
+  const copy = db.prepare('INSERT INTO items (owner, x, y, base, equipped, qty, born, pet) SELECT owner, x, y, base, 0, 1, born, pet FROM items WHERE id = ?');
+  for (const r of db.prepare("SELECT id, qty FROM items WHERE base IN ('odre_de_agua', 'odre_de_leche') AND qty > 1").all()) {
+    for (let k = 1; k < r.qty; k++) copy.run(r.id);
+    db.prepare('UPDATE items SET qty = 1 WHERE id = ?').run(r.id);
+  }
+}
+
 const q = {
   insertUser: db.prepare('INSERT INTO users (username, pass_hash, salt) VALUES (?, ?, ?)'),
   userByName: db.prepare('SELECT * FROM users WHERE username = ?'),
@@ -242,9 +275,13 @@ const q = {
   setRole: db.prepare('UPDATE users SET role = ? WHERE id = ?'),
   setBan: db.prepare('UPDATE users SET banned_until = ?, ban_reason = ? WHERE id = ?'),
   insertItem: db.prepare('INSERT INTO items (owner, x, y, base, equipped, qty, born) VALUES (?, ?, ?, ?, ?, ?, ?)'),
-  inventory: db.prepare('SELECT id, base, equipped, qty, born FROM items WHERE owner = ? ORDER BY id'),
-  ground: db.prepare('SELECT id, x, y, base, qty, born FROM items WHERE owner IS NULL AND pet IS NULL ORDER BY id'),
-  bag: db.prepare('SELECT id, base, qty, born FROM items WHERE pet = ? ORDER BY id'),
+  inventory: db.prepare('SELECT id, base, equipped, qty, born, fill FROM items WHERE owner = ? ORDER BY id'),
+  ground: db.prepare('SELECT id, x, y, base, qty, born, fill FROM items WHERE owner IS NULL AND pet IS NULL ORDER BY id'),
+  bag: db.prepare('SELECT id, base, qty, born, fill FROM items WHERE pet = ? ORDER BY id'),
+  setFill: db.prepare('UPDATE items SET fill = ? WHERE id = ?'),
+  setBarrel: db.prepare('INSERT OR REPLACE INTO barrels (x, y, liquid, n, brew, until) VALUES (?, ?, ?, ?, ?, ?)'),
+  deleteBarrel: db.prepare('DELETE FROM barrels WHERE x = ? AND y = ?'),
+  barrels: db.prepare('SELECT x, y, liquid, n, brew, until FROM barrels'),
   bagItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = ? WHERE id = ?'),
   setBorn: db.prepare('UPDATE items SET born = ? WHERE id = ?'),
   born: db.prepare('SELECT born FROM items WHERE id = ?'),
@@ -269,6 +306,9 @@ const q = {
   setRegrow: db.prepare('INSERT OR REPLACE INTO regrow (x, y, tile, spent, at) VALUES (?, ?, ?, ?, ?)'),
   deleteRegrow: db.prepare('DELETE FROM regrow WHERE x = ? AND y = ?'),
   regrow: db.prepare('SELECT x, y, tile, spent, at FROM regrow'),
+  setCrop: db.prepare('INSERT OR REPLACE INTO crops (x, y, kind, grown, t, wet) VALUES (?, ?, ?, ?, ?, ?)'),
+  deleteCrop: db.prepare('DELETE FROM crops WHERE x = ? AND y = ?'),
+  crops: db.prepare('SELECT x, y, kind, grown, t, wet FROM crops'),
   createPet: db.prepare('INSERT INTO pets (owner, kind, tame, hp, hp_max, hunger, ord, x, y, loose, tricks, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
   savePet: db.prepare('UPDATE pets SET tame = ?, hp = ?, hp_max = ?, hunger = ?, ord = ?, x = ?, y = ?, loose = ?, tricks = ?, extra = ? WHERE id = ?'),
   deletePet: db.prepare('DELETE FROM pets WHERE id = ?'),
@@ -296,6 +336,8 @@ export function saveWorld(w) {
     db.exec('DELETE FROM builds');
     db.exec('DELETE FROM integrity');
     db.exec('DELETE FROM regrow');
+    db.exec('DELETE FROM crops');
+    db.exec('DELETE FROM barrels');
     db.exec("DELETE FROM records WHERE key LIKE 'bolsa_%' OR key LIKE 'stock_%' OR key = 'sueldo_at'"); // ciudad, fase 5: las bolsas de los vendedores estaban en sus cofres (borrados); vida de los NPC: el sueldo se paga de nuevo
     db.exec('DELETE FROM fauna');
     db.exec('UPDATE pets SET loose = 0, x = NULL, y = NULL'); // las que quedaron sueltas vuelven con su dueño
@@ -363,7 +405,9 @@ export const createItem = (owner, base, { x = null, y = null, equipped = false, 
 export const setBorn = (id, born) => q.setBorn.run(born, id);
 export const getBorn = (id) => q.born.get(id)?.born ?? null;
 export const loadInventory = (charId) =>
-  q.inventory.all(charId).map((r) => ({ id: r.id, base: r.base, equipped: r.equipped === 1, qty: r.qty, born: r.born }));
+  q.inventory.all(charId).map((r) => ({ id: r.id, base: r.base, equipped: r.equipped === 1, qty: r.qty, born: r.born, fill: r.fill }));
+// Tragos que le quedan a un odre o balde (supervivencia, fase 7; NULL = lleno).
+export const setFill = (id, n) => q.setFill.run(n, id);
 export const setQty = (id, qty) => q.setQty.run(qty, id);
 export const deleteItem = (id) => q.deleteItem.run(id);
 export const deleteInventory = (charId) => q.deleteInventory.run(charId);
@@ -405,6 +449,15 @@ export const loadIntegrity = () => q.integrity.all();
 export const setRegrow = (x, y, tile, spent, at) => q.setRegrow.run(x, y, tile, spent, at);
 export const deleteRegrow = (x, y) => q.deleteRegrow.run(x, y);
 export const loadRegrow = () => q.regrow.all();
+
+// ---------- Cultivos (supervivencia y agricultura, fase 3; rules/farming.js) ----------
+export const setCrop = (x, y, c) => q.setCrop.run(x, y, c.kind, c.grown, c.t, c.wet);
+export const deleteCrop = (x, y) => q.deleteCrop.run(x, y);
+export const loadCrops = () => q.crops.all();
+// Barriles (supervivencia y agricultura, fase 7).
+export const setBarrel = (x, y, b) => q.setBarrel.run(x, y, b.liquid, b.n, b.brew ?? null, b.until ?? null);
+export const deleteBarrel = (x, y) => q.deleteBarrel.run(x, y);
+export const loadBarrels = () => q.barrels.all();
 
 // ---------- Mascotas (rules/pets.js) ----------
 // p = {owner, kind, tame, hp, hpMax, hunger, order, x, y, loose, tricks, extra}. createPet devuelve el id de la fila.

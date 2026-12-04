@@ -63,6 +63,8 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .run-on { color: #fc6; font-weight: bold; }
 .work-on { color: #c96; font-weight: bold; }
 .rest-on { color: #f80; font-weight: bold; }
+.sky-rain { color: #7af; font-weight: bold; } /* clima: [LLUEVE] */
+.sky-snow { color: #fff; font-weight: bold; } /* clima: [NIEVA] */
 
 /* Animaciones (client.js: reloj FRAME_MS, STATUS, destellos fx.flash). Ver .claude/rules/client.md. */
 .anim-work > span { background: #ddd; color: #000 !important; }    /* tile trabajado (parpadea) */
@@ -99,6 +101,8 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .anim-hook > span { background: #fff; color: #06c !important; }    /* anzuelo en el agua (parpadea) */
 .anim-goal > span { background: #fd4; color: #000 !important; }    /* ir y hacer: destino o a quien sigues (parpadea) */
 .look-cur { background: #246; outline: 1px solid #8cf; }            /* mirar (x): casilla del cursor */
+.st-drunk { color: #c8f !important; }                               /* ebrio o mareado: alterna con ¿ (supervivencia, fase 5) */
+.st-starving { color: #c63 !important; }                            /* famélico o deshidratado: alterna con % (supervivencia, fase 1) */
 .st-fatigued { color: #a96 !important; }                            /* fatigado: parpadea en amarillo apagado */
 .st-exhausted { color: #777 !important; }                           /* exhausto: alterna con ~ gris */
 .running { font-weight: bold; text-decoration: underline; } /* entidad corriendo */

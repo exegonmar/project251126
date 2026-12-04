@@ -41,6 +41,12 @@ export const FATIGUE = {
   ride: 0.1,         // a la montura: +0,1 por paso con jinete (+1 por asalto si galopa: run)
   produce: 0.3,      // +0,3 por ordeñar, esquilar o desplumar
   trade: 0.1,        // +0,1 por compra a un vendedor (ciudad, fase 3)
+  treat: 0.5,
+  sow: 0.3,          // agricultura (supervivencia, fase 3): sembrar, regar (un odre) y cosechar
+  water: 0.3,
+  reap: 0.8,        // +0,5 por aplicar un remedio de hierbas (supervivencia, fase 2)
+  brew: 0.8,         // cervecería (supervivencia, fase 7): preparar el barril (como cosechar); echar y sacar líquido cansa como beber
+  drink: 0.05,       // +0,05 por beber o llenar odres en el agua (supervivencia, fase 1)
   shout: 0.2,        // +0,2 por pedir auxilio a gritos (ciudad, fase 4)
   drag: 0.5,         // +0,5 por tirón arrastrando a un animal enlazado
   fishSecs: 10,      // +1 por cada 10 s con el anzuelo en el agua (pescar es tranquilo)

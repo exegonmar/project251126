@@ -10,7 +10,10 @@
 // Escudos:   ac, maxDex (null = sin límite), penalty, arcane
 // Herramientas: tool ('hacha'/'pico'/'cuchillo') en armas que además sirven para un oficio (ver `work` en world/tiles.js
 //            y el despiece); toolBonus a la tirada del oficio, toolSlow multiplica su duración (herramienta improvisada)
-// Comida:    cat 'comida' (se come descansando en el campamento: rules/hunting.js). rotMin: se pudre (también encima)
+// Comida:    cat 'comida' con `food` (hambre que quita) y/o `water` (sed que quita), `raw` (puede contagiar la fiebre),
+//            `drink` (se bebe: el verbo). Las bebidas van en recipientes (odre, balde: LIQUIDS y VESSELS, más abajo; se bebe de a
+//            un trago y `empty` es el recipiente que queda). Hambre y sed: rules/needs.js;
+//            orden en que se come sola en el campamento: MEALS (rules/hunting.js). rotMin: se pudre (también encima)
 // Cadáveres: cat 'cadaver', uno por especie con carne (`cadaver_<especie>`, generados de CREATURES); se despiezan
 // Materiales: cat 'material', stack 1 (se juntan en una pila al recogerlos)
 // Grupos (industria): `group` en el objeto base da el nombre del grupo en las recetas ("3 troncos", sirve cualquiera); `is: 'tronco'` hace que el objeto cuente como `tronco` en las recetas (matches); la calidad sale
@@ -19,6 +22,7 @@
 // Muebles:  cat 'mueble' con `place` (tile que se coloca) y `placeSkill` (habilidad de colocarlo; carpintero por defecto)
 // Herramientas que no son armas: cat 'herramienta' con `tool` (serrucho, martillo, cincel: carpintería y mampostería), o `trap` (nasa: el tile de su trampa) (caña de pescar: tool 'cana', cast = alcance del anzuelo)
 // Carnada:   cat 'carnada', una por critter (gusano, rana, cangrejo…), generadas de BAIT (rules/fishing.js); no se pudre
+// Remedios (supervivencia, fase 2): cat 'remedio' con `cure` (se aplica a uno mismo o a otro al lado contra una enfermedad)
 // Monedas (ciudad, fase 2): cat 'moneda', `coin` = valor en piezas de cobre (1 po = 10 pp = 100 pc); 50 pesan 1 lb (3.5).
 //            Se acuñan de una barra y se funden de vuelta (rules/recipes.js). priceOf(base) da el valor de cualquier objeto.
 // rotMin: se pudre en el suelo a los N minutos (y no sobrevive a un reinicio del servidor). En el inventario no.
@@ -62,6 +66,8 @@ export const ITEMS = {
   lazo_de_cuero:      W('lazo de cuero', 'sencilla', 1, '0', [20, 1], '—', '1 po', 3, false, { range: 15, thrown: true, lasso: 18, grip: 2, glyph: '&', color: '#b84' }),
   hachuela:           W('hachuela', 'marcial', 1, '1d6', [20, 3], 'cortante', '6 po', 3, true, { tool: 'hacha' }),
   pico_ligero:        W('pico ligero', 'marcial', 1, '1d4', [20, 4], 'perforante', '4 po', 3, true, { tool: 'pico' }),
+  // Agricultura (fase 3): arma improvisada como el garrote (contundente 1d6). Adaptado: la pala del Manual del Jugador (2 po, 8 lb).
+  azada:              W('azada', 'sencilla', 2, '1d6', [20, 2], 'contundente', '2 po', 8, false, { tool: 'azada' }),
   pico_pesado:        W('pico pesado', 'marcial', 1, '1d6', [20, 4], 'perforante', '8 po', 6, false, { tool: 'pico' }),
   espadon:            W('espadón', 'marcial', 2, '2d6', [19, 2], 'cortante', '50 po', 8),
   arco_corto:         W('arco corto', 'marcial', 2, '1d6', [20, 3], 'perforante', '30 po', 2, false, { range: 60, ammo: 'flecha', strDmg: 'penalty' }),
@@ -103,8 +109,8 @@ export const ITEMS = {
   tronco_acacia:      { ...R('tronco de acacia', 'troncos de acacia', '=', '#b94', 10), is: 'tronco' }, // madera dura (acacia)
   piedra:             R('piedra', 'piedras', '*', '#aaa', 5),
   pedernal:           R('pedernal', 'pedernales', '*', '#ddc', 1),
-  carne:              { ...R('trozo de carne cruda', 'trozos de carne cruda', '%', '#c44', 1), cat: 'comida', rotMin: 30, feeds: MEAT_EATERS }, // del despiece; se asa en la fogata
-  carne_asada:        { ...R('trozo de carne asada', 'trozos de carne asada', '%', '#c84', 1), cat: 'comida', rotMin: 180, feeds: MEAT_EATERS },
+  carne:              { ...R('trozo de carne cruda', 'trozos de carne cruda', '%', '#c44', 1), cat: 'comida', rotMin: 30, feeds: MEAT_EATERS, food: 35, raw: true }, // del despiece; se asa en la fogata
+  carne_asada:        { ...R('trozo de carne asada', 'trozos de carne asada', '%', '#c84', 1), cat: 'comida', rotMin: 180, feeds: MEAT_EATERS, food: 50 },
   piel:               R('piel', 'pieles', '"', '#a75', 3), // del despiece (la clave `cuero` es la armadura)
   hueso:              R('hueso', 'huesos', '/', '#eed', 1),
   pluma:              R('pluma', 'plumas', '\'', '#eee', 0.01), // del despiece de las aves (`feathers`): emplumar flechas
@@ -163,17 +169,70 @@ export const ITEMS = {
   // Mascotas, fase 4: equipo de las mascotas (se les pone desde el menú m), productos y el odre para la leche.
   silla_de_montar:    { name: 'silla de montar', plural: 'sillas de montar', cat: 'herramienta', glyph: '[', color: '#a63', cost: '10 po', lb: 25 },
   alforjas:           { name: 'alforjas', plural: 'alforjas', cat: 'herramienta', glyph: '[', color: '#b84', cost: '2 po', lb: 8 },
-  odre:               { name: 'odre', plural: 'odres', cat: 'herramienta', glyph: '!', color: '#a75', cost: '1 po', lb: 1 },
-  odre_de_leche:      { name: 'odre de leche', plural: 'odres de leche', cat: 'comida', glyph: '!', color: '#eee', cost: '—', lb: 5, rotMin: 120, empty: 'odre' }, // al beberla vuelve el odre
-  huevo:              { ...R('huevo', 'huevos', '0', '#eed', 0.1), cat: 'comida', rotMin: 600 },
-  huevo_asado:        { ...R('huevo asado', 'huevos asados', '0', '#ec8', 0.1), cat: 'comida', rotMin: 600 },
+  // Supervivencia y agricultura, fase 7: el odre y el balde son recipientes (`vessel`: tragos que les caben); lleno de un
+  // líquido es `<recipiente>_de_<líquido>` (se generan más abajo, de VESSELS y LIQUIDS).
+  odre:               { name: 'odre', plural: 'odres', cat: 'herramienta', glyph: '!', color: '#a75', cost: '1 po', lb: 1, stack: 1, vessel: 2 },
+  balde:              { name: 'balde', plural: 'baldes', cat: 'herramienta', glyph: 'u', color: '#a86', cost: '5 pc', lb: 2, stack: 1, vessel: 12 },
+  huevo:              { ...R('huevo', 'huevos', '0', '#eed', 0.1), cat: 'comida', rotMin: 600, food: 15, raw: true },
+  huevo_asado:        { ...R('huevo asado', 'huevos asados', '0', '#ec8', 0.1), cat: 'comida', rotMin: 600, food: 20 },
   lana:               R('vellón de lana', 'vellones de lana', '"', '#ddc', 2), // esquilar (bisonte, camello)
   semillas:           { ...R('puñado de semillas', 'puñados de semillas', ',', '#db7', 0.1), feeds: ['herbivoro', 'omnivoro'] },
+  // Supervivencia, fase 2 (enfermedad y curación): hierbas medicinales (se encuentran inspeccionando: FIND/FORAGE en fishing.js) y
+  // el remedio que se prepara con ellas junto al fuego (Supervivencia). cat 'remedio' con `cure`: se aplica (handler treat).
+  hierbas:            R('manojo de hierbas medicinales', 'manojos de hierbas medicinales', '"', '#6c8', 0.1),
+  // Supervivencia y agricultura, fase 3 (rules/farming.js): semillas de cada cultivo (`seed`), lo cosechado y la azada (arar).
+  semillas_de_trigo:   { ...R('puñado de semillas de trigo', 'puñados de semillas de trigo', ',', '#ec5', 0.1), seed: true },
+  semillas_de_cebada:  { ...R('puñado de semillas de cebada', 'puñados de semillas de cebada', ',', '#cb7', 0.1), seed: true },
+  semillas_de_nabo:    { ...R('puñado de semillas de nabo', 'puñados de semillas de nabo', ',', '#dbd', 0.1), seed: true },
+  semillas_de_arroz:   { ...R('puñado de semillas de arroz', 'puñados de semillas de arroz', ',', '#efe', 0.1), seed: true },
+  semillas_de_alfalfa: { ...R('puñado de semillas de alfalfa', 'puñados de semillas de alfalfa', ',', '#8c5', 0.1), seed: true },
+  // Fase 6 (animales y cultivos): el grano es comida de aves y herbívoros (también en el comedero) y la paja, de herbívoros.
+  trigo:              { ...R('haz de trigo', 'haces de trigo', '"', '#ec5', 1), feeds: ['herbivoro', 'omnivoro'] },
+  cebada:             { ...R('haz de cebada', 'haces de cebada', '"', '#cb7', 1), feeds: ['herbivoro', 'omnivoro'] },
+  paja:               { ...R('haz de paja', 'haces de paja', '"', '#dc8', 1), feeds: ['herbivoro'] },
+  arroz:              R('saco de arroz', 'sacos de arroz', '%', '#efe', 1),
+  nabo:               { ...R('nabo', 'nabos', '%', '#dbd', 0.5), cat: 'comida', rotMin: 2880, food: 15 },
+  // Cocina y cerveza (supervivencia y agricultura, fase 5; fase 7): moler el trigo (molino de piedra, tile `>`), el pan (harina
+  // y agua; dura mucho: para viajar), el arroz cocido. La cerveza y el hidromiel son líquidos (LIQUIDS): fermentan en el barril.
+  harina:             R('saco de harina', 'sacos de harina', '%', '#fff', 1),
+  pan:                { ...R('hogaza de pan', 'hogazas de pan', '%', '#da7', 0.5), cat: 'comida', rotMin: 2880, food: 40 },
+  arroz_cocido:       { ...R('cuenco de arroz cocido', 'cuencos de arroz cocido', '%', '#eee', 0.5), cat: 'comida', rotMin: 240, food: 30 },
+  // Fase 7: la miel sale de los panales silvestres (tile `*`, se recolecta con c); con agua fermenta en hidromiel (barril).
+  miel:               { ...R('tarro de miel', 'tarros de miel', '%', '#fc4', 1), cat: 'comida', food: 10 },
+  barril:             { name: 'barril', plural: 'barriles', cat: 'mueble', glyph: '0', color: '#a73', place: '}', cost: '2 po', lb: 30 },
+  remedio_de_hierbas: { name: 'remedio de hierbas', plural: 'remedios de hierbas', cat: 'remedio', glyph: '!', color: '#8d8', stack: 1, cost: '—', lb: 0.5, cure: true },
   nasa:               { name: 'nasa', plural: 'nasas', cat: 'herramienta', glyph: '0', color: '#c96', trap: 'N', cost: '1 po', lb: 5 },
   cana_de_pescar:     { name: 'caña de pescar', cat: 'herramienta', glyph: '/', color: '#c96', tool: 'cana', cast: 6, cost: '1 po', lb: 4 },
-  pescado:            { ...R('trozo de pescado crudo', 'trozos de pescado crudo', '%', '#f99', 0.5), cat: 'comida', rotMin: 20, feeds: MEAT_EATERS },
-  pescado_asado:      { ...R('trozo de pescado asado', 'trozos de pescado asado', '%', '#fb7', 0.5), cat: 'comida', rotMin: 120, feeds: MEAT_EATERS },
+  pescado:            { ...R('trozo de pescado crudo', 'trozos de pescado crudo', '%', '#f99', 0.5), cat: 'comida', rotMin: 20, feeds: MEAT_EATERS, food: 20, raw: true },
+  pescado_asado:      { ...R('trozo de pescado asado', 'trozos de pescado asado', '%', '#fb7', 0.5), cat: 'comida', rotMin: 120, feeds: MEAT_EATERS, food: 30 },
 };
+
+// Líquidos (supervivencia y agricultura, fase 7). Un trago = ¼ de galón (≈ TRAGO_LB lb): se beben 4 al día. Los recipientes
+// (`vessel` en su fila: odre ½ galón como en D&D 3.5, balde 3 galones) y el barril (tile `}`, BARREL_CAP: 40 galones) llevan
+// un solo líquido a la vez. LIQUIDS: lo que quita cada trago (`food`, `water`), `beer` (alcohol: rules/needs.js), `rotMin` y su
+// precio por trago (pc). `<recipiente>_de_<líquido>` se genera: `holds` (el líquido), `cap` (tragos), `empty` (el recipiente);
+// no se apila: los tragos que le quedan van en `fill` (world.fills y items.fill en game.js; sin fill = lleno).
+export const TRAGO_LB = 2;
+export const BARREL_CAP = 160;
+export const LIQUIDS = {
+  agua:      { name: 'agua', color: '#5af', water: 60, pc: 0 },
+  leche:     { name: 'leche', color: '#eee', water: 50, food: 25, rotMin: 120, pc: 3 },
+  cerveza:   { name: 'cerveza', color: '#da4', water: 40, food: 5, beer: true, pc: 5 },
+  hidromiel: { name: 'hidromiel', color: '#fd6', water: 30, food: 10, beer: true, pc: 8 },
+};
+export const VESSELS = Object.keys(ITEMS).filter((k) => ITEMS[k].vessel);
+for (const v of VESSELS) {
+  const c = ITEMS[v], cap = c.vessel;
+  for (const [l, L] of Object.entries(LIQUIDS)) {
+    ITEMS[`${v}_de_${l}`] = {
+      name: `${c.name} de ${L.name}`, plural: `${c.plural} de ${L.name}`, cat: 'comida', glyph: c.glyph, color: L.color,
+      cost: L.pc ? `${c.cost} + ${L.pc * cap} pc` : c.cost, lb: c.lb + TRAGO_LB * cap, drink: true, holds: l, cap, empty: v,
+      water: L.water, ...(L.food ? { food: L.food } : {}), ...(L.beer ? { beer: true } : {}), ...(L.rotMin ? { rotMin: L.rotMin } : {}),
+    };
+  }
+}
+// El recipiente lleno de `liquid` hecho con el vacío `vessel` (odre → odre_de_agua).
+export const filled = (vessel, liquid) => `${vessel}_de_${liquid}`;
 
 // Acero (industria, fase 3): cada objeto de metal de STEEL tiene su variante `<clave>_acero`, de calidad de obra maestra (3.5):
 // armas +1 al ataque (`mw`, lo suma dnd.js), armaduras y escudos 1 menos de penalizador, herramientas +2 a la tirada del
@@ -181,7 +240,7 @@ export const ITEMS = {
 export const STEEL = [
   'daga', 'cuchillo_de_cazador', 'maza_ligera', 'lanza', 'jabalina', 'espada_corta', 'espada_larga', 'hacha_de_batalla', 'tridente', 'hachuela',
   'pico_ligero', 'pico_pesado', 'espadon', 'camisote_de_mallas', 'cota_de_mallas', 'armadura_de_bandas',
-  'escudo_ligero_de_hierro', 'escudo_pesado_de_hierro', 'serrucho', 'martillo', 'cincel',
+  'escudo_ligero_de_hierro', 'escudo_pesado_de_hierro', 'serrucho', 'martillo', 'cincel', 'azada',
 ];
 for (const key of STEEL) {
   const it = ITEMS[key], name = `${it.name.replace(' de hierro', '')} de acero`;
@@ -228,11 +287,18 @@ const COSTS = {
   garrote: '1 pp', honda: '1 pp', piedras_de_honda: '1 pc (10)',
   tronco: '2 pc', tronco_roble: '5 pc', tronco_acacia: '4 pc', tabla: '2 pc', tabla_roble: '4 pc', mango: '1 pp',
   piedra: '1 pc', bloque_piedra: '5 pc', pedernal: '1 pc', carbon: '1 pc',
-  piel: '2 pp', hueso: '1 pc', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc',
+  piel: '2 pp', hueso: '1 pc', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc', hierbas: '2 pc', remedio_de_hierbas: '5 pp',
+  // Agricultura: el trigo a 1 pc la libra (bienes de comercio del Manual del Jugador); la cebada y el arroz como el trigo, el nabo
+  // como el huevo; las semillas, como el puñado genérico. La azada como la pala del Manual (2 po).
+  trigo: '1 pc', cebada: '1 pc', arroz: '1 pc', nabo: '1 pc', semillas_de_trigo: '1 pc', semillas_de_cebada: '1 pc', semillas_de_nabo: '1 pc',
+  semillas_de_arroz: '1 pc', semillas_de_alfalfa: '1 pc',
+  // Cocina y cerveza (fase 5): harina y pan como en los bienes de comercio y la comida del Manual del Jugador; el arroz cocido
+  // como una comida pobre.
+  harina: '2 pc', pan: '2 pc', arroz_cocido: '3 pc', paja: '1 pc', miel: '1 pp',
   mineral_cobre: '2 pc', mineral_hierro: '5 pc', mineral_plata: '2 pp', mineral_oro: '15 po',
   barra_cobre: '50 pc', barra_hierro: '2 pp', barra_acero: '1 po', barra_plata: '5 po', barra_oro: '50 po',
   granate: '25 po', esmeralda: '100 po', diamante: '300 po', puntas_hierro: '2 pc', puntas_acero: '1 pp',
-  carne: '5 pc', carne_asada: '3 pp', pescado: '3 pc', pescado_asado: '2 pp', huevo: '1 pc', huevo_asado: '1 pp', odre_de_leche: '1 po + 5 pc',
+  carne: '5 pc', carne_asada: '3 pp', pescado: '3 pc', pescado_asado: '2 pp', huevo: '1 pc', huevo_asado: '1 pp',
 };
 for (const [key, cost] of Object.entries(COSTS)) ITEMS[key].cost = cost;
 
@@ -262,7 +328,7 @@ export const weightOf = (items) => items.reduce((t, i) => t + (ITEMS[i.base]?.lb
 // Nombre con cantidad: "flecha", "20 flechas".
 export const itemName = (base, qty = 1) => (qty > 1 ? `${qty} ${ITEMS[base].plural ?? ITEMS[base].name}` : ITEMS[base].name);
 
-export const CATEGORY_ORDER = ['moneda', 'arma', 'armadura', 'escudo', 'municion', 'herramienta', 'mueble', 'joya', 'comida', 'carnada', 'material', 'cadaver', 'restos'];
+export const CATEGORY_ORDER = ['moneda', 'arma', 'armadura', 'escudo', 'municion', 'herramienta', 'mueble', 'joya', 'comida', 'remedio', 'carnada', 'material', 'cadaver', 'restos'];
 
 // Valor de una unidad del objeto `base` en piezas de cobre (ciudad, fase 2), leído de su `cost` de D&D ('2 po', '1 pp (10)' =
 // por 10 unidades, '15 po + 300 po' del acero); las monedas, su `coin`. null si no tiene precio ('—', '0 po').

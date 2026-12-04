@@ -10,6 +10,7 @@ import { ORDERS, LOYAL_MAX } from './rules/pets.js';
 import { STAGES, stage } from './rules/structures.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const SKY = { despejado: 'despejado', lluvia: 'llueve', nieve: 'nieva' }; // clima, fase 4
 const tirada = (e) => `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
 // Dirección aproximada (rastrear): "al noreste".
 const compass = (dx, dy) => {
@@ -296,12 +297,68 @@ const FORMAT = {
       ? { kind: 'hit', text: `Despiezas ${what} (${tirada}): ${got}, a tus pies.` }
       : { kind: 'miss', text: `Despiezas mal ${what} (${tirada}): solo sacas ${got}.` };
   },
+  // Supervivencia, fase 1: comer y beber (hambre y sed 0–100, rules/needs.js), las etapas y las tiradas de Con.
   meal: (e) => ({
     kind: 'info',
-    text: e.resting
-      ? `Comes ${itemName(e.base)} junto al fuego: ${e.mins} min de descanso de campamento (curas más rápido).${e.raw ? ' Estaba crudo…' : ''}`
-      : `Comes ${itemName(e.base)}: vas comido ${e.mins} min (descansando junto a una fogata, curas más rápido).${e.raw ? ' Estaba crudo…' : ''}`,
+    text: `${e.drink ? 'Bebes' : 'Comes'} ${e.sip ? `un trago de ${e.sip} ${e.bar ? 'en la barra' : `(${e.left ? `le quedan ${e.left}` : 'lo terminas'})`}` : itemName(e.base)}${e.resting ? ' junto al fuego' : ''}: hambre ${e.hunger}, sed ${e.thirst}.`
+      + `${e.raw ? ' Estaba crudo…' : ''}${e.hunger < 50 && e.thirst < 50 && e.resting ? ' Descansando así curas rápido.' : ''}`,
   }),
+  need: (e) => ({
+    kind: e.state === 2 ? 'death' : 'warn',
+    text: e.need === 'hunger'
+      ? (e.state === 2 ? 'Estás famélico: o comes pronto o empiezas a perder Constitución (con 0, mueres).' : 'Tienes hambre: así no te curas solo y te cansas el doble. Come algo (i → la comida → e).')
+      : (e.state === 2 ? 'Estás deshidratado: o bebes pronto o empiezas a perder Constitución (con 0, mueres).' : 'Tienes sed: así no te curas solo y te cansas el doble. Bebe en un río, un lago o una fuente (x → Enter) o de tu odre.'),
+  }),
+  starve: (e, v) => (v !== e.a ? null : e.ok
+    ? { kind: 'warn', text: `Aguantas ${e.need === 'hunger' ? 'el hambre' : 'la sed'} (Con ${tirada(e)}), por ahora.` }
+    : { kind: 'death', text: `${e.need === 'hunger' ? 'El hambre' : 'La sed'} te debilita (Con ${tirada(e)}): −1 a la Constitución.` }),
+  // Cocina y cerveza (supervivencia y agricultura, fases 5 y 7): cada trago de cerveza o hidromiel pide Fortaleza; si falla, ebrio y luego mareado.
+  beer: (e, v) => {
+    const st = e.level >= 2 ? 'mareado: no puedes correr y tienes −2 al ataque, además de ebrio' : 'ebrio: −2 a Des, Sab e Int, pero +2 a la Voluntad';
+    if (v === e.a) return e.ok ? { kind: 'info', text: `Aguantas bien la bebida (Fortaleza ${tirada(e)}).` } : { kind: 'warn', text: `La bebida se te sube a la cabeza (Fortaleza ${tirada(e)}): estás ${st}.` };
+    return e.ok ? null : { kind: 'info', text: `${cap(e.aName)} ${e.level >= 2 ? 'se tambalea' : 'está ebrio'}.` };
+  },
+  sober: () => ({ kind: 'info', text: 'Se te pasa la borrachera.' }),
+  // Animales y cultivos (supervivencia y agricultura, fase 6): un animal se come lo sembrado (testigos) y el aviso al dueño.
+  cropEat: (e) => ({ kind: 'warn', text: `${cap(e.aName)} se come lo sembrado.` }),
+  cropLost: (e) => ({ kind: 'warn', text: `${cap(e.bName)} se comió tu ${e.name} en (${e.x}, ${e.y}). Cerca el campo.` }),
+  // Clima (supervivencia y agricultura, fase 4): cambia el clima donde estás, la tirada contra el frío o el calor, la lluvia
+  // sobre una fogata y la helada de un cultivo tuyo.
+  weather: (e) => ({ kind: 'info', text: { lluvia: 'Empieza a llover: riega los cultivos y apaga las fogatas que nadie cuida.', nieve: 'Empieza a nevar: hiela los cultivos que no aguantan el frío, y el frío cansa lejos del fuego.', despejado: 'El cielo se despeja.' }[e.kind] }),
+  expose: (e) => (e.ok
+    ? { kind: 'info', text: `${e.cold ? 'Aguantas el frío' : 'Aguantas el calor'} (Fortaleza ${tirada(e)}).` }
+    : { kind: 'warn', text: `${e.cold ? 'El frío te cala: te cansas (busca una fogata)' : 'El calor del desierto te reseca: tienes más sed'} (Fortaleza ${tirada(e)}).` }),
+  rainFire: (e, v) => (v === e.a
+    ? { kind: e.ok ? 'hit' : 'miss', text: e.ok ? `Llueve: proteges la fogata y sigue encendida (Supervivencia ${tirada(e)}).` : `Llueve: la fogata se apaga (Supervivencia ${tirada(e)}).` }
+    : { kind: 'info', text: e.ok ? `${cap(e.aName)} protege la fogata de la lluvia.` : 'La lluvia apaga la fogata.' }),
+  frost: (e) => ({ kind: 'warn', text: `La helada mató tu ${e.name} en (${e.x}, ${e.y}).` }),
+  // Agricultura (supervivencia y agricultura, fase 3): sembrar, regar y cosechar (privados).
+  sow: (e) => ({ kind: 'info', text: `Siembras ${e.name}.${e.irrigated ? ' El agua dulce está cerca: tiene riego y no hace falta regarlo.' : ' Riégalo con un odre de agua: sin agua no crece y, pasados dos días de juego, se seca.'}` }),
+  water: (e) => ({ kind: 'info', text: `Riegas ${e.n === 1 ? 'el cultivo' : `${e.n} cultivos`}: tienen agua por un día de juego.` }),
+  reap: (e) => ({ kind: e.ok ? 'hit' : 'miss', text: `${e.ok ? 'Cosechas' : 'Cosechas mal'} ${e.name} (Agricultura ${tirada(e)}): ${itemName(e.item, e.qty)}${e.seeds ? ` y ${itemName(e.seed, e.seeds)}` : ''}${e.extra ? ` (y ${e.extra})` : ''}.` }),
+  // Supervivencia, fase 2: el remedio de hierbas (Supervivencia de quien lo aplica contra la CD; si sale, una salvación superada) y
+  // la cura del sacerdote del templo.
+  treat(e, v) {
+    const what = e.cured ? `se cura de la ${e.name}` : e.ok ? `mejora (${e.left === 1 ? 'una salvación más' : `${e.left} salvaciones más`} y se cura)` : 'no hace efecto';
+    const mine = e.cured ? `te curas de la ${e.name}` : e.ok ? `te sientes mejor (${e.left === 1 ? 'una salvación más' : `${e.left} salvaciones más`}, o otro remedio, y te curas)` : 'no hace efecto';
+    if (v === e.a && e.a === e.b) return { kind: e.ok ? 'hit' : 'miss', text: `Te aplicas un remedio de hierbas (Supervivencia ${tirada(e)}): ${mine}.` };
+    if (v === e.a) return { kind: e.ok ? 'hit' : 'miss', text: `Le aplicas un remedio de hierbas a ${e.bName} (Supervivencia ${tirada(e)}): ${what}.` };
+    if (v === e.b) return { kind: e.ok ? 'hit' : 'miss', text: `${cap(e.aName)} te aplica un remedio de hierbas: ${mine}.` };
+    return { kind: 'info', text: `${cap(e.aName)} le aplica un remedio de hierbas a ${e.bName}.` };
+  },
+  cure: (e, v) => (v === e.b
+    ? { kind: 'hit', text: `Pagas ${money(e.pc)} y ${e.aName} reza sobre ti: la ${e.name} se va. Lo que perdiste de tus características lo recuperas descansando.` }
+    : { kind: 'info', text: `${cap(e.aName)} reza sobre ${e.bName} y lo cura.` }),
+  drink: (e) => ({ kind: 'info', text: `Bebes ${e.what === 'fuente' ? 'de la' : 'del'} ${e.what} hasta saciarte.` }),
+  fill: (e) => ({ kind: 'info', text: `Llenas ${e.n === 1 ? 'un recipiente' : `${e.n} recipientes`} en ${e.what === 'fuente' ? 'la' : 'el'} ${e.what}${e.n < e.of ? ` (no puedes con más peso: ${e.of - e.n} sin llenar)` : ''}.` }),
+  // Barriles (supervivencia y agricultura, fase 7): echar, sacar y preparar (Cervecería).
+  pour: (e) => ({ kind: 'info', text: `Echas ${e.n} trago${e.n === 1 ? '' : 's'} de ${e.liquid} al barril: tiene ${e.total} de ${e.cap}.` }),
+  // Fase 7: le compras al tabernero tragos de su barril (en la barra o para tus odres y baldes).
+  tavern: (e) => ({ kind: 'info', text: `Le pagas ${money(e.price)} a ${e.bName} por ${e.n === 1 ? 'un trago' : `${e.n} tragos`} de ${e.liquid}${e.sip ? '' : ` (te llena ${e.k === 1 ? 'un recipiente' : `${e.k} recipientes`})`}.` }),
+  draw: (e) => ({ kind: 'info', text: `Sacas ${e.n} trago${e.n === 1 ? '' : 's'} de ${e.liquid} del barril (${e.k === 1 ? 'un recipiente' : `${e.k} recipientes`})${e.left ? `: quedan ${e.left}` : ': queda vacío'}.` }),
+  brew: (e) => (e.ok
+    ? { kind: 'hit', text: `Preparas ${e.kind} con ${e.n} tragos de agua y ${e.need} (Cervecería ${tirada(e)}): fermenta dos días de juego.` }
+    : { kind: 'miss', text: `Se te arruina la mezcla (Cervecería ${tirada(e)}): pierdes ${e.need}; el agua sigue en el barril.` }),
   // Pesca, fase 1: inspeccionar (tecla e, Buscar), atrapar critters (chocando contra ellos, Pesca) y leer la zona (tecla X).
   forage(e) {
     if (e.item) return { kind: 'hit', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): encuentras ${itemName(e.item)}.` };
@@ -315,7 +372,7 @@ const FORMAT = {
     ? { kind: 'miss', text: `Se te escapa ${e.bName} (Pesca ${tirada(e)}).` }
     : null),
   survey(e) {
-    const where = `${e.biome ? cap(e.biome) : 'Terreno sin bioma (arena)'}; agua cerca: ${e.waters.length ? e.waters.join(', ') : 'ninguna'}`;
+    const where = `${e.biome ? cap(e.biome) : 'Terreno sin bioma (arena)'}; clima: ${SKY[e.weather] ?? 'despejado'}; agua cerca: ${e.waters.length ? e.waters.join(', ') : 'ninguna'}`;
     if (!e.ok) return { kind: 'miss', text: `Lees la zona. ${where}. No sacas mucho más en claro (Supervivencia ${tirada(e)}).` };
     const life = e.life.length ? e.life.map(([n, a]) => `${n}: ${a}`).join(', ') : 'nada que se note';
     return { kind: 'info', text: `Lees la zona (Supervivencia ${tirada(e)}). ${where}. Fauna: ${life}. Carnada aquí: ${e.bait.length ? e.bait.join(', ') : 'ninguna'}.` };

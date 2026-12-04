@@ -484,6 +484,15 @@ Object.assign(CREATURES, {
     abilities: { fue: 1, des: 22, con: 8, int: 1, sab: 10, car: 2 },
     environment: 'pantanos, sabanas y donde haya carroña', organization: 'enjambre (3–8)',
   }),
+  // Supervivencia y agricultura, fase 7. Adaptado: ficha de la mosca (la abeja común no está en el Manual de Monstruos 3.5).
+  // Vuelan alrededor de los panales (`near` en CRITTERS); son asustadizas, como los demás critters.
+  abeja: critter('abeja', 'la', '`', '#fc4', 'abeja', {
+    wary: 1, speed: { land: 30, fly: 30 },
+    ac: { total: 18, size: 2, dex: 6, touch: 18, flat: 12 },
+    attacks: [{ name: 'aguijón', verb: 'pica', bonus: 0, dmg: '1d2-4', crit: [20, 2], dmgType: 'perforante' }],
+    abilities: { fue: 1, des: 22, con: 8, int: 1, sab: 10, car: 2 },
+    environment: 'bosques y praderas templados, junto a sus panales', organization: 'enjambre (2–5)',
+  }),
 });
 
 // Peces (pesca, fase 2): adaptados (no están en el Manual de Monstruos 3.5). Viven en el agua de su `waters`, se
@@ -510,7 +519,7 @@ const fish = (name, plural, color, size, waters, eats, fishDc, extra) => ({
 const RIVER = ['r', 'a', 'v'], STILL = ['l', 'z'], SEA = ['w'];
 
 Object.assign(CREATURES, {
-  trucha: fish('trucha', 'truchas', '#c96', 'diminuto', RIVER, ['gusano', 'mosca', 'mariposa'], 12),
+  trucha: fish('trucha', 'truchas', '#c96', 'diminuto', RIVER, ['gusano', 'mosca', 'mariposa', 'abeja'], 12),
   salmon: fish('salmón', 'salmones', '#f86', 'pequeño', RIVER, ['camaron', 'mosca'], 15),
   carpa: fish('carpa', 'carpas', '#ca6', 'pequeño', [...STILL, 'r'], ['gusano', 'caracol'], 12),
   bagre: fish('bagre', 'bagres', '#875', 'pequeño', [...STILL, 'r'], ['gusano', 'rana', 'camaron'], 13),
@@ -587,6 +596,22 @@ Object.assign(CREATURES, {
     abilities: { fue: 10, des: 14, con: 12, int: 12, sab: 10, car: 16 },
     skills: { interpretar: 12, diplomacia: 10, saber: 8, avistar: 4, escuchar: 6 },
     feats: ['Soltura con una habilidad (Interpretar)', 'Sutileza con las armas', 'Persuasivo'], cr: 6,
+  },
+  // Supervivencia, fase 2: el sacerdote del templo. Se queda junto al altar (regla `templo`) y cura enfermedades por CURE_PC
+  // (traits.js: el precio de «quitar enfermedad» de D&D 3.5) que van a su bolsa (en memoria, world.purses, como el bardo);
+  // come y duerme en la taberna como los demás. Adaptado: clérigo humano de nivel 5 (Guía del Dungeon Master 3.5, PNJ; nivel
+  // de lanzador de «quitar enfermedad»): 5d8+5 PG, CA 16 (cota de escamas +4, escudo pesado +2), maza pesada +4 (BAB +3, Fue +1).
+  sacerdote: {
+    ...vendor('sacerdote', '#ffd', 'sacerdotisa'), vendor: false, priest: true, treasure: 'su bolsa',
+    hd: '5d8+5', hpAvg: 27, init: 0,
+    ac: { total: 16, size: 0, dex: 0, natural: 0, armor: 6, touch: 10, flat: 16 },
+    bab: 3, grapple: 4,
+    attacks: [{ name: 'maza pesada', verb: 'golpea con su maza', bonus: 4, dmg: '1d8+1', crit: [20, 2], dmgType: 'contundente' }],
+    special: ['expulsar muertos vivientes', 'conjuros (quitar enfermedad)'],
+    saves: { fort: 5, ref: 1, vol: 7 },
+    abilities: { fue: 12, des: 10, con: 12, int: 10, sab: 15, car: 13 },
+    skills: { concentracion: 9, sanar: 10, avistar: 2, escuchar: 2 },
+    feats: ['Soltura con una habilidad (Sanar)', 'Dureza', 'Expulsión adicional'], cr: 5,
   },
   // Vida de los NPC, fase 4: el cazador de la ciudad. Sin puesto ni cofre: caza con arco (el primer ataque es el cuerpo a
   // cuerpo; el de `ranged` lo dispara la IA a distancia, en casillas) y lleva lo que caza en las alforjas de su perro.

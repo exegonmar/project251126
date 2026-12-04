@@ -5,7 +5,7 @@
 // con su propia bolsa finita (más abajo): las monedas siguen naciendo solo al acuñar (y de las bolsas iniciales). Robar del cofre es un crimen (fase 4).
 //
 // Mercancía (decisión del usuario): herramientas de iniciación y lo más básico; nada de acero, espadas, cotas ni materiales.
-import { priceOf, ITEMS, matches } from './items.js';
+import { priceOf, ITEMS, matches, LIQUIDS } from './items.js';
 import { RECIPES } from './recipes.js';
 
 export const MARKUP = 2;   // precio = el de D&D (priceOf) × 2: el jugador que fabrica lo mismo vende más barato
@@ -29,16 +29,16 @@ export const BUY_RATE = 0.5;
 // cofre (no el tabernero, que come de lo suyo) y, por cada guardia, el cofre del garito (que paga su comida).
 export const SALARY_RATE = 0.8;
 export const MEALS_WEEK = 14; // 2 comidas por día de juego (hungerMin de los NPC) × 7
-export const salary = () => Math.round(SALARY_RATE * MEALS_WEEK * Math.max(...SHOPS.tabernero.map(salePrice).filter(Boolean)));
+export const salary = () => Math.round(SALARY_RATE * MEALS_WEEK * Math.max(...SHOPS.tabernero.filter((b) => !ITEMS[b].holds).map(salePrice).filter(Boolean))); // los platos, no los odres
 const BUYS = { herrero: ['herrero'], carpintero: ['carpintero', 'flechero'], curtidor: ['curtidor'], tabernero: [], buhonero: [], alguacil: [] };
 
 // vendedor → artículos que la ciudad repone en su cofre.
 export const SHOPS = {
-  tabernero: ['carne_asada', 'pescado_asado', 'huevo_asado'],
-  herrero:   ['martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga'],
-  carpintero: ['serrucho', 'cana_de_pescar', 'lanza', 'arco_rustico', 'flechas_madera'],
+  tabernero: ['carne_asada', 'pescado_asado', 'huevo_asado', 'pan', 'arroz_cocido', 'odre_de_cerveza', 'odre_de_hidromiel'], // supervivencia, fases 5 y 7: pan, arroz, cerveza e hidromiel (los compra)
+  herrero:   ['martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'azada'],
+  carpintero: ['serrucho', 'cana_de_pescar', 'lanza', 'arco_rustico', 'flechas_madera', 'balde'], // fase 7: el balde
   curtidor:  ['acolchada', 'cuero', 'odre', 'lazo_de_fibra'],
-  buhonero:  ['cuchillo_de_cazador', 'nasa', 'jabalina'],
+  buhonero:  ['cuchillo_de_cazador', 'nasa', 'jabalina', 'semillas_de_trigo', 'semillas_de_cebada', 'semillas_de_nabo'], // agricultura: las semillas comunes
   alguacil:  [], // ciudad, fase 4: vende lo confiscado en el garito (su cofre); no se le repone ni compra
 };
 // Cuántos de `base` repone por día (la munición, de a pilas: 2 pilas).
@@ -49,6 +49,9 @@ export function salePrice(base) {
   const pc = !ITEMS[base]?.coin && priceOf(base);
   return pc ? pc * MARKUP : null;
 }
+// Supervivencia, fase 7: el trago del barril del tabernero, al venderlo (lo sirve o te llena el odre) y al comprarlo (le vendes un odre lleno).
+export const tragoSale = (l) => LIQUIDS[l].pc * MARKUP;
+export const tragoBuy = (l) => Math.max(1, Math.floor(LIQUIDS[l].pc * BUY_RATE));
 // Lo que paga el vendedor por una unidad (pc, al menos 1) o null si no tiene precio.
 export function buyPrice(base) {
   const pc = !ITEMS[base]?.coin && priceOf(base);
@@ -61,7 +64,7 @@ for (const [key, r] of Object.entries(RECIPES)) if (r.item && !key.startsWith('f
 // la materia prima de sus recetas.
 export function buys(vendor, base) {
   if (!BUYS[vendor] || !buyPrice(base)) return false;
-  if (vendor === 'tabernero') return ITEMS[base].cat === 'comida';
+  if (vendor === 'tabernero') return (ITEMS[base].cat === 'comida' && ITEMS[base].holds !== 'agua') || NEEDS.tabernero.has(base) || base === 'trigo' || base === 'cebada'; // fase 5: la cosecha; fase 7: el agua no
   if (vendor === 'buhonero') return true;
   // Vida de los NPC, fase 3: también la materia prima de lo que fabrica (NEEDS: mineral, troncos, pieles, fibra…).
   return SHOPS[vendor].includes(base) || BUYS[vendor].includes(SKILL_OF[base]) || [...(NEEDS[vendor] ?? [])].some((n) => matches(base, n));
@@ -74,9 +77,9 @@ export function buys(vendor, base) {
 // MAKES: vendedor → claves de RECIPES que fabrica (intermedios incluidos).
 export const MAKES = {
   herrero: ['barra_hierro', 'carbon', 'martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'serrucho', 'lanza', 'cuchillo_de_cazador', 'jabalina'],
-  carpintero: ['tablas', 'tablas_roble', 'mango', 'cana', 'arco_rustico', 'flechas_madera', 'nasa'],
+  carpintero: ['tablas', 'tablas_roble', 'mango', 'cana', 'arco_rustico', 'flechas_madera', 'nasa', 'balde'],
   curtidor: ['cuero_curtido', 'correas', 'armadura_cuero', 'odre', 'lazo_de_fibra', 'acolchada'],
-  tabernero: ['asar', 'asar_pescado', 'asar_huevo'],
+  tabernero: ['asar', 'asar_pescado', 'asar_huevo', 'pan', 'cocer_arroz'], // supervivencia, fase 5: con la harina y el arroz que le venden
 };
 export const START_UNITS = 7; // material inicial: para fabricar 7 de cada artículo a la venta (≈ una venta por día, una semana)
 // Derivados: MAKER[vendedor][objeto] = receta; PRODUCER[objeto] = quién lo fabrica; NEEDS[vendedor] = materiales de sus recetas.

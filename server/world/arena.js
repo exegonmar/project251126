@@ -33,6 +33,7 @@ function tileAt(x, y) {
   // Mar al sur con su playa (mejillones y cangrejos en la orilla, peces de mar).
   if (y >= 55) return 'w';
   if (y >= 53) return 's';
+  if ((x === 30 && y === 12) || (x === 36 && y === 16)) return '*';  // panales (supervivencia, fase 7: miel; /spawn abeja)
   // Pesca: hierba y barro para inspeccionar (e).
   if (x >= 30 && x <= 36 && y >= 12 && y <= 16) return 'g';
   if (x >= 14 && x <= 20 && y >= 35 && y <= 37) return 'b';

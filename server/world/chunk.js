@@ -37,10 +37,10 @@ function vein(t, x, y, seed) {
 // Objetos sueltos a la vista (armas a distancia): sobre el suelo base de un bioma, muy pocas casillas tienen ramas,
 // piedras o plumas (tiles 1–8 de world/tiles.js, se recogen con c). Suelo → [[tile, probabilidad], …].
 const LOOSE = {
-  g: [['1', 0.006], ['7', 0.002]], // hierba (bosque): ramas, plumas
+  g: [['1', 0.006], ['7', 0.002], ['*', 0.0005]], // hierba (bosque): ramas, plumas, panales (supervivencia, fase 7)
   j: [['2', 0.006]],               // musgo (taiga): ramas
   y: [['3', 0.004]],               // pasto seco (sabana): ramas
-  p: [['8', 0.002]],               // pasto (pradera): plumas
+  p: [['8', 0.002], ['*', 0.0008]], // pasto (pradera): plumas, panales
   x: [['4', 0.01]],                // paso de montaña: piedras
   s: [['5', 0.003]],               // arena: piedras
   n: [['6', 0.003]],               // nieve: piedras

@@ -28,10 +28,10 @@ export const FAUNA = {
 // ecología (ZONE_CRITTERS) y cerca de cada jugador (CRITTER_MAX): no le quitan sitio a la fauna de FAUNA.
 const SEA = 'w', FRESH = 'lravz';
 export const CRITTERS = {
-  [B.FOREST]: [f('mariposa', 2, [1, 3]), f('mosca', 1, [2, 4]), f('rana', 2, [1, 3], FRESH), f('cangrejo', 2, [1, 3], SEA)],
+  [B.FOREST]: [f('mariposa', 2, [1, 3]), f('mosca', 1, [2, 4]), f('abeja', 2, [2, 4], '*+'), f('rana', 2, [1, 3], FRESH), f('cangrejo', 2, [1, 3], SEA)],
   [B.TAIGA]: [f('mosca', 2, [2, 4]), f('rana', 1, [1, 2], FRESH), f('cangrejo', 1, [1, 2], SEA)],
   [B.TUNDRA]: [f('mosca', 1, [2, 4]), f('cangrejo', 1, [1, 2], SEA)],
-  [B.GRASS]: [f('mariposa', 4, [2, 4]), f('mosca', 1, [2, 3]), f('rana', 1, [1, 2], FRESH), f('cangrejo', 2, [1, 3], SEA)],
+  [B.GRASS]: [f('mariposa', 4, [2, 4]), f('mosca', 1, [2, 3]), f('abeja', 2, [2, 4], '*+'), f('rana', 1, [1, 2], FRESH), f('cangrejo', 2, [1, 3], SEA)],
   [B.SAVANNA]: [f('mosca', 3, [2, 5]), f('mariposa', 1, [1, 2]), f('cangrejo', 2, [1, 3], SEA)],
   [B.DESERT]: [f('mosca', 1, [1, 3]), f('cangrejo', 2, [1, 3], SEA)],
   [B.SWAMP]: [f('rana', 4, [2, 4]), f('mosca', 4, [3, 6]), f('cangrejo', 1, [1, 2], SEA)],

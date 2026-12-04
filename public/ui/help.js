@@ -42,10 +42,17 @@ const TOPICS = (bar) => [
     'Monedas: 1 po = 10 pp = 100 pc. Se acuñan de barras en la fragua y se funden en el horno. Todo objeto tiene un valor (coste en su ficha).',
     'Cuidado con la carga: más peso, más lento y más cansancio.',
   ])],
-  ['Comer, descansar y cansarse', () => li([
-    `${k('z')} descansar junto a una fogata, un hogar o una cama: te curas mucho más rápido si estás comido (comes solo lo que lleves).`,
+  ['Comer, beber, descansar y cansarse', () => li([
+    '<b>Hambre y sed</b> (0–100, en la hoja @): suben solas (unas 2 comidas y 4 tragos por día de juego). Con hambre o sed (50) no te curas y te cansas el doble; famélico o deshidratado (80) pierdes Constitución, y con 0 mueres.',
+    'Come desde el inventario (i → la comida → e). Bebe en un río, un lago, un arroyo o una fuente (x → Enter → beber, también lejos: vas solo) y llena ahí tus odres (2 tragos) y baldes (12) para viajar: se bebe de a un trago. El mar no se bebe.',
+    `${k('z')} descansar junto a una fogata, un hogar o una cama: sin hambre ni sed te curas mucho más rápido (comes y bebes solo lo que lleves).`,
     'Toda acción cansa. Fatigado (50) pierdes Fue y Des; exhausto (90) vas a media velocidad y no trabajas. Descansar o quedarte quieto lo baja.',
-    'La carne y el pescado se pudren. Lo crudo puede enfermarte: ásalo en una fogata (C).',
+    'La carne y el pescado se pudren. Lo crudo puede enfermarte (fiebre): ásalo en una fogata (C).',
+    '<b>Cocina</b> (habilidad): asa, muele trigo en un molino de piedra (B, Mampostero) y hornea pan con harina y un trago de agua junto al fuego: dura mucho.',
+    '<b>Barril y Cervecería</b>: el barril guarda 160 tragos de un líquido (mirar → Enter: echar, llenar). Con agua, cualquiera prepara cerveza (cebada) o hidromiel (miel de los panales silvestres, c) y fermenta 2 días. Cada trago pide Fortaleza: ebrio (−2 Des, Sab, Int; +2 Voluntad) y mareado (no corres, −2 al ataque). El tabernero vacía en sus dos barriles (cerveza, hidromiel) lo que le vendes y lo sirve por trago: en la barra o llenándote el odre (mirarlo → Enter); sacar de sus barriles es robo.',
+    '<b>Clima</b>: cambia cada cuarto de día de juego (media hora) por región ([LLUEVE], [NIEVA]; X lo dice). La lluvia riega lo sembrado y apaga las fogatas que nadie cuida; la nieve hiela cultivos. Con frío lejos del fuego te cansas y en el desierto tienes más sed, salvo que aguantes (Fortaleza; Supervivencia 5 ayuda).',
+    '<b>Agricultura</b>: ara un surco con una azada (B → Campo), siembra (S en la ficha de las semillas o mirar → Enter), riega con 2 tragos de agua de un odre o balde (o siembra a 2 casillas del agua dulce) y cosecha maduro. Cada cultivo crece en sus biomas; sin agua no crece y se seca.',
+    '<b>Enfermo</b>: el sacerdote del templo te cura por 150 po (mirar → Enter). Gratis: hierbas medicinales (inspeccionando hierba, pasto, flores o musgo) → remedio junto al fuego (C) → aplícalo (i → u); con Supervivencia, cuenta como una salvación superada.',
   ])],
   ['Mascotas', () => li([
     'Se domestican dándoles de comer poco a poco (mirar → Enter → darle de comer). La comida tirada cerca los atrae.',

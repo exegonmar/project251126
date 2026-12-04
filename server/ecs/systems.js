@@ -24,8 +24,17 @@ import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, inTo
 import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
 import { computeFov, line } from '../../public/fov.js';
-import { ITEMS, equipped, itemName, bestTool, weightOf, matches, needName } from '../rules/items.js';
+import { ITEMS, equipped, itemName, bestTool, weightOf, matches, needName, LIQUIDS } from '../rules/items.js';
+
+// Líquidos (supervivencia y agricultura, fase 7): tragos que le quedan al odre o balde lleno `it` (world.fills, lo lleva game.js:
+// id → n; sin entrada = lleno) y cuántos tragos de `liquid` hay en una lista de objetos.
+export const fillOf = (world, it) => world.fills.get(it.id) ?? ITEMS[it.base].cap;
+export const tragosIn = (world, items, liquid) => items.reduce((t, i) => t + (ITEMS[i.base]?.holds === liquid ? fillOf(world, i) * i.qty : 0), 0);
+const tragos = (n) => `${n} trago${n === 1 ? '' : 's'}`;
 import { BUTCHER, CORPSE_FOOD, butcherYields } from '../rules/hunting.js';
+import { CROPS } from '../rules/farming.js';
+import { weatherOf, periodOf, regionCenter, FIRE_DC, COLD_BIOMES, HOT_BIOMES, EXPOSE_MS, EXPOSE_DC, SURVIVAL_RANKS, COLD_FATIGUE, HEAT_THIRST } from '../rules/weather.js';
+import { NEEDS, RATE, CHECK_MS, NEED_TICK, NEED_MAX, NEED_FATIGUE, BEER_DC, BEER_STEP, BEER_WINDOW, DRUNK_MS, BREWS, needState, needy } from '../rules/needs.js';
 import { loadOf, FATIGUE, FATIGUED, fatigueState, conFactor, FATIGUE_PENALTY } from '../rules/load.js';
 import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
@@ -324,7 +333,9 @@ export function tire(world, eid, amount, events) {
   if (!hasComponent(world, eid, Actor) || hasComponent(world, eid, Ghost) || !amount) return;
   const s = Actor.stats[eid];
   const con = hasComponent(world, eid, Creature) ? CREATURES[s.kind].abilities.con : s.ab.con;
-  setFatigue(world, eid, (s.fatigue ?? 0) + (amount > 0 ? amount * conFactor(dnd.mod(con)) : amount), events);
+  // Supervivencia, fase 1: con hambre o sed, todo cansa el doble (NEED_FATIGUE).
+  const need = amount > 0 && isPlayer(world, eid) && needy(s) ? NEED_FATIGUE : 1;
+  setFatigue(world, eid, (s.fatigue ?? 0) + (amount > 0 ? amount * conFactor(dnd.mod(con)) * need : amount), events);
 }
 
 // Fija el agotamiento (0–100) y aplica el cambio de estado (también lo usa /fatiga de la arena).
@@ -822,6 +833,43 @@ export function catchDisease(world, e, key, now, events) {
   events.push({ type: 'infect', b: e, private: true });
   return true;
 }
+// Supervivencia, fase 2: `a` aplica un remedio de hierbas a `b` (él mismo o un jugador vecino) contra su enfermedad. Como «tratar
+// enfermedad» de D&D 3.5 pero con Supervivencia: d20 + Supervivencia de `a` contra la CD de la enfermedad; si sale, cuenta como
+// una salvación superada ya (`streak`: con `cure` seguidas se cura). Entrena Supervivencia (rollXp) y cansa (FATIGUE.treat).
+// No toca el inventario (game.js gasta el remedio): devuelve los eventos o un texto de error.
+export function treatDisease(world, a, b, now) {
+  if (!isPlayer(world, b) || hasComponent(world, b, Ghost)) return 'Ahí no hay nadie a quien curar.';
+  const s = Actor.stats[b], d = s.disease;
+  if (!d) return a === b ? 'No estás enfermo.' : `${label(world, b)} no está enfermo.`;
+  const t = TRAITS[d.key], roll = dnd.d20(), bonus = dnd.skillBonus(Actor.stats[a], gear(world, a), 'supervivencia'), ok = roll + bonus >= t.dc;
+  const events = [], ev = { type: 'treat', a, b, aName: label(world, a), bName: label(world, b), name: t.name, roll, bonus, dc: t.dc, ok };
+  events.push(ev);
+  if (ok && ++d.streak >= t.cure) {
+    s.disease = null;
+    ev.cured = true;
+  }
+  if (ok && !ev.cured) ev.left = t.cure - d.streak;
+  trainSkill(world, a, 'supervivencia', dnd.rollXp(t.dc - bonus, ok), events);
+  tire(world, a, FATIGUE.treat, events);
+  world.dirtySelf.add(b);
+  world.dirty.add(b);
+  return events;
+}
+// Agricultura (supervivencia y agricultura, fase 3): cosechar un cultivo maduro `kind` en (x, y). d20 + Agricultura contra su
+// CD (como Oficio (granjero) de D&D 3.5): si sale, todo lo que da (`qty` y `seeds`); si no, la mitad (mínimo 1) y una semilla.
+// Entrena Agricultura (rollXp) y cansa. No toca el inventario ni los cultivos (game.js): devuelve los eventos; el primero es
+// `reap` con lo que da (`qty`, `seeds`).
+export function reapCrop(world, eid, kind, x, y) {
+  const c = CROPS[kind], bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'agricultura') + (bestTool(Inventory.items[eid], 'azada')?.toolBonus ?? 0);
+  const roll = dnd.d20(), ok = roll + bonus >= c.dc;
+  const qty = ok ? c.qty : Math.max(1, Math.floor(c.qty / 2)), seeds = ok ? c.seeds : Math.min(1, c.seeds);
+  const extra = Object.entries(c.extra ?? {}).map(([b, n]) => itemName(b, n)).join(', ') || null;
+  const events = [{ type: 'reap', a: eid, aName: label(world, eid), name: c.name, item: c.item, seed: c.seed, qty, seeds, extra, roll, bonus, dc: c.dc, ok, at: [x, y], private: true }];
+  trainSkill(world, eid, 'agricultura', dnd.rollXp(c.dc - bonus, ok), events);
+  tire(world, eid, FATIGUE.reap, events);
+  return events;
+}
+
 // Daño de característica a un jugador (devuelve el aplicado; Con 0 = muerte) o, a una criatura, PG.
 function harmAbility(world, e, ab, n, killer, now, events) {
   if (!isPlayer(world, e)) return damage(world, e, n, killer, now, events), n;
@@ -922,6 +970,10 @@ export function toxinSystem(world, now) {
       continue;
     }
     const every = DAY_MS / (hasComponent(world, e, Resting) ? ABILITY_HEAL_FIRE : 1);
+    if (needy(s)) { // supervivencia, fase 1: con hambre o sed no se recupera (la cuenta vuelve a empezar al comer y beber)
+      s.abHealAt = 0;
+      continue;
+    }
     if (!s.abHealAt) s.abHealAt = now + every;
     if (now < s.abHealAt) continue;
     s.abHealAt = now + every;
@@ -1349,7 +1401,7 @@ const BEHAVIOR = [
     name: 'taberna',
     decide(k) {
       const { world, c, info, now } = k;
-      if ((!info.vendor && !info.guard && !info.hunter && !info.bard) || !gameMap.town) return null;
+      if ((!info.vendor && !info.guard && !info.hunter && !info.bard && !info.priest) || !gameMap.town) return null;
       const st = Creature.state[c], f = Actor.stats[c].fatigue ?? 0;
       const hungry = st === 'cenar' || st === 'esperar_comida' ? k.hunger >= NPC_FED : k.hunger >= HUNGRY;
       const tired = st === 'dormir' ? f > 0 : fatigueState(Actor.stats[c]) >= 1;
@@ -1487,6 +1539,15 @@ const BEHAVIOR = [
       return { state: 'oficio', mood: '', act: 'stay' };
     },
   },
+  { // Templo (supervivencia, fase 2): el sacerdote vuelve junto al altar (su `home`, punto `sacerdote` del plano) y se queda ahí
+    // para curar (handler `cure` de game.js). Comer y dormir (regla `taberna`) van antes.
+    name: 'templo',
+    decide(k) {
+      const { c } = k;
+      if (!k.info.priest) return null;
+      return homeDist(c, c) ? { state: 'templo', x: Creature.homeX[c], y: Creature.homeY[c], mood: '', act: 'go' } : { state: 'templo', mood: '', act: 'stay' };
+    },
+  },
   { // Puesto (ciudad, fase 3): un vendedor de la ciudad (`npc`) vuelve a su puesto y se queda ahí atendiendo. Va después de
     // huir y defenderse: si lo atacan, huye primero y después vuelve.
     name: 'puesto',
@@ -1610,6 +1671,12 @@ const BEHAVIOR = [
       if (f) return Math.max(Math.abs(f.x - Position.x[c]), Math.abs(f.y - Position.y[c])) <= 1
         ? { state: 'comer', x: f.x, y: f.y, mood: '', act: 'eatFeeder' }
         : { state: 'comer', x: f.x, y: f.y, mood: '', act: 'go' };
+      // Animales y cultivos (supervivencia y agricultura, fase 6): los herbívoros y omnívoros salvajes y el ganado suelto (sin
+      // dueño) van por lo sembrado (world.crops, de game.js) y se lo comen: hay que cercar el campo. Las mascotas, no.
+      if ((info.diet === 'herbivoro' || info.diet === 'omnivoro') && !Creature.owner[c]) {
+        const cr = cropNear(world, c, info.perception);
+        if (cr) return cr.d === 0 ? { state: 'comer', x: cr.x, y: cr.y, mood: '', act: 'eatCrop' } : { state: 'comer', x: cr.x, y: cr.y, mood: '', act: 'go' };
+      }
       if (k.hunger < PECKISH) return null;
       if ((info.diet === 'herbivoro' || info.diet === 'omnivoro') && GRAZE.has(tileAt(Position.x[c], Position.y[c]))) {
         return { state: 'pastar', mood: '', act: 'graze' };
@@ -1806,6 +1873,17 @@ function feederNear(world, c, diet) {
   return best;
 }
 
+// Animales y cultivos (fase 6): el cultivo más cercano a ≤ r de la criatura c (world.crops: "x,y" → cultivo), o null.
+function cropNear(world, c, r) {
+  let best = null;
+  for (const [k, cr] of world.crops ?? []) {
+    if (cr.eaten) continue;
+    const [x, y] = k.split(',').map(Number), d = Math.max(Math.abs(x - Position.x[c]), Math.abs(y - Position.y[c]));
+    if (d <= r && (!best || d < best.d)) best = { x, y, d };
+  }
+  return best;
+}
+
 // Come una ración de su dieta del comedero de (x, y) (MEAT_FOOD de hambre). Lo quita de world.chests y devuelve lo que game.js
 // persiste (evento `eat` con `chest`), o null.
 function eatFromFeeder(world, x, y, diet) {
@@ -1938,6 +2016,14 @@ function act(world, c, d, now, events, seen = []) {
     case 'graze':
       Creature.hunger[c] = Math.max(0, Creature.hunger[c] - GRASS_FOOD * (THINK_MS / 4000)); // pastar es lento
       break;
+    case 'eatCrop': { // animales y cultivos (fase 6): se come lo sembrado donde está; game.js lo borra (evento cropEat)
+      const cr = world.crops?.get(key(d.x, d.y));
+      if (!cr || cr.eaten || Position.x[c] !== d.x || Position.y[c] !== d.y) break;
+      cr.eaten = true;
+      Creature.hunger[c] = Math.max(0, Creature.hunger[c] - MEAT_FOOD);
+      events.push({ type: 'cropEat', a: c, aName: label(world, c), x: d.x, y: d.y, kind: cr.kind, at: [d.x, d.y] });
+      break;
+    }
     case 'wander':
       if (!moving && now >= Creature.nextWander[c]) {
         Creature.nextWander[c] = now + 1000 + Math.random() * 3000;
@@ -2278,8 +2364,10 @@ export function regenSystem(world, now) {
       world.dirtySelf.add(eid);
       events.push({ type: 'restStop', a: eid, fireOut: true, private: true });
     }
-    // Campamento: descansando junto al fuego y con comida en el cuerpo (stats.fedUntil, game.js camp) cura REST_MULT veces más seguido.
-    const every = hasComponent(world, eid, Resting) && (s.fedUntil ?? 0) > now ? dnd.REGEN_MS / REST_MULT : dnd.REGEN_MS;
+    // Supervivencia, fase 1: con hambre o sed no se cura (ni descansando); sin hambre ni sed, descansando junto al fuego o una
+    // cama (campamento: game.js camp come y bebe solo) cura REST_MULT veces más seguido.
+    if (needy(s)) continue;
+    const every = hasComponent(world, eid, Resting) ? dnd.REGEN_MS / REST_MULT : dnd.REGEN_MS;
     if (s.hp >= max || now - Actor.lastFight[eid] < dnd.CALM_MS || now - Actor.lastRegen[eid] < every) continue;
     if (hasComponent(world, eid, Dying) && s.hp < 0 && !Dying.stable[eid]) continue;
     Actor.lastRegen[eid] = now;
@@ -2300,7 +2388,7 @@ export function fatigueSystem(world, now) {
     // Vida de los NPC, fase 1: el vendedor se cansa atendiendo su puesto y el guardia patrullando (la jornada); descansan
     // durmiendo en la taberna.
     const info = CREATURES[Creature.kind[eid]];
-    if (((st === 'puesto' || st === 'oficio') && info.vendor) || (st === 'deambular' && info.guard) || (info.hunter && (OUT_HUNTING.has(st) || st === 'vender')) || (info.bard && st === 'bardo')) tire(world, eid, FATIGUE.npcWork, events);
+    if (((st === 'puesto' || st === 'oficio') && info.vendor) || (st === 'deambular' && info.guard) || (info.hunter && (OUT_HUNTING.has(st) || st === 'vender')) || (info.bard && st === 'bardo') || (info.priest && st === 'templo')) tire(world, eid, FATIGUE.npcWork, events);
     else if (Actor.stats[eid].fatigue && now - Actor.lastFight[eid] >= dnd.CALM_MS && !hasComponent(world, eid, Running)) {
       tire(world, eid, -(st === 'descansar' || st === 'dormir' ? FATIGUE.creatureRest : FATIGUE.creatureRest / 4), events);
     }
@@ -2315,6 +2403,134 @@ export function fatigueSystem(world, now) {
     if (calm && !hasComponent(world, eid, Working) && gear(world, eid).load === 0) tire(world, eid, -FATIGUE.idle, events);
   }
   return events;
+}
+
+// Hambre y sed del jugador (supervivencia, fase 1; rules/needs.js): suben cada NEED_TICK con el personaje en el mundo, vivo y
+// fuera de la cárcel (a los presos les da de comer la ciudad). Famélico o deshidratado, cada CHECK_MS una tirada de Con
+// (dnd.needCheck, CD 10 + las anteriores) o −1 Con (evento `starve`; harmAbility: con la Con a 0, muere).
+// Clima (supervivencia y agricultura, fase 4; rules/weather.js): el de (x, y) ahora. `world.weatherForce` ({kind, until, n},
+// comando /clima) lo pisa en todo el mundo mientras dure. `weatherKey` cambia con cada período o /clima: game.js lo usa para
+// aplicar la lluvia y la helada una vez por clima a cada cultivo y fogata.
+export function weatherAt(world, x, y, now) {
+  const f = world.weatherForce;
+  if (f && now < f.until) return f.kind;
+  const c = regionCenter(x, y), b = biomeAt(Math.min(c.x, gameMap.width - 1), Math.min(c.y, gameMap.height - 1));
+  return weatherOf(gameMap.seed, x, y, periodOf(now), b == null ? null : String.fromCharCode(b));
+}
+export const weatherKey = (world, now) => (world.weatherForce && now < world.weatherForce.until ? `f${world.weatherForce.n}` : `p${periodOf(now)}`);
+
+// Clima y jugadores: avisa cuando cambia el clima donde está (evento `weather`, y la barra) y, con frío (nieve o bioma helado,
+// sin fuego a REST_R) o calor (desierto), cada EXPOSE_MS tira Fortaleza contra EXPOSE_DC + tiradas anteriores seguidas
+// (+2 con SURVIVAL_RANKS rangos de Supervivencia). Fallar: el frío cansa (COLD_FATIGUE), el calor da sed (HEAT_THIRST).
+// Evento `expose`. `stats.sky` (último clima visto) y `stats.expose` ({at, n}) no hace falta migrarlos.
+export function weatherSystem(world, now) {
+  const events = [];
+  if (now < (world.weatherAt ?? 0)) return events;
+  world.weatherAt = now + 1000;
+  for (const eid of query(world, [Player, Actor])) {
+    if (hasComponent(world, eid, Ghost) || hasComponent(world, eid, Jailed)) continue;
+    const s = Actor.stats[eid], x = Position.x[eid], y = Position.y[eid], w = weatherAt(world, x, y, now);
+    if (s.sky !== w) {
+      if (s.sky !== undefined) events.push({ type: 'weather', a: eid, kind: w, private: true });
+      s.sky = w;
+      world.dirtySelf.add(eid);
+    }
+    const b = biomeAt(x, y), letter = b == null ? '' : String.fromCharCode(b);
+    const cold = (w === 'nieve' || (letter && COLD_BIOMES.includes(letter))) && !nearFire(x, y);
+    const hot = !cold && w !== 'lluvia' && letter && HOT_BIOMES.includes(letter);
+    if (!cold && !hot) {
+      s.expose = null;
+      continue;
+    }
+    s.expose ??= { at: now + EXPOSE_MS, n: 0 };
+    if (now < s.expose.at) continue;
+    const bonus = dnd.saves(s).fort + (dnd.ranks(s, 'supervivencia') >= SURVIVAL_RANKS ? 2 : 0), roll = dnd.d20(), dc = EXPOSE_DC + s.expose.n;
+    const ok = roll === 20 || (roll !== 1 && roll + bonus >= dc);
+    s.expose = { at: now + EXPOSE_MS, n: s.expose.n + 1 };
+    events.push({ type: 'expose', a: eid, cold, roll, bonus, dc, ok, private: true });
+    if (!ok && cold) tire(world, eid, COLD_FATIGUE, events);
+    else if (!ok) setNeed(world, eid, 'thirst', s.thirst + HEAT_THIRST, events);
+  }
+  return events;
+}
+
+// Clima: `eid` intenta que la lluvia no apague la fogata de (x, y): Supervivencia contra FIRE_DC (entrena, cansa poco).
+// Devuelve los eventos; el primero es `rainFire` con `ok` (game.js la apaga si falla).
+export function guardFire(world, eid, x, y) {
+  const roll = dnd.d20(), bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'supervivencia'), ok = roll + bonus >= FIRE_DC;
+  const events = [{ type: 'rainFire', a: eid, aName: label(world, eid), roll, bonus, dc: FIRE_DC, ok, at: [x, y] }];
+  trainSkill(world, eid, 'supervivencia', dnd.rollXp(FIRE_DC - bonus, ok), events);
+  tire(world, eid, FATIGUE.treat, events);
+  return events;
+}
+
+// Cervecería (supervivencia y agricultura, fase 7): `eid` intenta que el agua del barril de (x, y) fermente en `kind` (BREWS).
+// Tirada de Cervecería contra su CD (entrena, cansa); game.js gasta los ingredientes y empieza a fermentar si sale. Eventos;
+// el primero es `brew` con `ok`.
+export function brewCheck(world, eid, kind, x, y) {
+  const b = BREWS[kind], roll = dnd.d20(), bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'cerveceria'), ok = roll + bonus >= b.dc;
+  const events = [{ type: 'brew', a: eid, aName: label(world, eid), kind, roll, bonus, dc: b.dc, ok, at: [x, y], private: true }];
+  trainSkill(world, eid, 'cerveceria', dnd.rollXp(b.dc - bonus, ok), events);
+  tire(world, eid, FATIGUE.brew, events);
+  return events;
+}
+
+// Cocina y cerveza (supervivencia y agricultura, fases 5 y 7): `eid` bebe un trago de cerveza o hidromiel (`beer`). Fortaleza
+// contra BEER_DC + BEER_STEP por cada trago de las últimas BEER_WINDOW (`stats.mugs`); si falla, sube un nivel de borrachera (1 ebrio, 2 mareado) y dura
+// DRUNK_MS desde ahora (`stats.drunk` = {level, until}; los efectos están en dnd.js: eff, saves, canRun, ataque). needsSystem
+// lo quita al vencer (evento `sober`). Evento `beer`.
+export function drinkBeer(world, eid, now, events) {
+  const s = Actor.stats[eid];
+  s.mugs = (s.mugs ?? []).filter((t) => now - t < BEER_WINDOW);
+  const dc = BEER_DC + BEER_STEP * s.mugs.length, bonus = dnd.saves(s).fort, roll = dnd.d20();
+  const ok = roll === 20 || (roll !== 1 && roll + bonus >= dc);
+  s.mugs.push(now);
+  if (!ok) s.drunk = { level: Math.min(2, (s.drunk?.level ?? 0) + 1), until: now + DRUNK_MS };
+  events.push({ type: 'beer', a: eid, aName: label(world, eid), roll, bonus, dc, ok, level: s.drunk?.level ?? 0 });
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+}
+
+export function needsSystem(world, now) {
+  const events = [];
+  if (now < (world.needsAt ?? 0)) return events;
+  world.needsAt = now + NEED_TICK;
+  for (const eid of query(world, [Player, Actor])) {
+    const s = Actor.stats[eid];
+    if (s.drunk && now >= s.drunk.until) { // cerveza (fase 5): se le pasa
+      s.drunk = null;
+      events.push({ type: 'sober', a: eid, private: true });
+      world.dirty.add(eid);
+      world.dirtySelf.add(eid);
+    }
+    if (hasComponent(world, eid, Ghost) || hasComponent(world, eid, Jailed)) continue;
+    for (const need of NEEDS) {
+      setNeed(world, eid, need, (s[need] ?? 0) + RATE[need] * NEED_TICK, events);
+      if (needState(s[need]) < 2) continue;
+      const st = (s.starve[need] ??= { at: now + CHECK_MS[need], n: 0 });
+      if (now < st.at) continue;
+      const check = dnd.needCheck(s, st.n);
+      st.n++;
+      st.at = now + CHECK_MS[need];
+      events.push({ type: 'starve', a: eid, aName: label(world, eid), need, ...check });
+      if (!check.ok) harmAbility(world, eid, 'con', 1, -1, now, events);
+      if (hasComponent(world, eid, Ghost)) break; // murió de hambre o de sed
+    }
+  }
+  return events;
+}
+// Fija el hambre o la sed (0–100): la usan needsSystem, comer y beber (game.js) y /hambre y /sed de la arena. Al empeorar de
+// etapa avisa (evento `need`); al cambiar de etapa los demás lo ven (entView.starving). Bajo famélico se olvidan sus tiradas.
+export function setNeed(world, eid, need, value, events) {
+  const s = Actor.stats[eid], before = s[need] ?? 0;
+  s[need] = Math.max(0, Math.min(NEED_MAX, value));
+  s.starve ??= {};
+  if (Math.floor(s[need]) !== Math.floor(before)) world.dirtySelf.add(eid);
+  const state = needState(s[need]), prev = needState(before);
+  if (state < 2) delete s.starve[need];
+  if (state === prev) return;
+  world.dirty.add(eid);
+  if (state > prev) events.push({ type: 'need', a: eid, need, state, private: true });
 }
 
 // ---------- Utilidades para comandos (arena) ----------
@@ -2341,6 +2557,8 @@ export function revive(world, eid, weak = false, events = []) {
   const s = Actor.stats[eid];
   s.ghost = false;
   heal(world, eid);
+  s.hunger = s.thirst = 0; // supervivencia, fase 1: el cuerpo nuevo no arrastra el hambre ni la sed (ni sus tiradas)
+  s.starve = {};
   if (weak) {
     for (const ab of ['fue', 'des', 'con']) dnd.damageAbility(s, ab, Math.min(REVIVE_WEAK, dnd.eff(s, ab) - 1));
     s.hp = Math.max(1, Math.ceil(dnd.hpMax(s) / 2));
@@ -3241,6 +3459,7 @@ export function survey(world, eid, pop, now) {
   }
   events.unshift({
     type: 'survey', a: eid, biome: b == null ? null : BIOME_NAMES[b], waters: [...waters], ok, roll, bonus, dc: SURVEY_DC, life, bait, private: true,
+    weather: weatherAt(world, Position.x[eid], Position.y[eid], now), // clima, fase 4
   });
   return events;
 }
@@ -3487,6 +3706,8 @@ function craftCheck(world, eid, r, x, y) {
   if (r.rank && dnd.ranks(Actor.stats[eid], r.skill) < r.rank) return `Necesitas ${SKILLS[r.skill].name} ${r.rank} para ${r.name.toLowerCase()}.`;
   const missing = Object.entries(r.needs).filter(([base, n]) => count(items, base) < n);
   if (missing.length) return `Te falta: ${missing.map(([base, n]) => needName(base, n - count(items, base))).join(', ')}.`;
+  const dry = Object.entries(r.liquid ?? {}).filter(([l, n]) => tragosIn(world, Inventory.items[eid], l) < n); // fase 7: el agua del pan
+  if (dry.length) return `Te falta: ${dry.map(([l, n]) => `${tragos(n)} de ${LIQUIDS[l].name}`).join(', ')} (en un odre o un balde que lleves).`;
   if (r.fire && !nearFire(px, py)) return `Necesitas una fogata encendida a ${REST_R} casillas o menos para ${r.name.toLowerCase()}.`;
   if (r.station && !stationNear(px, py, r.station)) return `Necesitas estar junto a: ${r.station.map((id) => TILES[id].name).join(' o ')}.`;
   if (r.place) {
@@ -3526,7 +3747,7 @@ function finishCraft(world, eid, key, x, y, tool) {
     return events;
   }
   events.unshift({
-    type: 'craft', a: eid, aName: label(world, eid), ...check, spend: r.needs,
+    type: 'craft', a: eid, aName: label(world, eid), ...check, spend: r.needs, liquid: r.liquid ?? null,
     item: r.item ?? null, qty: r.item ? r.qty ?? ITEMS[r.item].stack ?? 1 : 0,
     place: r.place ? { x, y, id: r.place } : null, placed: r.place ? TILES[r.place].name : null, art: TILES[r.place]?.art ?? 'una', trap: !!TILES[r.place]?.trap, fire: r.place === 'F', verb: r.verb ?? 'fabricar',
   });

@@ -52,7 +52,12 @@ export const SKILLS = {
   flechero:        { name: 'Flechero', ab: 'int', group: 'Oficios' },      // arcos, ballesta, flechas y virotes (Artesanía de arcos 3.5)
   trato_con_animales: { name: 'Trato con animales', ab: 'car', group: 'Oficios' }, // domesticar, alimentar y dar órdenes a mascotas (rules/pets.js)
   montar:          { name: 'Montar', ab: 'des', group: 'Movimiento' },   // mascotas, fase 4: subir a la montura y no caerse al recibir daño
-  demolicion:      { name: 'Demolición', ab: 'fue', group: 'Oficios' },    // demoler lo construido por otro (rules/structures.js)
+  demolicion:      { name: 'Demolición', ab: 'fue', group: 'Oficios' },
+  agricultura:     { name: 'Agricultura', ab: 'sab', group: 'Oficios' },   // arar, sembrar y cosechar (rules/farming.js; Oficio (granjero) de D&D 3.5)
+  // Supervivencia y agricultura, fase 7: cocinar (asar, moler, pan, arroz: Oficio (cocinero) de D&D 3.5) y fermentar en el barril
+  // (cerveza, hidromiel: Oficio (cervecero)). La XP de cocinar ganada antes en Supervivencia se queda allí.
+  cocina:          { name: 'Cocina', ab: 'sab', group: 'Oficios' },
+  cerveceria:      { name: 'Cervecería', ab: 'sab', group: 'Oficios' },
 };
 // Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
 // lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).
@@ -144,6 +149,11 @@ export const ARCHETYPES = {
     order: ['int', 'des', 'sab', 'con', 'fue', 'car'], kit: ['arco_corto', 'flechas', 'cuchillo_de_cazador', ['pluma', 10], 'cuero'], skills: ['flechero'],
   },
   // Mascotas (fase 1): forraje y cuchillo para segar más; la jabalina para defenderse (sencilla, sin −4).
+  granjero: {
+    // Agricultura (supervivencia, fase 3): azada, semillas para empezar y odres de agua para regar.
+    name: 'Granjero', text: 'azada, semillas de trigo y de nabo, un balde de agua y armadura acolchada; sabe arar, sembrar y cosechar',
+    order: ['sab', 'con', 'fue', 'des', 'int', 'car'], kit: ['azada', ['semillas_de_trigo', 4], ['semillas_de_nabo', 4], 'balde_de_agua', 'acolchada'], skills: ['agricultura'],
+  },
   pastor: {
     name: 'Pastor', text: '8 manojos de forraje, cuchillo de cazador, jabalina y armadura de cuero; sabe domesticar animales',
     order: ['car', 'sab', 'con', 'des', 'fue', 'int'], kit: [['forraje', 8], 'cuchillo_de_cazador', 'jabalina', 'cuero'], skills: ['trato_con_animales'],

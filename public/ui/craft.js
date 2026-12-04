@@ -21,7 +21,10 @@ export function craftMenu(ctx, mode, list, pick) {
   const hasTool = (tool) => [...(ctx.self()?.items ?? []).map((i) => i.base), ...Object.keys(ctx.near() ?? {})].some((b) => cat()[b]?.tool === tool);
   const rank = (r) => ctx.self()?.sheet?.skills?.find((k) => k.key === r.skillKey)?.ranks ?? 0;
   const locked = (r) => rank(r) < (r.rank ?? 0);
-  const ready = (r) => !locked(r) && Object.entries(r.needs).every(([b, n]) => have(b) >= n) && (!r.tool || hasTool(r.tool));
+  // Supervivencia, fase 7: tragos de `l` en los odres y baldes que llevas (el agua del pan).
+  const tragos = (l) => (ctx.self()?.items ?? []).reduce((t, i) => t + (cat()[i.base]?.holds === l ? i.fill ?? cat()[i.base].cap : 0), 0);
+  const wet = (r) => Object.entries(r.liquid ?? {}).every(([l, n]) => tragos(l) >= n);
+  const ready = (r) => !locked(r) && Object.entries(r.needs).every(([b, n]) => have(b) >= n) && wet(r) && (!r.tool || hasTool(r.tool));
 
   let tab = 0, cursor = 0;
   const tabs = () => ctx.tabs()[mode].filter((t) => list().some((r) => r.tab === t));
@@ -91,6 +94,7 @@ export function craftMenu(ctx, mode, list, pick) {
         for (const [b, n] of Object.entries(r.needs)) {
           d += line(have(b) >= n, `${named(b, n)} — llevas ${carried(b)}, cerca ${nearCount(b)}`);
         }
+        for (const [l, n] of Object.entries(r.liquid ?? {})) d += line(tragos(l) >= n, `${n} trago${n === 1 ? '' : 's'} de ${l} (en un odre o balde) — llevas ${tragos(l)}`);
         info = d;
       }
       html += `<div class="split"><div class="split-list">${left}</div><div class="split-info">${info}</div></div>`;

@@ -33,6 +33,13 @@ const wielded = (c) => items(c).map((i) => c.catalog[i.base]).find((w, n) => ite
 // El arma a distancia empuñada, si además llevas munición para ella (si no, se ataca cuerpo a cuerpo).
 const shooter = (c) => { const w = wielded(c); return w && items(c).some((i) => c.catalog[i.base]?.cat === 'municion' && c.catalog[i.base].ammo === w.ammo) ? w : null; };
 const lassoOf = (c) => items(c).find((i) => c.catalog[i.base]?.lasso);
+const remedy = (c) => items(c).find((i) => c.catalog[i.base]?.cure); // supervivencia, fase 2
+// Supervivencia, fase 7 (líquidos): los líquidos que hay (`holds` del catálogo: agua, leche, cerveza, hidromiel), los tragos de
+// `l` que llevas (odres y baldes; `fill` = los que le quedan) y cuántos recipientes podrías llenar de él (vacíos o a medias).
+const liquids = (c) => [...new Set(Object.values(c.catalog).map((it) => it.holds).filter(Boolean))];
+const tragos = (c, l) => items(c).reduce((t, i) => t + (c.catalog[i.base]?.holds === l ? i.fill ?? c.catalog[i.base].cap : 0), 0);
+const refillable = (c, l) => items(c).reduce((t, i) => t + (c.catalog[i.base]?.vessel ? i.qty
+  : c.catalog[i.base]?.holds === l && (i.fill ?? c.catalog[i.base].cap) < c.catalog[i.base].cap ? 1 : 0), 0);
 const throwMax = (c) => Math.max(1, ...items(c).map((i) => c.catalog[i.base]?.throwTiles ?? 1));
 
 export const TILE_ACTIONS = [
@@ -83,6 +90,54 @@ export const TILE_ACTIONS = [
     when: (c) => c.t.chest, reach: [1, 1], run: (c, go) => go({ t: 'chest' }),
   },
   { name: (c) => `${c.t.walkable ? 'cerrar' : 'abrir'} la puerta (o)`, when: (c) => c.t.door, reach: [1, 1], run: (c, go) => go({ t: 'door' }) },
+  // Agricultura (supervivencia y agricultura, fase 3): en un surco vacío, sembrar (elige las semillas antes de ir); sobre lo
+  // sembrado, regarlo (odre de agua) y, maduro, cosecharlo. El servidor valida dueño, bioma y madurez.
+  {
+    name: () => 'sembrar (elige las semillas)',
+    when: (c) => c.id === ';' && !c.crop, reach: [0, 1], run: (c, go) => c.ui.chooseSeed((id) => go({ t: 'sow', id })),
+  },
+  {
+    name: (c) => `regar ${c.crop.text.split(' (')[0]} (y sus vecinos; gasta 2 tragos de agua)`,
+    when: (c) => c.crop && !c.crop.ripe && !c.crop.irrigated && tragos(c, 'agua') >= 2, reach: [0, 1], run: (c, go) => go({ t: 'water' }),
+  },
+  {
+    name: (c) => `cosechar ${c.crop.text.split(' (')[0]}`,
+    when: (c) => c.crop?.ripe, reach: [0, 1], run: (c, go) => go({ t: 'reap' }),
+  },
+  // Supervivencia, fase 2: remedio de hierbas a ti (tu casilla) o a otro jugador enfermo (verde: `sick`), y la cura del sacerdote.
+  {
+    name: () => 'aplicarte un remedio de hierbas (Supervivencia: si sale, una salvación superada)',
+    when: (c) => c.d === 0 && c.self?.sheet?.sick && !c.self.sheet.ghost && !!remedy(c), reach: [0, 0], run: (c, go) => go({ t: 'treat', id: remedy(c).id }),
+  },
+  {
+    name: (c) => `aplicarle un remedio de hierbas a ${c.who.name} (si está enfermo)`,
+    when: (c) => c.who?.kind === 'player' && c.who.sick && !!remedy(c), reach: [1, 1], follow: true, run: (c, go) => go({ t: 'treat', id: remedy(c).id }),
+  },
+  {
+    name: () => 'pedirle que te quite la enfermedad (150 po)',
+    when: (c) => c.who?.priest && c.self?.sheet?.sick, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'cure' }),
+  },
+  // Supervivencia, fases 1 y 7: beber agua dulce (quita toda la sed) y llenar ahí los odres y baldes vacíos o a medias.
+  { name: (c) => `beber ${c.id === '{' ? 'de la fuente' : 'agua'} (quita la sed)`, when: (c) => c.t.drink, reach: [0, 1], run: (c, go) => go({ t: 'drink' }) },
+  {
+    name: (c) => `llenar de agua tus odres y baldes (${refillable(c, 'agua')})`,
+    when: (c) => c.t.drink && refillable(c, 'agua') > 0, reach: [0, 1], run: (c, go) => go({ t: 'fill' }),
+  },
+  // Fase 7: el barril (40 galones, un solo líquido): echarle lo que llevas, llenar de él tus recipientes y, al dueño, prepararlo.
+  {
+    options: (c) => liquids(c).filter((l) => tragos(c, l) > 0 && !c.catalog[`odre_de_${l}`]?.rotMin && (!c.barrel || c.barrel.liquid === l))
+      .map((l) => ({ name: `echar tu ${l} al barril (${tragos(c, l)} tragos)`, msg: { t: 'pour', liquid: l } })),
+    when: (c) => c.id === '}', reach: [1, 1],
+  },
+  {
+    name: (c) => `${c.barrel.tav ? 'robar del barril de la taberna (es delito): llenar' : 'llenar'} tus odres y baldes del barril (${c.barrel.n} tragos de ${c.barrel.liquid})`,
+    when: (c) => c.id === '}' && c.barrel && refillable(c, c.barrel.liquid) > 0, reach: [1, 1], run: (c, go) => go({ t: 'draw' }),
+  },
+  {
+    options: (c) => [['cerveza', 'cebada'], ['hidromiel', 'miel']].filter(([, need]) => items(c).some((i) => i.base === need))
+      .map(([kind, need]) => ({ name: `preparar ${kind} con su agua (Cervecería; 1 ${c.catalog[need].name} cada 8 tragos)`, msg: { t: 'brew', kind } })),
+    when: (c) => c.id === '}' && c.barrel?.liquid === 'agua', reach: [1, 1],
+  },
   { name: () => 'inspeccionar (busca carnada y lo oculto)', when: () => true, reach: [0, 1], run: (c, go) => go({ t: 'search' }) },
   { name: () => 'pescar aquí', when: (c) => c.t.fish && c.d, reach: null, run: (c) => c.ui.fish(c.x, c.y) },
   {
@@ -128,6 +183,14 @@ export const TILE_ACTIONS = [
   // Vida de los NPC, fase 5: hablar con la gente de la ciudad (saluda sola; Hablar da un consejo de su oficio).
   { name: (c) => `hablar con ${c.who.name} (un consejo de su oficio)`, when: (c) => c.who?.npc, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'talk' }) },
   // Ciudad, fase 3: los vendedores venden lo de su cofre (ventana de la tienda, ui/shop.js).
+  // Fase 7: el tabernero sirve de sus barriles (cerveza, hidromiel): un trago en la barra o te llena los odres y baldes, por trago.
+  {
+    options: (c) => ['cerveza', 'hidromiel'].flatMap((l) => [
+      { name: `pedir un trago de ${l} en la barra (se paga por trago)`, msg: { t: 'tavern', liquid: l, mode: 'sip' } },
+      { name: `que te llene de ${l} los odres y baldes (se paga por trago)`, msg: { t: 'tavern', liquid: l, mode: 'fill' } },
+    ]),
+    when: (c) => c.who?.vendor === 'tabernero', reach: [1, 1], follow: true,
+  },
   { name: (c) => `comerciar con el ${c.who.name} (ver lo que vende)`, when: (c) => c.who?.vendor, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'trade' }) },
   // Ciudad, fase 4: trepar un muro de piedra (Trepar, muy difícil; arriba se anda por encima) y robar a un vendedor (de su cofre).
   { name: () => 'trepar el muro (Trepar, muy difícil; si fallas por mucho, caes)', when: (c) => c.id === 'M' && !c.who, reach: [1, 1], run: (c, go) => go({ t: 'climb' }) },

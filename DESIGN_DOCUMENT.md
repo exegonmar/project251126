@@ -60,12 +60,12 @@ El mundo está compuesto por diferentes **biomas y ecosistemas**, cada uno con c
 
 Se busca incorporar sistemas como:
 
-- clima;
+- clima (hecho: hoja de ruta de supervivencia y agricultura —lluvia y nieve por región, frío y calor—);
 - fauna;
 - flora;
 - cadenas tróficas;
 - recursos naturales;
-- agricultura;
+- agricultura (hecho: hoja de ruta de supervivencia y agricultura —arar, sembrar, regar, cosechar por bioma; hambre y sed del jugador; cocina, cervecería, miel y líquidos en odres, baldes y barriles—);
 - minería;
 - tala;
 - pesca;
