@@ -23,6 +23,13 @@ function entText(p, catalog) {
     const it = (p.items ?? []).map((i) => (i.qty > 1 ? `${i.qty} ${catalog[i.base]?.plural ?? catalog[i.base]?.name}` : catalog[i.base]?.name));
     return `en el suelo: ${it.join(', ')}`;
   }
+  if (p.furniture) return `${p.name} (lo están arrastrando; G para agarrarlo si lo sueltan)`; // vehículos, fase 4
+  if (p.kind === 'vehicle') {
+    const part = p.drive ? (p.rear ? ' (la caja)' : ' (el pescante)') : ''; // fase 3: las dos piezas de la carreta
+    const how = [!p.noPush && 'G lo agarra', 'o abre su carga', p.draft && !p.pushed && !p.rear && 'Enter para engancharle tu animal',
+      p.drive && !p.rear && !p.driven && 'Enter para subir al pescante'].filter(Boolean).join(', ');
+    return `${p.name}${part} (${p.cargo ? `carga ${p.cargo}/${p.maxLb} lb` : `sin carga, lleva hasta ${p.maxLb} lb`}${p.towed ? ', enganchado a un animal' : p.pushed ? ', alguien lo empuja' : ''}${p.driven ? ', con conductor' : ''}; ${how})`;
+  }
   const st = STATES.filter(([k]) => p[k]).map(([, t]) => t);
   if (p.mood) st.unshift(MOODS[p.mood] ?? p.mood);
   if (p.owner) st.unshift(`mascota de ${p.owner}`); // domesticada (mascotas)
@@ -34,6 +41,8 @@ function entText(p, catalog) {
   if (p.saddle) st.push('ensillada');
   if (p.bags) st.push('con alforjas');
   if (p.ridden) st.push('montada');
+  if (p.hitched) st.push(`enganchada a un ${p.hitched}`); // vehículos, fase 2
+  if (p.dragged) st.push('arrastrado'); // fase 4
   if (p.mount) st.push(`montado en ${p.mount.name}`);
   if (p.carry) st.push(`lleva ${catalog[p.carry]?.name ?? p.carry}`); // traer (mascotas, fase 3)
   if (p.tired) st.push(p.tired === 2 ? 'exhausto' : 'fatigado');

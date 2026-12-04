@@ -163,6 +163,16 @@ db.exec(`
     loose  INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS pets_owner ON pets(owner);
+  -- Vehículos (rules/vehicles.js): kind = clave de VEHICLES; owner = id de PERSONAJE que lo hizo (NULL = nadie); x, y = dónde
+  -- está (x2, y2: la segunda pieza de la carreta, migración más abajo). Su carga son filas de items con vehicle = id (migración
+  -- más abajo). npm run generate los borra.
+  CREATE TABLE IF NOT EXISTS vehicles (
+    id    INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind  TEXT NOT NULL,
+    owner INTEGER REFERENCES characters(id) ON DELETE SET NULL,
+    x     INTEGER NOT NULL,
+    y     INTEGER NOT NULL
+  );
 `);
 // Migración: personaje D&D (JSON, ver server/rules/dnd.js). NULL = se crea al entrar.
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'stats')) {
@@ -246,6 +256,16 @@ if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'fill')
   }
 }
 
+// Migración (vehículos, fase 1): objetos en la carga de un vehículo (owner y x, y NULL; se borran con el vehículo).
+if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'vehicle')) {
+  db.exec('ALTER TABLE items ADD COLUMN vehicle INTEGER REFERENCES vehicles(id) ON DELETE CASCADE');
+}
+// Migración (vehículos, fase 3): dónde está la segunda pieza de la carreta (NULL en los vehículos de una casilla).
+if (!db.prepare('PRAGMA table_info(vehicles)').all().some((c) => c.name === 'x2')) {
+  db.exec('ALTER TABLE vehicles ADD COLUMN x2 INTEGER');
+  db.exec('ALTER TABLE vehicles ADD COLUMN y2 INTEGER');
+}
+
 const q = {
   insertUser: db.prepare('INSERT INTO users (username, pass_hash, salt) VALUES (?, ?, ?)'),
   userByName: db.prepare('SELECT * FROM users WHERE username = ?'),
@@ -276,20 +296,25 @@ const q = {
   setBan: db.prepare('UPDATE users SET banned_until = ?, ban_reason = ? WHERE id = ?'),
   insertItem: db.prepare('INSERT INTO items (owner, x, y, base, equipped, qty, born) VALUES (?, ?, ?, ?, ?, ?, ?)'),
   inventory: db.prepare('SELECT id, base, equipped, qty, born, fill FROM items WHERE owner = ? ORDER BY id'),
-  ground: db.prepare('SELECT id, x, y, base, qty, born, fill FROM items WHERE owner IS NULL AND pet IS NULL ORDER BY id'),
+  ground: db.prepare('SELECT id, x, y, base, qty, born, fill FROM items WHERE owner IS NULL AND pet IS NULL AND vehicle IS NULL ORDER BY id'),
   bag: db.prepare('SELECT id, base, qty, born, fill FROM items WHERE pet = ? ORDER BY id'),
   setFill: db.prepare('UPDATE items SET fill = ? WHERE id = ?'),
   setBarrel: db.prepare('INSERT OR REPLACE INTO barrels (x, y, liquid, n, brew, until) VALUES (?, ?, ?, ?, ?, ?)'),
   deleteBarrel: db.prepare('DELETE FROM barrels WHERE x = ? AND y = ?'),
   barrels: db.prepare('SELECT x, y, liquid, n, brew, until FROM barrels'),
-  bagItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = ? WHERE id = ?'),
+  bagItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = ?, vehicle = NULL WHERE id = ?'),
+  cart: db.prepare('SELECT id, base, qty, born, fill FROM items WHERE vehicle = ? ORDER BY id'),
+  cartItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = NULL, vehicle = ? WHERE id = ?'),
+  createVehicle: db.prepare('INSERT INTO vehicles (kind, owner, x, y, x2, y2) VALUES (?, ?, ?, ?, ?, ?)'),
+  moveVehicle: db.prepare('UPDATE vehicles SET x = ?, y = ?, x2 = ?, y2 = ? WHERE id = ?'),
+  vehicles: db.prepare('SELECT id, kind, owner, x, y, x2, y2 FROM vehicles ORDER BY id'),
   setBorn: db.prepare('UPDATE items SET born = ? WHERE id = ?'),
   born: db.prepare('SELECT born FROM items WHERE id = ?'),
   setQty: db.prepare('UPDATE items SET qty = ? WHERE id = ?'),
   deleteItem: db.prepare('DELETE FROM items WHERE id = ?'),
   deleteInventory: db.prepare('DELETE FROM items WHERE owner = ?'),
-  giveItem: db.prepare('UPDATE items SET owner = ?, x = NULL, y = NULL, equipped = 0, pet = NULL WHERE id = ?'),
-  groundItem: db.prepare('UPDATE items SET owner = NULL, x = ?, y = ?, equipped = 0, pet = NULL WHERE id = ?'),
+  giveItem: db.prepare('UPDATE items SET owner = ?, x = NULL, y = NULL, equipped = 0, pet = NULL, vehicle = NULL WHERE id = ?'),
+  groundItem: db.prepare('UPDATE items SET owner = NULL, x = ?, y = ?, equipped = 0, pet = NULL, vehicle = NULL WHERE id = ?'),
   setEquipped: db.prepare('UPDATE items SET equipped = ? WHERE id = ?'),
   setFire: db.prepare('INSERT OR REPLACE INTO fires (x, y, until) VALUES (?, ?, ?)'),
   deleteFire: db.prepare('DELETE FROM fires WHERE x = ? AND y = ?'),
@@ -330,7 +355,8 @@ export function saveWorld(w) {
         deflateSync(JSON.stringify(w.features)), w.spawn.x, w.spawn.y);
     db.exec('DELETE FROM chunks');
     db.exec('UPDATE characters SET x = NULL, y = NULL');
-    db.exec('DELETE FROM items WHERE owner IS NULL AND pet IS NULL'); // los objetos del suelo quedaban en el mundo viejo (no las alforjas)
+    db.exec('DELETE FROM items WHERE owner IS NULL AND pet IS NULL'); // los objetos del suelo quedaban en el mundo viejo (no las alforjas; sí la carga de los vehículos)
+    db.exec('DELETE FROM vehicles'); // vehículos, fase 1: estaban en el mundo viejo
     db.exec('DELETE FROM fires');
     db.exec('DELETE FROM traps');
     db.exec('DELETE FROM builds');
@@ -420,10 +446,19 @@ function tx(fn) {
 export const giveItems = (ids, owner) => tx(() => ids.forEach((id) => q.giveItem.run(owner, id)));
 export const groundItems = (ids, x, y) => tx(() => ids.forEach((id) => q.groundItem.run(x, y, id)));
 export const saveEquipped = (items) => tx(() => items.forEach((i) => q.setEquipped.run(i.equipped ? 1 : 0, i.id)));
-export const deleteGroundItems = () => db.exec('DELETE FROM items WHERE owner IS NULL AND pet IS NULL');
+export const deleteGroundItems = () => db.exec('DELETE FROM items WHERE owner IS NULL AND pet IS NULL AND vehicle IS NULL');
 // Alforjas (mascotas, fase 4): objetos que lleva la mascota `petId`.
 export const loadBag = (petId) => q.bag.all(petId);
 export const bagItems = (ids, petId) => tx(() => ids.forEach((id) => q.bagItem.run(petId, id)));
+
+// ---------- Vehículos (rules/vehicles.js) ----------
+// owner = id de personaje (o null). createVehicle devuelve el id de la fila.
+// x2, y2: la segunda pieza (carreta) o null.
+export const createVehicle = (kind, owner, x, y, x2 = null, y2 = null) => Number(q.createVehicle.run(kind, owner || null, x, y, x2, y2).lastInsertRowid);
+export const moveVehicle = (id, x, y, x2 = null, y2 = null) => q.moveVehicle.run(x, y, x2, y2, id);
+export const loadVehicles = () => q.vehicles.all();
+export const loadCart = (vehicleId) => q.cart.all(vehicleId);
+export const cartItems = (ids, vehicleId) => tx(() => ids.forEach((id) => q.cartItem.run(vehicleId, id)));
 
 // ---------- Fogatas ----------
 export const setFire = (x, y, until) => q.setFire.run(x, y, until);

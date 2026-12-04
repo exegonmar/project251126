@@ -49,6 +49,9 @@ export const FATIGUE = {
   drink: 0.05,       // +0,05 por beber o llenar odres en el agua (supervivencia, fase 1)
   shout: 0.2,        // +0,2 por pedir auxilio a gritos (ciudad, fase 4)
   drag: 0.5,         // +0,5 por tirón arrastrando a un animal enlazado
+  grab: 0.1,         // +0,1 por agarrar o soltar un vehículo (empujarlo cansa por paso según su carga: carry)
+  hitch: 0.3,        // +0,3 por intento de enganchar un animal a un vehículo (vehículos, fase 2)
+  pull: [0.02, 0.05, 0.15], // al animal que tira de un vehículo, por paso, según lo cargado (pullTier de vehicles.js)
   fishSecs: 10,      // +1 por cada 10 s con el anzuelo en el agua (pescar es tranquilo)
   attack: 1,         // +1 por ataque hecho
   defend: 0.5,       // +0,5 por ataque recibido (impacte o no): defenderse también cansa

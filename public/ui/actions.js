@@ -10,7 +10,8 @@
 //   key         tecla propia (PET_ACTIONS: la mayúscula del menú m)
 //   reach       [min, max] casillas a las que hay que estar para hacerla (0 = encima, 1 = al lado); null = se hace desde
 //               donde estás (pescar, órdenes a una mascota)
-//   follow      true = el objetivo es la entidad de la casilla (c.who) y se la sigue si se mueve
+//   follow      true = el objetivo es la entidad de la casilla y se la sigue si se mueve: primero el objeto (vehículo, mueble o
+//               montón), después la criatura; sin entidad, la coordenada (decisión del usuario)
 //   chase       true = atacar persiguiendo: siempre por `goto` (aunque esté al lado), que repite el ataque hasta que cae
 //   sight       true = hay que verlo desde donde te paras (disparar, arrojar): el servidor busca una casilla con línea libre
 //   reachOf(c)  en vez de reach, si depende de la casilla
@@ -88,6 +89,36 @@ export const TILE_ACTIONS = [
   {
     name: (c) => (c.t.feeder ? 'abrir el comedero: pon forraje, semillas o carne para los animales (o)' : 'abrir el cofre (o)'),
     when: (c) => c.t.chest, reach: [1, 1], run: (c, go) => go({ t: 'chest' }),
+  },
+  // Vehículos (fase 1): agarrarlo para empujarlo o soltarlo (G, como en CDDA) y abrir su carga (o). Cualquiera usa cualquiera.
+  {
+    name: (c) => (c.self?.grabbing?.id === c.who.id ? `soltar ${c.who.art} ${c.who.name} (G)` : `agarrar ${c.who.art} ${c.who.name} para empujarlo (G)`),
+    when: (c) => c.who?.kind === 'vehicle' && !c.who.furniture && !c.who.towed && !c.who.noPush, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'grab' }),
+  },
+  // Fase 3: subir al pescante de la carreta (Montar; la pieza de adelante) o bajar.
+  {
+    name: (c) => `subir al pescante de la ${c.who.name} (Montar)`, when: (c) => c.who?.drive && !c.who.rear && !c.who.driven && !c.self?.driving,
+    reach: [1, 1], follow: true, run: (c, go) => go({ t: 'drive' }),
+  },
+  { name: (c) => `bajar de la ${c.self.driving.name} (G)`, when: (c) => c.self?.driving && c.d === 0, reach: null, run: (c) => c.ui.send({ t: 'drive' }) }, // mirando tu casilla
+  { name: (c) => `abrir la carga (o)`, when: (c) => c.who?.kind === 'vehicle' && !c.who.furniture, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'chest' }) },
+  // Fase 4: arrastrar (G) tu mascota, a alguien indefenso (moribundo o enredado), un montón o un mueble/estación (`drag`); soltarlo.
+  {
+    name: (c) => (c.self?.grabbing?.id === (c.who ?? c.pile)?.id ? 'soltarlo (G)' : `arrastrar ${c.who ? c.who.name : c.pile ? 'el montón' : `la ${c.t.name}`} (G)`),
+    when: (c) => (c.who && c.who.kind !== 'vehicle' && !c.pet && (c.who.down || c.who.net)) || (!c.who && c.pile) || (!c.who && c.t.drag) || c.who?.furniture, // tu mascota: en PET_ACTIONS
+    reach: [1, 1], follow: true, run: (c, go) => go({ t: 'grab' }),
+  },
+  // Fase 4: atar una de tus mascotas a algo firme (árbol, cerca, muro, estación): la correa sale de ahí. Ella, a ≤ 2 casillas.
+  {
+    options: (c) => (c.self?.pets ?? []).filter((p) => p.order !== 'atar' && !p.ridden && !p.hitched)
+      .map((p) => ({ name: `atar ahí a ${p.nick || p.name} (correa; tiene que estar cerca)`, msg: { t: 'order', pet: p.id, order: 'atar', at: [c.x, c.y] } })),
+    when: (c) => !c.t.walkable && !c.t.fish && !c.t.drink && !c.who, reach: [1, 1],
+  },
+  // Fase 2: engancharle al carro una de tus mascotas Grandes (tiene que estar al lado del carro; Trato con animales).
+  {
+    options: (c) => (c.self?.pets ?? []).filter((p) => p.mountable && !p.young && !p.ridden && !p.hitched) // la que te sigue llega contigo
+      .map((p) => ({ name: `engancharle ${p.nick || p.name} (Trato con animales; se arrima si está a 3 casillas o menos)`, msg: { t: 'hitch', pet: p.id } })),
+    when: (c) => c.who?.draft && !c.who.pushed && !c.who.rear, reach: [1, 1], follow: true,
   },
   { name: (c) => `${c.t.walkable ? 'cerrar' : 'abrir'} la puerta (o)`, when: (c) => c.t.door, reach: [1, 1], run: (c, go) => go({ t: 'door' }) },
   // Agricultura (supervivencia y agricultura, fase 3): en un surco vacío, sembrar (elige las semillas antes de ir); sobre lo
@@ -231,13 +262,21 @@ export const PET_ACTIONS = [
     name: (c) => `abrir las alforjas (${c.pet.bag} cosas, ${Math.round(c.pet.bagLb)}/${c.pet.packLb} lb)`, when: (c) => c.pet.gear.alforjas,
     reach: [0, 1], follow: true, run: (c, go) => go({ t: 'chest' }),
   },
+  { name: (c) => (c.self?.grabbing?.id === c.pet.id ? 'soltarla (G)' : 'llevarla del cabestro (G; Trato con animales)'), when: (c) => !c.pet.ridden && !c.pet.hitched && c.pet.order !== 'atar', reach: [1, 1], follow: true, run: (c, go) => go({ t: 'grab' }) }, // vehículos, fase 4
+  { // vehículos, fase 2: enganchar al carro que tenga al lado (Trato con animales) o desengancharla
+    name: (c) => (c.pet.hitched ? `desengancharla del ${c.pet.hitched}` : 'engancharla al carro que tenga al lado (Trato con animales)'),
+    when: (c) => c.pet.mountable && !c.pet.young && !c.pet.ridden, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'hitch', pet: c.pet.id }),
+  },
   { // ordeñar, esquilar, desplumar
     options: (c) => c.pet.products.map((pr) => ({ name: `${pr.verb}${pr.wait ? ` (faltan ${Math.ceil(pr.wait / 60_000)} min)` : ''}`, msg: { t: 'produce', pet: c.pet.id, what: pr.key } })),
     reach: [0, 1], follow: true,
   },
   { key: 'S', name: () => 'seguirme', reach: null, run: order('seguir') },
   { key: 'Q', name: () => 'quedarse ahí', reach: null, run: order('quedarse') },
-  { key: 'T', name: () => 'atarla con una correa (otra orden a su lado la desata)', reach: [0, 1], follow: true, run: (c, go) => go({ t: 'order', pet: c.pet.id, order: 'atar' }) },
+  { // atar con una correa o, si está atada, desatarla (recuperas la correa; también la desata otra orden a su lado)
+    key: 'T', name: (c) => (c.pet.order === 'atar' ? 'desatarla (recuperas la correa)' : 'atarla con una correa'), reach: [0, 1], follow: true,
+    run: (c, go) => go({ t: 'order', pet: c.pet.id, order: c.pet.order === 'atar' ? 'desatar' : 'atar' }),
+  },
   { key: 'A', name: () => 'atacar (elige el objetivo)', reach: null, run: (c) => c.ui.attack(c.pet.id) },
   { key: 'G', name: () => 'guardar ese sitio', reach: null, run: order('guardar') },
   { key: 'R', name: () => 'rastrear', reach: null, run: order('rastrear') },
@@ -257,14 +296,17 @@ function actionRows(table, c, send, me) {
   const out = [];
   for (const a of table) {
     if ((!c.seen && !a.memory) || (a.when && !a.when(c)) || (c.self?.sheet?.ghost && !a.ghost)) continue;
-    const reach = a.reachOf?.(c) ?? a.reach, follow = a.follow && c.who;
+    // Objeto > criatura > coordenada: c.who es el vehículo o mueble (objeto) o la criatura de la casilla; el montón, si no hay nadie
+    // encima (las filas del montón solo salen sin nadie: atacar a quien está sobre uno lo sigue a él).
+    const ent = c.who ?? c.pile;
+    const reach = a.reachOf?.(c) ?? a.reach, follow = a.follow && ent;
     // r: otro alcance para esta vez (arrojar: el del objeto elegido). Al alcance manda la acción ya (con dx/dy y la casilla
     // x/y, que usan disparar y arrojar); si no, goto.
     const go = (msg, r = reach) => {
       const p = me(), dx = c.x - p.x, dy = c.y - p.y, d = Math.max(Math.abs(dx), Math.abs(dy));
       if (!r) { if (msg) send(msg); return; }
       if (!a.chase && d >= r[0] && d <= r[1]) { if (msg) send({ ...msg, dx, dy, x: c.x, y: c.y }); return; }
-      send({ t: 'goto', x: c.x, y: c.y, reach: r, ...(follow ? { target: c.who.id } : {}), ...(msg ? { then: msg } : {}),
+      send({ t: 'goto', x: c.x, y: c.y, reach: r, ...(follow ? { target: ent.id } : {}), ...(msg ? { then: msg } : {}),
         ...(a.chase ? { chase: true } : {}), ...(a.sight ? { sight: true } : {}) });
     };
     const far = reach && (c.d < reach[0] || c.d > reach[1]);

@@ -56,6 +56,8 @@ export const STAY_DC = 5;      // no caerse al recibir daño montado (3.5: "mant
 // Alforjas: un inventario propio que carga la carga media de su Fuerza × tamaño × 1,5 (cuadrúpedo, 3.5).
 const PACK = { pequeño: 0.75, mediano: 1, grande: 2 };
 export const packLb = (c) => (PACK[c.size] ? Math.round(limits(c.abilities.fue).medium * PACK[c.size] * 1.5) : 0);
+// Carga máxima (pesada) de la especie c, con el mismo multiplicador: lo que puede tirar sale de aquí (vehículos, fase 2).
+export const carryMax = (c) => Math.round(limits(c.abilities.fue).heavy * (PACK[c.size] ?? 1) * 1.5);
 // Crianza: una hembra adulta, sin hambre, con lealtad ≥ BREED_TAME, quieta o atada (en su corral) junto a un comedero y con un
 // macho adulto de su especie (del mismo dueño) a ≤ BREED_R tiene una cría cada BREED_DAYS[tamaño] días de juego más o menos
 // (la granja se revisa cada FARM_MS). La cría nace tuya, con la mitad de PG, y es adulta a GROW_MS.
@@ -87,6 +89,7 @@ export const ORDERS = {
   seguir:   { name: 'seguirme', text: 'te sigue a donde vayas (y se va contigo al salir del mundo)' },
   quedarse: { name: 'quedarse aquí', text: 'se queda cerca de esta casilla (y sigue en el mundo aunque salgas)' },
   atar:     { name: 'atarla', text: 'la atas con una correa a su casilla (gasta 1 correa; al desatarla vuelve): no se aleja ni te sigue' },
+  desatar:  { name: 'desatarla', text: 'le quitas la correa (vuelve a ti) y se queda donde está, libre' }, // vehículos, fase 3: orden explícita
   atacar:   { name: 'atacar', trick: 'atacar', text: 'ataca al objetivo que elijas hasta que caiga o lo pierda de vista' },
   guardar:  { name: 'guardar este sitio', trick: 'guardar', text: 'se queda aquí y gruñe y ataca a quien se acerque (sigue en el mundo si sales)' },
   traer:    { name: 'traer', trick: 'traer', text: 'va a buscar algo de una casilla y te lo deja a los pies' },

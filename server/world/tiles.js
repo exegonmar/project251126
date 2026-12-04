@@ -78,7 +78,7 @@ export const TILES = {
   '}': { name: 'barril',               glyph: '0', color: '#a73', walkable: false, art: 'un', work: BUILT('carpintero', 'barril', 1, 'madera') },
   '<': { name: 'barril fermentando',   glyph: '0', color: '#c95', walkable: false, art: 'un', field: true, anim: ['#c95', '#a73'] },
   // Fase 7: el molino de piedra (Mampostero; dos piedras y una palanca): estación de moler (receta `moler`).
-  '>': { name: 'molino de piedra',     glyph: 'ø', color: '#bbb', walkable: false, art: 'un', work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra', 'x') },
+  '>': { name: 'molino de piedra',     glyph: 'ø', color: '#bbb', walkable: false, art: 'un', drag: true, work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra', 'x') },
   // Fase 7: panal silvestre (world/chunk.js, LOOSE: muy pocos en el bosque y la pradera; abejas alrededor, critters). Se
   // recolecta con c (Supervivencia, sin herramienta): da miel y queda vacío (`+`) hasta que las abejas la reponen (`regrow`).
   '*': { name: 'panal',                glyph: '¤', color: '#fc4', walkable: false, work: { skill: 'supervivencia', verb: 'recolectar', dc: 12, ms: 6000, item: 'miel', qty: 2, into: '+', regrow: 2 * DAY_MS } },
@@ -117,21 +117,22 @@ export const TILES = {
   J: { name: 'vena de gemas',   glyph: '*', color: '#f6f', walkable: false, opaque: true,
        work: VEIN(22, [['granate', 6], ['esmeralda', 3], ['diamante', 1]], 2) },
   B: { name: 'carbonera',       glyph: 'O', color: '#a52', walkable: false, anim: ['#a52', '#c63', '#e84', '#c63'], work: BUILT('lenador', 'piedra', 3, 'piedra', 'x') },
-  U: { name: 'tina de curtido', glyph: 'u', color: '#a86', walkable: false, work: BUILT('curtidor', 'tronco', 2, 'madera') },
+  U: { name: 'tina de curtido', glyph: 'u', color: '#a86', walkable: false, drag: true, work: BUILT('curtidor', 'tronco', 2, 'madera') },
   // Industria, fase 2: estaciones, muebles y construcción (carpintería y mampostería). Todo se desmonta con martillo.
-  W: { name: 'banco de sierra',   glyph: '\\', color: '#da6', walkable: false, art: 'un', work: BUILT('carpintero', 'tronco', 2, 'madera') },
-  T: { name: 'mesa de carpintero', glyph: 'n', color: '#da6', walkable: false, work: BUILT('carpintero', 'tabla', 2, 'madera') },
-  Q: { name: 'banco de cantero',  glyph: 'n', color: '#bbb', walkable: false, art: 'un', work: BUILT('mampostero', 'piedra', 2, 'piedra', 'x') },
-  h: { name: 'silla',             glyph: 'h', color: '#a73', walkable: true, work: BUILT('carpintero', 'silla', 1, 'madera') },
-  E: { name: 'mesa',              glyph: 'n', color: '#a73', walkable: false, work: BUILT('carpintero', 'mesa', 1, 'madera') },
-  R: { name: 'cama',              glyph: '8', color: '#c66', walkable: true, rest: true, work: BUILT('carpintero', 'cama', 1, 'madera') },
-  X: { name: 'cofre',             glyph: '=', color: '#b85', walkable: false, chest: true, art: 'un', work: BUILT('carpintero', 'cofre', 1, 'madera') },
+  // `drag` (vehículos, fase 4): mueble o estación que se arrastra con G (se levanta como entidad y vuelve a ser tile al soltarla).
+  W: { name: 'banco de sierra',   glyph: '\\', color: '#da6', walkable: false, art: 'un', drag: true, work: BUILT('carpintero', 'tronco', 2, 'madera') },
+  T: { name: 'mesa de carpintero', glyph: 'n', color: '#da6', walkable: false, drag: true, work: BUILT('carpintero', 'tabla', 2, 'madera') },
+  Q: { name: 'banco de cantero',  glyph: 'n', color: '#bbb', walkable: false, art: 'un', drag: true, work: BUILT('mampostero', 'piedra', 2, 'piedra', 'x') },
+  h: { name: 'silla',             glyph: 'h', color: '#a73', walkable: true, drag: true, work: BUILT('carpintero', 'silla', 1, 'madera') },
+  E: { name: 'mesa',              glyph: 'n', color: '#a73', walkable: false, drag: true, work: BUILT('carpintero', 'mesa', 1, 'madera') },
+  R: { name: 'cama',              glyph: '8', color: '#c66', walkable: true, rest: true, drag: true, work: BUILT('carpintero', 'cama', 1, 'madera') },
+  X: { name: 'cofre',             glyph: '=', color: '#b85', walkable: false, chest: true, art: 'un', drag: true, work: BUILT('carpintero', 'cofre', 1, 'madera') },
   V: { name: 'muro de madera',    glyph: '#', color: '#a73', walkable: false, opaque: true, art: 'un', work: BUILT('carpintero', 'tabla', 2, 'madera') },
   P: { name: 'suelo de madera',   glyph: '.', color: '#a73', walkable: true, art: 'un', work: BUILT('carpintero', 'tabla', 1, 'madera') },
   D: { name: 'puerta',            glyph: '+', color: '#a73', walkable: false, opaque: true, door: 'O', work: BUILT('mampostero', 'puerta', 1, 'puerta') },
   // Industria, fase 3: herrería (titilan como brasas).
-  Y: { name: 'horno de fundición', glyph: '0', color: '#c42', walkable: false, art: 'un', anim: ['#c42', '#e63', '#f94', '#e63'], work: BUILT('herrero', 'bloque_piedra', 3, 'piedra', 'x') },
-  Z: { name: 'fragua',            glyph: '&', color: '#e43', walkable: false, anim: ['#e43', '#f73', '#fb5', '#f73'], work: BUILT('herrero', 'bloque_piedra', 2, 'piedra', 'x') },
+  Y: { name: 'horno de fundición', glyph: '0', color: '#c42', walkable: false, art: 'un', anim: ['#c42', '#e63', '#f94', '#e63'], drag: true, work: BUILT('herrero', 'bloque_piedra', 3, 'piedra', 'x') },
+  Z: { name: 'fragua',            glyph: '&', color: '#e43', walkable: false, anim: ['#e43', '#f73', '#fb5', '#f73'], drag: true, work: BUILT('herrero', 'bloque_piedra', 2, 'piedra', 'x') },
   O: { name: 'puerta abierta',    glyph: "'", color: '#a73', walkable: true, door: 'D', work: BUILT('mampostero', 'puerta', 1, 'puerta') },
   // Mascotas, fase 2: corrales. Las letras ya están todas ocupadas: ids con signos y dígitos libres. La cerca no se pisa pero
   // deja ver; la tranquera es una puerta (solo la abren las personas: encierra a los animales); el comedero es un cofre.
@@ -160,5 +161,5 @@ export const TILES = {
   // Muerte y resurrección, fase 1: el altar del templo (y de las ermitas, fase 2). Un fantasma a su lado vuelve a la vida
   // (handler `pray` de game.js). No se desmonta ni se demuele.
   '|': { name: 'altar',              glyph: 'É', color: '#fd6', walkable: false, altar: true, art: 'un' },
-  $: { name: 'comedero',            glyph: 'u', color: '#9c4', walkable: false, chest: true, feeder: true, art: 'un', work: BUILT('carpintero', 'tabla', 2, 'madera') },
+  $: { name: 'comedero',            glyph: 'u', color: '#9c4', walkable: false, chest: true, feeder: true, art: 'un', drag: true, work: BUILT('carpintero', 'tabla', 2, 'madera') },
 };

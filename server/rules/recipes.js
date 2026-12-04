@@ -15,6 +15,7 @@
 //   rank    rango mínimo en `skill` para poder hacerla ("desbloquea")
 //   station tiles de la estación que hace falta a ≤ 1 casilla (la carbonera, la tina…); el foco parpadea en ella
 //   tool    herramienta que hay que llevar (`tool` de rules/items.js; suma su toolBonus y aplica su toolSlow)
+//   vehicle clave de VEHICLES (rules/vehicles.js): sale el vehículo en una casilla libre a tu lado (no va al inventario)
 // En `needs` vale un grupo: `tronco` acepta cualquier objeto con `is: 'tronco'` (matches en rules/items.js).
 import { TRAP_WATERS } from './fishing.js';
 import { ITEMS } from './items.js';
@@ -73,6 +74,20 @@ export const RECIPES = {
   balde:      { name: 'Balde', skill: 'carpintero', dc: 8, needs: { tabla: 3 }, item: 'balde', station: ['T'], tool: 'martillo', ms: 8000 }, // fase 7: 12 tragos
   barril:     { name: 'Barril', skill: 'carpintero', rank: 1, dc: 12, needs: { tabla: 4, correa: 2 }, lose: { correa: 1 }, item: 'barril', station: ['T'], tool: 'martillo', ms: 15000 }, // cerveza (supervivencia, fase 5)
   cofre:      { name: 'Cofre', skill: 'carpintero', rank: 2, dc: 12, needs: { tabla: 5, correa: 2 }, lose: { correa: 1 }, item: 'cofre', station: ['T'], tool: 'martillo', ms: 15000 },
+  // Vehículos, fase 1: la carretilla (de madera, rueda incluida). Sale a tu lado: G la agarra, o abre su carga.
+  carretilla: { name: 'Carretilla', skill: 'carpintero', rank: 3, dc: 14, needs: { tabla: 6, mango: 2 }, lose: { tabla: 2 }, vehicle: 'carretilla',
+    station: ['T'], tool: 'martillo', ms: 20000, tab: 'Vehículos' },
+  // Vehículos, fase 2: el carro. El herrero hace las ruedas (madera dura + aro de hierro, en la fragua), el curtidor el arnés con
+  // riendas y hebillas, y el carpintero arma el carro (el chasis de roble con sus piezas). Rangos medio-altos.
+  rueda:      { name: 'Rueda de roble', skill: 'herrero', rank: 6, dc: 18, needs: { tabla_roble: 2, barra_hierro: 1 }, lose: { tabla_roble: 1 }, item: 'rueda',
+    station: ['Z'], tool: 'martillo', ms: 20000, verb: 'forjar', tab: 'Vehículos' },
+  arnes:      { name: 'Arnés con riendas', skill: 'curtidor', rank: 5, dc: 16, needs: { cuero_curtido: 2, correa: 4, barra_hierro: 1 }, lose: { correa: 1 }, item: 'arnes',
+    tool: 'cuchillo', ms: 20000, verb: 'coser', tab: 'Vehículos' },
+  carro:      { name: 'Carro', skill: 'carpintero', rank: 7, dc: 20, needs: { tabla_roble: 8, rueda: 2, arnes: 1 }, lose: { tabla_roble: 2 }, vehicle: 'carro',
+    station: ['T'], tool: 'martillo', ms: 40000, tab: 'Vehículos' },
+  // Fase 3: la carreta (dos casillas; se conduce desde el pescante). Rango alto.
+  carreta:    { name: 'Carreta', skill: 'carpintero', rank: 10, dc: 24, needs: { tabla_roble: 16, rueda: 4, arnes: 1 }, lose: { tabla_roble: 4 }, vehicle: 'carreta',
+    station: ['T'], tool: 'martillo', ms: 60000, tab: 'Vehículos' },
   puerta:     { name: 'Puerta', skill: 'carpintero', rank: 3, dc: 14, needs: { tabla: 4, correa: 2 }, lose: { correa: 1 }, item: 'puerta', station: ['T'], tool: 'martillo', ms: 15000 },
   muro_madera: { name: 'Muro de madera', skill: 'carpintero', dc: 8, needs: { tabla: 4 }, tool: 'martillo', place: 'V', ms: 8000, verb: 'construir' },
   suelo_madera: { name: 'Suelo de madera', skill: 'carpintero', dc: 5, needs: { tabla: 2 }, tool: 'martillo', place: 'P', ms: 5000, verb: 'construir' },
@@ -229,7 +244,7 @@ const BUILD_TABS = { '}': 'Fuego y estaciones', '>': 'Fuego y estaciones', F: 'F
 // `tab` en la receta la pisa (fundir: todas juntas en su pestaña).
 export const recipeTab = (r) => r.tab ?? (r.place ? BUILD_TABS[r.place] ?? 'Otros' : CRAFT_TABS[ITEMS[r.item]?.cat] ?? 'Otros');
 // Orden de las pestañas en el cliente.
-export const TABS = { craft: ['Herramientas', 'Armas', 'Munición', 'Armaduras', 'Comida', 'Materiales', 'Muebles', 'Joyas', 'Monedas', 'Fundir', 'Otros'],
+export const TABS = { craft: ['Herramientas', 'Armas', 'Munición', 'Armaduras', 'Comida', 'Materiales', 'Muebles', 'Vehículos', 'Joyas', 'Monedas', 'Fundir', 'Otros'],
   build: ['Fuego y estaciones', 'Muebles', 'Muros y suelos', 'Puertas', 'Trampas', 'Corrales', 'Campo', 'Otros'] };
 
 export const FIRE_MS = 30 * 60_000; // lo que arde una fogata (avivarla la renueva)

@@ -11,7 +11,7 @@ import { STAGES, stage } from './rules/structures.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const SKY = { despejado: 'despejado', lluvia: 'llueve', nieve: 'nieva' }; // clima, fase 4
-const tirada = (e) => `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
+const tirada = (e) => `${e.take10 ? 'toma 10: ' : ''}${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`; // take10: sin apuro (3.5)
 // Dirección aproximada (rastrear): "al noreste".
 const compass = (dx, dy) => {
   const a = Math.round(Math.atan2(-dy, dx) / (Math.PI / 4));
@@ -172,7 +172,7 @@ const FORMAT = {
   },
   // Supervivencia: fabricar (tecla C, rules/recipes.js) y descansar junto a la fogata (tecla z).
   craft(e, v) {
-    const what = e.item ? itemName(e.item, e.qty) : e.placed;
+    const what = e.item ? itemName(e.item, e.qty) : e.vehicleName ? `${e.vehicleIndef} ${e.vehicleName}, a tu lado (G para agarrar, o para abrir la carga)` : e.placed;
     const colocar = e.verb === 'colocar';
     if (v !== e.a) return e.placed ? { kind: 'info', text: `${cap(e.aName)} ${e.trap ? 'tiende' : e.fire ? 'enciende' : colocar ? 'coloca' : 'construye'} ${e.art} ${e.placed}.` } : null;
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
@@ -185,6 +185,27 @@ const FORMAT = {
               : e.verb === 'fundir' ? `Fundes y obtienes ${what} (${tirada}).`
                 : `Fabricas ${what} (${tirada}).` };
   },
+  // Vehículos (fase 1): agarrar y soltar (tecla G), y no poder moverlo. Ojo: `grab` es la presa de las criaturas.
+  cartGrab: (e) => (e.led ? { kind: 'info', text: `Llevas ${toA(e.what)} del cabestro: camina contigo (su peso no cuenta); G lo suelta.` } : { kind: 'info', text: `Agarras ${e.what} (${e.lb} lb${e.wheels ? ' con su carga' : ''}). Muévete para ${e.wheels ? 'empujar o tirar' : 'arrastrarlo'}; G suelta.${e.heavy ? ' Pesa demasiado para ti: no se moverá.' : ''}` }),
+  cartRelease: (e) => ({ kind: 'info', text: `Sueltas ${e.what}.` }),
+  cartHeavy: (e) => ({ kind: 'warn', text: `${cap(e.what)} pesa demasiado (${e.lb} lb): no puedes moverlo. Aligéralo o pide ayuda.` }),
+  // Fase 4: tu mascota no se deja llevar (Trato con animales).
+  haulFail: (e) => ({ kind: 'miss', text: `${cap(e.bName)} no se deja llevar (Trato con animales ${tirada(e)}).` }),
+  // Fase 2: enganchar un animal (Trato con animales) y desengancharlo.
+  hitch: (e) => ({ kind: 'hit', text: `Enganchas ${e.bName} a${e.art === 'el' ? 'l' : ` ${e.art}`} ${e.what} (Trato con animales ${tirada(e)}): ahora ${e.art === 'el' ? 'lo' : 'la'} lleva detrás.${e.heavy ? ' Pesa demasiado para el animal: no se moverá hasta que le saques carga.' : ''}` }),
+  hitchFail: (e) => ({ kind: 'miss', text: `${cap(e.bName)} no se deja enganchar (Trato con animales ${tirada(e)}).` }),
+  unhitch: (e) => ({ kind: 'info', text: `Desenganchas ${e.bName} de${e.art === 'el' ? 'l' : ` ${e.art}`} ${e.what}.` }),
+  // Fase 3: el pescante de la carreta (solo la carreta se conduce: "la").
+  drive: (e, v) => (v === e.a
+    ? { kind: 'hit', text: `Subes al pescante de la ${e.what} (Montar ${tirada(e)}). ${e.hitched ? 'Guía al animal con las direcciones; R para galopar, G para bajar.' : 'No tiene ningún animal enganchado: engánchale uno para que tire (G para bajar).'}` }
+    : { kind: 'info', text: `${cap(e.aName)} sube al pescante de una ${e.what}.` }),
+  driveFail: (e, v) => (v === e.a ? { kind: 'miss', text: `No consigues subir al pescante (Montar ${tirada(e)}).` } : null),
+  undrive: (e, v) => (e.fall
+    ? (v === e.a ? { kind: 'hurt', text: `¡Te caes del pescante! Quedas en el suelo un momento.` } : { kind: 'info', text: `${cap(e.aName)} se cae de una ${e.what}.` })
+    : (v === e.a ? { kind: 'info', text: `Bajas de la ${e.what}.` } : null)),
+  driveStuck: (e) => ({ kind: 'warn', text: e.tired ? `${cap(e.bName)} está agotado: no tira de la ${e.what} hasta descansar.`
+    : e.heavy ? `La ${e.what} pesa demasiado para ${e.bName}: sácale carga.` : e.blocked ? `La ${e.what} no puede pasar por ahí (algo le tapa el paso o no es terreno para ruedas).`
+    : `La ${e.what} no tiene ningún animal enganchado: no se mueve.` }),
   craftFail(e) {
     const lost = e.lost ? ` Pierdes ${Object.entries(e.lost).map(([b, n]) => needName(b, n)).join(', ')}.` : ' No pierdes nada.';
     return { kind: 'miss', text: `No logras ${e.name.toLowerCase()}: ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}.${lost}` };
@@ -417,6 +438,7 @@ const FORMAT = {
     kind: 'info',
     text: e.track ? `${cap(e.bName)} olfatea un rastro: ${e.track}, ${compass(e.dx, e.dy)}, a unos ${Math.max(Math.abs(e.dx), Math.abs(e.dy))} m. Te guía hasta él (se detiene cerca y avisa).`
       : e.tie ? `Atas ${toA(e.bName)} con una correa: se queda aquí, también si sales del mundo.`
+      : e.order === 'desatar' ? `Desatas ${toA(e.bName)} (recuperas la correa): se queda aquí, libre.`
       : `${e.untied ? `Desatas ${toA(e.bName)} (recuperas la correa). ` : ''}${cap(e.bName)} obedece: ${ORDERS[e.order].name}${e.tName ? ` (${e.tName})` : ''}${e.free ? '' : ` (Trato con animales ${tirada(e)})`}.`,
   }),
   disobey: (e) => ({ kind: 'miss', text: `${cap(e.bName)} no te hace caso (Trato con animales ${tirada(e)}).` }),

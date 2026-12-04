@@ -36,6 +36,14 @@ const TOPICS = (bar) => [
     'Las estaciones (fragua, horno, mesa de carpintero, tina…) hacen falta al lado. Trabajar lleva un rato y moverte lo corta.',
     `${k('e')} inspeccionar una casilla (carnada, lo oculto) · ${k('X')} leer la zona · ${k('p')} pescar con caña y carnada.`,
   ])],
+  ['Vehículos', () => li([
+    `Carretilla (Carpintero 3, en la mesa de carpintero): sale a tu lado. ${k('G')} la agarra y ${k('G')} otra vez la suelta; mientras la agarras se mueve contigo (adelante la empujas, atrás tiras de ella, de costado la corres).`,
+    `${k('o')} abre su carga (hasta 250 lb). Empujarla pesa la décima parte de lo que lleva: <b>cansa mucho menos que cargarlo</b>. No entra al agua ni a los árboles; si algo la tapa, se acomoda detrás de ti (de frente contra un muro, no avanzas).`,
+    'Cualquiera puede usar una carretilla ajena; sacar de la carga de otro en la ciudad es robo.',
+    `Carro (rueda del herrero, arnés del curtidor, Carpintero 7): lleva 800 lb y lo tira tu mascota Grande. Engánchala desde mirar → ${k('Enter')} o ${k('m')} → ${k('Enter')} (Trato con animales). El animal se cansa por ti; el carro va detrás.`,
+    `${k('G')} también <b>arrastra</b> (pesa la quinta parte): tu mascota (del cabestro: no pesa), un montón o cadáver, un mueble o estación, o alguien indefenso (moribundo o enredado). Mirar algo firme → ${k('Enter')}: <b>atar ahí</b> a tu mascota.`,
+    `Carreta (Carpintero 10, dos casillas, 1600 lb): engánchale el animal junto al pescante y súbete (Enter, Montar). Tus direcciones guían al animal; ${k('R')} galopa; ${k('G')} te baja.`,
+  ])],
   ['Objetos y monedas', () => li([
     `${k('i')} inventario: cada objeto tiene su ficha con <b>todas sus acciones</b> (equipar, comer, arrojar, soltar, guardar…).`,
     `${k('g')} recoger · ${k('d')} soltar · ${k('w')} empuñar · ${k('W')} ponerse · ${k('o')} abrir un cofre o una puerta.`,

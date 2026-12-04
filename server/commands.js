@@ -8,10 +8,10 @@
 //   emit(events), despawn(eid), giveItem(base, eid), teleport(eid, x, y), findPlayer(nombre), kick(eid, motivo),
 //   mute(eid, ms), setRole(personaje o usuario, rol), ban(personaje o usuario, ms | -1 | 0, motivo), account(personaje o usuario), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
 //   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown(), townDay(), jail(eid, ms), freeJail(eid), wantFor(eid, crimen|null),
-//   auxilio(), slay(eid), rotNear(x, y, r) }
+//   auxilio(), slay(eid), rotNear(x, y, r), newVehicle(kind, x, y, charId) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player, Look } from './ecs/components.js';
-import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, isMine, setNick, label } from './ecs/systems.js';
+import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, isMine, setNick, label, entangle } from './ecs/systems.js';
 import { personFor } from './rules/names.js';
 import { STARVING } from './rules/needs.js';
 import { TRICKS } from './rules/pets.js';
@@ -19,6 +19,7 @@ import { world as gameMap, biomeAt, findBiome, CHUNK, tileAt } from './world/map
 import { maxHp, STAGES, stage } from './rules/structures.js';
 import { B, BIOME_NAMES } from './world/generate.js';
 import { CREATURES } from './rules/creatures.js';
+import { VEHICLES } from './rules/vehicles.js';
 import { TILES } from './world/tiles.js';
 import { townSpots } from './world/town.js';
 import { DAY_MS } from './rules/time.js';
@@ -397,6 +398,26 @@ export const COMMANDS = {
         made++;
       }
       ctx.reply('sys', `Aparecen ${made} × ${CREATURES[kind].name}.`);
+    },
+  },
+  // Vehículos, fase 4: enredar en una red a la criatura más cercana (indefensa: se la puede arrastrar con G).
+  enredar: {
+    role: 'admin', args: '[criatura]', help: 'enreda en una red a la criatura más cercana (a ≤ 8 casillas): queda indefensa y se la puede arrastrar (G)',
+    run: (ctx, [kind]) => {
+      if (kind && !Object.hasOwn(CREATURES, kind)) return ctx.reply('warn', 'Uso: /enredar [criatura].');
+      const c = nearestAnimal(ctx, kind);
+      if (c === undefined) return ctx.reply('warn', 'No hay ninguna criatura a 8 casillas o menos.');
+      entangle(ctx.world, c, Date.now(), []);
+      ctx.world.dirty.add(c); // se ve enredado
+      ctx.reply('sys', `${label(ctx.world, c)} queda enredado en una red: G al lado para arrastrarlo.`);
+    },
+  },
+  vehiculo: {
+    role: 'admin', args: '[tipo]', help: `crea un vehículo a tu lado, tuyo (${Object.keys(VEHICLES).join(', ')}; por defecto carretilla)`,
+    run: (ctx, [kind = 'carretilla']) => {
+      if (!Object.hasOwn(VEHICLES, kind)) return ctx.reply('warn', `Uso: /vehiculo [${Object.keys(VEHICLES).join('|')}].`);
+      const v = ctx.newVehicle(kind, Position.x[ctx.eid], Position.y[ctx.eid], Player.charId[ctx.eid]);
+      ctx.reply(v ? 'sys' : 'warn', v ? `Aparece ${VEHICLES[kind].art} ${VEHICLES[kind].name} a tu lado: ${VEHICLES[kind].noPush ? '' : 'G para agarrar, '}o para abrir la carga${VEHICLES[kind].draft ? ', mirar → Enter para engancharle tu animal' : ''}${VEHICLES[kind].drive ? ' y para subir al pescante (la pieza de adelante)' : ''}.` : 'No hay sitio libre cerca.');
     },
   },
   colocar: {

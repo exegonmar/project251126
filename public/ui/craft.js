@@ -87,6 +87,7 @@ export function craftMenu(ctx, mode, list, pick) {
         let d = '<div class="menu-group">Detalle</div>';
         d += line(!locked(r), `Habilidad: ${r.skill}${r.rank ? ` (necesitas rango ${r.rank}, tienes ${rank(r)})` : ''} · dificultad ${r.dc}`);
         if (r.item) d += line(true, `Obtienes: ${cat()[r.item]?.name ?? r.item}`);
+        if (r.vehicle) d += line(true, `Obtienes: ${r.vehicle} (aparece a tu lado; G la agarra)`);
         if (r.place) d += line(true, 'Se construye en una casilla vecina (pide la dirección)');
         if (r.fire) d += line(true, 'Junto a una fogata encendida');
         if (r.stationName) d += line(true, `Junto a: ${r.stationName}`);

@@ -129,6 +129,9 @@ export const ITEMS = {
   tabla:              { ...R('tabla de pino', 'tablas de pino', '=', '#da6', 4), group: ['tabla', 'tablas'] },
   tabla_roble:        { ...R('tabla de roble', 'tablas de roble', '=', '#a74', 5), is: 'tabla' }, // madera dura: mangos (herrería)
   mango:              R('mango de roble', 'mangos de roble', '/', '#a74', 1),
+  // Vehículos, fase 2: piezas del carro (la rueda la hace el herrero con madera dura y un aro de hierro; el arnés, el curtidor).
+  rueda:              R('rueda de roble', 'ruedas de roble', 'o', '#a74', 30),
+  arnes:              R('arnés con riendas', 'arneses con riendas', '&', '#a63', 10),
   bloque_piedra:      R('bloque de piedra', 'bloques de piedra', '=', '#ccc', 15),
   // Industria, fase 3: barras (horno de fundición) y joyas (fragua; por ahora solo valen su coste).
   barra_cobre:        R('barra de cobre', 'barras de cobre', '-', '#d84', 2),
@@ -286,6 +289,9 @@ for (const [key, b] of Object.entries(BAIT)) {
 const COSTS = {
   garrote: '1 pp', honda: '1 pp', piedras_de_honda: '1 pc (10)',
   tronco: '2 pc', tronco_roble: '5 pc', tronco_acacia: '4 pc', tabla: '2 pc', tabla_roble: '4 pc', mango: '1 pp',
+  // Vehículos, fase 2: la rueda y el arnés no están en el Manual del Jugador; los valores salen del carro (15 po) y del bocado y
+  // brida (2 po) más el cuero y las hebillas.
+  rueda: '2 po', arnes: '3 po',
   piedra: '1 pc', bloque_piedra: '5 pc', pedernal: '1 pc', carbon: '1 pc',
   piel: '2 pp', hueso: '1 pc', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc', hierbas: '2 pc', remedio_de_hierbas: '5 pp',
   // Agricultura: el trigo a 1 pc la libra (bienes de comercio del Manual del Jugador); la cebada y el arroz como el trigo, el nabo

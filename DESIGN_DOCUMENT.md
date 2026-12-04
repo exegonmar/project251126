@@ -377,7 +377,7 @@ La movilidad no estará limitada al desplazamiento a pie.
 Los jugadores podrán desarrollar diferentes formas de transporte, incluyendo:
 
 - monturas;
-- carretas;
+- carretas (hoja de ruta de vehículos: carretilla, carro tirado por un animal y carreta conducida; arrastrar cualquier cosa y atar donde se elija);
 - barcos;
 - otros vehículos apropiados para una ambientación medieval.
 

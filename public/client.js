@@ -119,6 +119,7 @@ const STATUS = [
   { when: (p) => p.mood?.startsWith('esperando'), glyph: '?', cls: 'st-hungry' },
   { when: (p) => p.mood === 'cantando', glyph: '♪', cls: 'st-sing' }, // vida de los NPC, fase 6: el bardo canta
   // Mascotas: la tuya alterna con ♥; la de otro se tiñe (así se distingue de la fauna salvaje).
+  { when: (p) => p.pushed || p.dragged, glyph: null, cls: 'st-pushed' }, // vehículos: alguien lo empuja o lo arrastra (G)
   { when: (p) => p.mount, glyph: (p) => p.mount.glyph, cls: 'st-mounted' }, // montado: alterna con el glifo de su montura (fase 4)
   { when: (p) => p.tied, glyph: '=', cls: 'st-tied' }, // atada con una correa (alterna con =)
   { when: (p) => p.carry, glyph: null, cls: 'st-carry' }, // trae algo en la boca (truco traer)
@@ -324,7 +325,7 @@ function updateFov(me) {
 }
 
 // Qué se dibuja si varias entidades comparten casilla: vivos > fantasmas > montones.
-const rank = (p) => (p.kind === 'pile' ? 0 : p.ghost ? 1 : p.ridden ? 1.5 : 2); // la montura, debajo de su jinete
+const rank = (p) => (p.kind === 'pile' ? 0 : p.kind === 'vehicle' ? 0.5 : p.ghost ? 1 : p.ridden ? 1.5 : 2); // la montura, debajo de su jinete; un fantasma, encima de un vehículo
 
 function entHtml(p) {
   const mine = p.id === selfId;
@@ -470,7 +471,9 @@ function render() {
     + (self?.net ? '<span class="log-warn">[ENREDADO · muévete para soltarte]</span> ' : '')
     + (s?.poisoned ? '<span class="st-sick">[ENVENENADO]</span> ' : '') + (s?.sick ? '<span class="st-sick">[ENFERMO]</span> ' : '');
   const herding = (self?.herding ? '<span class="work-on">[ARREANDO]</span> ' : '')
-    + (self?.lassoing ? `<span class="work-on">[ENLAZADO · ${esc(self.lassoing)}]</span> ` : '') + (self?.lassoed ? '<span class="log-warn">[TE ENLAZARON]</span> ' : '') + (self?.mounted ? `<span class="run-on">[MONTADO · ${esc(self.mounted)}]</span> ` : '');
+    + (self?.lassoing ? `<span class="work-on">[ENLAZADO · ${esc(self.lassoing)}]</span> ` : '') + (self?.lassoed ? '<span class="log-warn">[TE ENLAZARON]</span> ' : '') + (self?.mounted ? `<span class="run-on">[MONTADO · ${esc(self.mounted)}]</span> ` : '')
+    + (self?.grabbing ? `<span class="work-on">[${self.grabbing.led ? 'LLEVANDO' : self.grabbing.wheels ? 'EMPUJANDO' : 'ARRASTRANDO'} · ${esc(self.grabbing.name)}${self.grabbing.led ? '' : ` ${self.grabbing.lb} lb`}]</span> ` : '') // vehículos (fase 4: arrastrar)
+    + (self?.driving ? `<span class="work-on">[CONDUCIENDO · ${esc(self.driving.name)}]</span> ` : ''); // fase 3: en el pescante
   const drunk = s?.drunk ? `<span class="st-drunk">[${s.drunk >= 2 ? 'MAREADO' : 'EBRIO'}]</span> ` : ''; // cerveza (fase 5)
   const weather = self?.weather === 'lluvia' ? '<span class="sky-rain">[LLUEVE]</span> ' : self?.weather === 'nieve' ? '<span class="sky-snow">[NIEVA]</span> ' : ''; // clima, fase 4
   const flags = cond + going + working + fishing + herding + resting + needs + drunk + weather + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
@@ -724,6 +727,7 @@ function openAt(dx, dy) {
   const me = ents.get(selfId), t = tileset[tileAt(me.x + dx, me.y + dy)];
   if (t?.chest) return send({ t: 'chest', dx, dy });
   if ([...ents.values()].some((p) => p.bags && p.owner === me.name && p.x === me.x + dx && p.y === me.y + dy)) return send({ t: 'chest', dx, dy }); // alforjas (fase 4)
+  if ([...ents.values()].some((p) => p.kind === 'vehicle' && p.x === me.x + dx && p.y === me.y + dy)) return send({ t: 'chest', dx, dy }); // carga de un vehículo
   send({ t: 'door', dx, dy });
 }
 
@@ -804,7 +808,7 @@ function pickupAt(dx, dy) {
 // abierta marca su tecla (`barKey`). Una acción nueva del mapa con tecla propia = una fila aquí además de en MAP_KEYS.
 const BAR = [
   ['Personaje', [['@', 'hoja'], ['i', 'inventario'], ['w', 'empuñar'], ['W', 'ponerse'], ['m', 'mascotas']]],
-  ['Mundo', [['x', 'mirar'], ['X', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['z', 'descansar'], ['T', 'hablar']]],
+  ['Mundo', [['x', 'mirar'], ['X', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['G', 'agarrar / soltar'], ['z', 'descansar'], ['T', 'hablar']]],
   ['Hacer', [['C', 'fabricar'], ['B', 'construir'], ['-', 'repetir fabricar'], ['_', 'repetir construir']]],
   ['Combate', [['!', 'modo combate'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['r', 'robar'], ['a', 'pedir auxilio']]],
   ['Otros', [['?', 'ayuda'], ['t', 'chat'], ['Q', 'salir del juego']]],
@@ -859,7 +863,9 @@ const MAP_KEYS = {
   '-': () => ui.recraft(),
   _: () => ui.rebuild(),
   z: () => send({ t: 'rest' }),
-  o: () => ui.open(directionPrompt('¿Abrir o cerrar qué? (puerta, cofre, comedero o las alforjas de tu mascota; . / 5: la que montas)', openAt, true)), // industria, fase 2
+  o: () => ui.open(directionPrompt('¿Abrir o cerrar qué? (puerta, cofre, comedero, la carga de un vehículo o las alforjas de tu mascota; . / 5: la que montas)', openAt, true)), // industria, fase 2
+  G: () => (self?.grabbing ? send({ t: 'grab' }) : self?.driving ? send({ t: 'drive' }) // vehículos: soltar, o bajar del pescante (fase 3)
+    : ui.open(directionPrompt('¿Agarrar qué? (un vehículo, un mueble, un montón, tu mascota o alguien indefenso)', (dx, dy) => send({ t: 'grab', dx, dy })))), // agarrar (como CDDA)
   // Pesca, fase 1: mirar (cursor y lista, solo cliente), leer la zona e inspeccionar una casilla (los critters se
   // atrapan chocando contra ellos sin modo combate).
   x: () => ui.open(lookView(lookCtx)),

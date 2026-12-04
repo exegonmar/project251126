@@ -71,6 +71,22 @@ export const Mounted = { mount: [] };
 // Se guarda también en stats.jailUntil (vuelve a la celda al reconectar). Lo quitan freeJail (game.js), makeGhost y teleport.
 export const Jailed = { until: [], next: [] }; // next: próximo intento de fuga (uno por asalto)
 export const Lassoed = { by: [], dc: [], grip: [], next: [], item: [] }; // grip: bono del lazo al arrastrar
+// Vehículos (rules/vehicles.js): kind = clave de VEHICLES; id = fila de la tabla `vehicles`; owner = id de PERSONAJE que lo hizo
+// (0 = nadie; cualquiera lo usa, decisión del usuario); items = la carga [{id, base, qty}]; by = eid de quien lo empuja o −1.
+// Fase 3 (carreta, dos piezas): la pieza principal (el pescante: carga, fila y enganche) tiene tail = eid de la caja de atrás; la
+// caja tiene head = eid de la principal (−1 en la principal); driver = eid de quien la conduce o −1.
+export const Vehicle = { kind: [], id: [], owner: [], items: [], by: [], tail: [], head: [], driver: [] };
+// Agarrando un vehículo (tecla G, como en CDDA): `vehicle` = su eid, en una casilla vecina; se mueve con el mismo desplazamiento.
+// Fase 4: `vehicle` = cualquier cosa agarrada (vehículo, mascota, indefenso, montón o mueble); lo que no es vehículo lleva Dragged.
+export const Grabbing = { vehicle: [] };
+// Arrastrado por `by` (vehículos, fase 4): una criatura, un jugador, un montón o un mueble (los vehículos usan Vehicle.by).
+export const Dragged = { by: [] };
+// Mueble o estación levantada para arrastrarla (fase 4): tile = id del tile que vuelve a ser al soltarla; owner = id de cuenta
+// (tabla builds) o null; hp = integridad o null; items = contenido del cofre o comedero [{id, base, qty}].
+export const Furniture = { tile: [], owner: [], hp: [], items: [] };
+// Conduciendo una carreta (vehículos, fase 3): va sentado en el pescante (vehicle = su pieza principal, que deja de ocupar casilla);
+// sus direcciones mueven al animal enganchado y la carreta lo sigue.
+export const Driving = { vehicle: [] };
 export const Fishing = { x: [], y: [], bait: [], since: [], fish: [], next: [], lured: [] };
 // Ir y hacer (mirar → Enter): camina hasta quedar a [min, max] casillas de (x, y) y entonces pasa `then` (el mensaje de la
 // acción, sin dx/dy) a su handler. net = Net.id del objetivo que se sigue (−1 = una casilla fija; los eid se reciclan, el

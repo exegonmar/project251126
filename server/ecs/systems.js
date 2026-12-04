@@ -16,8 +16,9 @@
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
-  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed,
+  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture,
 } from './components.js';
+import { VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC } from '../rules/vehicles.js';
 import { townSpots, TOWN_W, TOWN_H } from '../world/town.js';
 import { findPath } from './path.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, inTown, CHUNK } from '../world/map.js';
@@ -52,7 +53,7 @@ import {
   tamable, tameDc, feeds, petLimit, hdOf, ORDERS, LOYAL_MAX, LOYAL_DECAY_MS, OBEY_DC, OBEY_FREE, FOLLOW_R, STAY_R, FED_FOOD,
   TRUST_R, GROUND_DC, GROUND_MAX, LURE_HUNGER, CALM_TAME, waryOf, TIE_R, FEEDER_R, HERD_R, HERD_DC, STAYS,
   TRICKS, TRAIN_MS, knows, CARRY_LB, GUARD_R, TRACK_R, TRACK_STOP,
-  LASSO_R, LASSO_ESCAPE, mountable, MOUNT_DC, STAY_DC, packLb, FARM_MS, BREED_TAME, BREED_R, BREED_DAYS, GROW_MS, PRODUCTS, productDays,
+  LASSO_R, LASSO_ESCAPE, carryMax, mountable, MOUNT_DC, STAY_DC, packLb, FARM_MS, BREED_TAME, BREED_R, BREED_DAYS, GROW_MS, PRODUCTS, productDays,
 } from '../rules/pets.js';
 
 export const FOV_RADIUS = 20; // metros (tiles)
@@ -138,6 +139,12 @@ export function destroyEntity(world, eid) {
   // Lazo: si sostenía uno, el enlazado queda libre; si era el enlazado, el lazo queda en la mano de su dueño.
   if (world.lassos?.has(eid)) freeLasso(world, world.lassos.get(eid), []);
   if (hasComponent(world, eid, Lassoed)) world.lassos?.delete(Lassoed.by[eid]);
+  // Vehículos: quien empujaba suelta; si era el vehículo, quien lo empujaba queda con las manos libres.
+  if (hasComponent(world, eid, Grabbing)) ungrab(world, eid);
+  if (hasComponent(world, eid, Vehicle) && Vehicle.by[eid] >= 0) removeComponent(world, Vehicle.by[eid], Grabbing);
+  if (hasComponent(world, eid, Dragged) && entityExists(world, Dragged.by[eid])) removeComponent(world, Dragged.by[eid], Grabbing); // fase 4
+  if (hasComponent(world, eid, Driving)) undrive(world, eid); // fase 3: quien conducía baja del pescante
+  if (hasComponent(world, eid, Vehicle) && Vehicle.driver[eid] >= 0) removeComponent(world, Vehicle.driver[eid], Driving);
   removeEntity(world, eid);
 }
 
@@ -262,6 +269,198 @@ export function takeFromPile(world, eid, ids) {
   return taken;
 }
 
+// Prueba de habilidad `skill` de eid contra `dc` con la regla de 3.5 de "tomar 10": fuera de peligro (inDanger), si su
+// bonificador + 10 alcanza la CD sale seguro; si no, o en peligro, tira d20. Para enganchar, subir al pescante y montar.
+// Devuelve {roll, bonus, ok, take10}.
+function skillCheck(world, eid, skill, dc, now) {
+  const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), skill), take10 = !inDanger(world, eid, now) && bonus + 10 >= dc;
+  const roll = take10 ? 10 : dnd.d20();
+  return { roll, bonus, ok: roll + bonus >= dc, take10 };
+}
+
+// ---------- Vehículos (rules/vehicles.js) ----------
+// Crea el vehículo `kind` en (x, y): ocupa su casilla (Collider) y no es combatiente. id = su fila de la tabla `vehicles`
+// (game.js la crea y guarda su posición y su carga); owner = id de personaje de quien lo hizo.
+// Una carreta (segments 2) lleva además su caja en (x2, y2), vecina: otra entidad con head = la principal.
+export function spawnVehicle(world, kind, x, y, id = 0, owner = 0, items = [], x2, y2) {
+  const v = VEHICLES[kind];
+  const piece = (px, py, head) => {
+    const eid = spawnEntity(world, px, py, v);
+    addComponent(world, eid, Collider);
+    addComponent(world, eid, Vehicle);
+    Vehicle.kind[eid] = kind;
+    Vehicle.id[eid] = id;
+    Vehicle.owner[eid] = owner;
+    Vehicle.items[eid] = head < 0 ? items : [];
+    Vehicle.by[eid] = Vehicle.tail[eid] = Vehicle.driver[eid] = -1;
+    Vehicle.head[eid] = head;
+    occupy(world, eid);
+    return eid;
+  };
+  const eid = piece(x, y, -1);
+  if (v.segments === 2 && x2 !== undefined) Vehicle.tail[eid] = piece(x2, y2, eid);
+  return eid;
+}
+// La pieza principal de un vehículo (la caja de una carreta lleva a su pescante: carga, fila de la DB y enganche).
+export const mainOf = (v) => (Vehicle.head[v] >= 0 ? Vehicle.head[v] : v);
+// El vehículo (su pieza principal) en (x, y): una pieza que ocupa la casilla o la carreta de quien va sentado en ella. −1 si no.
+export function vehicleIn(world, x, y) {
+  const o = world.occupancy.get(key(x, y));
+  if (o === undefined) return -1;
+  if (hasComponent(world, o, Vehicle)) return mainOf(o);
+  return hasComponent(world, o, Driving) && entityExists(world, Driving.vehicle[o]) ? Driving.vehicle[o] : -1;
+}
+// Peso total (lb): el vehículo y su carga.
+export const vehicleLb = (v) => VEHICLES[Vehicle.kind[v]].lb + weightOf(Vehicle.items[v]);
+// Lo que agarra eid (−1 = nada; comprueba que siga siendo suyo: los eid se reciclan): un vehículo (Vehicle.by) o, fase 4,
+// cualquier otra cosa que arrastra (Dragged.by).
+export const grabbed = (world, eid) => {
+  if (!hasComponent(world, eid, Grabbing)) return -1;
+  const v = Grabbing.vehicle[eid];
+  if (!entityExists(world, v)) return -1;
+  if (hasComponent(world, v, Vehicle)) return Vehicle.by[v] === eid ? v : -1;
+  return hasComponent(world, v, Dragged) && Dragged.by[v] === eid ? v : -1;
+};
+// Peso total (lb) de lo que se agarra: un vehículo con su carga, un montón, un mueble con su contenido, un cuerpo (por tamaño;
+// un jugador, PERSON_LB más lo que lleva).
+export function rawLb(world, t) {
+  if (hasComponent(world, t, Vehicle)) return vehicleLb(mainOf(t));
+  if (hasComponent(world, t, Pile)) return weightOf(Pile.items[t]);
+  if (hasComponent(world, t, Furniture)) { const w = TILES[Furniture.tile[t]].work; return (ITEMS[w.item]?.lb ?? 10) * w.qty + weightOf(Furniture.items[t]); }
+  if (hasComponent(world, t, Creature)) return BODY_LB[CREATURES[Creature.kind[t]].size] ?? 200;
+  return PERSON_LB + weightOf(Inventory.items[t] ?? []);
+}
+// ¿Se lo lleva del cabestro? Una mascota que puede andar (ni moribunda ni enredada) camina con sus patas: no pesa.
+const led = (world, t) => hasComponent(world, t, Creature) && Creature.owner[t] > 0 && !hasComponent(world, t, Dying) && !hasComponent(world, t, Entangled);
+// Lo que pesa para quien lo mueve (3.5): sobre ruedas ÷ PULL; arrastrado ÷ DRAG; llevado del cabestro, nada.
+const haulLb = (world, t) => (led(world, t) ? 0 : rawLb(world, t) / (hasComponent(world, t, Vehicle) ? PULL : DRAG));
+// Cómo se nombra en los mensajes (con artículo).
+function haulName(world, t) {
+  if (hasComponent(world, t, Vehicle)) return `${VEHICLES[Vehicle.kind[t]].art} ${Look.name[t]}`;
+  if (hasComponent(world, t, Pile)) return `el montón (${Look.name[t]})`;
+  if (hasComponent(world, t, Furniture)) return `${TILES[Furniture.tile[t]].art === 'un' ? 'el' : 'la'} ${Look.name[t]}`;
+  return label(world, t);
+}
+// Mueble levantado (fase 4; game.js lo crea al agarrarlo y lo devuelve a tile al soltarlo): ocupa su casilla como el tile.
+export function spawnFurniture(world, x, y, tile, owner, hp, items) {
+  const t = TILES[tile], eid = spawnEntity(world, x, y, { glyph: t.glyph, color: t.color, name: t.name });
+  addComponent(world, eid, Collider);
+  addComponent(world, eid, Furniture);
+  Furniture.tile[eid] = tile;
+  Furniture.owner[eid] = owner;
+  Furniture.hp[eid] = hp;
+  Furniture.items[eid] = items;
+  occupy(world, eid);
+  return eid;
+}
+// ¿Lo arrastra alguien? (mueble que game.js tiene que devolver a tile si no)
+export const isDragged = (world, t) => hasComponent(world, t, Dragged) && entityExists(world, Dragged.by[t]) && grabbed(world, Dragged.by[t]) === t;
+
+// Carga máxima (lb) de quien tira: un jugador, la pesada de su Fue base; un animal, la de la ficha de su especie (CREATURES:
+// Fue × tamaño × cuadrúpedo, carryMax de pets.js). Las criaturas no tienen `ab` en Actor.stats: su ficha es la de la especie.
+const pullCap = (world, eid) => (hasComponent(world, eid, Creature) ? carryMax(CREATURES[Creature.kind[eid]]) : playerCap(Actor.stats[eid].ab.fue));
+// Qué tan cargado va eid con su vehículo (pullTier: 0–3), o 0 si no lleva ninguno.
+const towTier = (world, eid) => (grabbed(world, eid) >= 0 ? pullTier(pullCap(world, eid), haulLb(world, grabbed(world, eid))) : 0);
+
+// Agarrar (tecla G, como en CDDA) lo de la casilla vecina (dx, dy) para moverlo; si ya agarra algo, lo suelta. Un vehículo
+// (cualquiera usa cualquiera, decisión del usuario) o, fase 4, arrastrar: tu mascota (Trato con animales; no montada, enganchada
+// ni atada), un indefenso (moribundo o enredado en una red), un montón (cadáveres incluidos) o un mueble ya levantado por game.js
+// (Furniture). Devuelve eventos o un texto de error.
+export function grab(world, eid, dx, dy, now = Date.now()) {
+  if (hasComponent(world, eid, Grabbing)) return ungrab(world, eid);
+  if (!dx && !dy) return 'Elige la casilla vecina donde está lo que quieres agarrar.';
+  if (hasComponent(world, eid, Mounted)) return 'Montado no puedes agarrar nada: bájate primero.';
+  if (hasComponent(world, eid, Driving)) return 'Vas en el pescante: bájate primero (G).';
+  const x = Position.x[eid] + dx, y = Position.y[eid] + dy, o = world.occupancy.get(key(x, y));
+  let v = vehicleIn(world, x, y);
+  if (v < 0 && o !== undefined && (hasComponent(world, o, Furniture) || hasComponent(world, o, Creature) || hasComponent(world, o, Player))) v = o;
+  if (v < 0 && pileAt(world, x, y) !== undefined) v = pileAt(world, x, y);
+  if (v < 0) return 'Ahí no hay nada que agarrar.';
+  const events = [], name = haulName(world, v);
+  if (hasComponent(world, v, Vehicle)) {
+    if (VEHICLES[Vehicle.kind[v]].noPush) return `${cap(name)} no se empuja a mano: engánchale un animal y súbete al pescante (mirar → Enter).`;
+    if (Vehicle.by[v] >= 0 && entityExists(world, Vehicle.by[v])) return `${cap(name)} ya lo lleva ${label(world, Vehicle.by[v])}.`;
+  } else {
+    if (isDragged(world, v)) return `${cap(name)} ya lo arrastra ${label(world, Dragged.by[v])}.`;
+    if (hasComponent(world, v, Creature) && Creature.owner[v] === Player.charId[eid]) { // tu mascota
+      if (Creature.rider[v] >= 0) return `${cap(name)} lleva jinete.`;
+      if (hasComponent(world, v, Grabbing)) return `${cap(name)} está enganchada a un vehículo: desengánchala primero.`;
+      if (Creature.order[v] === 'atar') return `${cap(name)} está atada: desátala primero (T en m).`;
+      if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
+      Actor.nextAttack[eid] = now + dnd.ROUND_MS;
+      const r = skillCheck(world, eid, 'trato_con_animales', HITCH_DC, now); // "manejar un animal": que se deje llevar
+      trainSkill(world, eid, 'trato_con_animales', dnd.rollXp(HITCH_DC - r.bonus, r.ok), events);
+      if (!r.ok) return [{ type: 'haulFail', a: eid, bName: name, ...r, dc: HITCH_DC, private: true }, ...events];
+    } else if ((hasComponent(world, v, Creature) || hasComponent(world, v, Player)) && !hasComponent(world, v, Dying) && !hasComponent(world, v, Entangled)) {
+      return `Solo puedes arrastrar a ${name} si está indefenso (moribundo o enredado en una red); a tus mascotas, sí.`;
+    }
+    if (hasComponent(world, v, Ghost)) return 'A un fantasma no se lo agarra.';
+  }
+  addComponent(world, eid, Grabbing);
+  Grabbing.vehicle[eid] = v;
+  if (hasComponent(world, v, Vehicle)) Vehicle.by[v] = eid;
+  else {
+    addComponent(world, v, Dragged);
+    Dragged.by[v] = eid;
+    if (hasComponent(world, v, MoveIntent)) MoveIntent.queue[v].length = 0;
+  }
+  stopWork(world, eid, events);
+  tire(world, eid, FATIGUE.grab, events); // toda acción cansa
+  world.dirty.add(v);
+  world.dirtySelf.add(eid);
+  const lb = Math.round(rawLb(world, v)), heavy = !canPull(pullCap(world, eid), haulLb(world, v));
+  events.unshift({ type: 'cartGrab', a: eid, what: name, lb, heavy, wheels: hasComponent(world, v, Vehicle), led: led(world, v), at: [Position.x[v], Position.y[v]],
+    b: hasComponent(world, v, Player) ? v : -1, private: true }); // b: arrastrar a un jugador (game.js: delito si está protegido)
+  return events;
+}
+
+// Suelta lo que agarra (si agarra algo). Lo llaman grab, la muerte, caer, teleport, destroyEntity y tryStep (si ya no está al
+// lado). Una mascota soltada se queda donde quedó (su casa pasa a ser esa); un mueble lo vuelve a tile game.js (settleFurniture).
+export function ungrab(world, eid, events = []) {
+  if (!hasComponent(world, eid, Grabbing)) return events;
+  const v = grabbed(world, eid);
+  removeComponent(world, eid, Grabbing);
+  world.dirtySelf.add(eid);
+  if (v < 0) return events;
+  if (hasComponent(world, v, Vehicle)) Vehicle.by[v] = -1;
+  else removeComponent(world, v, Dragged);
+  if (hasComponent(world, v, Creature)) {
+    Creature.homeX[v] = Position.x[v];
+    Creature.homeY[v] = Position.y[v];
+  }
+  world.dirty.add(v);
+  events.push({ type: 'cartRelease', a: eid, what: haulName(world, v), private: true });
+  return events;
+}
+
+// Mueve con eid lo que agarra: primero con el mismo desplazamiento (dx, dy), que conserva dónde está respecto de él; si esa casilla
+// está tapada, se acomoda a la que eid deja (queda detrás: siempre vecina). Solo empujándolo de frente contra algo no avanza
+// (acomodarse sería atravesarlo). Su casilla nueva tiene que ser transitable (no nada, no trepa) y libre (un montón o un mueble,
+// además, sin otro montón; un mueble no entra en la ciudad); quien empuja tampoco puede meterse en el agua ni en un árbol (salvo la
+// casilla de lo agarrado, que se corre). Un animal enganchado (fase 2) lo remolca: el vehículo va siempre a la casilla que deja
+// (detrás) y el animal no puede pisarlo.
+// Devuelve {v, x, y} (lo agarrado y su casilla nueva), −1 si no agarra nada, o null si no se puede mover (no avanza).
+function cartStep(world, eid, nx, ny, dx, dy, now, events) {
+  const v = grabbed(world, eid);
+  if (v < 0) return hasComponent(world, eid, Grabbing) ? (ungrab(world, eid, events), -1) : -1;
+  const vx = Position.x[v], vy = Position.y[v], px = Position.x[eid], py = Position.y[eid];
+  if (Math.max(Math.abs(vx - px), Math.abs(vy - py)) > 1) return ungrab(world, eid, events), -1; // ya no está al lado
+  if (!canPull(pullCap(world, eid), haulLb(world, v))) {
+    Actor.nextMove[eid] = now + dnd.ROUND_MS; // un aviso por asalto mientras insiste
+    events.push({ type: 'cartHeavy', a: eid, what: haulName(world, v), lb: Math.round(rawLb(world, v)), private: true });
+    return null;
+  }
+  const t = hasComponent(world, v, Vehicle) ? Vehicle.tail[v] : -1, intoTail = t >= 0 && nx === Position.x[t] && ny === Position.y[t]; // la caja de la carreta (fase 3)
+  const tx = vx + dx, ty = vy + dy, intoCart = (nx === vx && ny === vy) || intoTail;
+  if (!intoCart && !isWalkable(nx, ny)) return null;
+  if (!isPlayer(world, eid)) return intoCart ? null : { v, x: px, y: py }; // remolque: detrás del animal
+  const flat = hasComponent(world, v, Pile) || hasComponent(world, v, Furniture), furn = hasComponent(world, v, Furniture);
+  const free = (x, y) => isWalkable(x, y) && (!flat || pileAt(world, x, y) === undefined) && !(furn && inTown(x, y))
+    && ((x === px && y === py) || !isOccupied(world, x, y));
+  if (free(tx, ty)) return { v, x: tx, y: ty };
+  return intoCart || !free(px, py) ? null : { v, x: px, y: py }; // se acomoda detrás; de frente contra algo, no se avanza
+}
+
 // ---------- Combate: utilidades ----------
 export function profile(world, eid, i = 0) {
   const s = Actor.stats[eid];
@@ -274,8 +473,10 @@ export function profile(world, eid, i = 0) {
 
 // Equipo de un jugador para las reglas: lo equipado ({weapon, armor, shield}) + el peso que lleva (lb) y su
 // carga (índice de LOADS). Usar esto, no equipped(), en todo lo que pase por dnd.js.
+// Empujando un vehículo (Grabbing), su peso total ÷ PULL se suma a la carga (3.5: arrastrar sobre ruedas); arrastrando otra
+// cosa (fase 4), ÷ DRAG.
 export function gear(world, eid) {
-  const items = Inventory.items[eid], lb = weightOf(items);
+  const items = Inventory.items[eid], lb = weightOf(items) + (grabbed(world, eid) >= 0 ? haulLb(world, grabbed(world, eid)) : 0);
   return { ...equipped(items), lb, load: loadOf(Actor.stats[eid], lb) };
 }
 
@@ -288,6 +489,8 @@ const isPlayer = (world, e) => hasComponent(world, e, Player);
 
 function setDying(world, eid, now) {
   if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // cae de la montura
+  ungrab(world, eid); // y suelta el vehículo que empujaba
+  undrive(world, eid, [], true); // o cae del pescante
   addComponent(world, eid, Dying);
   Dying.nextBleed[eid] = now + dnd.ROUND_MS;
   Dying.stable[eid] = false;
@@ -388,6 +591,8 @@ export function toggleLock(world, eid, key) {
 // Jugador muerto → fantasma: suelta todo en el suelo y deja de ocupar casilla.
 function makeGhost(world, eid, ev) {
   if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // muerto, la montura queda en el suelo
+  ungrab(world, eid); // el vehículo que empujaba queda donde está
+  undrive(world, eid); // y la carreta que conducía
   if (hasComponent(world, eid, Lassoed)) freeLasso(world, eid, []); // y el lazo se suelta (como la red)
   if (world.lassos?.has(eid)) freeLasso(world, world.lassos.get(eid), []);
   const items = Inventory.items[eid];
@@ -423,7 +628,7 @@ export function kill(world, b, killer, events, skill) {
 function damage(world, b, dmg, killer, now, events, skill) {
   const s = Actor.stats[b];
   s.hp -= dmg;
-  if (hasComponent(world, b, Mounted) && dmg > 0) stayMounted(world, b, now, events); // montado: tirada para no caerse
+  if ((hasComponent(world, b, Mounted) || hasComponent(world, b, Driving)) && dmg > 0) stayMounted(world, b, now, events); // montado o en el pescante: tirada para no caerse
   if (isPlayer(world, b)) world.dirtySelf.add(b);
   if (hasComponent(world, b, Creature)) {
     if (s.hp <= 0) kill(world, b, killer, events, skill);
@@ -670,6 +875,8 @@ export function canEnter(world, eid, x, y) {
   // Enlazado: no se aleja de quien sostiene el lazo más que el largo de la cuerda.
   if (hasComponent(world, eid, Lassoed) && entityExists(world, Lassoed.by[eid])
     && Math.max(Math.abs(x - Position.x[Lassoed.by[eid]]), Math.abs(y - Position.y[Lassoed.by[eid]])) > LASSO_R) return false;
+  // Con un vehículo (empujándolo o enganchado): solo lo transitable (ni agua, ni árboles, ni muros), por donde va él.
+  if (hasComponent(world, eid, Grabbing) && !isWalkable(x, y)) return false;
   const fish = traitsOf(world, eid);
   if (fish && hasTrait(fish, 'acuatico')) return fish.waters.includes(tileAt(x, y)); // peces: solo su agua
   if (isWalkable(x, y)) return true;
@@ -744,7 +951,7 @@ function release(world, eid, events, why) {
 }
 
 // Red (pesca, fase 3): b queda enredado (no se mueve, −2 al ataque y a la CA) hasta que se suelte (escapeNet).
-function entangle(world, b, now, events) {
+export function entangle(world, b, now, events) {
   if (hasComponent(world, b, Entangled)) return;
   addComponent(world, b, Entangled);
   Entangled.nextEscape[b] = now + dnd.ROUND_MS;
@@ -1002,12 +1209,116 @@ export function enqueueMove(world, eid, dx, dy) {
 function msPerStep(world, eid) {
   // Montado (fase 4): va a la velocidad de su montura (que corre ×4 si galopa).
   if (hasComponent(world, eid, Mounted)) return dnd.msPerTile(profile(world, Mounted.mount[eid]).speed) / (hasComponent(world, eid, Running) ? 4 : 1);
+  // Conduciendo (fase 3): al paso del animal enganchado (que galopa ×4 si el conductor corre).
+  if (hasComponent(world, eid, Driving)) {
+    const a = Vehicle.by[Driving.vehicle[eid]];
+    return (a >= 0 && entityExists(world, a) && hasComponent(world, a, Creature) ? msPerStep(world, a) : dnd.ROUND_MS) / (hasComponent(world, eid, Running) ? 4 : 1);
+  }
   let ms = dnd.msPerTile(profile(world, eid).speed);
   if (hasComponent(world, eid, Sneaking)) ms *= 2;
+  if (hasComponent(world, eid, Creature) && towTier(world, eid)) ms *= 4 / 3; // vehículos: un animal con carga media o pesada, a ¾ (3.5)
   if (hasComponent(world, eid, Running)) {
     ms /= hasComponent(world, eid, Creature) ? 4 : dnd.runMultiplier(Actor.stats[eid], gear(world, eid));
   }
   return ms;
+}
+
+// Vehículos, fase 3: un paso del conductor de una carreta = un paso del animal enganchado en esa dirección (la carreta lo sigue y
+// el conductor va en el pescante). Sin animal, agotado o contra algo, no avanza (choque = detenerse; sin daño por ahora).
+function driveStep(world, eid, dx, dy, now, events) {
+  const v = Driving.vehicle[eid], a = entityExists(world, v) && hasComponent(world, v, Vehicle) ? Vehicle.by[v] : -1;
+  if (a < 0 || !entityExists(world, a) || !hasComponent(world, a, Creature) || grabbed(world, a) !== v) {
+    Actor.nextMove[eid] = now + dnd.ROUND_MS; // un aviso por asalto
+    events.push({ type: 'driveStuck', a: eid, what: Look.name[v], private: true });
+    return false;
+  }
+  if (!canAct(world, a) || fatigueState(Actor.stats[a]) === 2) { // el instinto manda: exhausto, no tira
+    Actor.nextMove[eid] = now + dnd.ROUND_MS;
+    events.push({ type: 'driveStuck', a: eid, what: Look.name[v], bName: label(world, a), tired: true, private: true });
+    return false;
+  }
+  const stuck = (why) => {
+    Actor.nextMove[eid] = now + dnd.ROUND_MS; // un aviso por asalto
+    events.push({ type: 'driveStuck', a: eid, what: Look.name[v], bName: label(world, a), [why]: true, private: true });
+    return false;
+  };
+  if (!canPull(pullCap(world, a), haulLb(world, v))) return stuck('heavy');
+  // Contra alguien, su propia carreta o lo que no se pisa: se detiene (sin atacar).
+  if (isOccupied(world, Position.x[a] + dx, Position.y[a] + dy) || !canEnter(world, a, Position.x[a] + dx, Position.y[a] + dy)) return stuck('blocked');
+  vacate(world, eid);
+  const ok = tryStep(world, a, dx, dy, now, events); // mueve al animal, la carreta y al conductor (en el bloque del vehículo)
+  if (hasComponent(world, eid, Collider)) occupy(world, eid);
+  if (!ok) return stuck('blocked');
+  world.dirty.add(a); // el animal no pasa por movementSystem (lo mueve el conductor): marcarlo para reenviarlo
+  stopWork(world, eid, events);
+  stopRest(world, eid, events);
+  const ms = msPerStep(world, eid), base = ms < TICK_MS ? Math.max(Actor.nextMove[eid], now - TICK_MS) : now;
+  Actor.nextMove[eid] = base + ms;
+  Actor.lastMove[eid] = now;
+  return true;
+}
+
+// Subir al pescante de la carreta en (x+dx, y+dy) (tú, al lado del pescante: la pieza de adelante) o, si ya conduces, bajar.
+// Montar contra DRIVE_DC (falla = pierdes el asalto; entrena). Arriba, el pescante deja de ocupar casilla y tú vas encima.
+// Cualquiera conduce cualquiera (decisión del usuario). Devuelve eventos o un texto de error.
+export function drive(world, eid, dx, dy, now) {
+  if (hasComponent(world, eid, Driving)) return undrive(world, eid);
+  if (hasComponent(world, eid, Mounted)) return 'Montado no puedes subir al pescante: bájate primero.';
+  if (hasComponent(world, eid, Grabbing)) return 'Suelta primero lo que empujas (G).';
+  if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
+  const v = vehicleIn(world, Position.x[eid] + dx, Position.y[eid] + dy);
+  if (v < 0 || !VEHICLES[Vehicle.kind[v]].drive) return 'Ahí no hay ninguna carreta.';
+  if (Vehicle.driver[v] >= 0 && entityExists(world, Vehicle.driver[v])) return `Ya la conduce ${label(world, Vehicle.driver[v])}.`;
+  if (dist(eid, v) > 1) return 'Tienes que estar al lado del pescante (la parte de adelante de la carreta).';
+  if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
+  Actor.nextAttack[eid] = now + dnd.ROUND_MS;
+  const events = [], { roll, bonus, ok, take10 } = skillCheck(world, eid, 'montar', DRIVE_DC, now);
+  stopWork(world, eid, events);
+  trainSkill(world, eid, 'montar', dnd.rollXp(DRIVE_DC - bonus, ok), events);
+  events.unshift({ type: ok ? 'drive' : 'driveFail', a: eid, aName: label(world, eid), what: Look.name[v], roll, bonus, dc: DRIVE_DC, take10,
+    hitched: Vehicle.by[v] >= 0 && entityExists(world, Vehicle.by[v]) });
+  if (!ok) return events;
+  vacate(world, eid);
+  vacate(world, v);
+  removeComponent(world, v, Collider);
+  Position.x[eid] = Position.x[v];
+  Position.y[eid] = Position.y[v];
+  if (hasComponent(world, eid, Collider)) occupy(world, eid);
+  addComponent(world, eid, Driving);
+  Driving.vehicle[eid] = v;
+  Vehicle.driver[v] = eid;
+  world.dirty.add(v);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  return events;
+}
+
+// Bajar (o caerse: fall) del pescante: a una casilla libre al lado; el pescante vuelve a ocupar la suya. Cayéndose, derribado.
+// La llaman drive, la muerte, caer, teleport, salir y destroyEntity.
+export function undrive(world, eid, events = [], fall = false) {
+  if (!hasComponent(world, eid, Driving)) return events;
+  const v = Driving.vehicle[eid];
+  removeComponent(world, eid, Driving);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  if (!entityExists(world, v) || !hasComponent(world, v, Vehicle) || Vehicle.driver[v] !== eid) return events;
+  Vehicle.driver[v] = -1;
+  const spot = freeTileNear(world, Position.x[eid], Position.y[eid], 4);
+  if (spot) {
+    vacate(world, eid);
+    Position.x[eid] = spot.x;
+    Position.y[eid] = spot.y;
+    if (hasComponent(world, eid, Collider)) occupy(world, eid);
+  }
+  addComponent(world, v, Collider);
+  if (spot) occupy(world, v); // sin sitio (raro), el pescante queda bajo quien estaba encima
+  world.dirty.add(v);
+  if (fall && hasComponent(world, eid, Actor) && !hasComponent(world, eid, Ghost)) {
+    addComponent(world, eid, Prone);
+    Prone.until[eid] = Date.now() + dnd.ROUND_MS;
+  }
+  events.push({ type: 'undrive', a: eid, aName: label(world, eid), what: Look.name[v], fall });
+  return events;
 }
 
 // Un paso: false si no se pudo (bloqueado, ocupado → choque, moribundo).
@@ -1024,13 +1335,18 @@ function tryStep(world, eid, dx, dy, now, events) {
     Actor.nextMove[eid] = now + msPerStep(world, eid);
     return false;
   }
+  if (hasComponent(world, eid, Driving)) return driveStep(world, eid, dx, dy, now, events); // fase 3: mueve al animal
   const mount = hasComponent(world, eid, Mounted) ? Mounted.mount[eid] : -1; // montado: decide por dónde puede ir la montura
   if (hasComponent(world, eid, Dying) || hasComponent(world, eid, Prone) || !canEnter(world, mount >= 0 ? mount : eid, nx, ny)) return false;
   if (hasComponent(world, eid, Grappled)) return escape(world, eid, now, events), false; // moverse = intentar soltarse
   if (hasComponent(world, eid, Entangled)) return escapeNet(world, eid, now, events), false; // enredado: intentar soltarse de la red
-  const blocker = world.occupancy.get(key(nx, ny)), ox = Position.x[eid], oy = Position.y[eid];
+  // Vehículos: lo que empuja se mueve con él (cartStep); su casilla no cuenta como choque.
+  const move = cartStep(world, eid, nx, ny, dx, dy, now, events);
+  if (move === null) return false;
+  const cart = move === -1 ? -1 : move.v;
+  const blocker = cart >= 0 && world.occupancy.get(key(nx, ny)) === cart ? undefined : world.occupancy.get(key(nx, ny)), ox = Position.x[eid], oy = Position.y[eid];
   // Mascotas: un jugador sin modo combate que choca contra la suya cambia de lugar con ella (no tapa pasillos).
-  const pet = blocker !== undefined && isPlayer(world, eid) && !hasComponent(world, eid, CombatMode) && hasComponent(world, blocker, Creature)
+  const pet = cart < 0 && blocker !== undefined && !hasComponent(world, blocker, Grabbing) && isPlayer(world, eid) && !hasComponent(world, eid, CombatMode) && hasComponent(world, blocker, Creature)
     && Creature.owner[blocker] === Player.charId[eid] && canAct(world, blocker) && canEnter(world, blocker, ox, oy) ? blocker : -1;
   if (!hasComponent(world, eid, Ghost) && blocker !== undefined && blocker !== eid && pet < 0) {
     if (actor) bump(world, eid, blocker, now, events);
@@ -1047,10 +1363,39 @@ function tryStep(world, eid, dx, dy, now, events) {
   if (!slow) return false;
   const solid = hasComponent(world, eid, Collider);
   if (pet >= 0) vacate(world, pet);
+  if (cart >= 0) vacate(world, cart);
   if (solid) vacate(world, eid);
   Position.x[eid] = nx;
   Position.y[eid] = ny;
   if (solid) occupy(world, eid);
+  if (cart >= 0) { // lo agarrado, a la casilla de cartStep (después de que eid dejó la suya: tirar de él o acomodarse la ocupa)
+    const cx = Position.x[cart], cy = Position.y[cart], veh = hasComponent(world, cart, Vehicle), t = veh ? Vehicle.tail[cart] : -1;
+    if (hasComponent(world, cart, Pile)) world.piles.delete(key(cx, cy)); // un montón (fase 4): se lo busca por su casilla
+    Position.x[cart] = move.x;
+    Position.y[cart] = move.y;
+    if (hasComponent(world, cart, Pile)) {
+      world.piles.set(key(move.x, move.y), cart);
+      events.push({ type: 'haulPile', a: eid, pile: cart, x: move.x, y: move.y }); // game.js mueve sus objetos en la DB
+    }
+    if (hasComponent(world, cart, Collider)) occupy(world, cart); // conducida, el pescante no ocupa: va el conductor encima
+    world.dirty.add(cart); // se reenvía y game.js guarda su posición
+    if (hasComponent(world, cart, Player)) world.dirtySelf.add(cart); // un jugador arrastrado (fase 4)
+    const d = veh ? Vehicle.driver[cart] : -1; // el conductor va siempre sobre el pescante (fase 3)
+    if (d >= 0 && entityExists(world, d) && hasComponent(world, d, Driving)) {
+      vacate(world, d);
+      Position.x[d] = move.x;
+      Position.y[d] = move.y;
+      if (hasComponent(world, d, Collider)) occupy(world, d);
+      world.dirty.add(d);
+    }
+    if (t >= 0 && entityExists(world, t) && (cx !== move.x || cy !== move.y)) { // la caja, a la casilla que dejó el pescante
+      vacate(world, t);
+      Position.x[t] = cx;
+      Position.y[t] = cy;
+      occupy(world, t);
+      world.dirty.add(t);
+    }
+  }
   if (pet >= 0) {
     Position.x[pet] = ox;
     Position.y[pet] = oy;
@@ -1074,6 +1419,7 @@ function tryStep(world, eid, dx, dy, now, events) {
     Actor.nextMove[eid] = base + ms;
     Actor.lastMove[eid] = now;
     if (isPlayer(world, eid) && mount < 0) tire(world, eid, FATIGUE.carry[gear(world, eid).load], events); // cargar peso cansa (montado, carga la montura)
+    else if (cart >= 0) tire(world, eid, FATIGUE.pull[Math.min(2, towTier(world, eid))], events); // vehículos: el animal que tira se cansa
   }
   return true;
 }
@@ -2050,6 +2396,14 @@ export function aiSystem(world, now) {
     const owner = Creature.owner[c] ? owners.get(Creature.owner[c]) ?? -1 : -1;
     if (Creature.owner[c]) petNeeds(world, c, owner, before, dt, events);
     if (Creature.rider[c] >= 0) continue; // montura con jinete (fase 4): va donde la lleven
+    if (grabbed(world, c) >= 0 && Vehicle.driver[grabbed(world, c)] >= 0) { // tira de una carreta con conductor (vehículos, fase 3): va donde la lleven
+      if (hasComponent(world, c, MoveIntent)) MoveIntent.queue[c].length = 0;
+      continue;
+    }
+    if (isDragged(world, c)) { // la arrastran (fase 4): va donde la lleven
+      if (hasComponent(world, c, MoveIntent)) MoveIntent.queue[c].length = 0;
+      continue;
+    }
     Creature.nextThink[c] = now + THINK_MS;
     // Percibe lo que ve (FOV + sigilo) y, con olfato, todo lo que esté a TRAITS.olfato.range aunque no lo vea.
     const nose = hasTrait(info, 'olfato') ? TRAITS.olfato.range : -1;
@@ -2326,7 +2680,7 @@ export function runSystem(world, now) {
       continue;
     }
     const s = Actor.stats[eid], extra = ++Actor.breath[eid] - breathMax(world, eid);
-    const ridden = hasComponent(world, eid, Mounted) ? Mounted.mount[eid] : -1; // galopar (fase 4): cansa a la montura, entrena Montar
+    const ridden = hasComponent(world, eid, Mounted) ? Mounted.mount[eid] : drivenAnimal(world, eid); // galopar (fase 4; carreta, vehículos fase 3): cansa a la montura, entrena Montar
     tire(world, ridden >= 0 ? ridden : eid, FATIGUE.run, events); // correr cansa (solo jugadores)
     const danger = player && inDanger(world, eid, now), runSkill = ridden >= 0 ? 'montar' : 'correr';
     if (danger) trainSkill(world, eid, runSkill, RUN_XP, events);
@@ -2341,6 +2695,12 @@ export function runSystem(world, now) {
     events.push({ type: 'winded', b: eid, bName: label(world, eid), ...check, secs: WINDED_ROUNDS * dnd.ROUND_MS / 1000 });
   }
   return events;
+}
+// El animal que tira de la carreta que conduce eid (−1 si no conduce o no hay animal).
+function drivenAnimal(world, eid) {
+  if (!hasComponent(world, eid, Driving)) return -1;
+  const a = Vehicle.by[Driving.vehicle[eid]];
+  return a >= 0 && entityExists(world, a) && hasComponent(world, a, Creature) ? a : -1;
 }
 // En peligro (antigrind de Correr): en combate hace poco o perseguido por una criatura.
 const inDanger = (world, eid, now) =>
@@ -3061,6 +3421,7 @@ function adopt(world, eid, c) {
 // game.js borra su fila (petId del evento).
 function goWild(world, c, events, o, freed = false) {
   if (Creature.rider[c] >= 0) dismount(world, Creature.rider[c], events, true); // tira al jinete
+  ungrab(world, c); // y se suelta del vehículo (vehículos, fase 2)
   dropCarried(world, c, Position.x[c], Position.y[c], events, o);
   // untied: estaba atada (la correa vuelve a quien la libera; si se asilvestra sola, la rompe).
   events.push({ type: freed ? 'release' : 'wild', a: o, b: c, bName: label(world, c), petId: Creature.petId[c], untied: freed && Creature.order[c] === 'atar', private: true });
@@ -3089,16 +3450,25 @@ function petNeeds(world, c, o, before, dt, events) {
 // Orden del dueño eid a su mascota c (ORDERS; t = objetivo de `atacar`). Con lealtad ≥ OBEY_FREE obedece sin tirada; si
 // no, d20 + Trato con animales contra OBEY_DC. Tiene que percibir a su dueño. Gasta el asalto y cansa un poco; liberar no
 // tira. Devuelve los eventos o un texto de error.
-export function orderPet(world, eid, c, order, t, now) {
+// at = {x, y} (vehículos, fase 4): atarla a ese punto (un árbol, una cerca, un muro, una estación: un tile sólido que no sea agua)
+// en vez de a su casilla; tú, al lado del punto, y ella a ≤ 2 casillas de él (se acerca: no puede alejarse más que TIE_R).
+export function orderPet(world, eid, c, order, t, now, at = null) {
   if (!hasComponent(world, c, Creature) || Creature.owner[c] !== Player.charId[eid] || !targetable(world, c)) return 'Esa no es tu mascota.';
   if (!Object.hasOwn(ORDERS, order)) return 'No sabe hacer eso.';
   if (Creature.rider[c] >= 0) return `Vas montado en ${label(world, c)}: desmonta primero (M en el menú m).`;
+  if (at && order === 'atar') {
+    if (!inBounds(at.x, at.y) || isWalkable(at.x, at.y) || WATER[tileAt(at.x, at.y)] !== undefined) return 'Átala a algo firme: un árbol, una cerca, un muro o una estación.';
+    if (Math.max(Math.abs(Position.x[eid] - at.x), Math.abs(Position.y[eid] - at.y)) > 1) return 'Tienes que estar al lado de donde la atas.';
+    if (Math.max(Math.abs(Position.x[c] - at.x), Math.abs(Position.y[c] - at.y)) > 2) return `${cap(label(world, c))} está lejos de ese sitio: tráela a 2 casillas o menos (G la arrastra).`;
+    if (hasComponent(world, c, Grabbing)) return `${cap(label(world, c))} está enganchada a un vehículo: desengánchala primero.`;
+  }
   const events = [];
-  const tied = Creature.order[c] === 'atar', near = dist(eid, c) <= 1;
+  const tied = Creature.order[c] === 'atar', near = dist(eid, c) <= 1 || (at && order === 'atar');
   // Atar y desatar (cualquier orden a una atada) se hace a su lado y sin tirada; atar gasta una correa (game.js), desatar la devuelve.
   if (order === 'atar' && tied) return `${cap(label(world, c))} ya está atada.`;
   if ((order === 'atar' || tied) && !near) return order === 'atar' ? 'Para atarla tienes que estar a su lado.' : `${cap(label(world, c))} está atada: acércate para desatarla.`;
   if (order === 'atar' && !Inventory.items[eid].some((i) => i.base === 'correa')) return 'Necesitas una correa (Curtidor: correas de cuero curtido).';
+  if (order === 'desatar' && !tied) return `${cap(label(world, c))} no está atada.`;
   if (order === 'liberar') {
     goWild(world, c, events, eid, true);
     return events;
@@ -3127,11 +3497,11 @@ export function orderPet(world, eid, c, order, t, now) {
   trainSkill(world, eid, 'trato_con_animales', free ? 0 : dnd.rollXp(OBEY_DC - bonus, ok), events);
   tire(world, eid, FATIGUE.order, events);
   if (ok) {
-    Creature.order[c] = order;
+    Creature.order[c] = order === 'desatar' ? 'quedarse' : order; // desatada, se queda donde está
     Creature.aim[c] = order === 'atacar' || order === 'traer' ? t : order === 'rastrear' ? track : -1;
-    if (order === 'quedarse' || order === 'atar' || order === 'guardar') {
-      Creature.homeX[c] = Position.x[c];
-      Creature.homeY[c] = Position.y[c];
+    if (order === 'quedarse' || order === 'atar' || order === 'guardar' || order === 'desatar') {
+      Creature.homeX[c] = at && order === 'atar' ? at.x : Position.x[c]; // atada a un punto: la correa sale de ahí
+      Creature.homeY[c] = at && order === 'atar' ? at.y : Position.y[c];
     }
     Creature.nextThink[c] = 0;
     world.dirtySelf.add(eid);
@@ -3221,6 +3591,58 @@ function ownPetNear(world, eid, c) {
   return null;
 }
 
+// Vehículos, fase 2: enganchar tu mascota c (adulta, Grande, no montada ni atada) al vehículo con `draft` (el carro) que tenga al
+// lado; tú, al lado de ella o del vehículo. Trato con animales contra HITCH_DC (falla = pierdes el asalto); entrena y cansa. Si ya
+// estaba enganchada, la desengancha (sin tirada). Después el vehículo la sigue detrás (cartStep). Eventos o texto de error.
+export function hitchPet(world, eid, c, now) {
+  if (!hasComponent(world, c, Creature) || Creature.owner[c] !== Player.charId[eid] || !targetable(world, c)) return 'Esa no es tu mascota.';
+  const near = (e) => dist(eid, e) <= 1;
+  const had = grabbed(world, c);
+  if (had >= 0) {
+    if (!near(c) && !near(had)) return `Tienes que estar al lado de ${label(world, c)} o del ${Look.name[had]}.`;
+    ungrab(world, c);
+    world.dirtySelf.add(eid);
+    return [{ type: 'unhitch', a: eid, b: c, bName: label(world, c), what: Look.name[had], art: VEHICLES[Vehicle.kind[had]].art }];
+  }
+  const info = CREATURES[Creature.kind[c]];
+  if (!mountable(info) || Creature.born[c]) return `${cap(label(world, c))} no puede tirar de un vehículo (hace falta un animal adulto Grande: caballo, bisonte, camello…).`;
+  if (Creature.rider[c] >= 0) return `${cap(label(world, c))} lleva jinete: bájate primero.`;
+  if (Creature.order[c] === 'atar') return `${cap(label(world, c))} está atada: desátala primero.`;
+  // El vehículo libre (carro o carreta, por su pieza de adelante) a ≤ HITCH_R de ella; primero el que tienes al lado.
+  const free = query(world, [Vehicle]).filter((o) => Vehicle.head[o] < 0 && VEHICLES[Vehicle.kind[o]].draft && dist(c, o) <= HITCH_R
+    && !(Vehicle.by[o] >= 0 && entityExists(world, Vehicle.by[o])));
+  const v = free.sort((a, b) => dist(eid, a) - dist(eid, b) || dist(c, a) - dist(c, b))[0] ?? -1;
+  if (v < 0) return `${cap(label(world, c))} no tiene cerca (a ${HITCH_R} casillas o menos) ningún carro ni carreta libre.`;
+  if (!near(c) && !near(v)) return `Tienes que estar al lado de ${label(world, c)} o del ${Look.name[v]}.`;
+  // Si no está al lado del vehículo, se arrima (ir y hacer: llega siguiéndote); a la carreta, junto al pescante.
+  const spot = dist(c, v) <= 1 ? null : freeTileNear(world, Position.x[v], Position.y[v], 1, (x, y) => isWalkable(x, y) && canEnter(world, c, x, y));
+  if (dist(c, v) > 1 && !spot) return `No hay sitio libre junto ${Vehicle.kind[v] === 'carro' ? 'al carro' : 'a la carreta'} para ${label(world, c)}.`;
+  if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
+  Actor.nextAttack[eid] = now + dnd.ROUND_MS;
+  const events = [], { roll, bonus, ok, take10 } = skillCheck(world, eid, 'trato_con_animales', HITCH_DC, now);
+  stopWork(world, eid, events);
+  trainSkill(world, eid, 'trato_con_animales', dnd.rollXp(HITCH_DC - bonus, ok), events);
+  tire(world, eid, FATIGUE.hitch, events);
+  const ev = { type: ok ? 'hitch' : 'hitchFail', a: eid, b: c, bName: label(world, c), what: Look.name[v], art: VEHICLES[Vehicle.kind[v]].art, roll, bonus, dc: HITCH_DC, take10,
+    heavy: !canPull(pullCap(world, c), haulLb(world, v)), private: true };
+  events.unshift(ev);
+  if (!ok) return events;
+  if (isDragged(world, c)) ungrab(world, Dragged.by[c]); // la llevabas del cabestro: ahora tira
+  if (spot) { // se arrima al vehículo
+    vacate(world, c);
+    Position.x[c] = spot.x;
+    Position.y[c] = spot.y;
+    occupy(world, c);
+  }
+  addComponent(world, c, Grabbing);
+  Grabbing.vehicle[c] = v;
+  Vehicle.by[v] = c;
+  world.dirty.add(v);
+  world.dirty.add(c);
+  world.dirtySelf.add(eid);
+  return events;
+}
+
 // Subir a la mascota c (adulta, Grande, ensillada, a tu lado): tirada de Montar contra MOUNT_DC (falla = pierdes el asalto).
 // La montura deja de ocupar casilla y va bajo el jinete; él va a su velocidad. Devuelve los eventos o un texto de error.
 export function mountPet(world, eid, c, now) {
@@ -3228,16 +3650,19 @@ export function mountPet(world, eid, c, now) {
   if (why) return why;
   const info = CREATURES[Creature.kind[c]];
   if (hasComponent(world, eid, Mounted)) return 'Ya vas montado.';
+  if (hasComponent(world, eid, Grabbing)) return 'Suelta primero lo que empujas (G).';
+  if (hasComponent(world, eid, Driving)) return 'Vas en el pescante: bájate primero (G).';
+  if (hasComponent(world, c, Grabbing)) return `${cap(label(world, c))} está enganchada a un vehículo: desengánchala primero.`;
   if (!mountable(info) || Creature.born[c]) return `${cap(label(world, c))} no se puede montar (hace falta un animal adulto Grande: caballo, camello, bisonte, oso…).`;
   if (!Creature.gear[c].silla) return `${cap(label(world, c))} no tiene silla: pónsela (Enter en el menú m).`;
   if (Creature.order[c] === 'atar') return `${cap(label(world, c))} está atada: desátala primero.`;
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
   if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
   Actor.nextAttack[eid] = now + dnd.ROUND_MS;
-  const events = [], bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'montar'), roll = dnd.d20(), ok = roll + bonus >= MOUNT_DC;
+  const events = [], { roll, bonus, ok, take10 } = skillCheck(world, eid, 'montar', MOUNT_DC, now); // fuera de peligro, toma 10
   stopWork(world, eid, events);
   trainSkill(world, eid, 'montar', dnd.rollXp(MOUNT_DC - bonus, ok), events);
-  events.unshift({ type: ok ? 'mount' : 'mountFail', a: eid, b: c, aName: label(world, eid), bName: label(world, c), roll, bonus, dc: MOUNT_DC });
+  events.unshift({ type: ok ? 'mount' : 'mountFail', a: eid, b: c, aName: label(world, eid), bName: label(world, c), roll, bonus, dc: MOUNT_DC, take10 });
   if (!ok) return events;
   vacate(world, c);
   removeComponent(world, c, Collider);
@@ -3282,7 +3707,8 @@ export function dismount(world, eid, events, fall = false) {
 function stayMounted(world, eid, now, events) {
   const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'montar'), roll = dnd.d20(), ok = roll + bonus >= STAY_DC;
   trainSkill(world, eid, 'montar', dnd.rollXp(STAY_DC - bonus, ok), events);
-  if (!ok) dismount(world, eid, events, true);
+  if (!ok && hasComponent(world, eid, Mounted)) dismount(world, eid, events, true);
+  else if (!ok) undrive(world, eid, events, true); // del pescante (vehículos, fase 3)
 }
 
 // Poner o quitar (on) la silla de montar o las alforjas (`what`) a la mascota c, a tu lado. No tira: game.js gasta o devuelve el
@@ -3749,6 +4175,7 @@ function finishCraft(world, eid, key, x, y, tool) {
   events.unshift({
     type: 'craft', a: eid, aName: label(world, eid), ...check, spend: r.needs, liquid: r.liquid ?? null,
     item: r.item ?? null, qty: r.item ? r.qty ?? ITEMS[r.item].stack ?? 1 : 0,
+    vehicle: r.vehicle ?? null, vehicleName: r.vehicle ? VEHICLES[r.vehicle].name : null, vehicleIndef: r.vehicle ? VEHICLES[r.vehicle].indef : null, // vehículos: game.js lo crea a su lado
     place: r.place ? { x, y, id: r.place } : null, placed: r.place ? TILES[r.place].name : null, art: TILES[r.place]?.art ?? 'una', trap: !!TILES[r.place]?.trap, fire: r.place === 'F', verb: r.verb ?? 'fabricar',
   });
   return events;
