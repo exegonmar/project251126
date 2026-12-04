@@ -422,7 +422,7 @@ Existe además la posibilidad de que determinados eventos especiales permitan qu
 
 El zombie tendría características diferentes y estaría principalmente motivado por el hambre y la interacción con otros jugadores.
 
-**Hecho (sprint de muerte y resurrección, fase 1):** el muerto deja su cadáver con lo que llevaba; el fantasma atraviesa todo y vuelve a la vida, desnudo y débil, junto al altar del templo de la ciudad o de una ermita (fase 2: unas pocas repartidas por el mundo).
+**Hecho (sprint de muerte y resurrección, cerrado y en main):** el muerto deja su cadáver con lo que llevaba; el fantasma atraviesa todo y vuelve a la vida, desnudo y débil, junto al altar del templo de la ciudad o de una de las pocas ermitas repartidas por el mundo.
 
 ---
 
