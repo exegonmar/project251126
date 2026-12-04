@@ -4,7 +4,7 @@ Pedido del usuario: falta un **incentivo para salir de la ciudad** y un **compon
 
 La idea: en la ciudad la comida cuesta el doble y el agua de la fuente no alcanza para viajar. La agricultura da una razón para quedarse en un lugar: los cultivos tardan días, hay que regarlos, cercarlos y elegir buena tierra.
 
-Rama: `supervivencia`. Flujo: una fase por commit cuando el usuario la aprueba; al cerrar, merge squash a `main` + commit `DOCS`.
+**Estado: cerrada y en `main` (2026-12-04), las 7 fases probadas y aprobadas por el usuario.** Rama: `supervivencia`. Flujo: una fase por commit cuando el usuario la aprueba; al cerrar, merge squash a `main` + commit `DOCS`.
 
 ## Decisiones del usuario
 - **Castigo progresivo, se puede morir.** Con hambre o sed: no se cura solo y se cansa el doble. Famélico o deshidratado: tiradas de Constitución estilo D&D 3.5 que quitan Con temporal. Con Con 0, muere.
