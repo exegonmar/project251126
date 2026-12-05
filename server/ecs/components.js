@@ -93,5 +93,6 @@ export const Fishing = { x: [], y: [], bait: [], since: [], fish: [], next: [], 
 // Net.id no); path = pasos que faltan; at = casilla en la que debería estar tras el último paso; fails = recálculos sin
 // avanzar; since = cuándo salió (lo atacan después → se detiene); chase = atacar persiguiendo (fase 2; cuerpo a cuerpo o
 // disparando): al llegar no se detiene, vuelve a atacar cada vez que puede y lo sigue hasta que cae o lo pierde de vista;
-// sight = además de la distancia, ver al objetivo desde donde se para (disparar, arrojar).
-export const Travel = { x: [], y: [], net: [], target: [], min: [], max: [], then: [], path: [], at: [], fails: [], since: [], chase: [], sight: [] };
+// sight = además de la distancia, ver al objetivo desde donde se para (disparar, arrojar). explore = autoexplorar (issue #7):
+// {left: pasos que quedan, start: estado al empezar} o null; al llegar busca la próxima frontera en vez de terminar.
+export const Travel = { x: [], y: [], net: [], target: [], min: [], max: [], then: [], path: [], at: [], fails: [], since: [], chase: [], sight: [], explore: [] };

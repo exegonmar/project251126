@@ -19,7 +19,8 @@ import {
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture,
 } from './components.js';
 import { VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC } from '../rules/vehicles.js';
-import { townSpots, TOWN_W, TOWN_H } from '../world/town.js';
+import { townSpots, TOWN_W, TOWN_H, inTownRect } from '../world/town.js';
+import { inHermitRect } from '../world/hermitage.js';
 import { findPath } from './path.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, inTown, CHUNK } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
@@ -113,6 +114,7 @@ export function destroyEntity(world, eid) {
   if (hasComponent(world, eid, Collider)) vacate(world, eid);
   if (hasComponent(world, eid, Pile)) world.piles.delete(key(Position.x[eid], Position.y[eid]));
   world.vision.delete(eid);
+  world.explored.delete(eid); // autoexplorar: lo visto en la sesión
   world.spotted.delete(eid);
   world.study.delete(eid);
   world.climbs?.delete(eid);
@@ -1471,6 +1473,7 @@ export function startTravel(world, eid, x, y, target, reach, then, now, chase = 
   Travel.since[eid] = now;
   Travel.chase[eid] = chase;
   Travel.sight[eid] = sight;
+  Travel.explore[eid] = null;
   world.dirtySelf.add(eid); // el cliente hace parpadear el destino (self.goal)
 }
 
@@ -1506,7 +1509,10 @@ export function travelSystem(world, now) {
   // Quién tiene encima a una criatura hostil (armado antes del bucle: no llamar a query() mientras se quitan componentes).
   const threatened = new Map();
   for (const c of query(world, [Creature])) if (Creature.mood[c] === 'hostil' && Creature.target[c] >= 0) threatened.set(Creature.target[c], c);
-  for (const eid of [...query(world, [Travel, Position])]) {
+  const travelers = [...query(world, [Travel, Position])];
+  // Autoexplorar: lo que hay en el mundo, también armado antes del bucle (solo si alguien explora).
+  const nets = travelers.some((e) => Travel.explore[e]) ? [...query(world, [Net, Position])] : [];
+  for (const eid of travelers) {
     if (!canAct(world, eid)) { stopTravel(world, eid, events); continue; }
     const t = Travel.target[eid], chase = Travel.chase[eid];
     if (t >= 0) { // sigue a una entidad: tiene que seguir siendo la misma y verse
@@ -1525,8 +1531,17 @@ export function travelSystem(world, now) {
     const foe = threatened.get(eid);
     if (foe !== undefined && foe !== t) { stopTravel(world, eid, events); events.push({ type: 'travelStop', a: eid, bName: label(world, foe), private: true }); continue; }
     if (!chase && Actor.lastFight[eid] > Travel.since[eid]) { stopTravel(world, eid, events, 'travelHit'); continue; } // persiguiendo, pelear es lo esperado
+    const why = Travel.explore[eid] && exploreCheck(world, eid, nets);
+    if (why) { stopTravel(world, eid, events); events.push({ type: 'exploreStop', a: eid, ...why, private: true }); continue; }
     const tx = Travel.x[eid], ty = Travel.y[eid], px = Position.x[eid], py = Position.y[eid], dx = tx - px, dy = ty - py, d = Math.max(Math.abs(dx), Math.abs(dy));
     const ok = Travel.sight[eid] ? (x, y) => clearLine(x, y, tx, ty) : () => true;
+    if (d >= Travel.min[eid] && d <= Travel.max[eid] && ok(px, py) && Travel.explore[eid]) { // autoexplorar: a la próxima frontera
+      const next = frontier(world, eid);
+      if (!next) { stopTravel(world, eid, events); events.push({ type: 'exploreStop', a: eid, why: 'done', private: true }); continue; }
+      [Travel.x[eid], Travel.y[eid], Travel.path[eid]] = [next.x, next.y, next.path];
+      world.dirtySelf.add(eid); // el destino que parpadea
+      continue;
+    }
     if (d >= Travel.min[eid] && d <= Travel.max[eid] && ok(px, py)) { // llegó: la acción, con la dirección y el objetivo de ahora
       const then = Travel.then[eid], msg = then && { ...then, dx, dy, x: tx, y: ty }; // fire/throw usan x, y; el resto dx, dy
       if (chase) { // persiguiendo: otro ataque en cuanto se resolvió el anterior (game.js la corta si no se pudo)
@@ -1553,8 +1568,136 @@ export function travelSystem(world, now) {
     const [sx, sy] = path.shift();
     Travel.at[eid] = [px + sx, py + sy];
     enqueueMove(world, eid, sx, sy);
+    if (Travel.explore[eid]) { // autoexplorar: cuenta el paso y cansa un poco (además de la carga)
+      Travel.explore[eid].left--;
+      tire(world, eid, FATIGUE.explore, events);
+    }
   }
   return events;
+}
+
+// ---------- Autoexplorar (issue #7) ----------
+// Como en DCSS: el servidor camina solo hacia la frontera más cercana de lo explorado (world.explored, por sesión: lo que vio
+// desde que entró, olvidando lo que queda a más de EXPLORE_KEEP chunks) hasta que algo lo detiene. Es un modo de Travel
+// (Travel.explore): todo lo que corta un viaje (moverse a mano, otra acción, una amenaza, un golpe) también lo corta. Además: algo hostil a la vista, algo interesante nuevo (exploreSights),
+// que empeore su estado (exploreState), EXPLORE_STEPS pasos o no quedar frontera alcanzable.
+export const EXPLORE_STEPS = 200;
+const EXPLORE_NODES = 20000; // tope de la búsqueda de frontera (casillas exploradas recorridas)
+const PLACE_R = 32;          // un lugar (construcciones, vetas) detiene una vez por cuadro de PLACE_R casillas
+const EXPLORE_KEEP = 4;      // chunks: lo explorado más lejos se olvida (la búsqueda no llega; tope de memoria por jugador)
+const AROUND = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
+
+// Lo explorado va en un mapa de bits por chunk (CHUNK² bits = 512 bytes): "cx,cy" → Uint8Array.
+function markExplored(seen, x, y) {
+  const k = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`, i = (y % CHUNK) * CHUNK + (x % CHUNK);
+  let bits = seen.chunks.get(k);
+  if (!bits) seen.chunks.set(k, bits = new Uint8Array(CHUNK * CHUNK / 8));
+  bits[i >> 3] |= 1 << (i & 7);
+}
+function isExplored(seen, x, y) {
+  const bits = seen.chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`), i = (y % CHUNK) * CHUNK + (x % CHUNK);
+  return !!bits && (bits[i >> 3] & (1 << (i & 7))) !== 0;
+}
+function forgetFar(seen, x, y) {
+  const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK);
+  for (const k of seen.chunks.keys()) {
+    const [kx, ky] = k.split(',').map(Number);
+    if (Math.max(Math.abs(kx - cx), Math.abs(ky - cy)) > EXPLORE_KEEP) seen.chunks.delete(k);
+  }
+}
+
+// Lo que, si empeora, lo detiene: hambre, sed, cansancio, enfermedad y poca vida (menos de la mitad).
+function exploreState(world, eid) {
+  const s = Actor.stats[eid];
+  return [needState(s.hunger), needState(s.thirst), fatigueState(s), s.disease ? 1 : 0, s.hp * 2 < dnd.hpMax(s) ? 1 : 0];
+}
+
+// Lo interesante que percibe ahora: Map clave → nombre. Montones, gente (jugadores y NPC) y lugares (lo construido, vetas,
+// la ciudad, las ermitas); la clave dice cuándo es "lo mismo" (world.explored.noted no vuelve a detenerlo).
+function exploreSights(world, eid, nets) {
+  const out = new Map(), w = gameMap.width;
+  for (const p of nets) {
+    if (p === eid || !entityExists(world, p) || !perceives(world, eid, p)) continue;
+    if (hasComponent(world, p, Pile)) out.set(`p${Position.x[p]},${Position.y[p]}`, Look.name[p]);
+    else if (hasComponent(world, p, Player) || (hasComponent(world, p, Creature) && CREATURES[Creature.kind[p]].npc)) out.set(`e${Net.id[p]}`, label(world, p));
+  }
+  for (const k of world.vision.get(eid) ?? []) {
+    const x = k % w, y = (k - x) / w, h = inTown(x, y) ? gameMap.hermits.findIndex((e) => inHermitRect(e, x, y)) : -2;
+    if (h === -1 || (h === -2 && inTownRect(gameMap.town, x, y))) out.set('lciudad', 'la ciudad');
+    else if (h >= 0) out.set(`lermita${h}`, 'una ermita');
+    else if (world.builds.has(`${x},${y}`) || TILES[tileAt(x, y)]?.work?.vein) {
+      const t = TILES[tileAt(x, y)], place = `l${Math.floor(x / PLACE_R)},${Math.floor(y / PLACE_R)}`;
+      if (!out.has(place)) out.set(place, t.work?.vein ? t.name : `${t.art ?? 'un'} ${t.name}`);
+    }
+  }
+  return out;
+}
+
+// ¿Una criatura hostil a la vista? (la que caza o ataca, o un monstruo; no las mascotas propias)
+function exploreDanger(world, eid, nets) {
+  for (const c of nets) {
+    if (!hasComponent(world, c, Creature) || !targetable(world, c) || friend(world, c, eid) || !perceives(world, eid, c)) continue;
+    if (Creature.mood[c] === 'hostil' || CREATURES[Creature.kind[c]].temper === 'hostil') return c;
+  }
+  return -1;
+}
+
+// ¿Por qué tiene que detenerse ahora? {why, …} o null.
+function exploreCheck(world, eid, nets) {
+  const ex = Travel.explore[eid], foe = exploreDanger(world, eid, nets);
+  if (foe >= 0) return { why: 'danger', bName: label(world, foe) };
+  const noted = world.explored.get(eid)?.noted, fresh = [];
+  for (const [k, name] of exploreSights(world, eid, nets)) if (noted && !noted.has(k)) { noted.add(k); fresh.push(name); }
+  if (fresh.length) return { why: 'sight', what: fresh };
+  const now = exploreState(world, eid), worse = now.findIndex((v, i) => v > ex.start[i]);
+  if (worse >= 0) return { why: 'state', state: worse };
+  if (ex.left <= 0) return { why: 'steps' };
+  return null;
+}
+
+// La frontera más cercana: una casilla explorada y transitable al lado de una sin explorar (BFS por lo explorado, a lo sumo
+// EXPLORE_NODES casillas). {x, y, path} o null si no queda ninguna alcanzable.
+function frontier(world, eid) {
+  const seen = world.explored.get(eid);
+  if (!seen) return null;
+  const w = gameMap.width, start = Position.y[eid] * w + Position.x[eid];
+  const unknown = (x, y) => inBounds(x, y) && !isExplored(seen, x, y);
+  const prev = new Map([[start, -1]]), queue = [start];
+  for (let i = 0; i < queue.length && i < EXPLORE_NODES; i++) {
+    const k = queue[i], x = k % w, y = (k - x) / w;
+    if (i > 0 && AROUND.some(([dx, dy]) => unknown(x + dx, y + dy))) {
+      const path = [];
+      for (let c = k; prev.get(c) !== -1; c = prev.get(c)) {
+        const p = prev.get(c), cx = c % w, pxx = p % w;
+        path.push([cx - pxx, (c - cx) / w - (p - pxx) / w]);
+      }
+      return { x, y, path: path.reverse() };
+    }
+    for (const [dx, dy] of AROUND) {
+      const nx = x + dx, ny = y + dy, nk = ny * w + nx;
+      if (!inBounds(nx, ny) || prev.has(nk) || !isExplored(seen, nx, ny) || !travelPassable(world, eid, nx, ny)) continue;
+      prev.set(nk, k);
+      queue.push(nk);
+    }
+  }
+  return null;
+}
+
+// Handler explore (tecla O): empieza a explorar (o, si ya explora, se detiene). Devuelve el texto de por qué no, o null.
+export function startExplore(world, eid, now) {
+  if (hasComponent(world, eid, Travel) && Travel.explore[eid]) { stopTravel(world, eid, []); return 'Dejas de explorar.'; }
+  if (!canAct(world, eid)) return 'Ahora no puedes explorar.';
+  if (hasComponent(world, eid, Driving)) return 'Vas en el pescante: guía la carreta con las direcciones (o bájate con G).';
+  const nets = [...query(world, [Net, Position])], foe = exploreDanger(world, eid, nets);
+  if (foe >= 0) return `No con ${label(world, foe)} a la vista.`;
+  const next = frontier(world, eid);
+  if (!next) return 'No queda nada por explorar a tu alcance.';
+  const seen = world.explored.get(eid);
+  for (const k of exploreSights(world, eid, nets).keys()) seen.noted.add(k); // lo que ya ves no te detiene
+  startTravel(world, eid, next.x, next.y, -1, [0, 0], null, now);
+  Travel.path[eid] = next.path;
+  Travel.explore[eid] = { left: EXPLORE_STEPS, start: exploreState(world, eid) };
+  return null;
 }
 
 // Atacar a b (handler attack: mirar → atacar, ir y hacer fase 2): al lado, no a la mascota propia; enciende el modo combate si
@@ -4186,10 +4329,15 @@ function finishCraft(world, eid, key, x, y, tool) {
 // jugadores, al moverse o entrar (las criaturas usan la simetría: sees(jugador, criatura)).
 export function updateVision(world, eid) {
   const visible = new Set(), w = gameMap.width;
+  let seen = world.explored.get(eid); // autoexplorar: lo visto en la sesión (como el gris del cliente)
+  if (!seen) world.explored.set(eid, seen = { chunks: new Map(), noted: new Set() });
   computeFov(Position.x[eid], Position.y[eid], FOV_RADIUS, isOpaque, (x, y) => {
-    if (inBounds(x, y)) visible.add(y * w + x);
+    if (!inBounds(x, y)) return;
+    visible.add(y * w + x);
+    markExplored(seen, x, y);
   });
   world.vision.set(eid, visible);
+  forgetFar(seen, Position.x[eid], Position.y[eid]);
 }
 
 // ¿a ve a b? (el FOV es simétrico: equivale a que b vea a a).

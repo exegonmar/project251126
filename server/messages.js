@@ -20,6 +20,16 @@ const compass = (dx, dy) => {
 const deA = (name) => (name.startsWith('el ') ? `del ${name.slice(3)}` : `de ${name}`); // "de el" → "del"
 const toA = (name) => (name.startsWith('el ') ? `al ${name.slice(3)}` : `a ${name}`); // "a el" → "al"
 
+// Autoexplorar: el motivo de detenerse (exploreCheck de systems.js; e.state = índice de exploreState).
+const EXPLORE_STATE = ['tienes hambre', 'tienes sed', 'estás cansado', 'te sientes enfermo', 'estás malherido'];
+const EXPLORE_STOP = {
+  danger: (e) => `${cap(e.bName)} está a la vista: dejas de explorar.`,
+  sight: (e) => `Ves ${e.what.slice(0, 3).join(', ')}${e.what.length > 3 ? ` y ${e.what.length - 3} cosas más` : ''}: dejas de explorar.`,
+  state: (e) => `${cap(EXPLORE_STATE[e.state])}: dejas de explorar.`,
+  steps: () => 'Llevas un buen rato explorando: te detienes (O para seguir).',
+  done: () => 'No queda nada por explorar a tu alcance.',
+};
+
 const FORMAT = {
   attack(e, v) {
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.total} contra CA ${e.ac}${e.flat ? ' desprevenido' : ''}${e.roll === 20 ? ' (20 natural)' : e.roll === 1 ? ' (1 natural)' : ''}`;
@@ -160,6 +170,8 @@ const FORMAT = {
   travelLost: () => ({ kind: 'warn', text: 'Lo pierdes de vista: te detienes.' }),
   travelStop: (e) => ({ kind: 'warn', text: `${cap(e.bName)} te amenaza: te detienes.` }),
   travelHit: () => ({ kind: 'warn', text: 'Te atacan: te detienes.' }),
+  // Autoexplorar (tecla O): por qué se detiene.
+  exploreStop: (e) => ({ kind: 'warn', text: EXPLORE_STOP[e.why](e) }),
   combatOn: () => ({ kind: 'combat', text: '⚔ MODO COMBATE ACTIVADO para atacar (pulsa ! para desactivarlo).' }),
   workFail: (e) => ({ kind: 'miss', text: `No logras ${e.verb} (${e.tile}): ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}. Puedes volver a intentarlo.` }),
   harvest(e, v) {

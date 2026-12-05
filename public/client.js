@@ -450,7 +450,7 @@ function render() {
   const winded = Math.ceil((windedEnd - Date.now()) / 1000);
   const run = self?.running ? `<span class="run-on">[CORRIENDO · aliento ${left}/${self.breath.max}${left ? '' : ', tirando Con'}]</span> `
     : winded > 0 ? `<span class="log-warn">[SIN ALIENTO ${winded} s]</span> ` : '';
-  const going = self?.chase ? `<span class="combat-on">[PERSIGUIENDO · ${esc(self.chase)}]</span> ` : self?.goal ? `<span class="work-on">[YENDO · ${Math.max(Math.abs(self.goal[0] - me.x), Math.abs(self.goal[1] - me.y))} m]</span> ` : '';
+  const going = self?.chase ? `<span class="combat-on">[PERSIGUIENDO · ${esc(self.chase)}]</span> ` : self?.exploring ? '<span class="work-on">[EXPLORANDO]</span> ' : self?.goal ? `<span class="work-on">[YENDO · ${Math.max(Math.abs(self.goal[0] - me.x), Math.abs(self.goal[1] - me.y))} m]</span> ` : '';
   const working = work ? `<span class="work-on">[${gerund(work.verb)} ${Math.max(0, Math.ceil((work.end - Date.now()) / 1000))} s]</span> ` : '';
   const fishing = !self?.fishing ? '' : self.fishing.lured ? '<span class="log-warn">[PESCANDO · ¡ALGO SE ACERCA!]</span> '
     : `<span class="work-on">[PESCANDO · ${esc(catalog[self.fishing.bait]?.name ?? '')}]</span> `;
@@ -808,7 +808,7 @@ function pickupAt(dx, dy) {
 // abierta marca su tecla (`barKey`). Una acción nueva del mapa con tecla propia = una fila aquí además de en MAP_KEYS.
 const BAR = [
   ['Personaje', [['@', 'hoja'], ['i', 'inventario'], ['w', 'empuñar'], ['W', 'ponerse'], ['m', 'mascotas']]],
-  ['Mundo', [['x', 'mirar'], ['X', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['G', 'agarrar / soltar'], ['z', 'descansar'], ['T', 'hablar']]],
+  ['Mundo', [['x', 'mirar'], ['X', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['O', 'autoexplorar'], ['G', 'agarrar / soltar'], ['z', 'descansar'], ['T', 'hablar']]],
   ['Hacer', [['C', 'fabricar'], ['B', 'construir'], ['-', 'repetir fabricar'], ['_', 'repetir construir']]],
   ['Combate', [['!', 'modo combate'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['r', 'robar'], ['a', 'pedir auxilio']]],
   ['Otros', [['?', 'ayuda'], ['t', 'chat'], ['Q', 'salir del juego']]],
@@ -870,6 +870,7 @@ const MAP_KEYS = {
   // atrapan chocando contra ellos sin modo combate).
   x: () => ui.open(lookView(lookCtx)),
   X: () => send({ t: 'survey' }),
+  O: () => send({ t: 'explore' }), // autoexplorar (como DCSS): de nuevo, se detiene
   e: () => ui.open(directionPrompt('¿Inspeccionar qué casilla? (busca carnada y lo que esté oculto)', (dx, dy) => send({ t: 'search', dx, dy }), true)),
   f: () => ui.aim('fire'),
   F: () => ui.open(throwMenu(ui)),

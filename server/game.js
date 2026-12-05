@@ -12,7 +12,7 @@ import {
   startWork, startRepair, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
   conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
-  mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee,
+  mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee, startExplore,
   spawnVehicle, grab, ungrab, grabbed, vehicleLb, hitchPet, drive, undrive, mainOf, vehicleIn, rawLb, spawnFurniture, isDragged,
   tire, reapCrop, isMine, inTownArea, cellEntrance, label, setNick, greetSystem, revive, REVIVE_WEAK, kill as slay,
 } from './ecs/systems.js';
@@ -61,7 +61,7 @@ const CHASE = new Set(['attack', 'fire']); // acciones que se repiten persiguien
 const STOPS_TRAVEL = new Set(['move', ...[...GOTO_THEN].filter((t) => t !== 'order')]);
 
 const world = createWorld({
-  occupancy: new Map(), vision: new Map(), lassos: new Map(), piles: new Map(), builds: new Map(), integrity: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
+  occupancy: new Map(), vision: new Map(), explored: new Map(), lassos: new Map(), piles: new Map(), builds: new Map(), integrity: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
 });
 const sockets = new Map(); // eid -> ws
 const byUser = new Map();  // id de cuenta -> eid (una conexión por cuenta)
@@ -214,6 +214,7 @@ function sendSelf(eid) {
     lassoed: hasComponent(world, eid, Lassoed), // te enlazaron
     goal: hasComponent(world, eid, Travel) ? [Travel.x[eid], Travel.y[eid]] : null, // ir y hacer: el destino parpadea
     chase: hasComponent(world, eid, Travel) && Travel.chase[eid] ? Look.name[Travel.target[eid]] : null, // a quién persigue (fase 2)
+    exploring: hasComponent(world, eid, Travel) && !!Travel.explore[eid], // autoexplorar (tecla O)
   });
 }
 
@@ -2633,6 +2634,14 @@ const HANDLERS = {
     const { dx, dy, ...rest } = then ?? {}; // dx/dy los pone travelSystem al llegar
     const chase = msg.chase === true && CHASE.has(then?.t) && target >= 0; // atacar persiguiendo hasta terminar (fases 2 y 3)
     startTravel(world, eid, target >= 0 ? Position.x[target] : x, target >= 0 ? Position.y[target] : y, target, r, then && rest, Date.now(), chase, msg.sight === true);
+  },
+
+  // Autoexplorar (tecla O, issue #7): camina solo hacia lo que no vio hasta que algo lo detiene (travelSystem); si ya
+  // explora, se detiene. No está en STOPS_TRAVEL (si no, el viaje se cortaría antes de saber si había que detenerlo).
+  explore(eid) {
+    const err = startExplore(world, eid, Date.now());
+    if (err) log(eid, 'warn', err);
+    world.dirtySelf.add(eid);
   },
 
   // Atacar a la entidad {id} (Net.id) que tienes al lado (mirar → atacar; de lejos, `goto` con chase la repite hasta que

@@ -18,6 +18,7 @@ const TOPICS = (bar) => [
     `${k('x')} mirar: lista de lo que ves a la derecha y un cursor que describe la casilla. ${k('Tab')} salta al siguiente.`,
     `${k('Enter')} sobre una casilla: <b>todo lo que puedes hacer ahí</b> (recoger, talar, construir, abrir, comerciar, atacar, trepar, ir hasta ahí…). Si está lejos, tu personaje camina solo y lo hace al llegar.`,
     'Moverte con una tecla o hacer otra cosa cancela el viaje. El destino parpadea en amarillo.',
+    `${k('O')} <b>autoexplorar</b>: caminas solo hacia lo que no has visto hasta que aparece un peligro, algo interesante (objetos, gente, la ciudad, una ermita, lo construido, una veta), empeora tu estado (hambre, sed, cansancio, enfermedad, poca vida) o das 200 pasos. ${k('O')} de nuevo o moverte lo detiene. Cansa un poco.`,
   ])],
   ['Tu personaje', () => li([
     `${k('@')} hoja: características, habilidades, dotes. No hay clases: <b>las habilidades suben usándolas</b> y tu título sale de lo que más haces.`,

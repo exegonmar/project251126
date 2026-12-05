@@ -20,7 +20,7 @@ const TREE = { skill: 'lenador', tool: 'hacha', verb: 'talar', dc: 10, ms: 12000
 const ROCK = { skill: 'minero', tool: 'pico', verb: 'picar', dc: 15, ms: 15000, item: 'piedra', qty: 2, into: 'S' };
 // Vetas (industria, fase 1): manchas dentro de las montañas (world/chunk.js, VEINS). Dan varias extracciones (left) y al
 // agotarse quedan como suelo de piedra. Se ven al abrir túnel picando la montaña.
-const VEIN = (dc, item, left, qty = 1) => ({ ...ROCK, dc, ms: 18000, item, qty, left });
+const VEIN = (dc, item, left, qty = 1) => ({ ...ROCK, dc, ms: 18000, item, qty, left, vein: true }); // vein: el autoexplorar se detiene al verla
 // Juncos: se cortan con cuchillo para sacar fibra (cañas de pescar, pesca fase 2).
 const REEDS = { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 8, ms: 4000, item: 'fibra', qty: 2, into: 'b' };
 // Pasto (mascotas, fase 1): se siega con cuchillo para sacar forraje (domesticar y alimentar herbívoros). Queda pasto seco y
