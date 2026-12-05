@@ -1,3 +1,11 @@
 node_modules/
 data/
 backups/
+# Added by code-review-graph
+.code-review-graph/
+# >>> code-review-graph install files >>>
+# Added by `code-review-graph install --gitignore`. `uninstall` removes this block.
+/.claude/settings.json
+/.claude/skills/
+/.mcp.json
+# <<< code-review-graph install files <<<

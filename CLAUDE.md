@@ -75,3 +75,56 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - Balancear `FATIGUE` con el juego; Leñador se estanca con árboles fáciles (aceptado por ahora).
 - **Mejoras de calidad de vida/juego** (lista abierta del usuario; agregar aquí las nuevas):
   - Confirmar las acciones muy difíciles: si una acción depende de una prueba (d20 + bonificador contra una CD) que el jugador casi no puede superar, preguntarle antes si la quiere hacer (sí/no), como el aviso de DCSS. Falta definir qué es "muy difícil" (p. ej. solo pasa con un 20 natural, o probabilidad < 25 %) y en qué acciones aplica.
+
+## Explorar el código: el grafo primero (regla del usuario)
+1. **Grafo antes que búsqueda de texto.** Para ubicar funciones, dependencias, quién llama a qué y la arquitectura, usar siempre las herramientas MCP de `code-review-graph`: `semantic_search_nodes_tool`, `query_graph_tool` (`callers_of`, `importers_of`, `tests_for`…), `get_impact_radius_tool`, `get_architecture_overview_tool`.
+2. **Prohibido** explorar de entrada con `grep`, `find`, `ls` o leyendo directorios enteros.
+3. **Después, el código.** Leer solo el archivo o tramo que señaló el grafo, y siempre antes de cambiar algo. Si el grafo y el código no coinciden, manda el código.
+4. **Mantenimiento.** Si el grafo parece desactualizado (falta un símbolo que existe, las líneas no coinciden, cambios recientes sin indexar), correr `build_or_update_graph_tool` antes de seguir consultando. Lo que no se indexa (dependencias, `data/`, `backups/`, configuración local) está en `.code-review-graphignore`.
+5. **Excepción: texto suelto.** El grafo no indexa literales, mensajes de `FORMAT`, claves de configuración ni comentarios: para eso, una búsqueda de texto puntual, avisando que se hizo.
+
+<!-- code-review-graph MCP tools -->
+## MCP Tools: code-review-graph
+
+**This project has a knowledge graph. Start with the code-review-graph
+MCP tools to narrow scope, then read the source.** The graph is cheaper than scanning files and
+gives you structural context (callers, dependents, test coverage) that file search cannot.
+
+### When to use graph tools FIRST
+
+- **Exploring code**: `semantic_search_nodes_tool(include_source=True, expand_neighbors=True)`
+- **Understanding impact**: `get_impact_radius_tool` instead of manually tracing imports
+- **Code review**: `detect_changes_tool` + `get_review_context_tool` instead of reading entire files
+- **Finding relationships**: `query_graph_tool` with callers_of/callees_of/imports_of/tests_for
+- **Architecture questions**: `get_architecture_overview_tool` + `list_communities_tool`
+
+### Verify in the source
+
+- Answer from `include_source=True, expand_neighbors=True`; read a file only if truncated.
+- Do not change code from graph output alone: for any non-trivial change,
+  read the implementation and the relevant tests before concluding.
+- Verify the exact source when touching behavior, database logic, migrations, retries, fallbacks,
+  recovery, or compatibility code.
+- When the graph and the source disagree, the source wins. The graph may be stale.
+- An empty graph result can mean "not indexed" or "not statically visible", not "does not exist".
+
+### Key Tools
+
+| Tool | Use when |
+| ------ | ---------- |
+| `detect_changes_tool` | Reviewing code changes — gives risk-scored analysis |
+| `get_review_context_tool` | Need source snippets for review — token-efficient |
+| `get_impact_radius_tool` | Understanding blast radius of a change |
+| `get_affected_flows_tool` | Finding which execution paths are impacted |
+| `query_graph_tool` | Tracing callers, callees, imports, tests, dependencies |
+| `semantic_search_nodes_tool` | Finding functions/classes by name or keyword |
+| `get_architecture_overview_tool` | Understanding high-level codebase structure |
+| `refactor_tool` | Planning renames, finding dead code |
+
+### Workflow
+
+1. The graph auto-updates on file changes (via hooks).
+2. Use `detect_changes_tool` for code review.
+3. Use `get_affected_flows_tool` to understand impact.
+4. Use `query_graph_tool` pattern="tests_for" to check coverage.
+<!-- /code-review-graph MCP tools -->

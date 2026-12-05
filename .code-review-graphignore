@@ -1,0 +1,23 @@
+# Qué no entra al grafo de code-review-graph (sintaxis de .gitignore).
+# El grafo es para el código propio: server/, public/, scripts/ (y la doc .md).
+
+# Dependencias de terceros (bitecs, ws): están versionadas en git, pero no son nuestras
+node_modules/
+
+# Datos y respaldos: bases SQLite con hashes de contraseñas y tokens de sesión
+data/
+backups/
+*.db
+*.db-wal
+*.db-shm
+
+# Generados o sin lógica que indexar
+.code-review-graph/
+package-lock.json
+deploy/Caddyfile
+deploy/*.service
+
+# Configuración local de herramientas
+.claude/settings*.json
+.claude/skills/
+.mcp.json
