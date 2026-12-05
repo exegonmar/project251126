@@ -33,7 +33,7 @@ A partir de ahí puede decidir qué hacer con su personaje:
 - convertirse en guerrero;
 - aprender magia;
 - especializarse en una profesión;
-- explorar;
+- explorar (autoexplorar con `O`, como DCSS: hecho);
 - construir;
 - producir objetos;
 - comerciar;
