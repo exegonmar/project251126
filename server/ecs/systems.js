@@ -50,6 +50,8 @@ import {
 import { BIOME_NAMES } from '../world/generate.js';
 import { greetFor, GREET_R } from '../rules/dialogue.js';
 import { SING_MS, SING_R, SING_SHOW } from '../rules/rumors.js';
+import { hourOf, phaseOf } from '../rules/time.js';
+import { MAX_LIGHT, DARK_SPOT, DIM_SPOT, GUARD_LIGHT, nightRadius } from '../rules/light.js';
 import {
   tamable, tameDc, feeds, petLimit, hdOf, ORDERS, LOYAL_MAX, LOYAL_DECAY_MS, OBEY_DC, OBEY_FREE, FOLLOW_R, STAY_R, FED_FOOD,
   TRUST_R, GROUND_DC, GROUND_MAX, LURE_HUNGER, CALM_TAME, waryOf, TIE_R, FEEDER_R, HERD_R, HERD_DC, STAYS,
@@ -3096,16 +3098,91 @@ function lineOfSight(a, b) {
   return true;
 }
 
-// ¿r percibe a p? Lo tiene a la vista y p no está oculto, o r lo detectó.
+// ---------- Día y noche (fase 2; rules/light.js) ----------
+// Oscuridad del momento: 0 de día, 1 en el amanecer o el atardecer, 2 de noche (reloj de public/clock.js + /hora).
+export function darkness(world, now = Date.now()) {
+  const ph = phaseOf(hourOf(now, world.clockShift));
+  return ph === 'dia' ? 0 : ph === 'noche' ? 2 : 1;
+}
+// La luz que empuña un jugador (fase 3: antorcha o lámpara, ranura `light`) o null.
+export const heldLight = (world, eid) => (hasComponent(world, eid, Player)
+  ? Inventory.items[eid]?.find((i) => i.equipped && ITEMS[i.base]?.cat === 'luz') ?? null : null);
+// Luces encendidas (fase 3, decisión del usuario: empuñar no es encender; se enciende con pedernal y se apaga cuando
+// se quiere): ids de objeto en world.litItems (en memoria; game.js lo cambia: handler `light`, `lightTick`, equipar).
+// Radio de luz que lleva una entidad: los guardias patrullan de noche con antorcha; un jugador, la luz que empuña si está
+// encendida y le queda combustible.
+export function lightOf(world, eid) {
+  if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]]?.guard && darkness(world)) return GUARD_LIGHT;
+  const it = heldLight(world, eid);
+  return it && world.litItems?.has(it.id) && fillOf(world, it) > 0 ? ITEMS[it.base].light : 0;
+}
+// Caché de la luz: se vacía en cada tick (resetLight desde game.js) porque las luces se mueven.
+export function resetLight(world) {
+  world.light = { cache: new Map(), bearers: null };
+}
+function bearers(world) {
+  const L = (world.light ??= { cache: new Map(), bearers: null });
+  if (!L.bearers) {
+    L.bearers = [];
+    for (const e of query(world, [Actor, Position])) {
+      const r = lightOf(world, e);
+      if (r) L.bearers.push([Position.x[e], Position.y[e], r]);
+    }
+  }
+  return L.bearers;
+}
+// ¿Está iluminada (x, y)? Tiles con `light` a ≤ su radio y quienes llevan luz, con la línea libre (`clearLine`: sin contar
+// los extremos, así una lámpara de pared alumbra). mult 2 = visión en la
+// penumbra (las luces le alcanzan el doble). Es la única fuente de verdad de la luz en el servidor.
+export function litAt(world, x, y, mult = 1) {
+  const L = (world.light ??= { cache: new Map(), bearers: null }), key = `${x},${y},${mult}`;
+  let v = L.cache.get(key);
+  if (v !== undefined) return v;
+  v = false;
+  const R = MAX_LIGHT * mult, now = Date.now();
+  for (let dy = -R; dy <= R && !v; dy++) {
+    for (let dx = -R; dx <= R; dx++) {
+      const l = world.lights?.get(`${x + dx},${y + dy}`); // fase 4: luces colocadas encendidas (until = cuándo se apagan)
+      const r = TILES[tileAt(x + dx, y + dy)]?.light || (l?.until > now ? ITEMS[l.kind].light : 0);
+      if (r && Math.max(Math.abs(dx), Math.abs(dy)) <= r * mult && clearLine(x + dx, y + dy, x, y)) { v = true; break; }
+    }
+  }
+  if (!v) v = bearers(world).some(([sx, sy, r]) => Math.max(Math.abs(sx - x), Math.abs(sy - y)) <= r * mult && clearLine(sx, sy, x, y));
+  L.cache.set(key, v);
+  return v;
+}
+const sightOf = (world, r) => (hasComponent(world, r, Creature) ? CREATURES[Creature.kind[r]]?.sight : undefined);
+// ¿La luz deja que r vea a p? De día siempre; a oscuras, si p está iluminado, cerca (nightRadius: Percepción o Avistar,
+// el doble en la penumbra) o dentro de la visión en la oscuridad de r.
+export function visibleAt(world, r, p) {
+  const dark = darkness(world);
+  if (!dark) return true;
+  const d = dist(r, p), sight = sightOf(world, r);
+  if (typeof sight === 'number' && d <= sight) return true;
+  if (d <= nightRadius(skill(world, r, 'avistar'), sight, dark === 1)) return true;
+  return litAt(world, Position.x[p], Position.y[p], sight === 'penumbra' ? 2 : 1);
+}
+// Modificador a Avistar de o contra p por la oscuridad (sigilo y robo): p a oscuras para o → DARK_SPOT (DIM_SPOT al
+// amanecer o al atardecer); 0 si hay luz o si o ve en la oscuridad hasta ahí.
+function darkSpot(world, o, p) {
+  const dark = darkness(world);
+  if (!dark) return 0;
+  const sight = sightOf(world, o);
+  if (typeof sight === 'number' && dist(o, p) <= sight) return 0;
+  if (litAt(world, Position.x[p], Position.y[p], sight === 'penumbra' ? 2 : 1)) return 0;
+  return dark === 2 ? DARK_SPOT : DIM_SPOT;
+}
+
+// ¿r percibe a p? Lo tiene a la vista, la luz lo deja ver (de noche) y p no está oculto, o r lo detectó.
 export function perceives(world, r, p) {
-  if (!inView(world, r, p)) return false;
+  if (!inView(world, r, p) || !visibleAt(world, r, p)) return false;
   return !hasComponent(world, p, Hidden) || (world.spotted.get(p)?.has(r) ?? false);
 }
 const unseenBy = (world, a, b) => hasComponent(world, a, Hidden) && !(world.spotted.get(a)?.has(b) ?? false);
 
 // Quienes podrían ver a eid ahora (combatientes que pueden actuar y lo tienen a la vista).
 const observers = (world, eid) =>
-  query(world, [Actor, Position]).filter((o) => o !== eid && canAct(world, o) && inView(world, o, eid));
+  query(world, [Actor, Position]).filter((o) => o !== eid && canAct(world, o) && inView(world, o, eid) && visibleAt(world, o, eid));
 
 // Ocultarse: quien ya lo estaba mirando lo sigue viendo (hay que salir de su vista para perderlo).
 function hide(world, eid) {
@@ -3156,7 +3233,7 @@ export function stealthSystem(world, now) {
     const cover = covered(eid) || deepFish(world, eid) ? 0 : -10; // un pez en agua profunda tiene donde esconderse
     let rolled = false, changed = false, need = -Infinity, found = false;
     for (const o of spotted) {
-      if (!entityExists(world, o) || !canAct(world, o) || !inView(world, o, eid)) {
+      if (!entityExists(world, o) || !canAct(world, o) || !inView(world, o, eid) || !visibleAt(world, o, eid)) {
         spotted.delete(o);
         changed = true;
       }
@@ -3164,10 +3241,14 @@ export function stealthSystem(world, now) {
     for (const o of observers(world, eid)) {
       if (spotted.has(o)) continue;
       rolled = true;
+      // Día y noche, fase 2: a oscuras para o no hace falta cobertura y o tiene −5 a Avistar (−2 al amanecer o atardecer).
+      const spot = darkSpot(world, o, eid), cov = spot ? 0 : cover;
       const far = Math.floor(dist(o, eid) / 2), hideBonus = skill(world, eid, 'esconderse');
-      const seen = dnd.d20() + skill(world, o, 'avistar') - far > dnd.d20() + hideBonus + cover;
+      const look = skill(world, o, 'avistar') - far + spot;
+      const seen = dnd.d20() + look > dnd.d20() + hideBonus + cov;
       const heard = moved && dnd.d20() + skill(world, o, 'escuchar') - far > dnd.d20() + skill(world, eid, 'moverse_sigilosamente');
-      need = Math.max(need, 11 + skill(world, o, 'avistar') - far - hideBonus - cover); // tirada media del observador
+      need = Math.max(need, 11 + look - hideBonus - cov); // tirada media del observador
+      if (isPlayer(world, o)) trainSkill(world, o, 'percepcion', dnd.rollXp(11 + hideBonus + cov - look, seen || heard), events); // buscar al que se esconde
       if (seen || heard) {
         found = true;
         spotted.add(o);
@@ -3201,8 +3282,11 @@ export function steal(world, a, b, now, from = Inventory.items[b]) {
   const loot = from.filter((i) => !i.equipped);
   const ok = roll >= 20;
   const item = ok && loot.length ? loot[Math.floor(Math.random() * loot.length)] : null;
-  const noticed = dnd.d20() + skill(world, b, 'avistar') >= roll;
+  // Día y noche, fase 2: a oscuras la víctima tiene −5 a Avistar (−2 al amanecer o atardecer); si es jugador, entrena Percepción.
+  const look = skill(world, b, 'avistar') + darkSpot(world, b, a);
+  const noticed = dnd.d20() + look >= roll;
   trainSkill(world, a, 'robar', dnd.rollXp(20 - bonus, ok && !noticed), events);
+  if (isPlayer(world, b)) trainSkill(world, b, 'percepcion', dnd.rollXp(roll - look, noticed), events);
   events.push({
     type: 'steal', a, b, aName: label(world, a), bName: label(world, b), ok, noticed,
     item: item ? itemName(item.base, item.qty) : null, private: true,

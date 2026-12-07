@@ -13,6 +13,8 @@
 //
 // anim: colores que el cliente alterna con el reloj de animación (fuego, agua viva…); color = el de la memoria.
 // fish: agua donde se pesca (pesca, fase 2) y donde viven los peces (`waters` de cada especie en rules/creatures.js).
+// tall: alto aunque no tape la vista (día y noche, fase 1): proyecta sombra de día como lo opaco (solo visual, en el cliente).
+// light: radio de luz en casillas (día y noche): el cliente la dibuja de noche y el servidor (fase 2) la usa para ver.
 // drink: agua dulce (supervivencia, fase 1): se bebe y se llenan odres (handlers drink/fill de game.js). El mar y el charco turbio no.
 // Madera por especie (industria, fase 1): la conífera da pino (blanda, fácil), el árbol roble y la acacia madera dura (más CD).
 import { DAY_MS } from '../rules/time.js';
@@ -68,7 +70,7 @@ export const TILES = {
   p: { name: 'pasto',          glyph: ',', color: '#7d4', walkable: true, work: MOW },
   f: { name: 'flores',         glyph: '*', color: '#d4d', walkable: true },
   y: { name: 'pasto seco',     glyph: ',', color: '#cc6', walkable: true },
-  q: { name: 'acacia',         glyph: 'T', color: '#9a3', walkable: false, work: { ...TREE, dc: 13, item: 'tronco_acacia', qty: 2, into: 'y' } },
+  q: { name: 'acacia',         glyph: 'T', color: '#9a3', walkable: false, tall: true, work: { ...TREE, dc: 13, item: 'tronco_acacia', qty: 2, into: 'y' } },
   b: { name: 'barro',          glyph: '.', color: '#864', walkable: true },
   // Supervivencia y agricultura, fases 5 y 7: el barril (`}`, se coloca y desmonta como un mueble) guarda hasta BARREL_CAP tragos
   // de un líquido (Map `barrels` de game.js, tabla `barrels`): se le echa lo de los odres y baldes y se llenan de él (mirar →
@@ -78,7 +80,7 @@ export const TILES = {
   '}': { name: 'barril',               glyph: '0', color: '#a73', walkable: false, art: 'un', work: BUILT('carpintero', 'barril', 1, 'madera') },
   '<': { name: 'barril fermentando',   glyph: '0', color: '#c95', walkable: false, art: 'un', field: true, anim: ['#c95', '#a73'] },
   // Fase 7: el molino de piedra (Mampostero; dos piedras y una palanca): estación de moler (receta `moler`).
-  '>': { name: 'molino de piedra',     glyph: 'ø', color: '#bbb', walkable: false, art: 'un', drag: true, work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra', 'x') },
+  '>': { name: 'molino de piedra',     glyph: 'ø', color: '#bbb', walkable: false, tall: true, art: 'un', drag: true, work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra', 'x') },
   // Fase 7: panal silvestre (world/chunk.js, LOOSE: muy pocos en el bosque y la pradera; abejas alrededor, critters). Se
   // recolecta con c (Supervivencia, sin herramienta): da miel y queda vacío (`+`) hasta que las abejas la reponen (`regrow`).
   '*': { name: 'panal',                glyph: '¤', color: '#fc4', walkable: false, work: { skill: 'supervivencia', verb: 'recolectar', dc: 12, ms: 6000, item: 'miel', qty: 2, into: '+', regrow: 2 * DAY_MS } },
@@ -101,9 +103,12 @@ export const TILES = {
   // Construidos (la arena, server/world/arena.js) o excavados (S: montaña picada)
   S: { name: 'suelo de piedra', glyph: '.', color: '#999', walkable: true },
   M: { name: 'muro de piedra',  glyph: '#', color: '#ccc', walkable: false, opaque: true, art: 'un', work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
+  // Día y noche, fase 4: alumbrado de la ciudad (solo en su plano, town.js): no gastan combustible y arden toda la noche.
+  '?': { name: 'muro de piedra con farol', glyph: '¤', color: '#fd6', walkable: false, opaque: true, art: 'un', light: 5, anim: ['#fd6', '#fb4'], work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
+  '/': { name: 'farol',           glyph: '†', color: '#fd6', walkable: false, tall: true, art: 'un', light: 6, anim: ['#fd6', '#fb4'] },
   C: { name: 'columna',         glyph: '#', color: '#fd8', walkable: false, opaque: true, hp: 200, work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
   // Supervivencia (rules/recipes.js): la fogata encendida se apaga a ceniza (tabla `fires` de la DB).
-  F: { name: 'fogata',          glyph: '&', color: '#f80', walkable: false, rest: true, fire: true, anim: ['#f40', '#f80', '#fc0', '#f80'] },
+  F: { name: 'fogata',          glyph: '&', color: '#f80', walkable: false, light: 5, rest: true, fire: true, anim: ['#f40', '#f80', '#fc0', '#f80'] },
   e: { name: 'ceniza',          glyph: ',', color: '#666', walkable: true },
   // Pesca, fase 3: trampas tendidas en el agua (tabla `traps`); solo con setTrap/takeTrap de game.js.
   N: { name: 'nasa',            glyph: '0', color: '#c96', walkable: false, trap: true, work: CHECK },
@@ -116,7 +121,7 @@ export const TILES = {
   G: { name: 'veta de oro',     glyph: '$', color: '#fd0', walkable: false, opaque: true, work: VEIN(20, 'mineral_oro', 3) },
   J: { name: 'vena de gemas',   glyph: '*', color: '#f6f', walkable: false, opaque: true,
        work: VEIN(22, [['granate', 6], ['esmeralda', 3], ['diamante', 1]], 2) },
-  B: { name: 'carbonera',       glyph: 'O', color: '#a52', walkable: false, anim: ['#a52', '#c63', '#e84', '#c63'], work: BUILT('lenador', 'piedra', 3, 'piedra', 'x') },
+  B: { name: 'carbonera',       glyph: 'O', color: '#a52', walkable: false, light: 2, tall: true, anim: ['#a52', '#c63', '#e84', '#c63'], work: BUILT('lenador', 'piedra', 3, 'piedra', 'x') },
   U: { name: 'tina de curtido', glyph: 'u', color: '#a86', walkable: false, drag: true, work: BUILT('curtidor', 'tronco', 2, 'madera') },
   // Industria, fase 2: estaciones, muebles y construcción (carpintería y mampostería). Todo se desmonta con martillo.
   // `drag` (vehículos, fase 4): mueble o estación que se arrastra con G (se levanta como entidad y vuelve a ser tile al soltarla).
@@ -131,8 +136,8 @@ export const TILES = {
   P: { name: 'suelo de madera',   glyph: '.', color: '#a73', walkable: true, art: 'un', work: BUILT('carpintero', 'tabla', 1, 'madera') },
   D: { name: 'puerta',            glyph: '+', color: '#a73', walkable: false, opaque: true, door: 'O', work: BUILT('mampostero', 'puerta', 1, 'puerta') },
   // Industria, fase 3: herrería (titilan como brasas).
-  Y: { name: 'horno de fundición', glyph: '0', color: '#c42', walkable: false, art: 'un', anim: ['#c42', '#e63', '#f94', '#e63'], drag: true, work: BUILT('herrero', 'bloque_piedra', 3, 'piedra', 'x') },
-  Z: { name: 'fragua',            glyph: '&', color: '#e43', walkable: false, anim: ['#e43', '#f73', '#fb5', '#f73'], drag: true, work: BUILT('herrero', 'bloque_piedra', 2, 'piedra', 'x') },
+  Y: { name: 'horno de fundición', glyph: '0', color: '#c42', walkable: false, light: 2, tall: true, art: 'un', anim: ['#c42', '#e63', '#f94', '#e63'], drag: true, work: BUILT('herrero', 'bloque_piedra', 3, 'piedra', 'x') },
+  Z: { name: 'fragua',            glyph: '&', color: '#e43', walkable: false, light: 3, tall: true, anim: ['#e43', '#f73', '#fb5', '#f73'], drag: true, work: BUILT('herrero', 'bloque_piedra', 2, 'piedra', 'x') },
   O: { name: 'puerta abierta',    glyph: "'", color: '#a73', walkable: true, door: 'D', work: BUILT('mampostero', 'puerta', 1, 'puerta') },
   // Mascotas, fase 2: corrales. Las letras ya están todas ocupadas: ids con signos y dígitos libres. La cerca no se pisa pero
   // deja ver; la tranquera es una puerta (solo la abren las personas: encierra a los animales); el comedero es un cofre.
@@ -152,14 +157,14 @@ export const TILES = {
   // se demuelen). El hogar de la taberna es una fogata que no se apaga (no va en la tabla `fires`). El foso se nada
   // (WATER de rules/traits.js) y no tiene peces; el puente lo cruza en el portón. En la ciudad tampoco se tala ni se siega
   // (workOf en systems.js): los robles, la hierba y las flores de la plaza son de adorno.
-  '&': { name: 'hogar',              glyph: '&', color: '#f80', walkable: false, rest: true, fire: true, art: 'un', anim: ['#f40', '#f80', '#fc0', '#f80'] },
+  '&': { name: 'hogar',              glyph: '&', color: '#f80', walkable: false, light: 5, rest: true, fire: true, art: 'un', anim: ['#f40', '#f80', '#fc0', '#f80'] },
   ':': { name: 'empedrado',          glyph: '.', color: '#bba', walkable: true, art: 'un' },
   '~': { name: 'foso',               glyph: '~', color: '#358', walkable: false, art: 'un', drink: true },
   '=': { name: 'puente',             glyph: '=', color: '#a73', walkable: true, art: 'un' },
-  '{': { name: 'fuente',             glyph: '{', color: '#5af', walkable: false, drink: true, anim: ['#5af', '#7cf', '#5af', '#39e'] },
+  '{': { name: 'fuente',             glyph: '{', color: '#5af', walkable: false, tall: true, drink: true, anim: ['#5af', '#7cf', '#5af', '#39e'] },
   '-': { name: 'banco',              glyph: '-', color: '#a73', walkable: true, art: 'un' },
   // Muerte y resurrección, fase 1: el altar del templo (y de las ermitas, fase 2). Un fantasma a su lado vuelve a la vida
   // (handler `pray` de game.js). No se desmonta ni se demuele.
-  '|': { name: 'altar',              glyph: 'É', color: '#fd6', walkable: false, altar: true, art: 'un' },
+  '|': { name: 'altar',              glyph: 'É', color: '#fd6', walkable: false, tall: true, altar: true, art: 'un' },
   $: { name: 'comedero',            glyph: 'u', color: '#9c4', walkable: false, chest: true, feeder: true, art: 'un', drag: true, work: BUILT('carpintero', 'tabla', 2, 'madera') },
 };

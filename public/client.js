@@ -1,10 +1,12 @@
 // Cliente: red, estado y render del mapa. Las ventanas (inventario, hoja, menús) están en ui/.
 // El cliente no decide nada del juego: envía intenciones y dibuja lo que el servidor confirma.
 import { computeFov } from './fov.js';
+import { hourOf, phaseOf, ambient, clockText } from './clock.js';
+import { shade, quant, lightMap, sunShadow, MAX_LIGHT } from './light.js';
 import { dirOf, esc } from './ui/keys.js';
 import { addLog } from './ui/log.js';
 import { sheetView } from './ui/sheet.js';
-import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu, baitMenu } from './ui/items.js';
+import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu, baitMenu, hours } from './ui/items.js';
 import { targetView } from './ui/target.js';
 import { menu } from './ui/menu.js';
 import { craftMenu } from './ui/craft.js';
@@ -53,6 +55,16 @@ const BARREL_CAP = 160;
 function setBarrel([x, y, liquid, n, brew, tav]) { // tav: es un barril de la taberna (del tabernero: sacar es robo)
   const look = brew ? null : { ...tileset['}'], color: catalog[`odre_de_${liquid}`]?.color ?? tileset['}'].color };
   barrels.set(`${x},${y}`, { liquid, n, brew, look, tav: !!tav, text: `${brew ? `fermentando: ${n} tragos de agua que serán ${brew}` : `${n}/${BARREL_CAP} tragos de ${liquid}`}${tav ? ' (del tabernero)' : ''}` });
+}
+// Luces colocadas (día y noche, fase 4): "x,y" → {kind, on, left, look, text} (lampView del servidor). Se dibujan encima
+// del muro o del suelo (encendida, del color de la llama y titila; apagada, gris) y de noche alumbran.
+const lamps = new Map();
+const LAMP_OFF = '#777';
+function setLamp([x, y, kind, on, left]) {
+  const c = catalog[kind], t = tileset[tileAt(x, y)] ?? {};
+  const time = left >= 60 ? `${Math.floor(left / 60)} h` : `${left} min`;
+  lamps.set(`${x},${y}`, { kind, on: !!on, left, look: { ...t, glyph: c.glyph, color: on ? c.color : LAMP_OFF, anim: on ? [c.color, '#fb4'] : null },
+    text: `${c.name} ${on ? 'encendida' : left > 0 ? 'apagada' : 'sin combustible'}${left > 0 ? ` (le quedan ~${time})` : ''}` });
 }
 const DAMAGE_COLORS = [null, '#cb9', '#d84', '#e43']; // dañada → crítica (la crítica parpadea con el color del tile)
 let chunkSize = 64, keepR = 3;
@@ -143,6 +155,10 @@ setInterval(() => { if (ents.has(selfId)) render(); }, FRAME_MS);
 // visible = lo que se ve ahora; memory = todo lo visto en la sesión (se dibuja en gris).
 const MEMORY_COLOR = '#444';
 let worldW = 0, worldH = 0, fovR = 20;
+// Día y noche, fase 1: la hora sale del reloj del servidor (init.clock y el mensaje clock de /hora) con public/clock.js.
+let clockOffset = 0, clockShift = 0;
+const hourNow = () => hourOf(Date.now() + clockOffset, clockShift);
+const PHASE_NAMES = { dia: 'día', amanecer: 'amanecer', atardecer: 'atardecer', noche: 'noche' };
 let visible = new Set();
 const memory = new Set();
 
@@ -163,6 +179,7 @@ const ON = {
     recipes = msg.recipes ?? [];
     tabs = msg.tabs ?? tabs;
     selfId = msg.selfId;
+    if (msg.clock) ON.clock(msg.clock);
     msg.ents.forEach((p) => ents.set(p.id, p));
     measure();
   },
@@ -173,6 +190,10 @@ const ON = {
     if (craftWin && overlay === craftWin) send({ t: 'near' }); // cambió el inventario: lo cercano también pudo cambiar
   },
   online(msg) { online = msg.names; },
+  clock(msg) { // día y noche: diferencia con el reloj del servidor y el desplazamiento de la arena (/hora)
+    clockOffset = msg.now - Date.now();
+    clockShift = msg.shift ?? 0;
+  },
   chunks(msg) {
     for (const c of msg.list) {
       chunks.set(`${c.cx},${c.cy}`, c.data);
@@ -191,7 +212,17 @@ const ON = {
         if (Math.floor(x / chunkSize) === c.cx && Math.floor(y / chunkSize) === c.cy) barrels.delete(k);
       }
       for (const v of c.barrels ?? []) setBarrel(v);
+      for (const k of lamps.keys()) { // día y noche, fase 4: igual con las luces colocadas
+        const [x, y] = k.split(',').map(Number);
+        if (Math.floor(x / chunkSize) === c.cx && Math.floor(y / chunkSize) === c.cy) lamps.delete(k);
+      }
+      for (const v of c.lights ?? []) setLamp(v);
     }
+  },
+  // Día y noche, fase 4: cambió una luz colocada (v null = ya no está).
+  lamp(msg) {
+    if (msg.v) setLamp(msg.v);
+    else lamps.delete(`${msg.x},${msg.y}`);
   },
   // Agricultura: cambió un cultivo (creció, tiene sed, se regó, se cosechó o se secó: v null = ya no hay).
   crop(msg) {
@@ -397,8 +428,44 @@ function render() {
     const x0 = Math.max(ox, Math.min(ox + viewW - text.length, p.x - Math.floor(text.length / 2)));
     [...text].forEach((ch, i) => bubbleAt.set(`${x0 + i},${row}`, ch));
   }
+  // Día y noche (fase 1, public/light.js): luz ambiente por la hora, fuentes de luz de noche y sombras de día.
+  const hour = hourNow(), amb = ambient(hour), ph = phase();
+  let lit = null, shadow = null;
+  if (amb < 1) { // fuentes: tiles con `light` (también las de fuera de la vista que alumbran dentro) y entidades que llevan luz
+    const sources = [];
+    for (let y = oy - MAX_LIGHT; y < oy + viewH + MAX_LIGHT; y++) {
+      for (let x = ox - MAX_LIGHT; x < ox + viewW + MAX_LIGHT; x++) {
+        const t = tileset[tileAt(x, y)];
+        if (t?.light) sources.push({ x, y, r: t.light, fire: !!t.anim });
+      }
+    }
+    for (const p of ents.values()) if (p.light) sources.push({ x: p.x, y: p.y, r: p.light, fire: true });
+    for (const [k, l] of lamps) if (l.on) { const [x, y] = k.split(',').map(Number); sources.push({ x, y, r: catalog[l.kind].light, fire: true }); } // fase 4
+    lit = lightMap(sources, isOpaque, worldW, ph);
+  } else {
+    const [sdx, len] = sunShadow(hour);
+    if (len) { // cada tile alto (opaco o `tall`) tapa el sol a `len` casillas del lado contrario
+      shadow = new Set();
+      for (let y = oy; y < oy + viewH; y++) {
+        for (let x = ox - len; x < ox + viewW + len; x++) {
+          const t = tileset[tileAt(x, y)];
+          if (!t || !(t.opaque || t.tall)) continue;
+          for (let i = 1; i <= len; i++) {
+            const nt = tileset[tileAt(x + sdx * i, y)];
+            if (nt && !(nt.opaque || nt.tall)) shadow.add(y * worldW + x + sdx * i);
+          }
+        }
+      }
+    }
+  }
+  // Luz de una casilla vista (0–1 cuantizada) y si la alumbra el fuego.
+  const lightOf = (k) => {
+    if (shadow) return shadow.has(k) ? [0.75, false] : [1, false];
+    const l = lit?.get(k);
+    return l && l.f > amb ? [quant(l.f), l.warm] : [quant(amb), false];
+  };
   let html = '';
-  const sky = SKY[self?.weather], ph = phase();
+  const sky = SKY[self?.weather];
   for (let y = oy; y < oy + viewH; y++) {
     // Casillas consecutivas del mismo color comparten un <span>.
     let color = null, run = '';
@@ -416,9 +483,11 @@ function render() {
       }
       const k = y * worldW + x;
       const seen = visible.has(k), known = seen || memory.has(k);
-      const tile = known && x >= 0 && y >= 0 && x < worldW ? crops.get(key) ?? (tileAt(x, y) === '}' ? barrels.get(key)?.look : null) ?? tileset[tileAt(x, y)] : undefined; // lo sembrado tapa el surco
+      const tile = known && x >= 0 && y >= 0 && x < worldW ? lamps.get(key)?.look ?? crops.get(key) ?? (tileAt(x, y) === '}' ? barrels.get(key)?.look : null) ?? tileset[tileAt(x, y)] : undefined; // lo sembrado tapa el surco; la luz colocada, el muro o el suelo
       const st = seen ? damage.get(key) : 0; // daño de lo construido (estructuras, fase 2): color por etapa; la crítica parpadea
-      const c = tile ? (st && !(st === 3 && blink()) ? DAMAGE_COLORS[st] : tileColor(tile, seen)) : null;
+      const c0 = tile ? (st && !(st === 3 && blink()) ? DAMAGE_COLORS[st] : tileColor(tile, seen)) : null;
+      const [lf, warm] = seen ? lightOf(k) : [1, false];
+      const c = seen ? shade(c0, lf, warm) : c0;
       const fx = seen || key === goalKey ? fxAt.get(key) : null;
       if (p || m || mark || fx) {
         flush();
@@ -430,7 +499,8 @@ function render() {
         continue;
       }
       if (sky && seen && skyAt(x, y, sky, ph)) { // clima: una gota o un copo encima del suelo
-        if (sky.color !== color) { flush(); color = sky.color; }
+        const sc = shade(sky.color, lf, warm);
+        if (sc !== color) { flush(); color = sc; }
         run += esc(sky.glyph);
         continue;
       }
@@ -464,6 +534,9 @@ function render() {
   if (self?.lassoing) acts.push(tag('work-on', `ENLAZADO · ${esc(self.lassoing)}`));
   if (self?.mounted) acts.push(tag('run-on', `MONTADO · ${esc(self.mounted)}`));
   if (self?.grabbing) acts.push(tag('work-on', `${self.grabbing.led ? 'LLEVANDO' : self.grabbing.wheels ? 'EMPUJANDO' : 'ARRASTRANDO'} · ${esc(self.grabbing.name)}${self.grabbing.led ? '' : ` ${self.grabbing.lb} lb`}`)); // vehículos (fase 4: arrastrar)
+  const held = (self?.items ?? []).find((i) => i.equipped && catalog[i.base]?.cat === 'luz'); // día y noche, fase 3: la luz empuñada
+  if (held) acts.push((held.fill ?? catalog[held.base].cap) <= 0 ? tag('log-warn', `${catalog[held.base].name.toUpperCase()} VACÍA`)
+    : held.lit ? tag('work-on', `${catalog[held.base].name.toUpperCase()} · ${hours(held.fill ?? catalog[held.base].cap)}`) : tag('log-sys', `${catalog[held.base].name.toUpperCase()} APAGADA`));
   if (self?.driving) acts.push(tag('work-on', `CONDUCIENDO · ${esc(self.driving.name)}`)); // fase 3: en el pescante
   // Supervivencia, fase 1: hambre y sed (sheet.needs, 0–100): 50 con hambre/sed, 80 famélico/deshidratado.
   const nd = s && !s.ghost ? s.needs : null;
@@ -491,6 +564,8 @@ function render() {
   if (!self?.running && winded > 0) conds.push(tag('log-warn', `SIN ALIENTO ${winded} s`));
   if (load?.tier) conds.push(tag(load.tier >= 2 ? 'log-warn' : 'work-on', `CARGA ${load.name.toUpperCase()} ${Math.round(load.lb)}/${load.heavy} lb`));
   if (s?.drunk) conds.push(tag('st-drunk', s.drunk >= 2 ? 'MAREADO' : 'EBRIO')); // cerveza (fase 5)
+  // Día y noche, fase 2: tu casilla sin luz (de noche o al atardecer): te ven solo de cerca y es más fácil esconderse y robar.
+  if (amb < 1 && !s?.ghost && !((lit?.get(me.y * worldW + me.x)?.f ?? 0) > amb)) conds.push(tag('sneak-on', 'A OSCURAS'));
   if (self?.weather === 'lluvia') conds.push(tag('sky-rain', 'LLUEVE')); // clima, fase 4
   else if (self?.weather === 'nieve') conds.push(tag('sky-snow', 'NIEVA'));
   // Cada fila se parte entre estados si no entra; sin nada, no se dibuja.
@@ -499,7 +574,7 @@ function render() {
   const place = self?.place ? self.place[0].toUpperCase() + self.place.slice(1) : '—';
   $('me').innerHTML = `<div class="me-name">${esc(me.name)}${s?.title ? `, ${esc(s.title)}` : ''}${s ? ` · Nv ${s.level}` : ''}</div>`
     + (s ? `<div>PG <span class="hpbar ${hpColor(s.hp, s.hpMax)}"><i style="width:${pct}%"></i></span> <span class="${hpColor(s.hp, s.hpMax)}">${s.hp}/${s.hpMax}</span></div>` : '')
-    + `<div class="me-place">${esc(place)} (${me.x},${me.y})</div>`
+    + `<div class="me-place">${esc(place)} (${me.x},${me.y}) · ${clockText(hour)} ${PHASE_NAMES[phaseOf(hour)]}</div>`
     + row('Haciendo', acts) + row('Estado', conds);
   $('players').innerHTML = online
     .map((name) => `<li class="${name === me.name ? 'me' : ''}">@ ${esc(name)}</li>`).join('');
@@ -549,6 +624,8 @@ const ui = {
   treat: (itemId) => ui.open(directionPrompt('¿A quién aplicas el remedio? (. / 5: a ti)', (dx, dy) => send({ t: 'treat', id: itemId, dx, dy }), true)),
   // Supervivencia, fase 1: llenar los odres vacíos en el agua dulce vecina o la tuya (ficha del odre).
   // Agricultura (fase 3): sembrar las semillas `itemId` en un surco (. / 5: el que pisas) y regar con un odre de agua.
+  // Día y noche, fase 4: colocar la luz `itemId` en un muro o en el suelo de al lado (. / 5: donde pisas).
+  hang: (itemId) => ui.open(directionPrompt('¿Dónde la colocas? (un muro de al lado o el suelo; . / 5: donde pisas)', (dx, dy) => send({ t: 'hang', id: itemId, dx, dy }), true)),
   sow: (itemId) => ui.open(directionPrompt('¿En qué surco siembras? (. / 5: el que pisas)', (dx, dy) => send({ t: 'sow', id: itemId, dx, dy }), true)),
   water: () => ui.open(directionPrompt('¿Qué riegas? (riega esa casilla y sus vecinas; . / 5: la que pisas)', (dx, dy) => send({ t: 'water', dx, dy }), true)),
   // Elegir semillas (si llevas varias) antes de ir a sembrar.
@@ -769,7 +846,7 @@ function tileCtx(x, y) {
   const pile = there.find((p) => p.kind === 'pile'), who = there.find((p) => p.kind !== 'pile' && !p.ghost);
   return {
     x, y, dx, dy, d: Math.max(Math.abs(dx), Math.abs(dy)), id, t, seen, pile, who,
-    corpse: pile?.items?.some((i) => catalog[i.base]?.cat === 'cadaver'), damaged: damage.has(`${x},${y}`), crop: crops.get(`${x},${y}`), barrel: barrels.get(`${x},${y}`),
+    corpse: pile?.items?.some((i) => catalog[i.base]?.cat === 'cadaver'), damaged: damage.has(`${x},${y}`), crop: crops.get(`${x},${y}`), barrel: barrels.get(`${x},${y}`), lamp: lamps.get(`${x},${y}`),
     mine: who?.kind === 'creature' && who.owner === me.name, myName: me.name, self, recipes, catalog, ui,
     pet: who && (self?.pets ?? []).find((p) => p.id === who.id),
   };
@@ -790,7 +867,7 @@ const lookCtx = {
   known: (x, y) => x >= 0 && y >= 0 && x < worldW && y < worldH && (visible.has(y * worldW + x) || memory.has(y * worldW + x)),
   catalog: () => catalog,
   damage: (x, y) => damage.get(`${x},${y}`) ?? 0,
-  crop: (x, y) => crops.get(`${x},${y}`)?.text ?? barrels.get(`${x},${y}`)?.text, // agricultura; fase 7: lo que tiene el barril
+  crop: (x, y) => crops.get(`${x},${y}`)?.text ?? barrels.get(`${x},${y}`)?.text ?? lamps.get(`${x},${y}`)?.text, // agricultura; fase 7: lo que tiene el barril; día y noche: la luz colocada
   act: (x, y) => ui.tileMenu(x, y),
 };
 
@@ -872,7 +949,7 @@ const MAP_KEYS = {
   i: () => ui.open(inventoryMenu(ui)),
   d: () => ui.open(dropMenu(ui)),
   w: () => ui.open(equipMenu(ui, ['arma'], 'Empuñar (elegir el arma empuñada la guarda)')),
-  W: () => ui.open(equipMenu(ui, ['armadura', 'escudo'], 'Ponerse / quitarse')),
+  W: () => ui.open(equipMenu(ui, ['armadura', 'escudo', 'luz'], 'Ponerse / quitarse')), // día y noche, fase 3: también la antorcha o lámpara
   g: () => ui.open(directionPrompt('¿Recoger de dónde? (también levanta una trampa tendida)', pickupAt, true)),
   ',': () => pickupAt(0, 0), // recoger lo que tienes a los pies, sin preguntar
   s: () => send({ t: 'sneak' }),

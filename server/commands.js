@@ -22,7 +22,7 @@ import { CREATURES } from './rules/creatures.js';
 import { VEHICLES } from './rules/vehicles.js';
 import { TILES } from './world/tiles.js';
 import { townSpots } from './world/town.js';
-import { DAY_MS } from './rules/time.js';
+import { DAY_MS, shiftTo, hourOf, phaseOf, clockText } from './rules/time.js';
 import { ITEMS, itemName, coinsFor, money } from './rules/items.js';
 import { ABILITIES, setAbility, MAX_LEVEL, roll } from './rules/dnd.js';
 import { TRAITS } from './rules/traits.js';
@@ -608,6 +608,30 @@ export const COMMANDS = {
     run: (ctx) => {
       const n = ctx.brewNow(Position.x[ctx.target], Position.y[ctx.target], 10);
       ctx.reply('sys', n ? `${n} barril${n === 1 ? '' : 'es'} fermentando: en unos segundos tendrá${n === 1 ? '' : 'n'} su bebida.` : 'No hay barriles fermentando a 10 casillas.');
+    },
+  },
+  // Día y noche, fase 1: poner el reloj de todo el mundo a una hora (sin esperar las 2 h del día de juego).
+  hora: {
+    role: 'admin', args: '[0-23]', help: 'pone el reloj de todo el mundo a esa hora (noche de 21 a 5); sin número, dice la hora',
+    run: (ctx, [h]) => {
+      if (h === undefined) {
+        const now = hourOf(Date.now(), ctx.world.clockShift);
+        return ctx.reply('sys', `Son las ${clockText(now)} (${phaseOf(now)}).`);
+      }
+      const hour = int(h, 0, 0, 23);
+      if (hour === null) return ctx.reply('warn', 'Uso: /hora [0-23].');
+      ctx.setClock(shiftTo(Date.now(), hour));
+      ctx.reply('sys', `Reloj: son las ${clockText(hour)} (${phaseOf(hour)}) en todo el mundo.`);
+    },
+  },
+  // Día y noche, fase 3: probar que la luz se apaga sin esperar horas.
+  combustible: {
+    role: 'admin', target: true, args: '<minutos> [@jugador]', help: 'fija los minutos de juego de combustible de la antorcha o lámpara empuñada (cada 10 s gasta 2; 0 = apagada)',
+    run: (ctx, [m]) => {
+      const min = int(m, undefined, 0, 480);
+      if (min === null) return ctx.reply('warn', 'Uso: /combustible <0-480> [@jugador].');
+      const name = ctx.setLightFuel(ctx.target, min);
+      ctx.reply(name ? 'sys' : 'warn', name ? `${name}: ${min} min de combustible${whom(ctx)}.` : 'No empuña ninguna antorcha ni lámpara.');
     },
   },
   // Supervivencia y agricultura, fase 4: forzar el clima en todo el mundo (sin esperar el cambio de ¼ de día).

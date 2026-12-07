@@ -121,6 +121,18 @@ db.exec(`
     until  INTEGER,
     PRIMARY KEY (x, y)
   ) WITHOUT ROWID;
+  -- Luces colocadas (día y noche, fase 4): una antorcha o lámpara (kind = id del objeto) colgada de un muro o puesta en el
+  -- suelo; fuel = minutos de juego de combustible si está apagada; until = cuándo se apaga (ms) si está encendida (NULL:
+  -- apagada); owner = id del personaje que la colocó (solo para los avisos).
+  CREATE TABLE IF NOT EXISTS lights (
+    x     INTEGER NOT NULL,
+    y     INTEGER NOT NULL,
+    kind  TEXT NOT NULL,
+    fuel  INTEGER NOT NULL,
+    until INTEGER,
+    owner INTEGER,
+    PRIMARY KEY (x, y)
+  ) WITHOUT ROWID;
   -- Rebrote (genérico): la casilla agotada (spent) vuelve a ser tile a partir de at (ms).
   CREATE TABLE IF NOT EXISTS regrow (
     x     INTEGER NOT NULL,
@@ -302,6 +314,9 @@ const q = {
   setBarrel: db.prepare('INSERT OR REPLACE INTO barrels (x, y, liquid, n, brew, until) VALUES (?, ?, ?, ?, ?, ?)'),
   deleteBarrel: db.prepare('DELETE FROM barrels WHERE x = ? AND y = ?'),
   barrels: db.prepare('SELECT x, y, liquid, n, brew, until FROM barrels'),
+  setLight: db.prepare('INSERT OR REPLACE INTO lights (x, y, kind, fuel, until, owner) VALUES (?, ?, ?, ?, ?, ?)'),
+  deleteLight: db.prepare('DELETE FROM lights WHERE x = ? AND y = ?'),
+  lights: db.prepare('SELECT x, y, kind, fuel, until, owner FROM lights'),
   bagItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = ?, vehicle = NULL WHERE id = ?'),
   cart: db.prepare('SELECT id, base, qty, born, fill FROM items WHERE vehicle = ? ORDER BY id'),
   cartItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = NULL, vehicle = ? WHERE id = ?'),
@@ -364,6 +379,7 @@ export function saveWorld(w) {
     db.exec('DELETE FROM regrow');
     db.exec('DELETE FROM crops');
     db.exec('DELETE FROM barrels');
+    db.exec('DELETE FROM lights'); // día y noche, fase 4: las luces colocadas estaban en el mundo viejo
     db.exec("DELETE FROM records WHERE key LIKE 'bolsa_%' OR key LIKE 'stock_%' OR key = 'sueldo_at'"); // ciudad, fase 5: las bolsas de los vendedores estaban en sus cofres (borrados); vida de los NPC: el sueldo se paga de nuevo
     db.exec('DELETE FROM fauna');
     db.exec('UPDATE pets SET loose = 0, x = NULL, y = NULL'); // las que quedaron sueltas vuelven con su dueño
@@ -493,6 +509,10 @@ export const loadCrops = () => q.crops.all();
 export const setBarrel = (x, y, b) => q.setBarrel.run(x, y, b.liquid, b.n, b.brew ?? null, b.until ?? null);
 export const deleteBarrel = (x, y) => q.deleteBarrel.run(x, y);
 export const loadBarrels = () => q.barrels.all();
+// Día y noche, fase 4: luces colocadas.
+export const setLight = (x, y, l) => q.setLight.run(x, y, l.kind, l.left ?? 0, l.until ?? null, l.owner ?? null);
+export const deleteLight = (x, y) => q.deleteLight.run(x, y);
+export const loadLights = () => q.lights.all();
 
 // ---------- Mascotas (rules/pets.js) ----------
 // p = {owner, kind, tame, hp, hpMax, hunger, order, x, y, loose, tricks, extra}. createPet devuelve el id de la fila.

@@ -27,6 +27,10 @@
 import { pickupMenu, dropMenu, throwMenu } from './items.js';
 
 const creature = (c) => c.who?.kind === 'creature';
+// Día y noche, fase 4: muros de los que se cuelga una luz (HANG_WALLS de server/rules/light.js); en el muro, al lado; en el suelo,
+// al lado o encima.
+const HANG = new Set(['M', 'V', 'C']);
+const lampReach = (c) => (HANG.has(c.id) ? [1, 1] : [0, 1]);
 // Alguien a quien se puede atacar: criatura o jugador, no tu mascota.
 const foe = (c) => c.who?.kind === 'player' || (creature(c) && c.who.owner !== c.myName);
 const items = (c) => c.self?.items ?? [];
@@ -169,6 +173,19 @@ export const TILE_ACTIONS = [
       .map(([kind, need]) => ({ name: `preparar ${kind} con su agua (Cervecería; 1 ${c.catalog[need].name} cada 8 tragos)`, msg: { t: 'brew', kind } })),
     when: (c) => c.id === '}' && c.barrel?.liquid === 'agua', reach: [1, 1],
   },
+  // Día y noche, fase 4: colocar una luz (colgada de un muro o en el suelo) y, sobre una colocada (de cualquiera: el trabajo
+  // es libre), encenderla con pedernal o apagarla, cargarla y descolgarla.
+  {
+    options: (c) => items(c).filter((i) => c.catalog[i.base]?.cat === 'luz')
+      .map((i) => ({ name: `${HANG.has(c.id) ? 'colgar del muro' : 'poner aquí'} tu ${c.catalog[i.base].name}`, msg: { t: 'hang', id: i.id } })),
+    when: (c) => !c.lamp && (HANG.has(c.id) || (c.t.walkable && !c.t.drink && !c.t.fish)), reachOf: lampReach,
+  },
+  { name: (c) => `${c.lamp.on ? 'apagar' : 'encender (con pedernal)'} la ${c.lamp.text}`, when: (c) => !!c.lamp, reachOf: lampReach, run: (c, go) => go({ t: 'lamp', act: 'light' }) },
+  {
+    name: (c) => `cargar la ${c.catalog[c.lamp.kind].name} (carbón 4 h, madera 2 h)`, when: (c) => !!c.lamp && !!c.catalog[c.lamp.kind]?.refuel && c.lamp.left < c.catalog[c.lamp.kind].cap,
+    reachOf: lampReach, run: (c, go) => go({ t: 'lamp', act: 'fuel' }),
+  },
+  { name: (c) => `descolgar la ${c.catalog[c.lamp.kind].name} (a tu inventario)`, when: (c) => !!c.lamp, reachOf: lampReach, run: (c, go) => go({ t: 'lamp', act: 'take' }) },
   { name: () => 'inspeccionar (busca carnada y lo oculto)', when: () => true, reach: [0, 1], run: (c, go) => go({ t: 'search' }) },
   { name: () => 'pescar aquí', when: (c) => c.t.fish && c.d, reach: null, run: (c) => c.ui.fish(c.x, c.y) },
   {

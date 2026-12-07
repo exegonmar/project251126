@@ -226,6 +226,13 @@ export function migrateCharacter(s) {
   s.starve ??= {};
   delete s.fedUntil;
   delete s.hungryWarned;
+  // Día y noche, fase 2: la Percepción pasó a ser habilidad; quien ya jugaba conserva su ½ nivel como rangos (una vez,
+  // sin sumar XP al nivel).
+  if (!s.percMig) {
+    const r = Math.floor(level(s) / 2);
+    if (r && (s.skillXp.percepcion ?? 0) < rankXp(r)) s.skillXp.percepcion = rankXp(r);
+    s.percMig = true;
+  }
   return s;
 }
 
@@ -328,8 +335,9 @@ export function skillBonus(s, eq, key) {
 }
 // Oficios: duración de un trabajo (ms) según el rango de su habilidad. Rango 5 = la mitad, 20 = la quinta parte.
 export const workMs = (base, rank) => Math.round(base / (1 + rank / 5));
-// Percepción de un jugador (Avistar y Escuchar no son habilidades entrenables): Sab + ½ nivel.
-export const perception = (s) => mod(s.ab.sab) + Math.floor(level(s) / 2);
+// Percepción de un jugador (día y noche, fase 2): la habilidad Percepción (rango + Sab), que hace de Avistar y Escuchar.
+// Antes era Sab + ½ nivel: migrateCharacter da a los personajes viejos ese rango (`percMig`).
+export const perception = (s) => skillBonus(s, {}, 'percepcion');
 // Criaturas: el total de su bloque.
 export const creatureSkill = (c, key) => c.skills?.[key] ?? 0;
 

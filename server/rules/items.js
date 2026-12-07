@@ -22,6 +22,9 @@
 // Muebles:  cat 'mueble' con `place` (tile que se coloca) y `placeSkill` (habilidad de colocarlo; carpintero por defecto)
 // Herramientas que no son armas: cat 'herramienta' con `tool` (serrucho, martillo, cincel: carpintería y mampostería), o `trap` (nasa: el tile de su trampa) (caña de pescar: tool 'cana', cast = alcance del anzuelo)
 // Carnada:   cat 'carnada', una por critter (gusano, rana, cangrejo…), generadas de BAIT (rules/fishing.js); no se pudre
+// Luces (día y noche, fase 3): cat 'luz' con `light` (radio en casillas), `cap` (minutos de juego de combustible; lo que le queda
+//            a cada una va en world.fills como los tragos: sin entrada = llena) y `refuel` (se carga con carbón o madera: FUELS).
+//            Se empuñan en la mano del escudo (ranura `light`: excluye el escudo y las armas a dos manos). No se apilan.
 // Remedios (supervivencia, fase 2): cat 'remedio' con `cure` (se aplica a uno mismo o a otro al lado contra una enfermedad)
 // Monedas (ciudad, fase 2): cat 'moneda', `coin` = valor en piezas de cobre (1 po = 10 pp = 100 pc); 50 pesan 1 lb (3.5).
 //            Se acuñan de una barra y se funden de vuelta (rules/recipes.js). priceOf(base) da el valor de cualquier objeto.
@@ -203,6 +206,12 @@ export const ITEMS = {
   // Fase 7: la miel sale de los panales silvestres (tile `*`, se recolecta con c); con agua fermenta en hidromiel (barril).
   miel:               { ...R('tarro de miel', 'tarros de miel', '%', '#fc4', 1), cat: 'comida', food: 10 },
   barril:             { name: 'barril', plural: 'barriles', cat: 'mueble', glyph: '0', color: '#a73', place: '}', cost: '2 po', lb: 30 },
+  // Día y noche, fase 3 (decisión del usuario: el metal da el radio y el combustible la duración). Antorcha del Manual del Jugador
+  // (1 pc, luz a 20 pies = 4 casillas; dura 4 horas de juego, no se recarga). Las lámparas no son de D&D: cobre radio 5 y hierro 7
+  // (como la linterna de capucha), 8 horas de combustible.
+  antorcha:           { name: 'antorcha', plural: 'antorchas', cat: 'luz', glyph: '¡', color: '#fa4', light: 4, cap: 240, cost: '1 pc', lb: 1 },
+  lampara_cobre:      { name: 'lámpara de cobre', plural: 'lámparas de cobre', cat: 'luz', glyph: 'ö', color: '#d84', light: 5, cap: 480, refuel: true, cost: '1 po', lb: 2 },
+  lampara_hierro:     { name: 'lámpara de hierro', plural: 'lámparas de hierro', cat: 'luz', glyph: 'ö', color: '#99a', light: 7, cap: 480, refuel: true, cost: '7 po', lb: 2 },
   remedio_de_hierbas: { name: 'remedio de hierbas', plural: 'remedios de hierbas', cat: 'remedio', glyph: '!', color: '#8d8', stack: 1, cost: '—', lb: 0.5, cure: true },
   nasa:               { name: 'nasa', plural: 'nasas', cat: 'herramienta', glyph: '0', color: '#c96', trap: 'N', cost: '1 po', lb: 5 },
   cana_de_pescar:     { name: 'caña de pescar', cat: 'herramienta', glyph: '/', color: '#c96', tool: 'cana', cast: 6, cost: '1 po', lb: 4 },
@@ -362,7 +371,9 @@ export function coinsFor(pc) {
 // "2 po 3 pp 5 pc" (0 → "0 pc").
 export const money = (pc) => [[Math.floor(pc / 100), 'po'], [Math.floor(pc / 10) % 10, 'pp'], [pc % 10, 'pc']]
   .filter(([n]) => n).map(([n, u]) => `${n} ${u}`).join(' ') || '0 pc';
-const SLOT = { arma: 'weapon', armadura: 'armor', escudo: 'shield' };
+const SLOT = { arma: 'weapon', armadura: 'armor', escudo: 'shield', luz: 'light' };
+// Combustible de las lámparas (día y noche, fase 3): minutos de juego que da cada unidad. El carbón dura el doble que la madera.
+export const FUELS = { carbon: 240, tronco: 120 };
 export const slotOf = (base) => SLOT[ITEMS[base]?.cat];
 // La mejor herramienta de tipo `tool` que lleva (equipada o no; la de mayor toolBonus), del catálogo, o null.
 export function bestTool(items, tool) {
@@ -377,7 +388,7 @@ export const hasTool = (items, tool) => !!bestTool(items, tool);
 
 // Objetos equipados de un inventario [{id, base, equipped, qty}] → {weapon, armor, shield} (datos del catálogo o null).
 export function equipped(items) {
-  const eq = { weapon: null, armor: null, shield: null };
+  const eq = { weapon: null, armor: null, shield: null, light: null };
   for (const it of items) if (it.equipped) eq[slotOf(it.base)] = ITEMS[it.base];
   return eq;
 }
@@ -396,8 +407,9 @@ export function toggleEquip(items, id) {
   for (const o of items) {
     if (!o.equipped) continue;
     if (slotOf(o.base) === slot) o.equipped = false;
-    if (slot === 'shield' && twoHanded(o)) o.equipped = false;
-    if (twoHanded(it) && slotOf(o.base) === 'shield') o.equipped = false;
+    if ((slot === 'shield' || slot === 'light') && twoHanded(o)) o.equipped = false;
+    if (twoHanded(it) && ['shield', 'light'].includes(slotOf(o.base))) o.equipped = false;
+    if ((slot === 'shield' && slotOf(o.base) === 'light') || (slot === 'light' && slotOf(o.base) === 'shield')) o.equipped = false; // la luz va en la mano del escudo
   }
   it.equipped = true;
   return true;

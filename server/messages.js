@@ -383,6 +383,16 @@ const FORMAT = {
     ? { kind: 'hit', text: `Pagas ${money(e.pc)} y ${e.aName} reza sobre ti: la ${e.name} se va. Lo que perdiste de tus características lo recuperas descansando.` }
     : { kind: 'info', text: `${cap(e.aName)} reza sobre ${e.bName} y lo cura.` }),
   drink: (e) => ({ kind: 'info', text: `Bebes ${e.what === 'fuente' ? 'de la' : 'del'} ${e.what} hasta saciarte.` }),
+  // Día y noche, fase 3.
+  lightOn: (e) => ({ kind: 'info', text: `Enciendes la ${e.name} con el pedernal.` }),
+  lightOff: (e) => ({ kind: 'info', text: `Apagas la ${e.name}.` }),
+  // Fase 4: luces colocadas.
+  hang: (e) => ({ kind: 'info', text: `${e.wall ? 'Cuelgas' : 'Pones'} la ${e.name} ${e.wall ? 'del muro' : 'en el suelo'}${e.lit ? ': sigue encendida' : ' (enciéndela con un pedernal: mirar → Enter)'}.` }),
+  lampTake: (e) => ({ kind: 'info', text: `Descuelgas la ${e.name}.` }),
+  lampTaken: (e) => ({ kind: 'warn', text: `${e.who} se llevó tu ${e.name} (${e.at[0]}, ${e.at[1]}).` }),
+  lampOut: (e) => ({ kind: 'warn', text: e.torch ? `Tu antorcha colocada en (${e.at[0]}, ${e.at[1]}) se consumió.` : `Tu ${e.name} de (${e.at[0]}, ${e.at[1]}) se quedó sin combustible.` }),
+  lightOut: (e) => ({ kind: 'warn', text: e.torch ? `Tu ${e.name} se consume y se apaga.` : `Tu ${e.name} se queda sin combustible y se apaga: cárgala con carbón o madera.` }),
+  fuel: (e) => ({ kind: 'info', text: `Cargas la ${e.name} con ${e.fuel}: le quedan ${Math.floor(e.min / 60)} h${e.min % 60 ? ` ${e.min % 60} min` : ''} de luz.` }),
   fill: (e) => ({ kind: 'info', text: `Llenas ${e.n === 1 ? 'un recipiente' : `${e.n} recipientes`} en ${e.what === 'fuente' ? 'la' : 'el'} ${e.what}${e.n < e.of ? ` (no puedes con más peso: ${e.of - e.n} sin llenar)` : ''}.` }),
   // Barriles (supervivencia y agricultura, fase 7): echar, sacar y preparar (Cervecería).
   pour: (e) => ({ kind: 'info', text: `Echas ${e.n} trago${e.n === 1 ? '' : 's'} de ${e.liquid} al barril: tiene ${e.total} de ${e.cap}.` }),

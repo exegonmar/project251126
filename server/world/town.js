@@ -9,6 +9,7 @@
 //   # muro de piedra   w muro de madera   . empedrado   , suelo de madera   _ suelo de piedra   + puerta   ! reja
 //   & hogar   E mesa   h silla   R cama   Y horno   Z fragua   T mesa de carpintero   W banco de sierra
 //   Q banco de cantero   U tina de curtido   B carbonera   É altar (templo: los fantasmas vuelven a la vida a su lado)
+//   F fogata (la del buhonero)   L muro de piedra con farol   o farol (día y noche, fase 4: el alumbrado; no gastan combustible)
 //   ( puerta de hierro (la de cada celda)   j delante de la puerta de una celda (ahí el guardia deja al preso; la puerta
 //   de esa celda es la casilla de arriba)   y cofre de depósito (armas y herramientas de los presos, se devuelven al salir)
 //   @ aparición   G puesto de un guardia (en la calle del portón)   k celda   x cofre del garito (lo vende el alguacil, 9)   1-5 y 9 puestos de vendedores   6 el bardo (junto al hogar)   7 el sacerdote (junto al altar)   n los barriles del tabernero (cerveza, hidromiel)   a-e el cofre de cada vendedor
@@ -23,47 +24,47 @@ const PLAN = [
   '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
   '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
   '~~gggggggggggggggggggggggggggggggggggggggggggggggggggg~~',
-  '~~g##################################################g~~',
+  '~~g######L#######L#######L#######L#######L#######L###g~~',
   '~~g#................................................#g~~',
   '~~g#................................................#g~~',
   '~~g#..############...wwwwwwwwwwwww...#############..#g~~',
   '~~g#..#Y__Y__Z__Z#...wT,,T,,W,,W,w...#Q__Q___U__U#..#g~~',
   '~~g#..#__________#...w,,,,,,,,,,,w...#___________#..#g~~',
   '~~g#..#__________#...w,,,,,,,,,,,w...#___________#..#g~~',
-  '~~g#..#Z________Z#...wT,,,,,,,,,Tw...#B_________B#..#g~~',
+  '~~gL..#Z________Z#...wT,,,,,,,,,Tw...#B_________B#..Lg~~',
   '~~g#..#__________#...w,,,,,,,,,,,w...#___________#..#g~~',
   '~~g#..#____b2____#...w,,,,c3,,,,,w...#____d4_____#..#g~~',
   '~~g#..#__________#...w,,,,,,,,,,,w...#___________#..#g~~',
-  '~~g#..#####+######...wwwwww+wwwwww...######+######..#g~~',
+  '~~g#..####L+######...wwwwww+wwwwww...#####L+######..#g~~',
   '~~g#................................................#g~~',
   '~~g#................................................#g~~',
   '~~g#..tggfffgggtgggfffggg......gggfffgggtgggfffggt..#g~~',
-  '~~g#..ggggggggggggggE5Egg......gg#############gggg..#g~~',
+  '~~g#..ggggggggggggggF5gggo....ogg#############gggg..#g~~',
   '~~g#..gggggggggggggggeggg......gg#____7É_____#gggg..#g~~',
   '~~g#..ggg-ggggg-ggggg-ggg......gg#__hh___hh__#-ggg..#g~~',
   '~~g#......................{{{{...#__hh___hh__#......#g~~',
-  '~~g#......................{{{{...#__hh___hh__#......#g~~',
+  '~~gL......................{{{{...#__hh___hh__#......Lg~~',
   '~~g#......................{{{{...#___________#......#g~~',
-  '~~g#..ggg-ggggg-ggggg-ggg......gg######+######-ggg..#g~~',
+  '~~g#..ggg-ggggg-ggggg-ggg......gg#####L+######-ggg..#g~~',
   '~~g#..ggggggggggggggggggg......ggggggggggggggggggg..#g~~',
   '~~g#..ggggggggggggggggggg......ggggggggggggggggggg..#g~~',
-  '~~g#..tggfffgggtgggfffggg......gggfffgggtgggfffggt..#g~~',
+  '~~g#..tggfffgggtgggfffgggo....ogggfffgggtgggfffggt..#g~~',
   '~~g#................................................#g~~',
   '~~g#................................................#g~~',
-  '~~g#..################............#######+########..#g~~',
-  '~~g#..#kkk#kkk#______#............#,,,,,,,,,,,,,,#..#g~~',
-  '~~g#..#kkk#kkk#______#............#,mEm,,mEm,,,,,#..#g~~',
-  '~~g#..#kkk#kkk#______#............+,,,,,,,,,,,,,,#..#g~~',
+  '~~g#..################............######L+########..#g~~',
+  '~~g#..#kkk#kkk#______#.o........o.#,,,,,,,,,,,,,,#..#g~~',
+  '~~g#..#kkk#kkk#______#............L,mEm,,mEm,,,,,#..#g~~',
+  '~~g#..#kkk#kkk#______L............+,,,,,,,,,,,,,,#..#g~~',
   '~~g#..#!(!#!(!#______+............#,mEm,,mEm,,,6&#..#g~~',
-  '~~g#..#_j___j________#..G..@....G.#,,,,,,,,,,,,,,#..#g~~',
+  '~~gL..#_j___j________#..G..@....G.#,,,,,,,,,,,,,,#..Lg~~',
   '~~g#..#_________E9E__#............#EEE1a,nn,,,,,,#..#g~~',
   '~~g#..#__________x___#............#wwwww+wwwwwwww#..#g~~',
   '~~g#..#R_R_R________y#............#r,r,r,r,r,r,r,#..#g~~',
   '~~g#..#______________#............#,,,,,,,,,,,,,,#..#g~~',
-  '~~g#..################............################..#g~~',
+  '~~g#..################.o........o.################..#g~~',
   '~~g#................................................#g~~',
   '~~g#................................................#g~~',
-  '~~g#######################....#######################g~~',
+  '~~g######L#######L#######L....L#######L#######L######g~~',
   '~~gggggggggggggggggggggggg....gggggggggggggggggggggggg~~',
   '~~~~~~~~~~~~~~~~~~~~~~~~~~====~~~~~~~~~~~~~~~~~~~~~~~~~~',
   '~~~~~~~~~~~~~~~~~~~~~~~~~~====~~~~~~~~~~~~~~~~~~~~~~~~~~',
@@ -72,6 +73,8 @@ const LEGEND = {
   '~': '~', '=': '=', g: 'g', f: 'f', t: 't', '{': '{', '-': '-',
   '(': '(', '#': 'M', w: 'V', '.': ':', ',': 'P', _: 'S', '+': 'D', '!': '!', '&': '&',
   E: 'E', h: 'h', R: 'R', Y: 'Y', Z: 'Z', T: 'T', W: 'W', Q: 'Q', U: 'U', B: 'B', É: '|',
+  F: 'F', // día y noche, fase 4: la fogata del buhonero (arde siempre: no está en `fires`, y repairTown la repone)
+  L: '?', o: '/', // día y noche, fase 4: muro de piedra con farol (muralla y junto a las puertas) y farol de la calle
 };
 // Marca → [tile, nombre del punto].
 const MARKS = {

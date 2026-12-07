@@ -39,6 +39,9 @@ export const SKILLS = {
   esconderse:      { name: 'Esconderse', ab: 'des', armor: true, group: 'Sigilo' },
   robar:           { name: 'Juego de manos', ab: 'des', armor: true, group: 'Criminalidad' }, // clave estable: robar (skillXp)
   buscar:          { name: 'Buscar', ab: 'int', group: 'Percepción' },     // inspeccionar casillas (tecla e): carnada y ocultos
+  // Día y noche, fase 2 (pedido del usuario): Avistar y Escuchar de 3.5 en una sola. Ver y oír al que se esconde, notar al
+  // ladrón y ver más lejos a oscuras (rules/light.js). Se entrena al tirar para detectar a alguien (sigilo, robo).
+  percepcion:      { name: 'Percepción', ab: 'sab', group: 'Percepción' },
   // Oficios: se usan trabajando el mundo (tecla c) con la herramienta del tile (`work` en world/tiles.js).
   lenador:         { name: 'Leñador', ab: 'fue', group: 'Oficios' },
   minero:          { name: 'Minero', ab: 'fue', group: 'Oficios' },

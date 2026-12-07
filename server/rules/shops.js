@@ -38,7 +38,7 @@ export const SHOPS = {
   herrero:   ['martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'azada'],
   carpintero: ['serrucho', 'cana_de_pescar', 'lanza', 'arco_rustico', 'flechas_madera', 'balde'], // fase 7: el balde
   curtidor:  ['acolchada', 'cuero', 'odre', 'lazo_de_fibra'],
-  buhonero:  ['cuchillo_de_cazador', 'nasa', 'jabalina', 'semillas_de_trigo', 'semillas_de_cebada', 'semillas_de_nabo'], // agricultura: las semillas comunes
+  buhonero:  ['cuchillo_de_cazador', 'nasa', 'jabalina', 'semillas_de_trigo', 'semillas_de_cebada', 'semillas_de_nabo', 'antorcha', 'pedernal'], // agricultura: las semillas comunes; día y noche, fase 4: antorchas y pedernal
   alguacil:  [], // ciudad, fase 4: vende lo confiscado en el garito (su cofre); no se le repone ni compra
 };
 // Cuántos de `base` repone por día (la munición, de a pilas: 2 pilas).
@@ -80,6 +80,7 @@ export const MAKES = {
   carpintero: ['tablas', 'tablas_roble', 'mango', 'cana', 'arco_rustico', 'flechas_madera', 'nasa', 'balde'],
   curtidor: ['cuero_curtido', 'correas', 'armadura_cuero', 'odre', 'lazo_de_fibra', 'acolchada'],
   tabernero: ['asar', 'asar_pescado', 'asar_huevo', 'pan', 'cocer_arroz'], // supervivencia, fase 5: con la harina y el arroz que le venden
+  buhonero: ['antorcha', 'pedernal'], // día y noche, fase 4: las hace él (Supervivencia, sin estación) con troncos y piedras
 };
 export const START_UNITS = 7; // material inicial: para fabricar 7 de cada artículo a la venta (≈ una venta por día, una semana)
 // Derivados: MAKER[vendedor][objeto] = receta; PRODUCER[objeto] = quién lo fabrica; NEEDS[vendedor] = materiales de sus recetas.

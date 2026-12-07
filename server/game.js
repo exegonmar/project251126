@@ -8,7 +8,7 @@ import {
 import {
   movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove,
   isOccupied, updateVision, raiseAbility, toggleLock,
-  perceives, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
+  perceives, darkness, lightOf, heldLight, resetLight, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
   startWork, startRepair, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
   conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
@@ -26,10 +26,11 @@ import { townTile, townSpots, TOWN_W, TOWN_H } from './world/town.js';
 import { hermitTile, HERMIT_W, HERMIT_H } from './world/hermitage.js';
 import { SHOPS, dailyOf, salePrice, buyPrice, tragoSale, tragoBuy, buys, PURSE_PC, salary, MAKER, PRODUCER, TARGETS, STARTING, NEEDS, HUNT_WANT, HUNT_SELL } from './rules/shops.js';
 import { maxHp, stage } from './rules/structures.js';
-import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE, LIQUIDS, BARREL_CAP, TRAGO_LB, filled } from './rules/items.js';
+import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE, LIQUIDS, BARREL_CAP, TRAGO_LB, filled, FUELS } from './rules/items.js';
 import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks, hasFeat } from './rules/dnd.js';
 import { petLimit, hdOf, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
-import { DAY_MS, WEEK_MS } from './rules/time.js';
+import { DAY_MS, WEEK_MS, HOUR_MS } from './rules/time.js';
+import { MAX_LIGHT, HANG_WALLS, canHold } from './rules/light.js';
 import { limits, fatigueState, FATIGUE } from './rules/load.js';
 import { ARCHETYPES, SKILLS, START_PURSE } from './rules/progression.js';
 import { VEHICLES } from './rules/vehicles.js';
@@ -54,14 +55,14 @@ const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 // Ir y hacer (handler goto): acciones que se pueden pedir a distancia (el personaje va y al llegar se pasan a su handler)
 // y hasta dónde. Una acción nueva sobre una casilla o entidad = su `t` aquí y su fila en TILE_ACTIONS (public/ui/actions.js).
-const GOTO_THEN = new Set(['grab', 'hitch', 'drive', 'pour', 'draw', 'brew', 'tavern', 'sow', 'water', 'reap', 'treat', 'cure', 'drink', 'fill', 'tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray']);
+const GOTO_THEN = new Set(['hang', 'lamp', 'grab', 'hitch', 'drive', 'pour', 'draw', 'brew', 'tavern', 'sow', 'water', 'reap', 'treat', 'cure', 'drink', 'fill', 'tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray']);
 const GOTO_MAX = FOV_RADIUS * 2;
 const CHASE = new Set(['attack', 'fire']); // acciones que se repiten persiguiendo (goto con chase)
 // Lo que corta el viaje si el jugador lo hace a mano mientras va (dar órdenes a una mascota no).
 const STOPS_TRAVEL = new Set(['move', ...[...GOTO_THEN].filter((t) => t !== 'order')]);
 
 const world = createWorld({
-  occupancy: new Map(), vision: new Map(), explored: new Map(), lassos: new Map(), piles: new Map(), builds: new Map(), integrity: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
+  occupancy: new Map(), vision: new Map(), explored: new Map(), lassos: new Map(), piles: new Map(), builds: new Map(), integrity: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), clockShift: 0, nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
 });
 const sockets = new Map(); // eid -> ws
 const byUser = new Map();  // id de cuenta -> eid (una conexión por cuenta)
@@ -118,6 +119,7 @@ function entView(eid) {
   if (hasComponent(world, eid, Hidden)) v.hidden = true; // solo lo reciben quienes lo perciben
   if (hasComponent(world, eid, Running)) v.running = true;
   if (hasComponent(world, eid, Resting)) v.resting = true;
+  if (hasComponent(world, eid, Actor) && lightOf(world, eid)) v.light = lightOf(world, eid); // día y noche: lleva luz (radio)
   if (hasComponent(world, eid, Actor) && fatigueState(Actor.stats[eid])) v.tired = fatigueState(Actor.stats[eid]); // 1 fatigado, 2 exhausto
   if (hasComponent(world, eid, Working)) v.work = [Working.x[eid], Working.y[eid]]; // el cliente hace parpadear ese tile
   if (world.npcJobs?.get(eid)?.until) v.work = world.npcJobs.get(eid).at;
@@ -371,7 +373,7 @@ function syncChunks(eid, force = false) {
       const k = `${x},${y}`;
       if (v.sent.has(k)) continue;
       v.sent.add(k);
-      list.push({ cx: x, cy: y, data: Buffer.from(getChunk(x, y)).toString('latin1'), dmg: damageIn(x, y), crops: cropsIn(x, y, Date.now()), barrels: barrelsIn(x, y) });
+      list.push({ cx: x, cy: y, data: Buffer.from(getChunk(x, y)).toString('latin1'), dmg: damageIn(x, y), crops: cropsIn(x, y, Date.now()), barrels: barrelsIn(x, y), lights: lightsIn(x, y) });
     }
   }
   if (list.length) send(sockets.get(eid), { t: 'chunks', list });
@@ -393,6 +395,7 @@ function changeTile(x, y, id) {
   setTile(x, y, id);
   if (id !== FIELD && crops.has(`${x},${y}`)) saveCrop(x, y, null, Date.now()); // agricultura: sin surco no hay cultivo
   if (id !== BARREL && id !== BREWING && barrels.has(`${x},${y}`)) saveBarrel(x, y, null); // fase 7: el barril desmontado se derrama
+  if (lights.has(`${x},${y}`) && !canHold(id, TILES[id])) dropLight(x, y); // día y noche, fase 4: sin muro o sin suelo, la luz cae
   const k = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`;
   for (const [eid, v] of views) {
     if (v.sent.has(k)) send(sockets.get(eid), { t: 'tile', x, y, id });
@@ -503,6 +506,8 @@ function witnesses(ev) {
 
 // Destello en la casilla de `b` (animación del cliente: golpe, fallo, caída, muerte). null = sin destello.
 const FLASH = {
+  lightOn: () => 'found', // día y noche, fase 3: enciendes la luz
+  lightOut: () => 'miss', // día y noche, fase 3: se te apagó la luz
   cartGrab: () => 'found', // vehículos: el que agarras (ev.at)
   haulFail: () => 'miss', // fase 4: la mascota no se deja llevar
   hitch: () => 'found', // fase 2: el animal enganchado
@@ -814,6 +819,7 @@ export function joinPlayer(ws, user, char) {
       tab: recipeTab(r), dc: r.dc, item: r.item ?? null, vehicle: r.vehicle ? VEHICLES[r.vehicle].name : null, verb: r.verb ?? 'fabricar', // menús de construir/fabricar (fase 4)
     })),
     tabs: TABS,
+    clock: { now: Date.now(), shift: world.clockShift }, // día y noche, fase 1: el cliente calcula la hora con public/clock.js
     ents: [entView(eid)],
   });
   sendSelf(eid);
@@ -968,18 +974,20 @@ function consume(eid, needs) {
 
 // Da `qty` de un objeto nuevo `base` al jugador: al inventario si cabe (letras y peso), si no a sus pies.
 function giveOrDrop(eid, base, qty) {
-  if (ITEMS[base].holds && qty > 1) { // supervivencia, fase 7: los odres y baldes llenos no se apilan (cada uno lleva sus tragos)
+  if ((ITEMS[base].holds || ITEMS[base].cat === 'luz') && qty > 1) { // supervivencia, fase 7: los odres y baldes llenos no se apilan (cada uno lleva sus tragos); día y noche: las luces (su combustible)
     for (let k = 0; k < qty; k++) giveOrDrop(eid, base, 1);
     return;
   }
   const mine = ITEMS[base].stack && !ITEMS[base].rotMin && Inventory.items[eid].some((i) => i.base === base);
   if ((mine || Inventory.items[eid].length < INVENTORY_MAX) && fits(eid, ITEMS[base].lb * qty)) {
-    addToInventory(eid, [{ id: db.createItem(Player.charId[eid], base, { qty }), base, qty }]);
-    return;
+    const id = db.createItem(Player.charId[eid], base, { qty });
+    addToInventory(eid, [{ id, base, qty }]);
+    return id;
   }
-  const [x, y] = here(eid);
-  addToPile(world, x, y, [{ id: db.createItem(null, base, { x, y, qty }), base, qty }]);
+  const [x, y] = here(eid), id = db.createItem(null, base, { x, y, qty });
+  addToPile(world, x, y, [{ id, base, qty }]);
   log(eid, 'warn', `No te cabe: ${itemName(base, qty)} queda a tus pies.`);
+  return id; // el id del objeto (si qty es 1 o se apila; día y noche, fase 4: le pone el combustible a la luz descolgada)
 }
 
 // Gasta materiales para fabricar (industria, fase 4): del inventario y, si no alcanza, de los montones y cofres cercanos
@@ -1297,7 +1305,7 @@ const fills = (world.fills = new Map());
 function noteFill(r) {
   if (r.fill !== null && r.fill !== undefined) fills.set(r.id, r.fill);
 }
-const withFill = (i) => (ITEMS[i.base]?.holds ? { ...i, fill: fillOf(world, i) } : i); // para el cliente
+const withFill = (i) => (ITEMS[i.base]?.holds ? { ...i, fill: fillOf(world, i) } : ITEMS[i.base]?.cat === 'luz' ? { ...i, fill: fillOf(world, i), lit: litItems.has(i.id) } : i); // para el cliente (luces: minutos de combustible y si está encendida)
 function setFill(it, n) {
   fills.set(it.id, n);
   db.setFill(it.id, n);
@@ -1317,6 +1325,87 @@ function sip(eid, it, n = 1) {
   }
   world.dirtySelf.add(eid);
 }
+// Día y noche, fase 3: la luz que empuña cada jugador gasta combustible (world.fills: minutos de juego) cada LIGHT_MS
+// (10 s = 2 minutos de juego), de día también. Agotada: la antorcha se consume y la lámpara queda vacía (se carga: `fuel`).
+const LIGHT_MS = HOUR_MS / 30, LIGHT_MIN = 2;
+const litItems = (world.litItems = new Set()); // ids de las luces encendidas (empuñar no enciende: handler `light`)
+let lightAt = 0;
+function lightTick(now) {
+  if (now < lightAt) return;
+  lightAt = now + LIGHT_MS;
+  const events = [];
+  for (const eid of query(world, [Player])) {
+    const it = heldLight(world, eid);
+    if (!it || !litItems.has(it.id) || fillOf(world, it) <= 0) continue;
+    const left = Math.max(0, fillOf(world, it) - LIGHT_MIN);
+    world.dirtySelf.add(eid);
+    if (left > 0) { setFill(it, left); continue; }
+    const torch = !ITEMS[it.base].refuel;
+    litItems.delete(it.id);
+    if (torch) {
+      const inv = Inventory.items[eid];
+      inv.splice(inv.indexOf(it), 1);
+      db.deleteItem(it.id);
+      fills.delete(it.id);
+    } else setFill(it, 0);
+    world.dirty.add(eid); // deja de alumbrar (entView.light)
+    events.push({ type: 'lightOut', a: eid, name: ITEMS[it.base].name, torch, private: true });
+  }
+  for (const [k, l] of lights) { // fase 4: las colocadas que se quedaron sin combustible (la antorcha se consume)
+    if (!l.until || l.until > now) continue;
+    const [x, y] = k.split(',').map(Number), torch = !ITEMS[l.kind].refuel, o = charEid(l.owner);
+    saveLight(x, y, torch ? null : { ...l, until: null, left: 0 });
+    if (o !== undefined) events.push({ type: 'lampOut', a: o, name: ITEMS[l.kind].name, torch, at: [x, y], private: true });
+  }
+  handleEvents(events);
+}
+
+// Día y noche, fase 4: luces colocadas (capa como los barriles: no gasta ids de tile). "x,y" → {kind, left, until, owner}:
+// kind = id del objeto (antorcha, lámpara); encendida, until = cuándo se apaga (ms; el combustible se cuenta desde ahí, sin
+// escribir en la DB cada tick); apagada, left = minutos de juego que le quedan. owner = personaje que la colocó (avisos).
+// world.lights es el mismo Map: litAt (systems.js) la cuenta como fuente de luz. Todo se enciende con pedernal y se apaga.
+const lights = (world.lights = new Map());
+const GAME_MIN = HOUR_MS / 60; // un minuto de juego en ms
+const lampLeft = (l, now = Date.now()) => (l.until ? Math.max(0, Math.ceil((l.until - now) / GAME_MIN)) : l.left);
+const lampView = (x, y, l) => [x, y, l.kind, l.until ? 1 : 0, lampLeft(l)];
+function saveLight(x, y, l) {
+  const k = `${x},${y}`;
+  if (l) {
+    lights.set(k, l);
+    db.setLight(x, y, l);
+  } else {
+    lights.delete(k);
+    db.deleteLight(x, y);
+  }
+  const ck = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`, v = l ? lampView(x, y, l) : null;
+  for (const [eid, vw] of views) if (vw.sent.has(ck)) send(sockets.get(eid), { t: 'lamp', x, y, v });
+  for (const e of query(world, [Net, Position])) { // cambió la luz: a quién se ve cerca de ella (syncVisibility)
+    if (Math.max(Math.abs(Position.x[e] - x), Math.abs(Position.y[e] - y)) <= MAX_LIGHT * 2) world.dirty.add(e);
+  }
+}
+function lightsIn(cx, cy) {
+  const out = [];
+  for (const [k, l] of lights) {
+    const [x, y] = k.split(',').map(Number);
+    if (Math.floor(x / CHUNK) === cx && Math.floor(y / CHUNK) === cy) out.push(lampView(x, y, l));
+  }
+  return out;
+}
+// Se quedó sin muro o sin suelo: cae como objeto, con el combustible que le quedaba (apagada).
+function dropLight(x, y) {
+  const l = lights.get(`${x},${y}`), at = isWalkable(x, y) ? { x, y } : freeTileNear(world, x, y, 4) ?? { x, y };
+  saveLight(x, y, null);
+  const id = db.createItem(null, l.kind, at);
+  setFill({ id }, lampLeft(l));
+  addToPile(world, at.x, at.y, [{ id, base: l.kind, qty: 1 }]);
+}
+// La luz colocada en la casilla vecina {dx, dy} (o la propia).
+function lightNear(eid, msg) {
+  const x = Position.x[eid] + Math.sign(Number(msg.dx) || 0), y = Position.y[eid] + Math.sign(Number(msg.dy) || 0);
+  const l = lights.get(`${x},${y}`);
+  return l ? { x, y, l } : (log(eid, 'warn', 'Ahí no hay ninguna luz colocada.'), null);
+}
+
 // Gasta n tragos de `liquid` de los odres y baldes de eid (ya se comprobó que alcanzan: tragosIn).
 function spendLiquid(eid, liquid, n) {
   for (const it of vessels(eid, (i) => ITEMS[i.base].holds === liquid)) {
@@ -2443,6 +2532,20 @@ function commandCtx(eid) {
     world, eid, role: Player.role[eid], arena: ARENA,
     reply: (kind, t) => log(eid, kind, t),
     tell: (to, kind, t) => log(to, kind, t),
+    // Día y noche, fase 3 (comando /combustible): fija los minutos de combustible de la luz que empuña eid. Devuelve su nombre o null.
+    setLightFuel: (who, min) => {
+      const it = heldLight(world, who);
+      if (!it) return null;
+      setFill(it, Math.min(ITEMS[it.base].cap, min));
+      world.dirty.add(who);
+      world.dirtySelf.add(who);
+      return ITEMS[it.base].name;
+    },
+    // Día y noche, fase 1 (comando /hora): mueve el reloj de todo el mundo y avisa a todos los clientes.
+    setClock: (shift) => {
+      world.clockShift = shift;
+      broadcast({ t: 'clock', now: Date.now(), shift });
+    },
     // Agricultura (supervivencia y agricultura, fase 3; comando /crecer): los cultivos a ≤ r casillas de (x, y) crecen `days`
     // días de juego regados (0 = solo se riegan) y quedan regados por un día. Devuelve cuántos.
     // Cervecería (fases 5 y 7; comando /fermentar): los barriles que fermentan a ≤ r casillas terminan en unos segundos. Devuelve cuántos.
@@ -2752,6 +2855,8 @@ const HANDLERS = {
     db.saveEquipped(items);
     const it = items.find((i) => i.id === msg.id);
     log(eid, 'info', `${it.equipped ? 'Te equipas' : 'Te quitas'}: ${ITEMS[it.base].name}.`);
+    if (ITEMS[it.base].cat === 'luz' && litItems.delete(it.id)) world.dirty.add(eid); // día y noche, fase 3: guardarla la apaga
+    for (const o of items) if (!o.equipped && litItems.delete(o.id)) world.dirty.add(eid); // la que se quitó al empuñar otra cosa
     Actor.nextAttack[eid] = Math.max(Actor.nextAttack[eid], Date.now() + ROUND_MS); // cambiar equipo gasta el asalto
     world.dirtySelf.add(eid);
   },
@@ -2811,6 +2916,117 @@ const HANDLERS = {
     const locked = toggleLock(world, eid, msg.skill);
     log(eid, 'info', `${SKILLS[msg.skill].name}: ${locked ? 'bloqueada (no perderá rangos)' : 'desbloqueada'}.`);
     db.saveStats(Player.charId[eid], Actor.stats[eid]);
+  },
+
+  // Día y noche, fase 3: cargar una lámpara (desde su ficha) con una unidad de carbón (4 h de juego) o, si no hay, de madera
+  // (2 h), hasta su capacidad. Cansa y gasta el asalto.
+  fuel(eid, msg) {
+    if (!canHandle(eid) || !Number.isInteger(msg.id)) return;
+    const it = Inventory.items[eid].find((i) => i.id === msg.id);
+    if (!it || !ITEMS[it.base].refuel) return;
+    const cap = ITEMS[it.base].cap, now = Date.now();
+    if (fillOf(world, it) >= cap) return log(eid, 'warn', `La ${ITEMS[it.base].name} ya está llena.`);
+    if (now < Actor.nextAttack[eid]) return;
+    const fuel = Object.keys(FUELS).find((f) => Inventory.items[eid].some((i) => matches(i.base, f)));
+    if (!fuel) return log(eid, 'warn', 'No llevas carbón ni madera para cargarla.');
+    consume(eid, { [fuel]: 1 });
+    setFill(it, Math.min(cap, fillOf(world, it) + FUELS[fuel]));
+    Actor.nextAttack[eid] = now + ROUND_MS;
+    const events = [{ type: 'fuel', a: eid, name: ITEMS[it.base].name, fuel: fuel === 'carbon' ? 'carbón' : 'madera', min: fillOf(world, it), private: true }];
+    tire(world, eid, FATIGUE.fuel, events);
+    handleEvents(events);
+    world.dirty.add(eid);
+    world.dirtySelf.add(eid);
+  },
+
+  // Día y noche, fase 3: encender (con pedernal: se usa, no se gasta) o apagar la luz empuñada (desde su ficha). Encender
+  // gasta el asalto y cansa un poco; apagar no.
+  light(eid, msg) {
+    if (!canHandle(eid) || !Number.isInteger(msg.id)) return;
+    const it = Inventory.items[eid].find((i) => i.id === msg.id);
+    if (!it || ITEMS[it.base].cat !== 'luz') return;
+    const name = ITEMS[it.base].name, now = Date.now();
+    if (litItems.delete(it.id)) {
+      handleEvents([{ type: 'lightOff', a: eid, name, private: true }]);
+    } else {
+      if (!it.equipped) return log(eid, 'warn', `Primero empuña la ${name} (en la mano del escudo).`);
+      if (fillOf(world, it) <= 0) return log(eid, 'warn', `La ${name} no tiene combustible${ITEMS[it.base].refuel ? ': cárgala con carbón o madera' : ''}.`);
+      if (!Inventory.items[eid].some((i) => matches(i.base, 'pedernal'))) return log(eid, 'warn', 'Necesitas un pedernal para encenderla.');
+      if (now < Actor.nextAttack[eid]) return;
+      Actor.nextAttack[eid] = now + ROUND_MS;
+      litItems.add(it.id);
+      const events = [{ type: 'lightOn', a: eid, name, private: true }];
+      tire(world, eid, FATIGUE.kindle, events);
+      handleEvents(events);
+    }
+    world.dirty.add(eid);
+    world.dirtySelf.add(eid);
+  },
+
+  // Día y noche, fase 4: colocar la antorcha o lámpara {id} en la casilla vecina {dx, dy} (colgada de un muro de piedra, de
+  // madera o una columna) o en el suelo (también el propio). Si estaba encendida, sigue ardiendo. En la ciudad no.
+  hang(eid, msg) {
+    if (!canHandle(eid) || !Number.isInteger(msg.id)) return;
+    const inv = Inventory.items[eid], it = inv.find((i) => i.id === msg.id);
+    if (!it || ITEMS[it.base].cat !== 'luz') return;
+    const x = Position.x[eid] + Math.sign(Number(msg.dx) || 0), y = Position.y[eid] + Math.sign(Number(msg.dy) || 0), id = tileAt(x, y);
+    if (inTown(x, y)) return log(eid, 'warn', 'Eso es de la ciudad: sus calles ya tienen faroles.');
+    if (!canHold(id, TILES[id])) return log(eid, 'warn', 'Ahí no se puede: cuélgala de un muro o ponla en el suelo.');
+    if (lights.has(`${x},${y}`)) return log(eid, 'warn', 'Ahí ya hay una luz.');
+    if (!spendRound(eid)) return;
+    const left = fillOf(world, it), lit = litItems.delete(it.id) && left > 0;
+    inv.splice(inv.indexOf(it), 1);
+    db.deleteItem(it.id);
+    fills.delete(it.id);
+    saveLight(x, y, { kind: it.base, left: lit ? 0 : left, until: lit ? Date.now() + left * GAME_MIN : null, owner: Player.charId[eid] });
+    const events = [{ type: 'hang', a: eid, name: ITEMS[it.base].name, wall: HANG_WALLS.has(id), lit, private: true }];
+    tire(world, eid, FATIGUE.hang, events);
+    handleEvents(events);
+    world.dirty.add(eid); // si era la que empuñaba, deja de alumbrar en su mano
+    world.dirtySelf.add(eid);
+  },
+  // Día y noche, fase 4: la luz colocada en {dx, dy}. act 'light' la enciende (pedernal) o la apaga; 'fuel' carga la lámpara
+  // (carbón 4 h, madera 2 h); 'take' la descuelga (a tu inventario, con lo que le queda; apagada). El trabajo es libre:
+  // cualquiera puede; si no es tuya, a su dueño le llega el aviso.
+  lamp(eid, msg) {
+    if (!canHandle(eid) || !['light', 'fuel', 'take'].includes(msg.act)) return;
+    const at = lightNear(eid, msg);
+    if (!at) return;
+    const { x, y, l } = at, name = ITEMS[l.kind].name, now = Date.now(), left = lampLeft(l, now), events = [];
+    if (msg.act === 'light' && l.until) {
+      saveLight(x, y, { ...l, until: null, left });
+      events.push({ type: 'lightOff', a: eid, name, private: true });
+    } else if (msg.act === 'light') {
+      if (left <= 0) return log(eid, 'warn', `La ${name} no tiene combustible${ITEMS[l.kind].refuel ? ': cárgala con carbón o madera' : ''}.`);
+      if (!Inventory.items[eid].some((i) => matches(i.base, 'pedernal'))) return log(eid, 'warn', 'Necesitas un pedernal para encenderla.');
+      if (!spendRound(eid)) return;
+      saveLight(x, y, { ...l, left: 0, until: now + left * GAME_MIN });
+      events.push({ type: 'lightOn', a: eid, name, private: true });
+      tire(world, eid, FATIGUE.kindle, events);
+    } else if (msg.act === 'fuel') {
+      const cap = ITEMS[l.kind].cap;
+      if (!ITEMS[l.kind].refuel) return log(eid, 'warn', `La ${name} no se recarga: cuando se acaba, se consume.`);
+      if (left >= cap) return log(eid, 'warn', `La ${name} ya está llena.`);
+      const fuel = Object.keys(FUELS).find((f) => Inventory.items[eid].some((i) => matches(i.base, f)));
+      if (!fuel) return log(eid, 'warn', 'No llevas carbón ni madera para cargarla.');
+      if (!spendRound(eid)) return;
+      consume(eid, { [fuel]: 1 });
+      const n = Math.min(cap, left + FUELS[fuel]);
+      saveLight(x, y, l.until ? { ...l, until: now + n * GAME_MIN } : { ...l, left: n });
+      events.push({ type: 'fuel', a: eid, name, fuel: fuel === 'carbon' ? 'carbón' : 'madera', min: n, private: true });
+      tire(world, eid, FATIGUE.fuel, events);
+    } else {
+      if (!spendRound(eid)) return;
+      saveLight(x, y, null);
+      const id = giveOrDrop(eid, l.kind, 1);
+      setFill({ id }, left);
+      events.push({ type: 'lampTake', a: eid, name, private: true });
+      const o = charEid(l.owner);
+      if (o !== undefined && o !== eid) events.push({ type: 'lampTaken', a: o, name, who: Look.name[eid], at: [x, y], private: true });
+      tire(world, eid, FATIGUE.hang, events);
+    }
+    handleEvents(events);
+    world.dirtySelf.add(eid);
   },
 
   // Ciudad, fase 4: pedir auxilio a la guardia (tecla a, /auxilio): si alguien te robó o te atacó hace poco y estás en la
@@ -3622,6 +3838,14 @@ function notePile(eid) {
 
 function tick() {
   const now = Date.now();
+  // Día y noche, fase 2: la luz se recalcula en cada tick (las luces se mueven); al cambiar la fase (anochece, amanece)
+  // se reenvían todas las entidades: cambia quién se ve y quién lleva antorcha (los guardias).
+  resetLight(world);
+  const dark = darkness(world, now);
+  if (dark !== world.lastDark) {
+    if (world.lastDark !== undefined) for (const e of query(world, [Net, Position])) world.dirty.add(e);
+    world.lastDark = dark;
+  }
   for (const c of faunaSystem(world, now, (cx, cy) => ecology.area(cx, cy, now))) despawn(c); // fauna por bioma: aparece y desaparece cerca de los jugadores
   const herdEvents = herdSystem(world, now); // arrear (mascotas, fase 2): antes de que piensen
   const aiEvents = [...herdEvents, ...aiSystem(world, now)];
@@ -3632,6 +3856,7 @@ function tick() {
     ...workSystem(world, now), ...fishingSystem(world, now, (cx, cy) => ecology.area(cx, cy, now)), ...farmSystem(world, now), ...lassoSystem(world, now));
   events.push(...regenSystem(world, now), ...fatigueSystem(world, now), ...conditionSystem(world, now), ...toxinSystem(world, now), ...needsSystem(world, now), ...weatherSystem(world, now));
   burnOut(now);
+  lightTick(now); // día y noche, fase 3: combustible de las luces empuñadas
   rot(now);
   regrowth(now);
   cropTick(now);
@@ -3698,6 +3923,11 @@ export function startLoop() {
   for (const r of db.loadBarrels()) { // fase 7: lo que tiene cada barril (si ya no hay barril, se borra)
     if (tileAt(r.x, r.y) !== BARREL && tileAt(r.x, r.y) !== BREWING) db.deleteBarrel(r.x, r.y);
     else barrels.set(`${r.x},${r.y}`, { liquid: r.liquid, n: r.n, brew: r.brew, until: r.until });
+  }
+  for (const r of db.loadLights()) { // día y noche, fase 4: las luces colocadas (si ya no hay muro ni suelo, se borra)
+    const id = tileAt(r.x, r.y);
+    if (!ITEMS[r.kind] || inTown(r.x, r.y) || !canHold(id, TILES[id])) db.deleteLight(r.x, r.y);
+    else lights.set(`${r.x},${r.y}`, { kind: r.kind, left: r.fuel, until: r.until, owner: r.owner });
   }
   for (const r of db.loadCrops()) { // agricultura: lo sembrado (si el surco ya no está o el cultivo no existe, se borra)
     if (tileAt(r.x, r.y) !== FIELD || !CROPS[r.kind]) db.deleteCrop(r.x, r.y);

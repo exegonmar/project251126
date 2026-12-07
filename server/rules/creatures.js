@@ -639,3 +639,15 @@ Object.assign(CREATURES, {
     cr: 6, alignment: 'neutral bueno',
   },
 });
+
+// Día y noche, fase 2: visión del Manual de Monstruos 3.5 (rules/light.js). 'penumbra' = visión en la penumbra (casi todos
+// los animales, también los adaptados: el gato del conejo, las aves del cuervo); un número = visión en la oscuridad en
+// casillas (60 pies = 12). Sin entrada: visión normal (personas, la víbora, peces y critters).
+const SIGHT = {
+  perro: 'penumbra', lobo: 'penumbra', rata: 'penumbra', kobold: 12, conejo: 'penumbra', ciervo: 'penumbra',
+  jabali: 'penumbra', oso: 'penumbra', oso_polar: 'penumbra', bisonte: 'penumbra', caballo: 'penumbra', leon: 'penumbra',
+  hiena: 'penumbra', camello: 'penumbra', cocodrilo: 'penumbra', halcon: 'penumbra', buho: 'penumbra', cuervo: 'penumbra',
+  aguila: 'penumbra', gorrion: 'penumbra', paloma: 'penumbra', perdiz: 'penumbra', gallina: 'penumbra', pato: 'penumbra',
+  nandu: 'penumbra',
+};
+for (const [k, v] of Object.entries(SIGHT)) CREATURES[k].sight = v;

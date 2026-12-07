@@ -3,13 +3,15 @@
 import { menu, letterFor } from './menu.js';
 import { esc } from './keys.js';
 
-const GROUPS = { moneda: 'Monedas', arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', herramienta: 'Herramientas', mueble: 'Muebles', joya: 'Joyas', comida: 'Comida', remedio: 'Remedios', carnada: 'Carnada', material: 'Materiales', cadaver: 'Cadáveres', restos: 'Restos' };
-const ORDER = ['moneda', 'arma', 'armadura', 'escudo', 'municion', 'herramienta', 'mueble', 'joya', 'comida', 'remedio', 'carnada', 'material', 'cadaver', 'restos'];
+const GROUPS = { moneda: 'Monedas', arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', luz: 'Luces', herramienta: 'Herramientas', mueble: 'Muebles', joya: 'Joyas', comida: 'Comida', remedio: 'Remedios', carnada: 'Carnada', material: 'Materiales', cadaver: 'Cadáveres', restos: 'Restos' };
+const ORDER = ['moneda', 'arma', 'armadura', 'escudo', 'municion', 'luz', 'herramienta', 'mueble', 'joya', 'comida', 'remedio', 'carnada', 'material', 'cadaver', 'restos'];
 const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña', cuchillo: 'despiezar cadáveres y peces y cortar juncos', cana: 'pescar (p) con carnada',
   martillo: 'construir y desmontar lo construido (c)', serrucho: 'aserrar y tallar madera (recetas de carpintería)', cincel: 'labrar piedra (recetas de mampostería)',
   azada: 'arar un surco donde sembrar (B → Campo)' };
 const WORK_TOOLS = new Set(['hacha', 'pico', 'cuchillo', 'martillo']); // las que trabajan casillas con c
 
+// Combustible de una luz (día y noche, fase 3: minutos de juego) → "3 h 20 min".
+export const hours = (min) => (min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`);
 // Nombre con cantidad ("20 flechas").
 const named = (c, qty) => (qty > 1 ? `${qty} ${c.plural ?? c.name}` : c.name);
 
@@ -17,7 +19,7 @@ const named = (c, qty) => (qty > 1 ? `${qty} ${c.plural ?? c.name}` : c.name);
 export function rows(items, catalog) {
   const rank = (c) => (ORDER.includes(c) ? ORDER.indexOf(c) : ORDER.length);
   return items
-    .map((i) => ({ id: i.id, equipped: !!i.equipped, name: named(catalog[i.base], i.qty) + (catalog[i.base].holds ? ` (${i.fill ?? catalog[i.base].cap}/${catalog[i.base].cap})` : ''), cat: catalog[i.base].cat, base: i.base }))
+    .map((i) => ({ id: i.id, equipped: !!i.equipped, name: named(catalog[i.base], i.qty) + (catalog[i.base].holds ? ` (${i.fill ?? catalog[i.base].cap}/${catalog[i.base].cap})` : '') + (catalog[i.base].cat === 'luz' ? ` (${(i.fill ?? catalog[i.base].cap) > 0 ? hours(i.fill ?? catalog[i.base].cap) : 'vacía'}${i.lit ? ', encendida' : ''})` : ''), cat: catalog[i.base].cat, base: i.base }))
     .map((r) => ({ ...r, group: GROUPS[r.cat] ?? 'Otros' }))
     .sort((a, b) => rank(a.cat) - rank(b.cat) || a.name.localeCompare(b.name) || a.id - b.id);
 }
@@ -48,6 +50,8 @@ export function stats(it) {
   if (it.trap) return ['Trampa: tiéndela en el agua vecina (C, tender) y vuelve a revisarla con c: cuanto más tiempo, más atrapa', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.vessel) return [`Recipiente: le caben ${it.vessel} tragos (se beben 4 al día). Se llena de agua en un río, lago, arroyo o fuente (L, o mirar → Enter) o de un barril (mirar el barril → Enter); un solo líquido a la vez`, `Peso ${it.lb} lb vacío (cada trago, 2 lb más), coste ${it.cost}`];
   if (it.cat === 'herramienta') return [`Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`, ...(it.mw ? [`Acero, obra maestra: ${sg(it.toolBonus)} a las tiradas`] : []), ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.cat === 'luz') return [`Luz: alumbra ${it.light} casillas. Se empuña en la mano del escudo (W o w) y se enciende con un pedernal (e; no se gasta). Encendida gasta combustible, también de día: apágala (e) o guárdala`,
+    it.refuel ? `Combustible: ${hours(it.cap)} como mucho; se carga con carbón (4 h) o madera (2 h)` : `Arde ${hours(it.cap)} y se consume`, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'joya') return ['Joya: por ahora solo vale su coste (para comerciar)', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'mueble') return ['Mueble: colócalo en una casilla libre con C (colocar); se desmonta con martillo (c)', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'carnada') return ['Carnada para pescar (p): se encuentra inspeccionando (e) o atrapando bichos (chocando contra ellos). No se pudre', `Peso ${it.lb} lb, coste ${it.cost}`];
@@ -96,6 +100,15 @@ const ACTIONS = [
     run: (ctx, it) => void ctx.send({ t: 'equip', id: it.id }) },
   { key: 'W', label: (c, it) => (it.equipped ? 'quitarse' : 'ponerse'), when: (c) => c.cat === 'armadura' || c.cat === 'escudo',
     run: (ctx, it) => void ctx.send({ t: 'equip', id: it.id }) },
+  // Día y noche, fase 3: la luz se empuña en la mano del escudo (encendida) y las lámparas se cargan con carbón o madera.
+  { key: 'e', label: (c, it) => (it.lit ? 'apagar' : 'encender (con pedernal)'), when: (c, it) => c.cat === 'luz' && (it.lit || it.equipped),
+    run: (ctx, it) => void ctx.send({ t: 'light', id: it.id }) },
+  { key: 'w', label: (c, it) => (it.equipped ? 'guardarla (se apaga)' : 'empuñarla en la mano del escudo'), when: (c) => c.cat === 'luz',
+    run: (ctx, it) => void ctx.send({ t: 'equip', id: it.id }) },
+  { key: 'P', label: () => 'colocarla en un muro o en el suelo (pide la dirección; también mirar → Enter)', when: (c) => c.cat === 'luz',
+    run: (ctx, it) => ctx.hang(it.id) },
+  { key: 'L', label: () => 'cargar con carbón (4 h) o madera (2 h)', when: (c, it) => !!c.refuel && (it.fill ?? c.cap) < c.cap,
+    run: (ctx, it) => void ctx.send({ t: 'fuel', id: it.id }) },
   { key: 'c', label: () => 'despiezar (lo dejas a tus pies; hace falta un cuchillo)', when: (c) => c.cat === 'cadaver',
     run: (ctx, it) => (ctx.send({ t: 'butcher', id: it.id }), 'close') },
   { key: 'e', label: (c) => `${c.holds ? 'beber un trago' : c.drink ? 'beber' : 'comer'} (${[c.food ? `−${c.food} hambre` : '', c.water ? `−${c.water} sed` : ''].filter(Boolean).join(', ')})`, when: (c) => c.cat === 'comida',

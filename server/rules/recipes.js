@@ -192,6 +192,9 @@ Object.assign(RECIPES, {
   arco_rustico:      { ...SURV, name: 'Arco rústico', dc: 12, needs: { tronco: 1, fibra: 2 }, lose: { fibra: 1 }, item: 'arco_rustico', ms: 15000 },
   flechas_madera_s:  { ...SURV, name: 'Flechas de madera (rústicas)', dc: 8, needs: { tronco: 1, pluma: 1 }, item: 'flechas_madera', qty: 5, ms: 8000 },
   flechas_piedra:    { ...SURV, name: 'Flechas de piedra', dc: 10, needs: { tronco: 1, pedernal: 1, pluma: 1 }, item: 'flechas_piedra', qty: 5, ms: 10000 },
+  antorcha:          { ...SURV, name: 'Antorchas', dc: 5, needs: { tronco: 1 }, item: 'antorcha', qty: 2, ms: 6000 }, // día y noche, fase 3: solo madera
+  lampara_cobre:     { ...SMITH, name: 'Lámpara de cobre', dc: 10, needs: { barra_cobre: 1 }, item: 'lampara_cobre', ms: 15000 },
+  lampara_hierro:    { ...SMITH, name: 'Lámpara de hierro', dc: 13, rank: 3, needs: { barra_hierro: 1 }, item: 'lampara_hierro', ms: 20000 },
   piedras_de_honda:  { ...SURV, name: 'Piedras de honda', dc: 5, needs: { piedra: 1 }, item: 'piedras_de_honda', qty: 10, ms: 4000, verb: 'buscar' },
   flechas_madera:    { ...CARP, name: 'Flechas de madera', dc: 8, needs: { tabla: 1, pluma: 2 }, item: 'flechas_madera', qty: 10, ms: 8000 },
   virotes_madera:    { ...CARP, name: 'Virotes de madera', dc: 8, needs: { tabla: 1 }, item: 'virotes_madera', qty: 10, ms: 8000 },
@@ -235,7 +238,7 @@ for (const r of Object.values({ ...RECIPES })) {
 export const CRAFT_R = 6;
 // Pestaña de cada receta según lo que se obtiene (como CDDA). Fabricar: por categoría del objeto; construir: por el tile.
 const CRAFT_TABS = { herramienta: 'Herramientas', arma: 'Armas', municion: 'Munición', armadura: 'Armaduras', escudo: 'Armaduras',
-  comida: 'Comida', remedio: 'Comida', material: 'Materiales', carnada: 'Materiales', mueble: 'Muebles', joya: 'Joyas', moneda: 'Monedas' };
+  comida: 'Comida', remedio: 'Comida', material: 'Materiales', carnada: 'Materiales', mueble: 'Muebles', joya: 'Joyas', moneda: 'Monedas', luz: 'Herramientas' };
 const BUILD_TABS = { '}': 'Fuego y estaciones', '>': 'Fuego y estaciones', F: 'Fuego y estaciones', B: 'Fuego y estaciones', U: 'Fuego y estaciones', W: 'Fuego y estaciones', T: 'Fuego y estaciones',
   Q: 'Fuego y estaciones', Y: 'Fuego y estaciones', Z: 'Fuego y estaciones', h: 'Muebles', E: 'Muebles', R: 'Muebles', X: 'Muebles',
   V: 'Muros y suelos', P: 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', '!': 'Muros y suelos',
