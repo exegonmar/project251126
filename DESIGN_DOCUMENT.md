@@ -61,6 +61,7 @@ El mundo está compuesto por diferentes **biomas y ecosistemas**, cada uno con c
 Se busca incorporar sistemas como:
 
 - clima (hecho: hoja de ruta de supervivencia y agricultura —lluvia y nieve por región, frío y calor—);
+- día y noche (hecho: hoja de ruta de día y noche —reloj, noche que oculta a quien no está iluminado, habilidad Percepción, sigilo y robo a oscuras, antorchas y lámparas en la mano o colocadas, faroles en la ciudad—);
 - fauna;
 - flora;
 - cadenas tróficas;
