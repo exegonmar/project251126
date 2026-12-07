@@ -1,5 +1,5 @@
 // Mirar (tecla x, estilo CDDA): lista lateral de lo que se ve (criaturas, jugadores y montones, el más cercano
-// primero) y un cursor libre que describe la casilla en la barra de estado. Solo cliente: usa lo que ya llegó
+// primero) y un cursor libre que describe la casilla arriba de esa lista. Solo cliente: usa lo que ya llegó
 // (tiles del catálogo, entidades con su `mood`, estados y objetos de los montones). Como el apuntado, marca la casilla
 // (marks()) en lugar de tapar el mapa; `side` pide que el panel de la lista vaya a la derecha.
 //
@@ -118,7 +118,9 @@ export function lookView(ctx) {
         const line = `${glyph} ${esc(entText(p, ctx.catalog()))} — ${dist(me, p)} m ${towards(me, p)}`;
         return `<div class="${here ? 'look-sel' : ''}">${p.id === sel ? '>' : ' '} ${line}</div>`;
       });
-      return `<div class="menu-title">A la vista</div>${rows.join('') || '<div class="menu-empty">Nada a la vista.</div>'}`;
+      // Arriba, lo que hay en la casilla del cursor (antes iba en la barra de abajo).
+      const here = `<div class="look-here">Mirar (${cur.x},${cur.y}): ${esc(describe(cur.x, cur.y))}</div>`;
+      return `${here}<div class="menu-title">A la vista</div>${rows.join('') || '<div class="menu-empty">Nada a la vista.</div>'}`;
     },
   };
 }

@@ -110,6 +110,8 @@ export function findBiome(x, y, code) {
 // ¿(x, y) es de la ciudad de arranque? (protegida: isMine en systems.js, reparación diaria en game.js)
 // Lo de la ciudad y las ermitas no es de nadie (isMine, craftCheck, oficios y fauna de systems.js).
 export const inTown = (x, y) => inTownRect(world.town, x, y) || world.hermits.some((h) => inHermitRect(h, x, y));
+// Nombre del lugar protegido en (x, y), o null (panel del personaje: zona donde está).
+export const zoneAt = (x, y) => (inTownRect(world.town, x, y) ? 'ciudad' : world.hermits.some((h) => inHermitRect(h, x, y)) ? 'ermita' : null);
 
 export const isWalkable = (x, y) => inBounds(x, y) && WALK[tileCode(x, y)] === 1;
 export const isOpaque = (x, y) => !inBounds(x, y) || OPAQUE[tileCode(x, y)] === 1; // fuera del mundo tapa

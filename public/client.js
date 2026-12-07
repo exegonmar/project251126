@@ -442,44 +442,65 @@ function render() {
   }
   $('map').innerHTML = html;
 
+  // Panel del personaje (#me, arriba de la columna derecha): nombre y título, vida, zona y dos filas de estados:
+  // «Haciendo» (lo que haces o el modo en que estás: sigilo, combate, correr, trabajar, ir, montar, la tecla que espera
+  // dirección como robar…) y «Estado» (cuerpo, ánimo y ambiente: hambre, fatiga, enfermo, ebrio, clima, carga…).
   const s = self?.sheet;
-  const hp = s ? `<span class="${hpColor(s.hp, s.hpMax)}">PG ${s.hp}/${s.hpMax}</span>  Nv ${s.level}  ` : '';
-  const stealth = self?.hidden ? (self.seenBy ? `<span class="log-warn">[OCULTO · te ven ${self.seenBy}]</span> ` : '<span class="sneak-on">[OCULTO]</span> ')
-    : self?.sneak ? '<span class="sneak-on">[SIGILO]</span> ' : '';
+  const tag = (cls, text) => `<span class="${cls}">[${text}]</span>`; // un estado del panel
+  const acts = [], conds = [];
+  // Haciendo
+  if (overlay?.ask) acts.push(tag('log-warn', esc(overlay.ask))); // una tecla que espera dirección o confirmación (robar, trabajar, salir…)
+  if (self?.hidden) acts.push(self.seenBy ? tag('log-warn', `OCULTO · te ven ${self.seenBy}`) : tag('sneak-on', 'OCULTO'));
+  else if (self?.sneak) acts.push(tag('sneak-on', 'SIGILO'));
+  if (self?.combat) acts.push(tag('combat-on', 'COMBATE'));
   const left = self ? Math.max(0, self.breath.max - self.breath.used) : 0;
-  const winded = Math.ceil((windedEnd - Date.now()) / 1000);
-  const run = self?.running ? `<span class="run-on">[CORRIENDO · aliento ${left}/${self.breath.max}${left ? '' : ', tirando Con'}]</span> `
-    : winded > 0 ? `<span class="log-warn">[SIN ALIENTO ${winded} s]</span> ` : '';
-  const going = self?.chase ? `<span class="combat-on">[PERSIGUIENDO · ${esc(self.chase)}]</span> ` : self?.exploring ? '<span class="work-on">[EXPLORANDO]</span> ' : self?.goal ? `<span class="work-on">[YENDO · ${Math.max(Math.abs(self.goal[0] - me.x), Math.abs(self.goal[1] - me.y))} m]</span> ` : '';
-  const working = work ? `<span class="work-on">[${gerund(work.verb)} ${Math.max(0, Math.ceil((work.end - Date.now()) / 1000))} s]</span> ` : '';
-  const fishing = !self?.fishing ? '' : self.fishing.lured ? '<span class="log-warn">[PESCANDO · ¡ALGO SE ACERCA!]</span> '
-    : `<span class="work-on">[PESCANDO · ${esc(catalog[self.fishing.bait]?.name ?? '')}]</span> `;
+  if (self?.running) acts.push(tag('run-on', `CORRIENDO · aliento ${left}/${self.breath.max}${left ? '' : ', tirando Con'}`));
+  if (self?.chase) acts.push(tag('combat-on', `PERSIGUIENDO · ${esc(self.chase)}`));
+  else if (self?.exploring) acts.push(tag('work-on', 'EXPLORANDO'));
+  else if (self?.goal) acts.push(tag('work-on', `YENDO · ${Math.max(Math.abs(self.goal[0] - me.x), Math.abs(self.goal[1] - me.y))} m`));
+  if (work) acts.push(tag('work-on', `${gerund(work.verb)} ${Math.max(0, Math.ceil((work.end - Date.now()) / 1000))} s`));
+  if (self?.fishing) acts.push(self.fishing.lured ? tag('log-warn', 'PESCANDO · ¡ALGO SE ACERCA!') : tag('work-on', `PESCANDO · ${esc(catalog[self.fishing.bait]?.name ?? '')}`));
+  if (self?.herding) acts.push(tag('work-on', 'ARREANDO'));
+  if (self?.lassoing) acts.push(tag('work-on', `ENLAZADO · ${esc(self.lassoing)}`));
+  if (self?.mounted) acts.push(tag('run-on', `MONTADO · ${esc(self.mounted)}`));
+  if (self?.grabbing) acts.push(tag('work-on', `${self.grabbing.led ? 'LLEVANDO' : self.grabbing.wheels ? 'EMPUJANDO' : 'ARRASTRANDO'} · ${esc(self.grabbing.name)}${self.grabbing.led ? '' : ` ${self.grabbing.lb} lb`}`)); // vehículos (fase 4: arrastrar)
+  if (self?.driving) acts.push(tag('work-on', `CONDUCIENDO · ${esc(self.driving.name)}`)); // fase 3: en el pescante
   // Supervivencia, fase 1: hambre y sed (sheet.needs, 0–100): 50 con hambre/sed, 80 famélico/deshidratado.
   const nd = s && !s.ghost ? s.needs : null;
-  const need = (v, a, b) => (v >= 80 ? `<span class="log-death">[${b} ${v}]</span> ` : v >= 50 ? `<span class="log-warn">[${a} ${v}]</span> ` : '');
-  const needs = nd ? need(nd.hunger, 'HAMBRE', 'FAMÉLICO') + need(nd.thirst, 'SED', 'DESHIDRATADO') : '';
-  const resting = !self?.resting ? '' : nd && (nd.hunger >= 50 || nd.thirst >= 50)
-    ? `<span class="log-warn">[DESCANSANDO · ${nd.hunger >= 50 ? 'CON HAMBRE' : 'CON SED'}: NO CURAS]</span> ` : '<span class="rest-on">[CAMPAMENTO]</span> ';
+  if (self?.resting) acts.push(nd && (nd.hunger >= 50 || nd.thirst >= 50)
+    ? tag('log-warn', `DESCANSANDO · ${nd.hunger >= 50 ? 'CON HAMBRE' : 'CON SED'}: NO CURAS`) : tag('rest-on', 'CAMPAMENTO'));
+  // Estado
+  if (s?.ghost) conds.push(tag('log-death', 'FANTASMA'));
+  else if (self?.down) conds.push(tag('log-death', 'EN EL SUELO'));
+  if (self?.air !== null && self?.air !== undefined) conds.push(tag('log-death', `BAJO EL AGUA aire ${self.air}`));
+  else if (self?.swim) conds.push(tag('sneak-on', 'NADANDO'));
+  if (self?.tree) conds.push(tag('work-on', 'TREPADO'));
+  if (self?.jailed) conds.push(tag('log-death', `PRESO ${Math.ceil(self.jailed / 1000)} s`));
+  if (self?.wanted) conds.push(tag('log-death', `BUSCADO · ${esc(self.wanted.crime === 'agresion' ? 'agresión' : self.wanted.crime)}${self.wanted.death ? ' · PENA DE MUERTE' : ''}`));
+  if (self?.prone) conds.push(tag('log-warn', 'DERRIBADO'));
+  if (self?.grappled) conds.push(tag('log-death', 'AGARRADO'));
+  if (self?.net) conds.push(tag('log-warn', 'ENREDADO · muévete para soltarte'));
+  if (self?.lassoed) conds.push(tag('log-warn', 'TE ENLAZARON'));
+  if (s?.poisoned) conds.push(tag('st-sick', 'ENVENENADO'));
+  if (s?.sick) conds.push(tag('st-sick', 'ENFERMO'));
+  const need = (v, a, b) => (v >= 80 ? conds.push(tag('log-death', `${b} ${v}`)) : v >= 50 && conds.push(tag('log-warn', `${a} ${v}`)));
+  if (nd) { need(nd.hunger, 'HAMBRE', 'FAMÉLICO'); need(nd.thirst, 'SED', 'DESHIDRATADO'); }
   const fat = s?.fatigue, load = s?.load;
-  const tired = fat?.state ? `<span class="${fat.state === 2 ? 'log-death' : 'log-warn'}">[${fat.state === 2 ? 'EXHAUSTO' : 'FATIGADO'} ${fat.value}]</span> ` : '';
-  const carry = load?.tier ? `<span class="${load.tier >= 2 ? 'log-warn' : 'work-on'}">[CARGA ${load.name.toUpperCase()} ${Math.round(load.lb)}/${load.heavy} lb]</span> ` : '';
-  const cond = (self?.air !== null && self?.air !== undefined ? `<span class="log-death">[BAJO EL AGUA aire ${self.air}]</span> ` : self?.swim ? '<span class="sneak-on">[NADANDO]</span> ' : '')
-    + (self?.tree ? '<span class="work-on">[TREPADO]</span> ' : '')
-    + (self?.jailed ? `<span class="log-death">[PRESO ${Math.ceil(self.jailed / 1000)} s]</span> ` : '')
-    + (self?.wanted ? `<span class="log-death">[BUSCADO · ${esc(self.wanted.crime === 'agresion' ? 'agresión' : self.wanted.crime)}${self.wanted.death ? ' · PENA DE MUERTE' : ''}]</span> ` : '')
-    + (self?.prone ? '<span class="log-warn">[DERRIBADO]</span> ' : '') + (self?.grappled ? '<span class="log-death">[AGARRADO]</span> ' : '')
-    + (self?.net ? '<span class="log-warn">[ENREDADO · muévete para soltarte]</span> ' : '')
-    + (s?.poisoned ? '<span class="st-sick">[ENVENENADO]</span> ' : '') + (s?.sick ? '<span class="st-sick">[ENFERMO]</span> ' : '');
-  const herding = (self?.herding ? '<span class="work-on">[ARREANDO]</span> ' : '')
-    + (self?.lassoing ? `<span class="work-on">[ENLAZADO · ${esc(self.lassoing)}]</span> ` : '') + (self?.lassoed ? '<span class="log-warn">[TE ENLAZARON]</span> ' : '') + (self?.mounted ? `<span class="run-on">[MONTADO · ${esc(self.mounted)}]</span> ` : '')
-    + (self?.grabbing ? `<span class="work-on">[${self.grabbing.led ? 'LLEVANDO' : self.grabbing.wheels ? 'EMPUJANDO' : 'ARRASTRANDO'} · ${esc(self.grabbing.name)}${self.grabbing.led ? '' : ` ${self.grabbing.lb} lb`}]</span> ` : '') // vehículos (fase 4: arrastrar)
-    + (self?.driving ? `<span class="work-on">[CONDUCIENDO · ${esc(self.driving.name)}]</span> ` : ''); // fase 3: en el pescante
-  const drunk = s?.drunk ? `<span class="st-drunk">[${s.drunk >= 2 ? 'MAREADO' : 'EBRIO'}]</span> ` : ''; // cerveza (fase 5)
-  const weather = self?.weather === 'lluvia' ? '<span class="sky-rain">[LLUEVE]</span> ' : self?.weather === 'nieve' ? '<span class="sky-snow">[NIEVA]</span> ' : ''; // clima, fase 4
-  const flags = cond + going + working + fishing + herding + resting + needs + drunk + weather + tired + carry + run + stealth + (self?.combat ? '<span class="combat-on">[COMBATE]</span> ' : '')
-    + (s?.ghost ? '<span class="log-death">[FANTASMA]</span> ' : self?.down ? '<span class="log-death">[EN EL SUELO]</span> ' : '');
-  $('status').innerHTML = `${esc(me.name)}  ${hp}${flags} (${me.x},${me.y})   `
-    + esc(overlay?.hint?.() ?? 'mover: hjkl yubn / flechas / numpad (mantener) · las demás teclas, en la barra de la derecha');
+  if (fat?.state) conds.push(tag(fat.state === 2 ? 'log-death' : 'log-warn', `${fat.state === 2 ? 'EXHAUSTO' : 'FATIGADO'} ${fat.value}`));
+  const winded = Math.ceil((windedEnd - Date.now()) / 1000);
+  if (!self?.running && winded > 0) conds.push(tag('log-warn', `SIN ALIENTO ${winded} s`));
+  if (load?.tier) conds.push(tag(load.tier >= 2 ? 'log-warn' : 'work-on', `CARGA ${load.name.toUpperCase()} ${Math.round(load.lb)}/${load.heavy} lb`));
+  if (s?.drunk) conds.push(tag('st-drunk', s.drunk >= 2 ? 'MAREADO' : 'EBRIO')); // cerveza (fase 5)
+  if (self?.weather === 'lluvia') conds.push(tag('sky-rain', 'LLUEVE')); // clima, fase 4
+  else if (self?.weather === 'nieve') conds.push(tag('sky-snow', 'NIEVA'));
+  // Cada fila se parte entre estados si no entra; sin nada, no se dibuja.
+  const row = (label, list) => (list.length ? `<div class="me-flags"><span class="me-label">${label}</span> ${list.join(' ')}</div>` : '');
+  const pct = s ? Math.max(0, Math.min(100, Math.round((100 * s.hp) / s.hpMax))) : 0;
+  const place = self?.place ? self.place[0].toUpperCase() + self.place.slice(1) : '—';
+  $('me').innerHTML = `<div class="me-name">${esc(me.name)}${s?.title ? `, ${esc(s.title)}` : ''}${s ? ` · Nv ${s.level}` : ''}</div>`
+    + (s ? `<div>PG <span class="hpbar ${hpColor(s.hp, s.hpMax)}"><i style="width:${pct}%"></i></span> <span class="${hpColor(s.hp, s.hpMax)}">${s.hp}/${s.hpMax}</span></div>` : '')
+    + `<div class="me-place">${esc(place)} (${me.x},${me.y})</div>`
+    + row('Haciendo', acts) + row('Estado', conds);
   $('players').innerHTML = online
     .map((name) => `<li class="${name === me.name ? 'me' : ''}">@ ${esc(name)}</li>`).join('');
 
@@ -715,6 +736,7 @@ function directionPrompt(title, onDir, self = false) {
       onDir(d[0], d[1]);
       return overlay === view ? 'close' : undefined;
     },
+    ask: title, // el panel del personaje lo muestra en «Haciendo» mientras espera (p. ej. robar)
     marks: () => new Map(),
     hint: () => `${title} (hjkl yubn / flechas / numpad${self ? ' · . / 5: aquí' : ''} · Esc: cancelar)`,
     render: () => '',
@@ -881,7 +903,7 @@ const MAP_KEYS = {
 };
 
 // Salir del juego (Q): confirma con Q / Enter / s y vuelve a personajes (el servidor guarda al cerrarse la conexión). Como pedir
-// dirección: no tapa el mapa, la pregunta va en la barra de estado.
+// dirección: no tapa el mapa.
 function quitPrompt() {
   return {
     barKey: 'Q',
@@ -892,6 +914,7 @@ function quitPrompt() {
       location.href = '/personajes.html';
       return 'close';
     },
+    ask: '¿Salir del juego? Q / Enter / s: sí',
     marks: () => new Map(),
     hint: () => '¿Salir del juego? Tu personaje se guarda (y tus mascotas que te siguen se van contigo). Q / Enter / s: sí · cualquier otra tecla: no',
     render: () => '',

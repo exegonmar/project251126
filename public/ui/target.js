@@ -1,5 +1,5 @@
 // Apuntado estilo DCSS para disparar (f) o arrojar (F). No es un panel: en vez de tapar el mapa marca
-// casillas (marks()) y deja una línea de ayuda (hint()) en la barra de estado.
+// casillas (marks()).
 //
 // ctx: { me() → {x, y}, targets() → entidades a las que se puede apuntar (más cercana primero),
 //        isOpaque(x, y), last: {id} (objetivo recordado entre disparos) }

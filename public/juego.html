@@ -11,7 +11,6 @@
     <main>
       <pre id="map"></pre>
       <div id="overlay" hidden></div>
-      <div id="status"></div>
     </main>
     <aside>
       <p class="nav"><a href="personajes.html">Cambiar personaje</a> · <a href="/">Lobby</a></p>
@@ -21,10 +20,14 @@
       <h2>Conectados</h2>
       <ul id="players"></ul>
     </aside>
-    <!-- Barra de acciones (estilo Dwarf Fortress): teclas principales. Un menú con `col` ocupa su lugar (#col) mientras se usa:
+    <!-- Columna derecha: personaje (#me: nombre y título, vida, zona, estados) y la
+         barra de acciones (estilo Dwarf Fortress). Un menú con `col` ocupa el lugar de la barra (#col) mientras se usa:
          mismo ancho, así el mapa no cambia; Esc u otra tecla lo cierran y vuelve la barra. -->
-    <nav id="bar"></nav>
-    <div id="col" hidden></div>
+    <div id="right">
+      <div id="me"></div>
+      <nav id="bar"></nav>
+      <div id="col" hidden></div>
+    </div>
   </section>
 
   <script type="module" src="client.js"></script>

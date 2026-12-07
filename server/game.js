@@ -19,7 +19,7 @@ import {
 import { personFor, cleanName, dogFor } from './rules/names.js';
 import { tipFor, TALK_R } from './rules/dialogue.js';
 import { RUMOR, RUMOR_MAX, RUMOR_DAYS, SONGS, hint, pick } from './rules/rumors.js';
-import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, biomeAt, inTown, CHUNK, ARENA } from './world/map.js';
+import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, biomeAt, inTown, zoneAt, CHUNK, ARENA } from './world/map.js';
 import { BIOME_NAMES } from './world/generate.js';
 import { TILES } from './world/tiles.js';
 import { townTile, townSpots, TOWN_W, TOWN_H } from './world/town.js';
@@ -180,6 +180,7 @@ function sendSelf(eid) {
     jailed: hasComponent(world, eid, Jailed) ? Math.max(0, Jailed.until[eid] - Date.now()) : 0, // ms de cárcel que quedan
     swim: WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined, tree: inTree(world, eid),
     weather: s.sky ?? 'despejado', // clima, fase 4: lo que hace donde está (barra y lluvia o nieve en el mapa)
+    place: zoneSet(eid), // panel del personaje: ciudad, ermita o bioma
     air: hasComponent(world, eid, Underwater) ? Underwater.air[eid] : null, // asaltos de aire bajo el agua
     prone: hasComponent(world, eid, Prone), grappled: hasComponent(world, eid, Grappled), net: hasComponent(world, eid, Entangled),
     breath: { used: Actor.breath[eid], max: breathMax(world, eid) },
@@ -693,6 +694,11 @@ const NAME_RE = /^[a-zA-Z0-9_]{3,16}$/;
 export const needsCharacter = (char) => needsNew(char.stats);
 export const archetypeList = () => Object.entries(ARCHETYPES).map(([key, a]) => ({ key, name: a.name, text: a.text }));
 const placeName = (x, y) => (x == null ? null : BIOME_NAMES[biomeAt(x, y)] ?? null);
+// Panel del personaje: la zona (ciudad, ermita) o, fuera de ellas, el bioma. `zones` guarda la última enviada (eid → nombre)
+// para reenviar `self` solo al cambiar de zona (moverse no lo reenvía).
+const zoneName = (x, y) => zoneAt(x, y) ?? placeName(x, y);
+const zones = new Map();
+const zoneSet = (eid) => { const z = zoneName(Position.x[eid], Position.y[eid]); zones.set(eid, z); return z; };
 // ¿Está jugando ese personaje ahora?
 const onlineEid = (char) => {
   const eid = byUser.get(char.user_id);
@@ -852,6 +858,7 @@ export function leavePlayer(eid, ws, silent = false) {
   despawn(eid);
   sockets.delete(eid);
   views.delete(eid);
+  zones.delete(eid);
   byUser.delete(Player.userId[eid]);
   hintAt.delete(eid);
   since.delete(eid);
@@ -3652,6 +3659,7 @@ function tick() {
   for (const eid of movedPlayers) {
     syncChunks(eid);
     notePile(eid);
+    if (zoneName(Position.x[eid], Position.y[eid]) !== zones.get(eid)) world.dirtySelf.add(eid); // panel: cambió de zona o bioma
   }
   for (const eid of world.dirtySelf) if (sockets.has(eid)) sendSelf(eid);
   world.dirtySelf.clear();

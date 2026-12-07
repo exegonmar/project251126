@@ -19,7 +19,6 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: h
 #map, #probe { font: inherit; line-height: 1.2; white-space: pre; }
 #map { flex: 1; min-height: 0; margin: 0; overflow: hidden; }
 #probe { position: absolute; visibility: hidden; }
-#status { padding: 4px 8px; color: #888; border-top: 1px solid #333; }
 
 aside {
   width: 320px; border-left: 1px solid #333; padding: 8px;
@@ -120,9 +119,18 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
   white-space: pre; line-height: 1.3;
 }
 #overlay[hidden] { display: none; }
-/* Barra de acciones y columna de menús (estilo Dwarf Fortress): a la derecha del chat, sin tapar el mapa. */
-/* Mismo ancho para los dos: el menú reemplaza a la barra sin mover el mapa. */
-#bar, #col { width: 48ch; flex: none; border-left: 1px solid #333; font-size: 14px; overflow-y: auto; }
+/* Columna derecha (a la derecha del chat, sin tapar el mapa): personaje (#me) y la
+   barra de acciones o el menú en columna (estilo Dwarf Fortress), que se reemplazan en el mismo lugar sin mover el mapa. */
+#right { width: 48ch; flex: none; border-left: 1px solid #333; display: flex; flex-direction: column; min-height: 0; font-size: 14px; }
+#me { padding: 8px; border-bottom: 1px solid #333; line-height: 1.35; }
+#me .me-name { color: #ff0; }
+#me .me-place { color: #aaa; }
+#me .me-flags { margin-top: 4px; }
+#me .me-label { color: #777; } /* «Haciendo» / «Estado» */
+#me .me-flags > span { white-space: nowrap; } /* la fila de estados se parte entre estados, no dentro de uno */
+.hpbar { display: inline-block; width: 14ch; height: 0.8em; background: #333; vertical-align: middle; }
+.hpbar i { display: block; height: 100%; background: currentColor; }
+#bar, #col { flex: 1; min-height: 0; overflow-y: auto; }
 #bar { padding: 8px; white-space: pre; line-height: 1.35; }
 #bar[hidden] { display: none; }
 #bar h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercase; }
@@ -132,6 +140,7 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 #col { padding: 8px 12px; white-space: pre-wrap; line-height: 1.3; }
 #col[hidden] { display: none; }
 #overlay.side { left: auto; right: 16px; max-width: 40%; } /* mirar (x): lista a la derecha, el mapa sigue a la vista */
+#overlay.side .look-here { white-space: pre-wrap; color: #ddd; margin-bottom: 8px; } /* mirar: la casilla del cursor arriba de la lista */
 :is(#overlay, #col) .look-sel { background: #246; }
 :is(#overlay, #col) .menu-title { color: #ff0; margin-bottom: 6px; }
 :is(#overlay, #col) .menu-group { color: #88f; margin-top: 6px; }
