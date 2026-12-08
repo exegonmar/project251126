@@ -3,7 +3,7 @@
 // generan después por chunk, bajo demanda (ver chunk.js). Es función pura de (seed, opciones).
 import { hash2, fbm, valueNoise } from './noise.js';
 import { shortestPath, neighbors } from './path.js';
-import { TOWN_W, TOWN_H, townSpots } from './town.js';
+import { TOWN_W, TOWN_H, PIER, QUAY, townSpots, townSize, townAt, gateOf } from './town.js';
 import { HERMIT_W, HERMIT_H } from './hermitage.js';
 
 export const CHUNK = 64;  // lado de un chunk en tiles
@@ -23,6 +23,8 @@ const FEATURES = 6;  // cantidad aproximada de rasgos de ruido a lo ancho del mu
 const MAX_LAKES = 5;
 const HERMIT_GAP = 3000; // m entre ermitas y de cada una a la ciudad
 const HERMIT_RING = 2;   // zonas de tierra alrededor (el warp de chunk.js mueve los bordes hasta 16 m)
+const WARP = 32;         // amplitud del domain warp de los bordes entre biomas (m; biomeOf)
+const MAX_ROAD = 40;     // ciudad costera: casillas como mucho entre el puente de la puerta del mar y la orilla
 
 // Biomas macro: se guardan como el código del carácter.
 export const B = Object.fromEntries(Object.entries({
@@ -38,6 +40,17 @@ export const BIOME_NAMES = {
 };
 
 const isWater = (b) => b === B.OCEAN || b === B.LAKE;
+const TEMPERATE = new Set([B.FOREST, B.GRASS]); // ciudad costera: la zona templada
+
+// Bioma macro de (x, y) en tiles con domain warp coherente: bordes orgánicos sin cerrar los pasos. Lo usa chunk.js para
+// dibujar y placeTown para medir la costa (así coinciden). ctx = { seed, macro, mw, mh }.
+export function biomeOf({ seed, macro, mw, mh }, x, y) {
+  const wx = (fbm(x / 32, y / 32, seed + 9000, 2) - 0.5) * WARP;
+  const wy = (fbm(x / 32, y / 32, seed + 9100, 2) - 0.5) * WARP;
+  const mx = Math.min(mw - 1, Math.max(0, Math.floor((x + wx) / ZONE)));
+  const my = Math.min(mh - 1, Math.max(0, Math.floor((y + wy) / ZONE)));
+  return macro[my * mw + mx];
+}
 export const isPeak = (b) => b === B.MOUNTAIN || b === B.SNOWPEAK;
 const isLand = (b) => !isWater(b) && !isPeak(b); // caminable a escala macro (0 = tierra sin bioma aún)
 
@@ -126,8 +139,9 @@ export function generateWorld(seed, opts = {}) {
   carvePasses(bio, walk, mw, mh);
   const volcanoes = placeVolcanoes(bio, seed, mw, mh, p.volcanoes);
   const cell = findSpawnCell(bio, walk, flow, mw, mh);
-  const town = placeTown(bio, walk, flow, mw, mh, cell);
-  const spawn = town ? townSpots(town, 'aparicion')[0] : cell; // se aparece dentro del portón de la ciudad
+  const town = placeTown(bio, walk, flow, mw, mh, cell, seed);
+  // Se aparece en el embarcadero del puerto (llegan en barco) o, sin puerto, dentro del portón de la ciudad.
+  const spawn = town ? (townSpots(town, 'llegada')[0] ?? townSpots(town, 'aparicion')[0]) : cell;
   const hermits = placeHermits(bio, walk, flow, mw, mh, town, seed, Math.round(p.hermits * width * height / DEFAULTS.size ** 2));
 
   return {
@@ -367,12 +381,93 @@ function findSpawnCell(bio, walk, flow, mw, mh) {
   return spawn ?? { x: cx * ZONE, y: cy * ZONE };
 }
 
-// Ciudad de arranque (world/town.js): el bloque de zonas de tierra de la región principal, sin río y con un anillo de una
-// zona de tierra alrededor, más cercano a la celda de aparición. Devuelve {x, y} (esquina del plano, en metros) o null.
-function placeTown(bio, walk, flow, mw, mh, cell) {
+// Ciudad de arranque (world/town.js), ciudad costera: en la costa, con la puerta del mar (y su puerto) mirando al mar y el
+// portón principal a tierra. Candidatos: cada rotación y cada bloque de zonas del cuerpo con un anillo de una zona de tierra
+// alrededor (región principal, sin río); desde el puente de la puerta del mar se avanza casilla por casilla (biomeOf, como
+// chunk.js) hasta tocar el océano sin cruzar lago, montaña ni río, en ≤ MAX_ROAD casillas: el malecón (QUAY filas) queda
+// pegado a la orilla, el camino llena lo que sobra (al menos 1 fila) y la punta del embarcadero (con margen) cae en el océano. Gana el más cercano a una
+// desembocadura (río que llega al mar; los lagos de montaña desaguan por uno). Primero sobre bosque templado o pradera;
+// si no hay, en cualquier tierra; si tampoco, la ciudad de antes (la más cercana a `cell`, sin puerto).
+// Devuelve {x, y, rot, road} (esquina del rectángulo, en metros) o null.
+function placeTown(bio, walk, flow, mw, mh, cell, seed) {
   const { region, main } = labelRegions(walk, mw, mh);
-  const zw = Math.ceil(TOWN_W / ZONE), zh = Math.ceil(TOWN_H / ZONE);
   const ok = (i) => region[i] === main && !flow[i] && isLand(bio[i]);
+  const ctx = { seed, macro: bio, mw, mh }, W = mw * ZONE, H = mh * ZONE;
+  const zoneOf = (x, y) => Math.floor(y / ZONE) * mw + Math.floor(x / ZONE);
+  const inMap = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+  const mouths = [];
+  for (let i = 0; i < bio.length; i++) if (flow[i] && neighbors(i, mw, mh).some((j) => bio[j] === B.OCEAN)) mouths.push(xy(i, mw));
+
+  const fits = (zx, zy, zw, zh, temperate) => {
+    for (let y = zy - 1; y <= zy + zh; y++) {
+      for (let x = zx - 1; x <= zx + zw; x++) {
+        if (x < 0 || y < 0 || x >= mw || y >= mh || !ok(y * mw + x)) return false;
+        if (temperate && x >= zx && x < zx + zw && y >= zy && y < zy + zh && !TEMPERATE.has(bio[y * mw + x])) return false;
+      }
+    }
+    return true;
+  };
+  // Largo del camino desde el puente hasta la orilla (la primera fila con algún carril en el océano), o null.
+  const roadOf = (g) => {
+    for (let road = 0; road <= MAX_ROAD; road++) {
+      let sea = false;
+      for (let k = 0; k < 4; k++) {
+        const x = g.x + g.dx * road + g.px * k, y = g.y + g.dy * road + g.py * k;
+        if (!inMap(x, y)) return null;
+        const b = biomeOf(ctx, x, y);
+        if (b === B.OCEAN) sea = true;
+        else if (b === B.LAKE || isPeak(b) || flow[zoneOf(x, y)]) return null;
+      }
+      if (sea) return road >= 1 ? road : null;
+    }
+    return null;
+  };
+  // ¿El embarcadero (sus últimas 6 filas: la plataforma de la punta mide 12 de ancho, con un margen de 1) cae en el océano?
+  // `road` = filas de camino; después van el malecón y el embarcadero.
+  const deep = (g, road) => {
+    const end = road + QUAY + PIER;
+    for (let r = end - 6; r <= end; r++) {
+      for (let k = -5; k <= 8; k++) {
+        const x = g.x + g.dx * r + g.px * k, y = g.y + g.dy * r + g.py * k;
+        if (!inMap(x, y) || biomeOf(ctx, x, y) !== B.OCEAN) return false;
+      }
+    }
+    return true;
+  };
+
+  for (const temperate of [true, false]) {
+    let best = null, bestD = Infinity;
+    for (let rot = 0; rot < 4; rot++) {
+      const zw = Math.ceil((rot % 2 ? TOWN_H : TOWN_W) / ZONE), zh = Math.ceil((rot % 2 ? TOWN_W : TOWN_H) / ZONE);
+      for (let zy = 2; zy + zh + 2 <= mh; zy++) {
+        for (let zx = 2; zx + zw + 2 <= mw; zx++) {
+          const bx = zx * ZONE, by = zy * ZONE, g = gateOf(bx, by, rot);
+          let coast = false; // filtro barato: océano a ≤ 3 zonas del portón
+          for (let k = 1; k <= 3 && !coast; k++) {
+            const x = g.x + g.dx * k * ZONE, y = g.y + g.dy * k * ZONE;
+            coast = inMap(x, y) && bio[zoneOf(x, y)] === B.OCEAN;
+          }
+          if (!coast || !fits(zx, zy, zw, zh, temperate)) continue;
+          const cx = zx + zw / 2, cy = zy + zh / 2;
+          let d = mouths.length ? Infinity : 0;
+          for (const [mx, my] of mouths) d = Math.min(d, (mx - cx) ** 2 + (my - cy) ** 2);
+          if (d >= bestD) continue;
+          const shore = roadOf(g), road = shore === null ? null : Math.max(1, shore - QUAY);
+          if (road === null || !deep(g, road)) continue;
+          best = townAt(bx, by, rot, road);
+          bestD = d;
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return centerTown(ok, mw, mh, cell);
+}
+
+// La ciudad de antes (sin costa posible): el bloque de zonas de tierra con un anillo de una zona alrededor más cercano a la
+// celda de aparición, sin rotar ni puerto. Devuelve {x, y} o null.
+function centerTown(ok, mw, mh, cell) {
+  const zw = Math.ceil(TOWN_W / ZONE), zh = Math.ceil(TOWN_H / ZONE);
   const cx = Math.floor(cell.x / ZONE), cy = Math.floor(cell.y / ZONE);
   let best = null, bestD = Infinity;
   for (let zy = 2; zy + zh + 2 <= mh; zy++) {
@@ -404,7 +499,7 @@ function placeHermits(bio, walk, flow, mw, mh, town, seed, count) {
   }
   cand.sort((a, b) => a[2] - b[2]);
   const out = [], far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) >= HERMIT_GAP;
-  const center = town && { x: town.x + TOWN_W / 2, y: town.y + TOWN_H / 2 };
+  const ts = town && townSize(town), center = town && { x: town.x + ts.w / 2, y: town.y + ts.h / 2 };
   for (const [zx, zy] of cand) {
     if (out.length >= count) break;
     const h = { x: zx * ZONE + ((ZONE - HERMIT_W) >> 1), y: zy * ZONE + ((ZONE - HERMIT_H) >> 1) };

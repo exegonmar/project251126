@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { generateWorld, BIOME_NAMES, CHUNK, ZONE, REGION } from '../server/world/generate.js';
 import { generateChunk, indexFeatures, LOOK } from '../server/world/chunk.js';
 import { TILES } from '../server/world/tiles.js';
-import { TOWN_W, TOWN_H } from '../server/world/town.js';
+import { townSize } from '../server/world/town.js';
 import { loadWorld, loadChunk } from '../server/db.js';
 import { parseWorldArgs } from './args.js';
 import { riverMask } from './report.js';
@@ -44,7 +44,7 @@ const worldJson = JSON.stringify({
   tileset: TILES, biomes,
   macro: latin1(w.macro), rivers: latin1(rivers.map((r) => r + 48)), // '0' / '1'
   volcanoes: w.features.volcanoes,
-  town: w.features.town ? { ...w.features.town, w: TOWN_W, h: TOWN_H } : null, // ciudad de arranque (rectángulo en m)
+  town: w.features.town ? { ...w.features.town, ...townSize(w.features.town) } : null, // ciudad de arranque (rectángulo en m)
 });
 
 function json(res, status, body) {

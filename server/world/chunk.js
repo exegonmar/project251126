@@ -1,12 +1,11 @@
 // Tiles de un chunk (CHUNK×CHUNK, 1 tile = 1 m²) a partir del mapa macro y sus rasgos.
 // Función pura: el mismo mundo y el mismo (cx, cy) dan siempre los mismos bytes (código del id del tile: ASCII o CP437 ≥ 128).
 import { hash2, fbm } from './noise.js';
-import { B, CHUNK, ZONE, isPeak } from './generate.js';
-import { townTile, TOWN_W, TOWN_H } from './town.js';
+import { B, CHUNK, isPeak, biomeOf } from './generate.js';
+import { townTile, townSize } from './town.js';
 import { hermitTile, HERMIT_W, HERMIT_H } from './hermitage.js';
 
 const GORGE = 3; // metros de paso a cada lado de un río que cruza montañas
-const WARP = 32; // amplitud del domain warp de los bordes entre biomas (m)
 
 // Bioma macro -> [tile base, decoración, probabilidad de decoración].
 export const LOOK = new Map([
@@ -62,14 +61,7 @@ function loose(t, x, y, seed) {
 // Madera a la deriva: en las orillas (a ≤ SHORE m de un río o arroyo, o del mar o un lago), una casilla de suelo de cada DRIFT_P.
 const SHORE = 2, DRIFT_P = 0.03;
 
-// Bioma macro de (x, y) con domain warp coherente: bordes orgánicos sin cerrar los pasos.
-function biomeOf({ seed, macro, mw, mh }, x, y) {
-  const wx = (fbm(x / 32, y / 32, seed + 9000, 2) - 0.5) * WARP;
-  const wy = (fbm(x / 32, y / 32, seed + 9100, 2) - 0.5) * WARP;
-  const mx = Math.min(mw - 1, Math.max(0, Math.floor((x + wx) / ZONE)));
-  const my = Math.min(mh - 1, Math.max(0, Math.floor((y + wy) / ZONE)));
-  return macro[my * mw + mx];
-}
+// biomeOf (bioma macro con domain warp) vive en generate.js: placeTown mide la costa con el mismo.
 // Suelo base del bioma en (x, y): lo que queda al recoger un recurso con `into: 'suelo'` (groundAt de map.js).
 export const baseOf = (ctx, x, y) => LOOK.get(biomeOf(ctx, x, y))[0];
 const WET = new Set([B.OCEAN, B.LAKE]);
@@ -115,8 +107,8 @@ export function generateChunk(ctx, cx, cy) {
     const [vx, vy, r] = volcanoes.slice(k, k + 3);
     if (vx + r >= x0 && vx - r < x0 + CHUNK && vy + r >= y0 && vy - r < y0 + CHUNK) vols.push([vx, vy, r]);
   }
-  const t0 = ctx.town;
-  const town = t0 && t0.x < x0 + CHUNK && t0.x + TOWN_W > x0 && t0.y < y0 + CHUNK && t0.y + TOWN_H > y0 ? t0 : null;
+  const t0 = ctx.town, ts = t0 && townSize(t0);
+  const town = t0 && t0.x < x0 + CHUNK && t0.x + ts.w > x0 && t0.y < y0 + CHUNK && t0.y + ts.h > y0 ? t0 : null;
   const hermits = (ctx.hermits ?? []).filter((h) => h.x < x0 + CHUNK && h.x + HERMIT_W > x0 && h.y < y0 + CHUNK && h.y + HERMIT_H > y0);
 
   const out = new Uint8Array(CHUNK * CHUNK);

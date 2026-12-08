@@ -19,7 +19,7 @@ import {
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture,
 } from './components.js';
 import { VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC } from '../rules/vehicles.js';
-import { townSpots, TOWN_W, TOWN_H, inTownRect } from '../world/town.js';
+import { townSpots, townSize, inTownRect } from '../world/town.js';
 import { inHermitRect } from '../world/hermitage.js';
 import { findPath } from './path.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, groundAt, inTown, CHUNK } from '../world/map.js';
@@ -786,9 +786,9 @@ const HUNT_R = 30;            // recorre hasta HUNT_R casillas más allá de la 
 const HUNT_WALK_MS = 60_000;  // si no llega al punto en este tiempo, elige otro
 // Un punto transitable al azar alrededor de la ciudad, entre la muralla + 6 y + HUNT_R (null si no encontró en 8 intentos).
 function huntSpot(world, c) {
-  const town = gameMap.town, cx = town.x + TOWN_W / 2, cy = town.y + TOWN_H / 2;
+  const town = gameMap.town, ts = townSize(town), cx = town.x + ts.w / 2, cy = town.y + ts.h / 2;
   for (let i = 0; i < 8; i++) {
-    const a = Math.random() * 2 * Math.PI, r = Math.max(TOWN_W, TOWN_H) / 2 + 6 + Math.random() * HUNT_R;
+    const a = Math.random() * 2 * Math.PI, r = Math.max(ts.w, ts.h) / 2 + 6 + Math.random() * HUNT_R;
     const x = Math.round(cx + Math.cos(a) * r), y = Math.round(cy + Math.sin(a) * r);
     if (inBounds(x, y) && isWalkable(x, y) && canEnter(world, c, x, y)) return { x, y };
   }
@@ -2679,15 +2679,15 @@ function cellSet() {
   if (!cells || cells.town !== gameMap.town) cells = { town: gameMap.town, set: new Set(townSpots(gameMap.town, 'celda').map((p) => key(p.x, p.y))) };
   return cells.set;
 }
-// La entrada (punto `entrada_celda`) más cercana a (x, y); la puerta de esa celda es la casilla de arriba.
+// La entrada (punto `entrada_celda`) más cercana a (x, y); su puerta es la `puerta_celda` más cercana (cellDoor de game.js).
 export function cellEntrance(x, y) {
   return townSpots(gameMap.town, 'entrada_celda').sort((p, q) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) - Math.max(Math.abs(q.x - x), Math.abs(q.y - y)))[0];
 }
 // Zona donde la guardia persigue: la ciudad y GUARD_ZONE casillas alrededor.
 export const GUARD_ZONE = 20;
 export const inTownArea = (x, y) => {
-  const t = gameMap.town;
-  return !!t && x >= t.x - GUARD_ZONE && y >= t.y - GUARD_ZONE && x < t.x + TOWN_W + GUARD_ZONE && y < t.y + TOWN_H + GUARD_ZONE;
+  const t = gameMap.town, ts = t && townSize(t);
+  return !!t && x >= t.x - GUARD_ZONE && y >= t.y - GUARD_ZONE && x < t.x + ts.w + GUARD_ZONE && y < t.y + ts.h + GUARD_ZONE;
 };
 
 function step(world, eid, dx, dy) {
@@ -2732,7 +2732,7 @@ const SPAWN_GROUPS = [
 // En la arena biomeAt es null: no aparece nada solo. Devuelve las criaturas a borrar.
 function activeAreas(world) {
   const centers = query(world, [Player, Position]).filter((p) => !hasComponent(world, p, Ghost)).map((p) => [Position.x[p], Position.y[p]]);
-  if (gameMap.town) centers.push([gameMap.town.x + TOWN_W / 2, gameMap.town.y + TOWN_H / 2]);
+  if (gameMap.town) { const ts = townSize(gameMap.town); centers.push([gameMap.town.x + ts.w / 2, gameMap.town.y + ts.h / 2]); }
   const set = new Set();
   for (const [x, y] of centers) {
     const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK);

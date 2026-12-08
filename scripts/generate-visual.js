@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { generateWorld, DEFAULTS, BIOME_NAMES, ZONE } from '../server/world/generate.js';
 import { LOOK } from '../server/world/chunk.js';
 import { TILES } from '../server/world/tiles.js';
-import { TOWN_W, TOWN_H } from '../server/world/town.js';
+import { townSize } from '../server/world/town.js';
 import { HERMIT_W, HERMIT_H } from '../server/world/hermitage.js';
 import { saveWorld } from '../server/db.js';
 import { riverMask, report } from './report.js';
@@ -70,7 +70,7 @@ function preview(q) {
     macro: Buffer.from(w.macro).toString('latin1'),
     rivers: Buffer.from(riverMask(w).map((r) => r + 48)).toString('latin1'), // '0' / '1'
     volcanoes: w.features.volcanoes,
-    town: w.features.town ? { ...w.features.town, w: TOWN_W, h: TOWN_H } : null,
+    town: w.features.town ? { ...w.features.town, ...townSize(w.features.town) } : null,
     hermits: w.features.hermits.map((h) => ({ ...h, w: HERMIT_W, h: HERMIT_H })),
     ...report(w),
   });

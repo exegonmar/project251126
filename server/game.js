@@ -22,7 +22,7 @@ import { RUMOR, RUMOR_MAX, RUMOR_DAYS, SONGS, hint, pick } from './rules/rumors.
 import { world as gameMap, isWalkable, inBounds, findSpawn, getChunk, setTile, tileAt, biomeAt, inTown, zoneAt, CHUNK, ARENA } from './world/map.js';
 import { BIOME_NAMES } from './world/generate.js';
 import { TILES } from './world/tiles.js';
-import { townTile, townSpots, TOWN_W, TOWN_H } from './world/town.js';
+import { townTile, townSpots, townSize } from './world/town.js';
 import { hermitTile, HERMIT_W, HERMIT_H } from './world/hermitage.js';
 import { SHOPS, dailyOf, salePrice, buyPrice, tragoSale, tragoBuy, buys, PURSE_PC, salary, MAKER, PRODUCER, TARGETS, STARTING, NEEDS, HUNT_WANT, HUNT_SELL } from './rules/shops.js';
 import { maxHp, stage } from './rules/structures.js';
@@ -1659,7 +1659,7 @@ function repairTown(now, force = false) {
   if (!force && now < townRepairAt) return 0;
   townRepairAt = now + DAY_MS;
   const plans = gameMap.hermits.map((h) => [h, HERMIT_W, HERMIT_H, hermitTile]);
-  if (gameMap.town) plans.push([gameMap.town, TOWN_W, TOWN_H, townTile]);
+  if (gameMap.town) { const { w, h } = townSize(gameMap.town); plans.push([gameMap.town, w, h, townTile]); }
   let fixed = 0;
   for (const [o, w, h, tileOf] of plans) fixed += repairPlan(o, w, h, tileOf);
   return fixed;
@@ -1669,6 +1669,7 @@ function repairPlan(o, w, h, tileOf) {
   for (let y = o.y; y < o.y + h; y++) {
     for (let x = o.x; x < o.x + w; x++) {
       const k = `${x},${y}`, want = tileOf(o, x, y), t = tileAt(x, y);
+      if (!want) continue; // lo transparente del puerto (ciudad costera): terreno, no ciudad
       if (t !== want && TILES[want].door !== t) {
         if (!TILES[want].walkable && (world.occupancy.has(k) || world.piles.has(k))) continue;
         place(x, y, want);
@@ -1740,7 +1741,7 @@ const DIRS = ['este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste', 'norte'
 function worldHint(now) {
   const town = gameMap.town;
   if (!town) return null;
-  const tx = town.x + TOWN_W / 2, ty = town.y + TOWN_H / 2;
+  const ts = townSize(town), tx = town.x + ts.w / 2, ty = town.y + ts.h / 2;
   const dx = Math.floor(Math.random() * 5) - 2, dy = Math.floor(Math.random() * 5) - 2;
   if (!dx && !dy) return null;
   const cx = Math.floor(tx / CHUNK) + dx, cy = Math.floor(ty / CHUNK) + dy;
@@ -2013,8 +2014,9 @@ function stationFor(r, hx, hy) {
   if (stations.has(k)) return stations.get(k);
   const town = gameMap.town, ok = (t) => (r.station ? r.station.includes(t) : TILES[t]?.fire);
   let best = null, d = Infinity;
-  for (let y = town.y; y < town.y + TOWN_H; y++) {
-    for (let x = town.x; x < town.x + TOWN_W; x++) {
+  const ts = townSize(town);
+  for (let y = town.y; y < town.y + ts.h; y++) {
+    for (let x = town.x; x < town.x + ts.w; x++) {
       const dd = Math.max(Math.abs(x - hx), Math.abs(y - hy));
       if (dd < d && ok(tileAt(x, y))) [best, d] = [{ x, y, near: 1 }, dd];
     }
@@ -2205,7 +2207,11 @@ function vendorOfChest(x, y) {
 // la munición y las herramientas van al cofre de depósito de la casa de la guardia (stats.held: sus ids) para que no pueda pelear
 // ni demoler la puerta; se devuelven al cumplir (releaseJail). false si no hay celda.
 const CONFISCATED = new Set(['arma', 'municion', 'herramienta']);
-const cellDoor = (x, y) => { const e = cellEntrance(x, y); return e && { x: e.x, y: e.y - 1 }; };
+// La puerta de la celda de (x, y): la `puerta_celda` más cercana a su entrada (ciudad costera: la ciudad rota).
+const cellDoor = (x, y) => {
+  const e = cellEntrance(x, y), d = (p) => Math.max(Math.abs(p.x - e.x), Math.abs(p.y - e.y));
+  return e && townSpots(gameMap.town, 'puerta_celda').sort((p, q) => d(p) - d(q))[0];
+};
 function jail(eid, ms) {
   const cell = townSpots(gameMap.town, 'celda').find((c) => !isOccupied(world, c.x, c.y) || (Position.x[eid] === c.x && Position.y[eid] === c.y));
   if (!cell || !teleport(eid, cell.x, cell.y)) return false;
