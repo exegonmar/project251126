@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-08',
+    title: 'A remar',
+    text: 'Ya puedes salir al agua. El carpintero arma una canoa para dos o un bote de remos para cuatro en la misma orilla; empújalos al agua con G, súbete y rema desde la proa con un remo en las manos (el carpintero de la ciudad los vende). Los demás van de pasajeros y llevan carga. Contra la corriente de un río hace falta fuerza, y en el mar manda la nueva habilidad Marinero: con oleaje o mal tiempo, un novato puede volcar y terminar nadando. Y si sales del juego a bordo, en el pescante de la carreta o montado, al volver sigues ahí.',
+  },
+  {
+    date: '2026-12-08',
     title: 'Una ciudad junto al mar',
     text: 'Llegas en barco: los personajes nuevos desembarcan en el puerto de la ciudad, que ahora está en la costa, cerca de la desembocadura de un río. Tiene dos entradas: la puerta del mar, que baja al puerto, y el portón principal, hacia tierra adentro. En el puerto hay un malecón de piedra con faroles y bancos, la casa del puerto, puestos de pescado y un embarcadero de madera entre dos escolleras, que recorre su propio guardia. Se ve en los mundos nuevos.',
   },
