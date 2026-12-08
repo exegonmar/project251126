@@ -1,6 +1,6 @@
 import { loadWorld, saveWorld, loadChunk, saveChunk } from '../db.js';
 import { generateWorld, CHUNK, ZONE } from './generate.js';
-import { generateChunk, indexFeatures } from './chunk.js';
+import { generateChunk, indexFeatures, baseOf } from './chunk.js';
 import { TILES } from './tiles.js';
 import { arenaChunk, ARENA_SIZE, ARENA_SPAWN, ARENA_TOWN, ARENA_HERMIT } from './arena.js';
 import { inTownRect } from './town.js';
@@ -19,8 +19,8 @@ const CACHE_MAX = 4096; // chunks en memoria (4 KB cada uno ≈ 16 MB)
 const cache = new Map(); // clave numérica -> Uint8Array; el orden del Map sirve de LRU
 let ctx = null;          // datos para generar chunks (ver chunk.js)
 
-// Caminable / opaco por código de carácter del tile.
-const WALK = new Uint8Array(128), OPAQUE = new Uint8Array(128);
+// Caminable / opaco por código de carácter del tile (0–255: hay ids CP437 ≥ 128, ver tiles.js).
+const WALK = new Uint8Array(256), OPAQUE = new Uint8Array(256);
 for (const [id, t] of Object.entries(TILES)) {
   WALK[id.charCodeAt(0)] = t.walkable ? 1 : 0;
   OPAQUE[id.charCodeAt(0)] = t.opaque ? 1 : 0;
@@ -89,6 +89,9 @@ export function setTile(x, y, id) {
 
 // Código del bioma macro (B en generate.js) de la zona de 16 m que contiene (x, y); null en la arena o fuera.
 export const biomeAt = (x, y) => (ctx && inBounds(x, y) ? ctx.macro[Math.floor(y / ZONE) * ctx.mw + Math.floor(x / ZONE)] : null);
+
+// Suelo base del bioma en (x, y) (con el warp de chunk.js): lo que deja un recurso con `into: 'suelo'` (tiles.js). Arena: hierba.
+export const groundAt = (x, y) => (ctx ? baseOf(ctx, x, y) : 'g');
 
 // Zona más cercana (anillos de zonas del macro) cuyo bioma es `code`: su centro en tiles, o null (arena o no hay).
 export function findBiome(x, y, code) {

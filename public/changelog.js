@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-08',
+    title: 'Lo básico en cualquier bioma',
+    text: 'Ya no hace falta volver al bosque para sobrevivir: cada bioma tiene su fibra, su piedra y su madera. Con la daga cortas arbustos y cactus para sacar fibra, y a mano recoges piedras, ramas, huesos y la madera que el agua deja en las orillas de mares, lagos y ríos. Cada bioma tiene lo suyo: el desierto da fibra de cactus y huesos, la pradera arbustos, el pantano ramas y juncos, y el glaciar casi nada. Todo vuelve a aparecer con los días. Se ve en los mundos nuevos.',
+  },
+  {
+    date: '2026-12-08',
     title: 'Kit de viaje para todos',
     text: 'Todo personaje nuevo empieza con un odre vacío para llenarlo de agua, un saco de dormir de cuero y una daga, sea cual sea su comienzo. El saco de dormir se tiende en el suelo y a su lado se descansa como junto a una cama: ya puedes recuperarte lejos de la ciudad sin fogata (ojo, cualquiera puede levantarlo). El curtidor cose y vende sacos de dormir y odres.',
   },

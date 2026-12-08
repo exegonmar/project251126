@@ -45,7 +45,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `p` | **autodisparo** (como DCSS): dispara o arroja lo del **carcaj** a tu objetivo, o al hostil más cercano, y lo persigue a tiro hasta que cae (§6) |
 | `Q` | **carcaj**: elige qué munición o arma arrojadiza (jabalinas) usa el autodisparo |
 | `e` | **inspeccionar** una casilla al lado (o la tuya con `.` o `5`): buscas carnada y lo que esté escondido ahí |
-| `c` | **trabajar**: talar un árbol, picar roca y montaña, cortar juncos, segar pasto o hierba (forraje, con cuchillo), desmontar lo construido (martillo), o despiezar un cadáver o un pez al lado tuyo o **a tus pies** (pide la dirección; `.` o `5` = tu casilla) |
+| `c` | **trabajar**: talar un árbol, picar roca y montaña, cortar juncos, arbustos o cactus, recoger lo suelto (ramas, piedras, huesos, madera a la deriva), segar pasto o hierba (forraje, con cuchillo), desmontar lo construido (martillo), o despiezar un cadáver o un pez al lado tuyo o **a tus pies** (pide la dirección; `.` o `5` = tu casilla) |
 | `C` | **fabricar**: tablas, barras, herramientas, armas, munición, armaduras, comida, joyas… por pestañas (§5) |
 | `B` | **construir**: fogata, estaciones, muebles, muros, suelos, puertas, trampas, por pestañas (§5) |
 | `-` / `_` | **repetir** lo último que fabricaste / construiste (construir: en la misma dirección) |
@@ -301,7 +301,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 
 - Los peces se ven en el agua poco profunda (arroyos, vados, charcos); en la profunda (mar, lagos, ríos) se esconden y solo los descubres si tienes buen ojo. **Leer la zona** (`X`) junto al agua te dice qué peces hay y si abundan.
 - **Sobrepescar se nota**: cada zona tiene sus peces. Si sacas muchos, pican menos hasta que se recuperan.
-- **Fibra**: corta **juncos** (`|`) con un cuchillo (`c` hacia ellos): 2 fibras, 4 s, dificultad 8 con Supervivencia. Queda barro.
+- **Fibra**: corta **juncos** (`|`) con un cuchillo (`c` hacia ellos): 2 fibras, 4 s, dificultad 8 con Supervivencia. Queda barro. Fuera del pantano, de los **arbustos** y los **cactus** (ver «Cosas sueltas en el suelo» y «Qué hay en cada bioma»).
 
 ### Trampas: nasa y red
 - Fabrica una **nasa** (2 troncos + 2 fibras) o una **red** (6 fibras) con `C`. Después, con `C` → **Tender una nasa / Tender la red** (o desde su ficha del inventario, `C`), elige una casilla de **agua al lado tuyo** (mar, lago, río, arroyo o charco; no un vado, que es el paso del río). Tiendes con d20 + Pesca contra 5.
@@ -502,8 +502,25 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 - **Joyería** (fragua + cincel): brazalete de cobre; anillo y collar de oro; anillos con granate, esmeralda o diamante. Por ahora **solo valen su precio**, para comerciar.
 
 ### Flechero: arcos, flechas y virotes
-- Las **plumas** salen de despiezar **aves** (halcón, búho, cuervo, águila, gorrión, paloma, perdiz, gallina, pato y, sobre todo, el **ñandú** de la pradera: fácil de cazar y da 8). También hay **plumas sueltas** en el suelo (`'` blanca) y alguna se encuentra inspeccionando. El **hueso**, de despiezar cualquier animal. La **fibra**, de cortar juncos.
-- **Cosas sueltas en el suelo**: de vez en cuando verás **ramas caídas** (`/` marrón, en bosque, taiga y sabana), **piedras sueltas** (`o` gris, en pasos de montaña, desierto y tundra) y **plumas** (`'` blanca, en bosque y pradera). Se recogen con `c` sobre esa casilla (o la de al lado), sin herramienta: dan un tronco, una piedra o una pluma. Son pocas, pero **vuelven a aparecer** en el mismo lugar: las ramas a los 2 días de juego, las plumas a los 3 y las piedras a los 4 (**1 día de juego = 5 minutos**), salvo que hayas construido encima.
+- Las **plumas** salen de despiezar **aves** (halcón, búho, cuervo, águila, gorrión, paloma, perdiz, gallina, pato y, sobre todo, el **ñandú** de la pradera: fácil de cazar y da 8). También hay **plumas sueltas** en el suelo (`'` blanca) y alguna se encuentra inspeccionando. El **hueso**, de despiezar cualquier animal. La **fibra**, de cortar juncos, arbustos o cactus. También hay **huesos** tirados en la sabana, el desierto, la tundra y el glaciar.
+- **Cosas sueltas en el suelo**: de vez en cuando verás **ramas caídas** (`/` marrón, en bosque, taiga y sabana), **piedras sueltas** (`o` gris, en pasos de montaña, desierto y tundra) y **plumas** (`'` blanca, en bosque y pradera). Se recogen con `c` sobre esa casilla (o la de al lado), sin herramienta: dan un tronco, una piedra o una pluma. Son pocas, pero **vuelven a aparecer** en el mismo lugar: las ramas a los 2 días de juego, las plumas a los 3 y las piedras a los 4 (**1 día de juego = 2 horas**), salvo que hayas construido encima.
+- **Lo básico en cualquier bioma**: todos llevan una daga, que sirve de cuchillo. Con ella (`c`):
+  - **Arbustos** (`τ` verde, caminables): se **cortan** y dan 2 fibras (a veces 2 ramas); dan dos veces antes de agotarse y vuelven a los 3 días.
+  - **Cactus** (`Y`): se cortan y dan 2 fibras (es más difícil: espinan); queda arena y el cactus vuelve a crecer a los 3 días.
+  - Sin herramienta se **recogen** las **piedras sueltas** (`∙`), las **ramas caídas** (`⌠`), los **huesos** (`┼`, dan 2) y la **madera a la deriva** (`≡`, 2 troncos), que el agua deja en las orillas del mar, los lagos y los ríos. Todo vuelve a aparecer con los días.
+- **Qué hay en cada bioma**:
+
+| Bioma | Fibra | Piedra | Madera |
+|---|---|---|---|
+| Bosque, taiga | arbustos | piedras sueltas | árboles (hacha), ramas |
+| Pradera | arbustos | piedras sueltas | ramas (pocas) |
+| Sabana | arbustos | piedras sueltas | acacias (hacha), ramas |
+| Desierto | cactus | piedras sueltas | ramas secas (pocas) |
+| Tundra | arbustos enanos | piedras sueltas, rocas (pico) | ramas (muy pocas) |
+| Glaciar | — | piedras sueltas | — |
+| Pantano | juncos | piedras (muy pocas) | ramas |
+| Orillas (cualquier bioma) | | | madera a la deriva |
+
 - Las armas y la munición tienen **calidad por material**. La munición se elige al disparar desde su ficha (`i` → la munición → `f`); con `f` en el mapa se usa la primera que llevas.
 
 | Munición | Al ataque | La hace |
@@ -818,7 +835,7 @@ De noche (ver *Día y noche*) se ve poco: una luz alumbra a tu alrededor (y te d
 ### Materiales
 | Material | Peso | Se obtiene |
 |---|---|---|
-| Tronco de pino | 10 lb | talando coníferas; también ramas caídas del suelo |
+| Tronco de pino | 10 lb | talando coníferas; también ramas caídas del suelo, madera a la deriva y arbustos |
 | Tronco de roble / de acacia | 12 / 10 lb | talando robles / acacias (madera dura) |
 | Carbón | 1 lb | vetas de carbón o la carbonera |
 | Mineral de cobre / hierro / plata / oro | 5 lb | vetas de las montañas |
@@ -831,13 +848,13 @@ De noche (ver *Día y noche*) se ve poco: una luz alumbra a tu alrededor (y te d
 | Barra de cobre / hierro / acero / oro | 2 lb | fundiendo junto a un horno de fundición |
 
 **Muebles** (se colocan con `B`): silla 8 lb, mesa 30 lb, cama 40 lb, cofre 25 lb, puerta 30 lb, saco de dormir 5 lb. **Herramientas de oficio**: serrucho y martillo (2 lb), cincel (1 lb).
-| Piedra | 5 lb | picando roca o montaña; también piedras sueltas del suelo |
+| Piedra | 5 lb | picando roca o montaña; también piedras sueltas del suelo (en casi todos los biomas) |
 | Pedernal | 1 lb | fabricándolo con 2 piedras (`C`) |
 | Piel | 3 lb | despiezando (si el despiece sale bien) |
-| Hueso | 1 lb | despiezando |
+| Hueso | 1 lb | despiezando; también huesos tirados en sabana, desierto, tundra y glaciar |
 | Pluma | 0,01 lb | despiezando aves, recogiéndola del suelo o inspeccionando |
 | Punta de flecha de hierro / acero | 0,05 lb | forjándolas en la fragua (10 por barra) |
-| Fibra | 0,5 lb | cortando juncos con cuchillo |
+| Fibra | 0,5 lb | cortando juncos, arbustos o cactus con cuchillo |
 
 **Carnada** (no se pudre, se apila; 0,05 lb): gusano, caracol, rana, mosca, mariposa, abeja, camarón, mejillón y cangrejo. Se encuentra inspeccionando (`e`) o atrapando bichos (moviéndote contra ellos).
 

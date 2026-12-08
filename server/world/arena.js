@@ -31,8 +31,12 @@ function tileAt(x, y) {
   // Río de 3 m que cruza la arena de oeste a este (no se camina: se nada o se pasa por los vados).
   if (y >= 9 && y <= 11) return (x >= 20 && x <= 22) || (x >= 40 && x <= 42) ? 'v' : 'r';
   // Mar al sur con su playa (mejillones y cangrejos en la orilla, peces de mar).
+  if (x === 40 && y === 54) return 'c';                               // cactus en la playa (recursos por bioma: fibra, queda arena)
   if (y >= 55) return 'w';
   if (y >= 53) return 's';
+  // Recursos por bioma: parche de hierba con un arbusto, piedras, ramas, madera a la deriva y huesos (ids CP437 de tiles.js;
+  // al recogerlos queda hierba: groundAt de la arena).
+  if (x >= 26 && x <= 30 && y >= 25 && y <= 28) return ({ '26,25': '\u00e7', '28,25': '\u00e7', '30,25': '\u00f9', '26,27': '\u00f4', '28,27': '\u00f0', '30,27': '\u00c5' })[`${x},${y}`] ?? 'g';
   if ((x === 30 && y === 12) || (x === 36 && y === 16)) return '*';  // panales (supervivencia, fase 7: miel; /spawn abeja)
   // Pesca: hierba y barro para inspeccionar (e).
   if (x >= 30 && x <= 36 && y >= 12 && y <= 16) return 'g';

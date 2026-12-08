@@ -32,6 +32,12 @@ const MOW = { skill: 'supervivencia', tool: 'cuchillo', verb: 'segar', dc: 5, ms
 // recogen con c sobre la casilla (o la vecina), sin herramienta ni tirada (CD 0: no da XP), y queda el suelo de debajo.
 // Rebrotan (`regrow`): ramas a los 2 días de juego, plumas a los 3, piedras a los 4.
 const LOOSE = (item, into, days) => ({ skill: 'supervivencia', verb: 'recoger', dc: 0, ms: 1500, item, qty: 1, into, regrow: days * DAY_MS });
+// Recursos por bioma (fibra, piedra y madera en cualquier bioma; world/chunk.js, LOOSE y la deriva de las orillas): un id por
+// recurso, no uno por suelo. `into: 'suelo'` = el suelo base del bioma de esa casilla (groundAt de world/map.js, lo resuelve
+// workSystem). Ids ≥ 128 con el código CP437 del Dwarf Fortress clásico (DF2014) y su carácter de glifo: la clave se escribe
+// con escape (\u00XX = byte del chunk, que viaja en latin1) y las tablas por código de tile miden 256.
+// El arbusto se corta con cuchillo (todos llevan daga): da fibra o ramas, dos veces antes de agotarse.
+const BUSH = { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 6, ms: 4000, item: [['fibra', 3], ['tronco', 1]], qty: 2, left: 2, into: 'suelo', regrow: 3 * DAY_MS };
 // Trampas tendidas (pesca, fase 3): se revisan con c (sin herramienta); lo atrapado y la trampa vuelven al jugador y el
 // agua de debajo (tabla `traps`) reaparece. trap: es una trampa de TRAPS (rules/fishing.js).
 const CHECK = { skill: 'pescador', verb: 'revisar', dc: 8, ms: 3000, trap: true };
@@ -58,7 +64,9 @@ export const TILES = {
   K: { name: 'cumbre nevada',  glyph: '^', color: '#fff', walkable: false, opaque: true, work: { ...ROCK, dc: 18 } },
   L: { name: 'lava',           glyph: '~', color: '#f40', walkable: false },
   s: { name: 'arena',          glyph: '.', color: '#cb4', walkable: true },
-  c: { name: 'cactus',         glyph: 'Y', color: '#3a3', walkable: false, opaque: true },
+  // Recursos por bioma: el cactus se corta con cuchillo (fibra del desierto) y vuelve a crecer.
+  c: { name: 'cactus',         glyph: 'Y', color: '#3a3', walkable: false, opaque: true,
+       work: { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 10, ms: 5000, item: 'fibra', qty: 2, into: 's', regrow: 3 * DAY_MS } },
   n: { name: 'nieve',          glyph: '.', color: '#eee', walkable: true },
   o: { name: 'roca',           glyph: 'O', color: '#aaa', walkable: false, opaque: true,
        work: { ...ROCK, dc: 12, ms: 8000, qty: 1, into: 'n', left: 3 } },
@@ -99,6 +107,12 @@ export const TILES = {
   6: { name: 'piedras sueltas', glyph: 'o', color: '#aaa', walkable: true, work: LOOSE('piedra', 'n', 4) },
   7: { name: 'plumas',          glyph: "'", color: '#eee', walkable: true, work: LOOSE('pluma', 'g', 3) },
   8: { name: 'plumas',          glyph: "'", color: '#eee', walkable: true, work: LOOSE('pluma', 'p', 3) },
+  // Recursos por bioma (ids CP437 de DF: byte = código, glifo = su carácter). Las piedras y ramas sirven en cualquier suelo.
+  '\u00e7': { name: 'arbusto',            glyph: 'τ', color: '#4a3', walkable: true, art: 'un', work: BUSH },         // 231
+  '\u00f9': { name: 'piedras sueltas',    glyph: '∙', color: '#aaa', walkable: true, work: LOOSE('piedra', 'suelo', 4) }, // 249
+  '\u00f4': { name: 'ramas caídas',       glyph: '⌠', color: '#a73', walkable: true, work: LOOSE('tronco', 'suelo', 2) }, // 244
+  '\u00f0': { name: 'madera a la deriva', glyph: '≡', color: '#b96', walkable: true, work: { ...LOOSE('tronco', 'suelo', 3), ms: 3000, qty: 2 } }, // 240
+  '\u00c5': { name: 'huesos',             glyph: '┼', color: '#eed', walkable: true, art: 'unos', work: LOOSE('hueso', 'suelo', 4) }, // 197
   z: { name: 'charco turbio',  glyph: '~', color: '#574', walkable: false, fish: true },
   // Construidos (la arena, server/world/arena.js) o excavados (S: montaña picada)
   S: { name: 'suelo de piedra', glyph: '.', color: '#999', walkable: true },

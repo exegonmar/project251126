@@ -22,7 +22,7 @@ import { VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap,
 import { townSpots, TOWN_W, TOWN_H, inTownRect } from '../world/town.js';
 import { inHermitRect } from '../world/hermitage.js';
 import { findPath } from './path.js';
-import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, inTown, CHUNK } from '../world/map.js';
+import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, groundAt, inTown, CHUNK } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
 import { computeFov, line } from '../../public/fov.js';
@@ -3449,7 +3449,7 @@ export function workSystem(world, now) {
     const spent = !w.left || Math.random() < 1 / w.left;
     events.push({
       type: 'harvest', a: eid, aName: label(world, eid), verb: w.verb, tile, x, y, ...check, at: [x, y],
-      item: Array.isArray(w.item) ? weighted(w.item) : w.item, qty: w.qty, into: spent ? w.into : null, px: Position.x[eid], py: Position.y[eid],
+      item: Array.isArray(w.item) ? weighted(w.item) : w.item, qty: w.qty, into: !spent ? null : w.into === 'suelo' ? groundAt(x, y) : w.into, px: Position.x[eid], py: Position.y[eid],
       ...(spent && w.regrow ? { regrow: { from: tileAt(x, y), ms: w.regrow } } : {}), // rebrote (game.js, regrowth)
     });
   }

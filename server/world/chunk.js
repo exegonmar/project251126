@@ -1,5 +1,5 @@
 // Tiles de un chunk (CHUNK×CHUNK, 1 tile = 1 m²) a partir del mapa macro y sus rasgos.
-// Función pura: el mismo mundo y el mismo (cx, cy) dan siempre los mismos bytes (código ASCII del id del tile).
+// Función pura: el mismo mundo y el mismo (cx, cy) dan siempre los mismos bytes (código del id del tile: ASCII o CP437 ≥ 128).
 import { hash2, fbm } from './noise.js';
 import { B, CHUNK, ZONE, isPeak } from './generate.js';
 import { townTile, TOWN_W, TOWN_H } from './town.js';
@@ -36,14 +36,19 @@ function vein(t, x, y, seed) {
 
 // Objetos sueltos a la vista (armas a distancia): sobre el suelo base de un bioma, muy pocas casillas tienen ramas,
 // piedras o plumas (tiles 1–8 de world/tiles.js, se recogen con c). Suelo → [[tile, probabilidad], …].
+// Recursos por bioma: arbustos (fibra), huesos, piedras y ramas en todo suelo (ids CP437 ≥ 128 de tiles.js: dejan el suelo
+// del bioma, `into: 'suelo'`). Para que en cualquier bioma haya fibra, piedra o madera (salvo el glaciar, sin fibra ni madera).
+const BUSH = '\u00e7', STONES = '\u00f9', TWIGS = '\u00f4', DRIFT = '\u00f0', BONES = '\u00c5'; // 231 τ, 249 ∙, 244 ⌠, 240 ≡, 197 ┼
 const LOOSE = {
-  g: [['1', 0.006], ['7', 0.002], ['*', 0.0005]], // hierba (bosque): ramas, plumas, panales (supervivencia, fase 7)
-  j: [['2', 0.006]],               // musgo (taiga): ramas
-  y: [['3', 0.004]],               // pasto seco (sabana): ramas
-  p: [['8', 0.002], ['*', 0.0008]], // pasto (pradera): plumas, panales
+  g: [['1', 0.006], ['7', 0.002], ['*', 0.0005], [BUSH, 0.01], [STONES, 0.002]], // hierba (bosque): ramas, plumas, panales, arbustos, piedras
+  j: [['2', 0.006], [BUSH, 0.006], [STONES, 0.003]],        // musgo (taiga): ramas, arbustos, piedras
+  y: [['3', 0.004], [BUSH, 0.008], [STONES, 0.003], [BONES, 0.001]], // pasto seco (sabana): ramas, arbustos, piedras, huesos
+  p: [['8', 0.002], ['*', 0.0008], [BUSH, 0.008], [STONES, 0.002], [TWIGS, 0.002]], // pasto (pradera): plumas, panales, arbustos…
   x: [['4', 0.01]],                // paso de montaña: piedras
-  s: [['5', 0.003]],               // arena: piedras
-  n: [['6', 0.003]],               // nieve: piedras
+  s: [['5', 0.003], [TWIGS, 0.002], [BONES, 0.002]], // arena: piedras, ramas secas, huesos (la fibra sale del cactus)
+  n: [['6', 0.003], [BUSH, 0.004], [TWIGS, 0.001], [BONES, 0.001]], // nieve (tundra): piedras, arbustos enanos, ramas, huesos
+  i: [[STONES, 0.003], [BONES, 0.001]], // hielo (glaciar): piedras, huesos
+  b: [[TWIGS, 0.006], [STONES, 0.001]], // barro (pantano): ramas, piedras (la fibra sale de los juncos)
 };
 function loose(t, x, y, seed) {
   let r = hash2(x, y, seed + 9900);
@@ -53,6 +58,22 @@ function loose(t, x, y, seed) {
   }
   return t;
 }
+
+// Madera a la deriva: en las orillas (a ≤ SHORE m de un río o arroyo, o del mar o un lago), una casilla de suelo de cada DRIFT_P.
+const SHORE = 2, DRIFT_P = 0.03;
+
+// Bioma macro de (x, y) con domain warp coherente: bordes orgánicos sin cerrar los pasos.
+function biomeOf({ seed, macro, mw, mh }, x, y) {
+  const wx = (fbm(x / 32, y / 32, seed + 9000, 2) - 0.5) * WARP;
+  const wy = (fbm(x / 32, y / 32, seed + 9100, 2) - 0.5) * WARP;
+  const mx = Math.min(mw - 1, Math.max(0, Math.floor((x + wx) / ZONE)));
+  const my = Math.min(mh - 1, Math.max(0, Math.floor((y + wy) / ZONE)));
+  return macro[my * mw + mx];
+}
+// Suelo base del bioma en (x, y): lo que queda al recoger un recurso con `into: 'suelo'` (groundAt de map.js).
+export const baseOf = (ctx, x, y) => LOOK.get(biomeOf(ctx, x, y))[0];
+const WET = new Set([B.OCEAN, B.LAKE]);
+const nearSea = (ctx, x, y) => [[SHORE, 0], [-SHORE, 0], [0, SHORE], [0, -SHORE]].some(([dx, dy]) => WET.has(biomeOf(ctx, x + dx, y + dy)));
 
 const key = (cx, cy) => cy * 65536 + cx;
 
@@ -85,7 +106,7 @@ export function indexFeatures({ rivers, fords }) {
 // ctx = { seed, macro, mw, mh, segs, fords, volcanoes, town, hermits } (ver map.js). La ciudad (world/town.js) y las ermitas
 // (world/hermitage.js) pisan todo lo demás.
 export function generateChunk(ctx, cx, cy) {
-  const { seed, macro, mw, mh, volcanoes } = ctx;
+  const { seed, volcanoes } = ctx;
   const segs = ctx.segs.get(key(cx, cy)) ?? [];
   const fords = ctx.fords.get(key(cx, cy)) ?? [];
   const x0 = cx * CHUNK, y0 = cy * CHUNK;
@@ -103,12 +124,7 @@ export function generateChunk(ctx, cx, cy) {
     for (let lx = 0; lx < CHUNK; lx++) {
       const x = x0 + lx, y = y0 + ly, px = x + 0.5, py = y + 0.5;
 
-      // Bioma con domain warp coherente: bordes orgánicos sin cerrar los pasos.
-      const wx = (fbm(x / 32, y / 32, seed + 9000, 2) - 0.5) * WARP;
-      const wy = (fbm(x / 32, y / 32, seed + 9100, 2) - 0.5) * WARP;
-      const mx = Math.min(mw - 1, Math.max(0, Math.floor((x + wx) / ZONE)));
-      const my = Math.min(mh - 1, Math.max(0, Math.floor((y + wy) / ZONE)));
-      const biome = macro[my * mw + mx];
+      const biome = biomeOf(ctx, x, y);
       const [base, deco, prob] = LOOK.get(biome);
       let t = deco && hash2(x, y, seed + 3000) < prob ? deco : base;
       if (t === base) t = loose(t, x, y, seed);
@@ -129,6 +145,8 @@ export function generateChunk(ctx, cx, cy) {
       } else if (gap <= GORGE && isPeak(biome)) {
         t = 'x'; // garganta: orillas caminables
       }
+      // Madera a la deriva en las orillas (solo sobre el suelo base; el mar se mira solo en las candidatas: es caro).
+      if (t === base && !isPeak(biome) && !WET.has(biome) && hash2(x, y, seed + 9950) < DRIFT_P && (gap <= SHORE || nearSea(ctx, x, y))) t = DRIFT;
 
       if (t === 'm' || t === 'K') t = vein(t, x, y, seed);
       if (vols.some(([vx, vy, r]) => (px - vx) ** 2 + (py - vy) ** 2 <= r * r)) t = 'L';
