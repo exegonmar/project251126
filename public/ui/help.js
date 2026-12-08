@@ -48,6 +48,13 @@ const TOPICS = (bar) => [
     `${k('G')} también <b>arrastra</b> (pesa la quinta parte): tu mascota (del cabestro: no pesa), un montón o cadáver, un mueble o estación, o alguien indefenso (moribundo o enredado). Mirar algo firme → ${k('Enter')}: <b>atar ahí</b> a tu mascota.`,
     `Carreta (Carpintero 10, dos casillas, 1600 lb): engánchale el animal junto al pescante y súbete (Enter, Montar). Tus direcciones guían al animal; ${k('R')} galopa; ${k('G')} te baja.`,
   ])],
+  ['Embarcaciones', () => li([
+    `Canoa (Carpintero 4, se arma donde estés, mejor en la orilla): dos casillas, 300 lb de carga. En tierra se empuja con ${k('G')} hasta el agua (o de vuelta a la playa).`,
+    `Mirar → ${k('Enter')}: <b>subir a bordo</b>. En la proa remas (hace falta un <b>remo empuñado</b>, ${k('w')}; lo hace el carpintero); atrás vas de pasajero. ${k('G')} te baja (a tierra si hay; si no, al agua).`,
+    `Remar: tus direcciones mueven la proa y el resto la sigue; ${k('R')} rema a toda fuerza. Contra la corriente de un río, <b>Fuerza</b>; con oleaje (el mar, y peor si llueve), <b>Marinero</b>: fallar mucho <b>vuelca</b> la canoa (todos al agua; la carga queda en ella).`,
+    `${k('o')} abre su carga, también desde a bordo (tu casilla).`,
+    'Bote de remos (Carpintero 7, roble): cuatro casillas, cuatro a bordo, 1000 lb. Rema el de la proa; para girar necesita espacio.',
+  ])],
   ['Objetos y monedas', () => li([
     `${k('i')} inventario: cada objeto tiene su ficha con <b>todas sus acciones</b> (equipar, comer, arrojar, soltar, guardar…).`,
     `${k('g')} recoger · ${k('d')} soltar · ${k('w')} empuñar · ${k('W')} ponerse · ${k('o')} abrir un cofre o una puerta.`,

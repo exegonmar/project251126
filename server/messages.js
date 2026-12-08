@@ -11,6 +11,10 @@ import { STAGES, stage } from './rules/structures.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const SKY = { despejado: 'despejado', lluvia: 'llueve', nieve: 'nieva' }; // clima, fase 4
+// Artículos contraídos de una embarcación o vehículo (e.art: 'el' o 'la'): «al bote», «del bote», «a la canoa», «un bote».
+const al = (e) => (e.art === 'el' ? 'al' : `a ${e.art}`);
+const del = (e) => (e.art === 'el' ? 'del' : `de ${e.art}`);
+const un = (e) => (e.art === 'el' ? 'un' : 'una');
 const tirada = (e) => `${e.take10 ? 'toma 10: ' : ''}${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`; // take10: sin apuro (3.5)
 // Dirección aproximada (rastrear): "al noreste".
 const compass = (dx, dy) => {
@@ -239,6 +243,26 @@ const FORMAT = {
   driveStuck: (e) => ({ kind: 'warn', text: e.tired ? `${cap(e.bName)} está agotado: no tira de la ${e.what} hasta descansar.`
     : e.heavy ? `La ${e.what} pesa demasiado para ${e.bName}: sácale carga.` : e.blocked ? `La ${e.what} no puede pasar por ahí (algo le tapa el paso o no es terreno para ruedas).`
     : `La ${e.what} no tiene ningún animal enganchado: no se mueve.` }),
+  // Embarcaciones: subir a bordo (Marinero si está en el agua), bajar, remar y volcar. art = 'la' (canoa) o 'el' (bote).
+  board: (e, v) => (v === e.a
+    ? { kind: 'hit', text: `Subes ${al(e)} ${e.what}${e.dc ? ` (Marinero ${tirada(e)})` : ''}. ${e.rower
+      ? (e.oar ? 'Vas en la proa: rema con las direcciones (R para remar a toda fuerza), G para bajar.' : 'Vas en la proa, pero sin remo: empuña uno (w) para remar. G para bajar.')
+      : 'Vas de pasajero: rema quien va en la proa. G para bajar.'}` }
+    : { kind: 'info', text: `${cap(e.aName)} sube a ${un(e)} ${e.what}.` }),
+  boardFail: (e, v) => (v === e.a ? { kind: 'miss', text: `${cap(e.art)} ${e.what} se mueve y no consigues subir (Marinero ${tirada(e)}).` } : null),
+  unboard: (e, v) => (e.fall
+    ? (v === e.a ? { kind: 'hurt', text: `¡Caes ${del(e)} ${e.what}${e.swim ? ' al agua' : ''}!` } : { kind: 'info', text: `${cap(e.aName)} cae de ${un(e)} ${e.what}.` })
+    : (v === e.a ? { kind: 'info', text: `Bajas ${del(e)} ${e.what}${e.swim ? ' al agua: ahora nadas' : ''}.` } : null)),
+  rowStuck: (e) => ({ kind: 'warn', text: e.seat ? `Vas de pasajero: rema quien va en la proa ${del(e)} ${e.what}. Para bajar, G.`
+    : e.oar ? 'Sin remo no se rema: empuña uno (w).'
+    : e.held ? `${cap(e.bName)} sujeta ${e.art} ${e.what}: no se mueve.`
+    : e.tired ? 'Estás agotado: no puedes remar hasta descansar.'
+    : e.land ? `Ahí no hay agua: ${e.art} ${e.what} no avanza (G para bajar a tierra).`
+    : e.blocked ? `Algo le tapa el paso ${al(e)} ${e.what} (para ir hacia atrás, gira).`
+    : e.heavy ? `${cap(e.art)} ${e.what} va demasiado ${e.art === 'el' ? 'cargado' : 'cargada'} para ti: sácale carga.`
+    : e.current ? `La corriente te gana (Fuerza ${tirada(e)}): no avanzas.`
+    : `El oleaje te desvía (Marinero ${tirada(e)}): no avanzas.` }),
+  capsize: (e, v) => ({ kind: 'hurt', text: v === e.a ? `¡El oleaje vuelca ${e.art} ${e.what}! Todos al agua (la carga sigue a bordo).` : `¡Se vuelca ${un(e)} ${e.what}!` }),
   craftFail(e) {
     const lost = e.lost ? ` Pierdes ${Object.entries(e.lost).map(([b, n]) => needName(b, n)).join(', ')}.` : ' No pierdes nada.';
     return { kind: 'miss', text: `No logras ${e.name.toLowerCase()}: ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}.${lost}` };

@@ -379,7 +379,7 @@ Los jugadores podrán desarrollar diferentes formas de transporte, incluyendo:
 
 - monturas;
 - carretas (hecho: hoja de ruta de vehículos cerrada; carretilla, carro tirado por un animal, carreta conducida, arrastrar cualquier cosa y atar donde se elija);
-- barcos;
+- barcos (hecho: hoja de ruta de embarcaciones cerrada; canoa y bote de remos con la habilidad Marinero; los barcos grandes, después);
 - otros vehículos apropiados para una ambientación medieval.
 
 ---

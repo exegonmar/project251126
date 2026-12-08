@@ -75,6 +75,8 @@ export const Lassoed = { by: [], dc: [], grip: [], next: [], item: [] }; // grip
 // (0 = nadie; cualquiera lo usa, decisión del usuario); items = la carga [{id, base, qty}]; by = eid de quien lo empuja o −1.
 // Fase 3 (carreta, dos piezas): la pieza principal (el pescante: carga, fila y enganche) tiene tail = eid de la caja de atrás; la
 // caja tiene head = eid de la principal (−1 en la principal); driver = eid de quien la conduce o −1.
+// Embarcaciones: una fila de `segments` piezas (cada una con tail = la de atrás; todas con head = la principal) y driver = quien va
+// sentado en esa pieza (Aboard).
 export const Vehicle = { kind: [], id: [], owner: [], items: [], by: [], tail: [], head: [], driver: [] };
 // Agarrando un vehículo (tecla G, como en CDDA): `vehicle` = su eid, en una casilla vecina; se mueve con el mismo desplazamiento.
 // Fase 4: `vehicle` = cualquier cosa agarrada (vehículo, mascota, indefenso, montón o mueble); lo que no es vehículo lleva Dragged.
@@ -87,6 +89,9 @@ export const Furniture = { tile: [], owner: [], hp: [], items: [] };
 // Conduciendo una carreta (vehículos, fase 3): va sentado en el pescante (vehicle = su pieza principal, que deja de ocupar casilla);
 // sus direcciones mueven al animal enganchado y la carreta lo sigue.
 export const Driving = { vehicle: [] };
+// A bordo de una embarcación (embarcaciones, fase 1): sentado en la pieza `piece` (que deja de ocupar casilla, como el pescante:
+// Vehicle.driver de la pieza = quien va sentado). Quien va en la proa (la pieza principal) rema; los demás van de pasajeros.
+export const Aboard = { piece: [] };
 export const Fishing = { x: [], y: [], bait: [], since: [], fish: [], next: [], lured: [] };
 // Ir y hacer (mirar → Enter): camina hasta quedar a [min, max] casillas de (x, y) y entonces pasa `then` (el mensaje de la
 // acción, sin dx/dy) a su handler. net = Net.id del objetivo que se sigue (−1 = una casilla fija; los eid se reciclan, el

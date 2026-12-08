@@ -25,10 +25,10 @@ function entText(p, catalog) {
   }
   if (p.furniture) return `${p.name} (lo están arrastrando; G para agarrarlo si lo sueltan)`; // vehículos, fase 4
   if (p.kind === 'vehicle') {
-    const part = p.drive ? (p.rear ? ' (la caja)' : ' (el pescante)') : ''; // fase 3: las dos piezas de la carreta
+    const part = p.drive ? (p.rear ? ' (la caja)' : ' (el pescante)') : p.boat ? (p.rear ? ' (asiento de pasajero)' : ' (proa: se rema desde aquí)') : ''; // fase 3: las piezas de la carreta; embarcaciones
     const how = [!p.noPush && 'G lo agarra', 'o abre su carga', p.draft && !p.pushed && !p.rear && 'Enter para engancharle tu animal',
-      p.drive && !p.rear && !p.driven && 'Enter para subir al pescante'].filter(Boolean).join(', ');
-    return `${p.name}${part} (${p.cargo ? `carga ${p.cargo}/${p.maxLb} lb` : `sin carga, lleva hasta ${p.maxLb} lb`}${p.towed ? ', enganchado a un animal' : p.pushed ? ', alguien lo empuja' : ''}${p.driven ? ', con conductor' : ''}; ${how})`;
+      p.drive && !p.rear && !p.driven && 'Enter para subir al pescante', p.boat && !p.seated && 'Enter para subir a bordo'].filter(Boolean).join(', ');
+    return `${p.name}${part} (${p.cargo ? `carga ${p.cargo}/${p.maxLb} lb` : `sin carga, lleva hasta ${p.maxLb} lb`}${p.towed ? ', enganchado a un animal' : p.pushed ? ', alguien lo empuja' : ''}${p.driven && !p.boat ? ', con conductor' : ''}${p.seated ? ', alguien va sentado' : ''}; ${how})`;
   }
   const st = STATES.filter(([k]) => p[k]).map(([, t]) => t);
   if (p.mood) st.unshift(MOODS[p.mood] ?? p.mood);

@@ -133,6 +133,7 @@ const STATUS = [
   // Mascotas: la tuya alterna con ♥; la de otro se tiñe (así se distingue de la fauna salvaje).
   { when: (p) => p.pushed || p.dragged, glyph: null, cls: 'st-pushed' }, // vehículos: alguien lo empuja o lo arrastra (G)
   { when: (p) => p.mount, glyph: (p) => p.mount.glyph, cls: 'st-mounted' }, // montado: alterna con el glifo de su montura (fase 4)
+  { when: (p) => p.aboard, glyph: '=', cls: 'st-mounted' }, // embarcaciones: a bordo, alterna con la embarcación (como el jinete)
   { when: (p) => p.tied, glyph: '=', cls: 'st-tied' }, // atada con una correa (alterna con =)
   { when: (p) => p.carry, glyph: null, cls: 'st-carry' }, // trae algo en la boca (truco traer)
   { when: (p) => p.hungry, glyph: '?', cls: 'st-hungry' }, // mascota con hambre: deja las órdenes y pide comida (alterna con ?)
@@ -542,6 +543,7 @@ function render() {
   if (held) acts.push((held.fill ?? catalog[held.base].cap) <= 0 ? tag('log-warn', `${catalog[held.base].name.toUpperCase()} VACÍA`)
     : held.lit ? tag('work-on', `${catalog[held.base].name.toUpperCase()} · ${hours(held.fill ?? catalog[held.base].cap)}`) : tag('log-sys', `${catalog[held.base].name.toUpperCase()} APAGADA`));
   if (self?.driving) acts.push(tag('work-on', `CONDUCIENDO · ${esc(self.driving.name)}`)); // fase 3: en el pescante
+  if (self?.aboard) acts.push(tag('work-on', `${self.aboard.rower ? 'REMANDO' : 'A BORDO'} · ${esc(self.aboard.name)}`)); // embarcaciones
   const qv = quiverItem(); // issue #8: lo que dispara o arroja el autodisparo (p)
   if (qv) acts.push(tag('log-sys', `CARCAJ · ${qv.qty} ${esc(qv.qty > 1 ? catalog[qv.base].plural ?? catalog[qv.base].name : catalog[qv.base].name)}`));
   // Supervivencia, fase 1: hambre y sed (sheet.needs, 0–100): 50 con hambre/sed, 80 famélico/deshidratado.
@@ -1025,7 +1027,7 @@ const MAP_KEYS = {
   _: () => ui.rebuild(),
   z: () => send({ t: 'rest' }),
   o: () => ui.open(directionPrompt('¿Abrir o cerrar qué? (puerta, cofre, comedero, la carga de un vehículo o las alforjas de tu mascota; . / 5: la que montas)', openAt, true)), // industria, fase 2
-  G: () => (self?.grabbing ? send({ t: 'grab' }) : self?.driving ? send({ t: 'drive' }) // vehículos: soltar, o bajar del pescante (fase 3)
+  G: () => (self?.grabbing ? send({ t: 'grab' }) : self?.driving ? send({ t: 'drive' }) : self?.aboard ? send({ t: 'board' }) // vehículos: soltar, bajar del pescante o de la embarcación
     : ui.open(directionPrompt('¿Agarrar qué? (un vehículo, un mueble, un montón, tu mascota o alguien indefenso)', (dx, dy) => send({ t: 'grab', dx, dy })))), // agarrar (como CDDA)
   // Pesca, fase 1: mirar (cursor y lista, solo cliente), leer la zona e inspeccionar una casilla (los critters se
   // atrapan chocando contra ellos sin modo combate).

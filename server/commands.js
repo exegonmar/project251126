@@ -456,7 +456,7 @@ export const COMMANDS = {
     run: (ctx, [kind = 'carretilla']) => {
       if (!Object.hasOwn(VEHICLES, kind)) return ctx.reply('warn', `Uso: /vehiculo [${Object.keys(VEHICLES).join('|')}].`);
       const v = ctx.newVehicle(kind, Position.x[ctx.eid], Position.y[ctx.eid], Player.charId[ctx.eid]);
-      ctx.reply(v ? 'sys' : 'warn', v ? `Aparece ${VEHICLES[kind].art} ${VEHICLES[kind].name} a tu lado: ${VEHICLES[kind].noPush ? '' : 'G para agarrar, '}o para abrir la carga${VEHICLES[kind].draft ? ', mirar → Enter para engancharle tu animal' : ''}${VEHICLES[kind].drive ? ' y para subir al pescante (la pieza de adelante)' : ''}.` : 'No hay sitio libre cerca.');
+      ctx.reply(v ? 'sys' : 'warn', v ? `Aparece ${VEHICLES[kind].art} ${VEHICLES[kind].name} a tu lado: ${VEHICLES[kind].noPush ? '' : 'G para agarrar, '}o para abrir la carga${VEHICLES[kind].draft ? ', mirar → Enter para engancharle tu animal' : ''}${VEHICLES[kind].drive ? ' y para subir al pescante (la pieza de adelante)' : ''}${VEHICLES[kind].boat ? ' y para subir a bordo (rema quien va en la proa, con un remo empuñado: /give remo)' : ''}.` : 'No hay sitio libre cerca.');
     },
   },
   colocar: {

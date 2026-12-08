@@ -60,6 +60,7 @@ export const FATIGUE = {
   defend: 0.5,       // +0,5 por ataque recibido (impacte o no): defenderse también cansa
   run: 1,            // +1 por asalto corriendo
   swim: 0.5,         // +0,5 por paso nadando (o intentándolo)
+  row: 0.05,         // embarcaciones: +0,05 por paso remando (o intentándolo) y por subir a bordo
   carry: [0, 0.05, 0.15, 0.5], // por paso, según la carga
   explore: 0.02,     // +0,02 por paso autoexplorando (tecla O), además de la carga
   fire: 0.5,         // −0,5 por segundo descansando junto a la fogata

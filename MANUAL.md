@@ -55,7 +55,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `z` | **descansar** junto a una fogata encendida, una cama o un saco de dormir tendido / dejar de descansar |
 | `O` | **autoexplorar**: caminas solo hacia lo que todavía no has visto hasta que algo te detiene (§5, Mirar) |
 | `o` | **abrir / cerrar** (pide dirección; `.`/`5` tu casilla): una puerta, un cofre o un comedero para ver lo que tiene, la carga de una carretilla o las alforjas de tu mascota (§5, Carpintería y mampostería; Mascotas; Vehículos) |
-| `G` | **agarrar / soltar** (pide dirección): un vehículo para empujarlo, o **arrastrar** tu mascota, un mueble o estación, un montón (también cadáveres) o a alguien indefenso; en el pescante de una carreta, **bajar** (§5, Vehículos) |
+| `G` | **agarrar / soltar** (pide dirección): un vehículo para empujarlo, o **arrastrar** tu mascota, un mueble o estación, un montón (también cadáveres) o a alguien indefenso; en el pescante de una carreta o a bordo de una canoa, **bajar** (§5, Vehículos; Embarcaciones) |
 | `@` | hoja de personaje |
 | `i` | inventario (cada objeto, con sus acciones) |
 | `w` | empuñar un arma (o guardarla si eliges la que ya tienes en la mano) |
@@ -65,7 +65,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `d` | soltar objetos |
 | `t` | escribir en el chat (`Enter` envía, `Esc` cancela) |
 | `?` | **ayuda rápida**: un resumen de las teclas y las mecánicas para consultar jugando (`?` otra vez: las teclas). El detalle está en este manual |
-| `S` | **salir del juego**: pide confirmar (`S`, `Enter` o `s`) y vuelve a la lista de personajes. Tu personaje se guarda y las mascotas que te siguen se van contigo |
+| `S` | **salir del juego**: pide confirmar (`S`, `Enter` o `s`) y vuelve a la lista de personajes. Tu personaje se guarda y las mascotas que te siguen se van contigo (la enganchada a un vehículo se queda con él). Si sales montado, en el pescante o a bordo, al volver sigues ahí |
 | `Esc` | cerrar la ventana abierta |
 
 **Barra de acciones**: a la derecha del chat tienes siempre las teclas principales agrupadas (también puedes pulsarlas con el ratón). Algunos menús, como el de mascotas (`m`), se abren en el lugar de esa barra, sin tapar ni achicar el mapa. Se cierran con `Esc` o apretando cualquier tecla que el menú no use: esa tecla hace lo suyo (por ejemplo, moverte) y la barra vuelve.
@@ -79,6 +79,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 - **Estados**: el símbolo de alguien **en el suelo** alterna con `↓`; **nadando**, con `~` azul; **bajo el agua** parpadea en azul oscuro; **derribado** alterna con `_`; **agarrado** parpadea en naranja; **enredado** en una red alterna con `#` celeste; **en un árbol**, en verde; **envenenado o enfermo**, en verde claro (la casilla destella en verde al recibir veneno); el de alguien **descansando**, con `z` azul; el de alguien **exhausto**, con `~` gris; el de alguien **fatigado** parpadea en amarillo apagado. El de alguien **famélico o deshidratado** alterna con `%` naranja. **Tu `@` parpadea en rojo** cuando te queda menos de un tercio de tus PG.
 - **Mascotas**: la tuya alterna su símbolo con un `♥` rosa; la de otro jugador parpadea en lila; una **atada** alterna con `=`; una que **trae algo** parpadea en amarillo claro; montado, tu `@` alterna con el símbolo de tu montura; un animal **enlazado** alterna con `&`; mientras la entrenas, su casilla parpadea como un trabajo. Mientras arreas, la barra dice `[ARREANDO]`. Al darle de comer a un animal, su casilla destella en ámbar si acepta la comida y en gris si no.
 - **Vehículos**: una carretilla (`w`) que alguien empuja parpadea en amarillo claro; mientras la empujas, la barra dice `[EMPUJANDO · carretilla n lb]` y al agarrarla destella en ámbar.
+- **Embarcaciones**: quien va a bordo alterna con `=` (la embarcación); la barra dice `[REMANDO · canoa]` en la proa o `[A BORDO · canoa]` de pasajero, y al subir destella en ámbar. Si vuelca, salpica.
 - **El fuego titila**: una fogata encendida (`&`) cambia entre rojo, naranja y amarillo. Apagada queda **ceniza** (`,` gris).
 
 ### Menús
@@ -185,6 +186,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Escudo | Fuerza | competencia con escudos; menos penalizador | recibiendo ataques con escudo |
 | Correr | Constitución | dotes Correr y Aguante | corriendo **en peligro**: en combate o perseguido |
 | Nadar | Fuerza | cruzar lagos, ríos y el mar | nadando |
+| Marinero | Sabiduría | subir a una embarcación en el agua y mantenerla derecha con oleaje (sin volcar); rema más rápido | subiendo a bordo y remando con oleaje (el mar, o con lluvia o nieve) |
 | Trepar | Fuerza | subir a los árboles | trepando |
 | Esconderse | Destreza | que no te vean ni te oigan en sigilo | estando oculto mientras alguien intenta descubrirte |
 | Juego de manos | Destreza | quitarle cosas a otro jugador (tecla `r`, robar) | robando |
@@ -569,7 +571,7 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 
 - **El instinto manda**: aunque no sepa trucos, toda mascota **se defiende** si la atacan (o huye, si es asustadiza), por más órdenes que le des. Si tiene **hambre** o está **cansada** y no hay peligro, deja lo que le mandaste: los carnívoros cazan, comen lo que haya en el suelo o en un comedero, los herbívoros pastan, y la cansada se echa a descansar hasta recuperarse. Si no encuentra qué comer, **viene a tu lado a pedirte** (su símbolo alterna con `?`): dale de comer y vuelve a obedecer.
 - **Lazo** (de fibra: Supervivencia, 4 fibras; de cuero: Curtidor, mejor): se **arroja** como la red (`F`, hasta 3 casillas) y, si acierta, el animal (o una persona) queda **atado a tu mano**: no puede alejarse de ti más de 3 casillas. Si caminas más lejos, lo **arrastras**: cada paso es una tirada de fuerza enfrentada (Cuerpo a cuerpo + Fuerza contra la fuerza del animal; un oso cuesta mucho); si pierdes, no avanzas. Cada 3 asaltos (4,5 s) el animal intenta soltarse contra la dificultad del lazo **más tu agarre** (Cuerpo a cuerpo + Fuerza). El **material importa**: el de cuero es bastante más difícil de soltar (dificultad 18 contra 14 del de fibra, más tu agarre) y agarra mejor al arrastrar (+2). Sirve para llevar un animal arisco al corral o tenerlo quieto mientras le das de comer. Para soltarlo: ficha del lazo (`u`) o mirándolo → `Enter`. En el mapa, el enlazado alterna con `&`.
-- **Montar** (habilidad Montar, Destreza): una mascota **adulta y Grande** (caballo, camello, bisonte, oso, león) con **silla de montar** (Curtidor 2) se monta a su lado con `M` en `m` (tirada fácil, dificultad 10; sin peligro cerca *tomas 10*: si tu bonificador llega, sale seguro). Montado vas a **su velocidad** (galopando con `R`, la que se cansa es ella), solo por donde ella puede ir, y tu símbolo alterna con el suyo. Si te hieren montado, tiras Montar (fácil) para no **caerte**. `M` otra vez para bajar.
+- **Montar** (habilidad Montar, Destreza): una mascota **adulta y Grande** (caballo, camello, bisonte, oso, león) con **silla de montar** (Curtidor 2) se monta a su lado con `M` en `m` (tirada fácil, dificultad 10; sin peligro cerca *tomas 10*: si tu bonificador llega, sale seguro). Montado vas a **su velocidad** (galopando con `R`, la que se cansa es ella), solo por donde ella puede ir, y tu símbolo alterna con el suyo. Si te hieren montado, tiras Montar (fácil) para no **caerte**. `M` otra vez para bajar. Si **sales del juego** montado, al volver apareces **montado** en ella (si sigue ensillada).
 - **Alforjas** (Curtidor): pónselas a una mascota mediana o grande y ábrelas con `o` (o desde `m` → `Enter`): son un **inventario propio** que carga según su Fuerza y su tamaño (un caballo, cientos de libras). Si muere o la liberas, lo que llevaba queda en el suelo.
 - **Ponerle o quitarle** la silla o las alforjas: `m` → `Enter` sobre la mascota, o desde la ficha del objeto (`P`, pide la dirección).
 - **Crías**: cada animal es **macho o hembra** (`m` y mirar lo dicen). Una hembra adulta sin hambre, con un macho de su especie cerca (3 casillas) y un **comedero con su comida** al lado, tiene crías cada tanto (una gallina, más o menos cada día de juego; un caballo, cada 5). Si son tus mascotas tienen que estar quietas o atadas y con lealtad alta, y la cría es tuya. **También el ganado que no es tuyo** se cría en un corral con comedero (su cría nace menos arisca). Las crías son más débiles y crecen en 3 días de juego (no se montan ni dan productos hasta entonces).
@@ -611,8 +613,20 @@ La **carreta** ocupa **dos casillas** (`WW`: el pescante adelante y la caja atr�
 - **Subir al pescante**: mirar → `Enter` sobre el pescante, a su lado: prueba de **Montar** (dificultad 10; sin peligro cerca, *tomas 10*; si falla, pierdes el asalto). Arriba la barra dice `[CONDUCIENDO · carreta]`. `G` (o mirar tu casilla → `Enter`) te baja.
 - **Conducir**: tus direcciones mueven al **animal** y la carreta va detrás, en fila. Vas a su paso; con `R` **galopa** (mucho más rápido, pero lo cansa y entrena tu Montar). Si choca contra algo, se detiene y te avisa. No puede pasar por encima de su carreta: para dar la vuelta, gira de a poco. Mientras conduces no se usa ir y hacer (mirar a distancia).
 - **El animal hace la fuerza**: tú no cargas peso. Sin animal enganchado o con el animal agotado, la carreta no se mueve.
-- **Caerte**: si te hieren en el pescante, prueba de Montar (dificultad 5) o te caes al suelo. También bajas al morir o salir del juego; la carreta queda donde estaba, con su carga.
+- **Caerte**: si te hieren en el pescante, prueba de Montar (dificultad 5) o te caes al suelo. También bajas al morir; la carreta queda donde estaba, con su carga. Si **sales del juego** en el pescante, al volver apareces **en el pescante** (si nadie lo ocupó); el animal enganchado se queda en el mundo con la carreta (pasa a la orden *quedarse*: al desengancharlo, pídele que te siga).
 - No se empuja a mano: siempre la tira un animal. Cualquiera puede conducir una carreta ajena; sacar de la carga de otro en la ciudad es robo.
+
+### Embarcaciones: la canoa y el bote de remos
+La **canoa** (`==`) ocupa **dos casillas** (la proa y la popa), lleva hasta **300 lb** de carga y va **por el agua**: mar, ríos, lagos, pantanos y el foso (los vados son demasiado bajos).
+- **Hacerla**: Carpintero 4, con 8 tablas y 2 correas y un martillo; **no hace falta estación**: ármala en la orilla y sale a tu lado, en tierra o directamente en el agua. Para remar necesitas un **remo** (Carpintero 1, en la mesa de carpintero; el carpintero de la ciudad los hace y los vende).
+- **Botarla**: en tierra se **empuja con `G`** como la carretilla hasta meterla en el agua (tú te quedas en la orilla); también se saca a la playa tirando de ella.
+- **Subir**: mirar → `Enter` sobre una parte libre de la canoa, a su lado (también nadando). Si está en el agua es una prueba de **Marinero** (dificultad 5; sin peligro cerca, *tomas 10*). En la **proa** remas; en la **popa** vas de pasajero. Una persona por casilla.
+- **Remar**: con el **remo empuñado** (`w`), tus direcciones mueven la proa y la popa la sigue, en fila. Hacia atrás no se puede: hay que girar. Con `R` remas a toda fuerza (el doble de rápido, cansa como correr). Remar cansa un poco por paso; la carga la hace más lenta. Si te agotas, no remas hasta descansar.
+- **Corriente y oleaje**: contra la corriente de un **río**, cada paso es una prueba de **Fuerza** (dificultad 12): si falla, no avanzas. En el **mar** (dificultad 12), un río (10) o agua quieta (5), una prueba de **Marinero** para mantenerla derecha, y con **lluvia o nieve** es 5 más difícil: si falla no avanzas, y si falla **por 10 o más, la canoa vuelca**: todos caen al agua (a nadar) y la carga queda en la canoa, que sigue a flote. Con la habilidad baja, mejor no salir al mar con mal tiempo.
+- **Bajar**: `G` (o mirar tu casilla → `Enter`): a tierra si hay a un paso; si no, al agua. También bajas al morir o teletransportarte; la canoa queda donde estaba. Si **sales del juego** a bordo, al volver apareces **en tu mismo asiento** (si la embarcación sigue ahí y nadie lo ocupó); si no, en la orilla más cercana.
+- **Pasajeros**: van sentados y se mueven con la canoa; no reman. A bordo **no se nada** ni se cansa uno como nadando.
+- La carga se abre con `o` (desde a bordo, tu casilla). Cualquiera puede usar una canoa ajena; no se puede empujar mientras alguien va a bordo.
+- **El bote de remos** (`====`) funciona igual, pero ocupa **cuatro casillas** (la proa y tres asientos de pasajero, en fila), lleva hasta **1000 lb** y es algo más lento. Se hace con Carpintero 7: 12 tablas de roble, 4 correas y un martillo, también en la orilla. Rema uno (el de la proa); los demás van de pasajeros. Es largo: para girar necesita espacio.
 
 
 ### Arrastrar y atar
@@ -1006,7 +1020,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/ocultar [radio]` | admin | pone **en sigilo** y oculta a las criaturas a ese radio (8 por defecto; no a las mascotas): nadie las ve al principio, y desde el asalto siguiente los que las tienen a la vista tiran para descubrirlas, como con cualquiera en sigilo (también se las puede oír, leer la zona `E` o inspeccionar `e`). Siguen en sigilo hasta que mueren o usas `/revelar`; atacarlas las revela un momento. Para probar la Percepción |
 | `/revelar [radio]` | admin | lo contrario de `/ocultar`: las criaturas a ese radio (8 por defecto) salen del sigilo y quedan a la vista (las que se ocultan solas, como la víbora al acechar, pueden volver a hacerlo) |
 | `/spawn <criatura> [n] [distancia]` | admin | criaturas junto a ti (máx. 20); con distancia, a esas casillas en una dirección al azar |
-| `/vehiculo [tipo]` | admin | crea un vehículo tuyo a tu lado (`carretilla`, `carro` o `carreta`) sin fabricarlo |
+| `/vehiculo [tipo]` | admin | crea un vehículo tuyo a tu lado (`carretilla`, `carro`, `carreta`, `canoa` o `bote`; las embarcaciones pueden salir en el agua) sin fabricarlo |
 | `/enredar [criatura]` | admin | enreda en una red a la criatura más cercana: queda indefensa para arrastrarla (`G`) |
 | `/colocar <tile> [n\|s\|e\|o\|ne\|no\|se\|so]` | admin | pone un tile en la casilla vecina (por defecto al este): `fogata` (encendida), `nasa` y `red_tendida` (tendidas sobre el agua que haya), `arbol`, `roca`, `muro_de_piedra`, `columna`, `suelo_de_piedra`… o su letra; sin argumentos, la lista. Queda guardado en el mundo |
 | `/integridad <0-100> [dirección]` | admin | fija la integridad (en %) de lo construido en la casilla de al lado (por defecto al este); con 0 queda en 1 y el próximo golpe lo tira |

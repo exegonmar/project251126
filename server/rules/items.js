@@ -221,6 +221,10 @@ export const ITEMS = {
   cana_de_pescar:     { name: 'caña de pescar', cat: 'herramienta', glyph: '/', color: '#c96', tool: 'cana', cast: 6, cost: '1 po', lb: 4,
     // Issue #8: se empuña (`wield`, ranura del arma) para pescar con f; en cuerpo a cuerpo es un arma improvisada (3.5: −4, 1d6).
     wield: true, improvised: true, prof: 'sencilla', hands: 2, dmg: '1d6', crit: [20, 2], dmgType: 'contundente' },
+  // Embarcaciones, fase 1: el remo se empuña (ranura del arma) para remar; en cuerpo a cuerpo, arma improvisada (−4, 1d6) como la
+  // caña. No está en el Manual del Jugador: el precio, como el de una vara de madera labrada (`cost` adaptado).
+  remo:               { name: 'remo', plural: 'remos', cat: 'herramienta', glyph: '/', color: '#b85', oar: true, cost: '2 pp', lb: 4,
+    wield: true, improvised: true, prof: 'sencilla', hands: 2, dmg: '1d6', crit: [20, 2], dmgType: 'contundente' },
   pescado:            { ...R('trozo de pescado crudo', 'trozos de pescado crudo', '%', '#f99', 0.5), cat: 'comida', rotMin: 20, feeds: MEAT_EATERS, food: 20, raw: true },
   pescado_asado:      { ...R('trozo de pescado asado', 'trozos de pescado asado', '%', '#fb7', 0.5), cat: 'comida', rotMin: 120, feeds: MEAT_EATERS, food: 30 },
 };

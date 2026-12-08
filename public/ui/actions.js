@@ -102,8 +102,14 @@ export const TILE_ACTIONS = [
   // Vehículos (fase 1): agarrarlo para empujarlo o soltarlo (G, como en CDDA) y abrir su carga (o). Cualquiera usa cualquiera.
   {
     name: (c) => (c.self?.grabbing?.id === c.who.id ? `soltar ${c.who.art} ${c.who.name} (G)` : `agarrar ${c.who.art} ${c.who.name} para empujarlo (G)`),
-    when: (c) => c.who?.kind === 'vehicle' && !c.who.furniture && !c.who.towed && !c.who.noPush, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'grab' }),
+    when: (c) => c.who?.kind === 'vehicle' && !c.who.furniture && !c.who.towed && !c.who.noPush && !c.self?.aboard, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'grab' }),
   },
+  // Embarcaciones: subir a una pieza libre (en la proa remas; en las demás vas de pasajero) o bajar (mirando tu casilla).
+  {
+    name: (c) => `subir ${c.who.art === 'el' ? 'al' : 'a la'} ${c.who.name}${c.who.rear ? ' (de pasajero)' : ' (en la proa: remas)'}`, when: (c) => c.who?.boat && !c.who.seated && !c.self?.aboard,
+    reach: [1, 1], follow: true, run: (c, go) => go({ t: 'board' }),
+  },
+  { name: (c) => `bajar ${c.self.aboard.art === 'el' ? 'del' : 'de la'} ${c.self.aboard.name} (G)`, when: (c) => c.self?.aboard && c.d === 0, reach: null, run: (c) => c.ui.send({ t: 'board' }) },
   // Fase 3: subir al pescante de la carreta (Montar; la pieza de adelante) o bajar.
   {
     name: (c) => `subir al pescante de la ${c.who.name} (Montar)`, when: (c) => c.who?.drive && !c.who.rear && !c.who.driven && !c.self?.driving,

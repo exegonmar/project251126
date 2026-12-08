@@ -3,7 +3,7 @@
 import { createWorld, addComponent, removeComponent, hasComponent, query, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Net, Look, Actor, AttackIntent, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working,
-  Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture,
+  Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
 } from './ecs/components.js';
 import {
   movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove,
@@ -13,7 +13,7 @@ import {
   conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee, startExplore,
-  spawnVehicle, grab, ungrab, grabbed, vehicleLb, hitchPet, drive, undrive, mainOf, vehicleIn, rawLb, spawnFurniture, isDragged,
+  spawnVehicle, grab, ungrab, grabbed, vehicleLb, hitchPet, drive, undrive, mainOf, vehicleIn, rawLb, spawnFurniture, isDragged, board, unboard, piecesOf, sit, freeSeatAt, seatDriver, seatRider,
   tire, reapCrop, isMine, inTownArea, cellEntrance, label, setNick, greetSystem, revive, REVIVE_WEAK, kill as slay,
 } from './ecs/systems.js';
 import { personFor, cleanName, dogFor } from './rules/names.js';
@@ -55,7 +55,7 @@ const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 // Ir y hacer (handler goto): acciones que se pueden pedir a distancia (el personaje va y al llegar se pasan a su handler)
 // y hasta dónde. Una acción nueva sobre una casilla o entidad = su `t` aquí y su fila en TILE_ACTIONS (public/ui/actions.js).
-const GOTO_THEN = new Set(['hang', 'lamp', 'grab', 'hitch', 'drive', 'pour', 'draw', 'brew', 'tavern', 'sow', 'water', 'reap', 'treat', 'cure', 'drink', 'fill', 'tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray']);
+const GOTO_THEN = new Set(['hang', 'lamp', 'grab', 'hitch', 'drive', 'board', 'pour', 'draw', 'brew', 'tavern', 'sow', 'water', 'reap', 'treat', 'cure', 'drink', 'fill', 'tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray']);
 const GOTO_MAX = FOV_RADIUS * 2;
 const CHASE = new Set(['attack', 'fire', 'throw']); // acciones que se repiten persiguiendo (goto con chase; throw: autodisparo de jabalinas, issue #8)
 // Lo que corta el viaje si el jugador lo hace a mano mientras va (dar órdenes a una mascota no).
@@ -112,6 +112,10 @@ function entView(eid) {
     if (Vehicle.by[m] >= 0) v.pushed = true;
     if (Vehicle.by[m] >= 0 && hasComponent(world, Vehicle.by[m], Creature)) v.towed = true; // lo tira un animal
     if (Vehicle.driver[m] >= 0) v.driven = true; // alguien la conduce
+    if (k.boat) { // embarcaciones: se sube a cualquier pieza libre; quien va en la proa rema
+      v.boat = true;
+      if (Vehicle.driver[eid] >= 0) v.seated = true; // esa pieza ya lleva a alguien
+    }
     return v;
   }
   if (hasComponent(world, eid, Ghost)) v.ghost = true;
@@ -151,7 +155,8 @@ function entView(eid) {
   if (hasComponent(world, eid, Mounted)) { const m = Mounted.mount[eid]; v.mount = { glyph: Look.glyph[m], color: Look.color[m], name: Look.name[m] }; } // jinete: alterna con su montura
   // Rasgos y condiciones (fase 4 de fauna): el cliente los anima (STATUS).
   if (hasComponent(world, eid, Actor)) {
-    if (WATER[tileAt(v.x, v.y)] !== undefined && !(hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].waters)) v.swim = true; // los peces viven ahí: no nadan
+    if (WATER[tileAt(v.x, v.y)] !== undefined && !hasComponent(world, eid, Aboard) && !(hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].waters)) v.swim = true; // los peces viven ahí: no nadan
+    if (hasComponent(world, eid, Aboard)) v.aboard = true; // embarcaciones: va sentado en una
     if (inTree(world, eid)) v.tree = true;
     if (hasComponent(world, eid, Underwater)) v.under = true;
     if (hasComponent(world, eid, Prone)) v.prone = true;
@@ -180,7 +185,7 @@ function sendSelf(eid) {
     resting: hasComponent(world, eid, Resting),
     wanted: world.wanted.get(Player.charId[eid]) ?? null, // ciudad, fase 4: {crime, death}
     jailed: hasComponent(world, eid, Jailed) ? Math.max(0, Jailed.until[eid] - Date.now()) : 0, // ms de cárcel que quedan
-    swim: WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined, tree: inTree(world, eid),
+    swim: !hasComponent(world, eid, Aboard) && WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined, tree: inTree(world, eid),
     quiver: s.quiver ?? null, // issue #8: la clave de lo que va en el carcaj (autodisparo p)
     weather: s.sky ?? 'despejado', // clima, fase 4: lo que hace donde está (barra y lluvia o nieve en el mapa)
     place: zoneSet(eid), // panel del personaje: ciudad, ermita o bioma
@@ -213,6 +218,7 @@ function sendSelf(eid) {
     herding: hasComponent(world, eid, Herding), // arreando (mascotas, fase 2)
     mounted: hasComponent(world, eid, Mounted) ? Look.name[Mounted.mount[eid]] : null, // montado en (fase 4)
     driving: hasComponent(world, eid, Driving) ? { id: Net.id[Driving.vehicle[eid]], name: Look.name[Driving.vehicle[eid]] } : null, // vehículos, fase 3: en el pescante
+    aboard: hasComponent(world, eid, Aboard) ? { id: Net.id[mainOf(Aboard.piece[eid])], name: Look.name[mainOf(Aboard.piece[eid])], art: VEHICLES[Vehicle.kind[mainOf(Aboard.piece[eid])]]?.art ?? 'la', rower: Aboard.piece[eid] === mainOf(Aboard.piece[eid]) } : null, // embarcaciones
     grabbing: grabbed(world, eid) >= 0 ? { id: Net.id[grabbed(world, eid)], name: Look.name[grabbed(world, eid)], lb: Math.round(rawLb(world, grabbed(world, eid))), wheels: hasComponent(world, grabbed(world, eid), Vehicle), led: !!Creature.owner[grabbed(world, eid)] && !hasComponent(world, grabbed(world, eid), Dying) && !hasComponent(world, grabbed(world, eid), Entangled) } : null, // vehículos: lo que empuja
     lassoing: world.lassos.has(eid) ? Look.name[world.lassos.get(eid)] : null, // a quién tiene enlazado
     lassoed: hasComponent(world, eid, Lassoed), // te enlazaron
@@ -514,6 +520,8 @@ const FLASH = {
   hitch: () => 'found', // fase 2: el animal enganchado
   hitchFail: () => 'miss',
   drive: () => 'found', // fase 3: sube al pescante
+  board: () => 'found', // embarcaciones: sube a bordo
+  capsize: () => 'splash', // embarcaciones: se vuelca
   driveFail: () => 'miss',
   buy: () => 'found', // ciudad, fase 3: destello ámbar en el vendedor al comprarle
   npcCraft: (ev) => (ev.failed ? null : 'found'),
@@ -795,15 +803,23 @@ export function joinPlayer(ws, user, char) {
   const items = db.loadInventory(char.id).filter((i) => ITEMS[i.base]).map(({ fill, ...i }) => (noteFill({ id: i.id, fill }), i));
 
   let pos = { x: char.x, y: char.y };
-  if (pos.x == null || !isWalkable(pos.x, pos.y) || (!stats.ghost && isOccupied(world, pos.x, pos.y))) {
-    pos = findSpawn((x, y) => isOccupied(world, x, y));
+  // Embarcaciones: salió sentado en una; si ese asiento sigue ahí y libre, vuelve a bordo. Si quedó en el agua sin embarcación
+  // (se la llevaron o salió nadando), aparece en la orilla más cercana en vez del punto de llegada.
+  const seat = pos.x == null || stats.ghost ? -1 : freeSeatAt(world, pos.x, pos.y);
+  if (seat < 0 && (pos.x == null || !isWalkable(pos.x, pos.y) || (!stats.ghost && isOccupied(world, pos.x, pos.y)))) {
+    const shore = pos.x != null && WATER[tileAt(pos.x, pos.y)] !== undefined ? freeTileNear(world, pos.x, pos.y, 12) : null;
+    pos = shore ?? findSpawn((x, y) => isOccupied(world, x, y));
   }
 
   const eid = spawnPlayer(world, user, char, pos.x, pos.y, stats, items);
+  if (seat >= 0) (VEHICLES[Vehicle.kind[seat]].boat ? sit : seatDriver)(world, eid, seat); // de vuelta en su asiento o en el pescante
   for (const row of db.loadPets(char.id)) { // sus mascotas aparecen a su lado (las que quedaron sueltas ya están en el mundo)
     const at = CREATURES[row.kind] && spawnSpot(world, row.kind, pos.x, pos.y, 6);
-    if (at) spawnPet(row, at.x, at.y);
+    const c = at ? spawnPet(row, at.x, at.y) : -1;
+    // Salió montado: vuelve a montarla (si apareció, sigue ensillada y él no está sentado en otra cosa).
+    if (c >= 0 && row.id === stats.riding && Creature.gear[c].silla && seat < 0 && !stats.ghost) seatRider(world, eid, c);
   }
+  delete stats.riding;
   Player.role[eid] = ARENA ? 'admin' : Object.hasOwn(ROLES, user.role) ? user.role : 'jugador'; // en la arena todos son admin
   sockets.set(eid, ws);
   byUser.set(user.id, eid);
@@ -852,12 +868,18 @@ export function leavePlayer(eid, ws, silent = false) {
   if (sockets.get(eid) !== ws) return;
   const charId = Player.charId[eid];
   const name = Player.name[eid];
-  undrive(world, eid); // vehículos, fase 3: baja del pescante (y se guarda a su lado, no sobre la carreta)
+  // Vehículos y embarcaciones: se guarda en su asiento (el pescante, la pieza de la embarcación) y, montado, qué montura llevaba;
+  // al volver, joinPlayer lo sienta o lo monta de nuevo.
+  undrive(world, eid, [], false, true);
+  unboard(world, eid, [], false, true);
+  noteRiding(eid);
   db.savePosition(charId, Position.x[eid], Position.y[eid]);
   db.saveStats(charId, Actor.stats[eid]);
   if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // la montura baja a su lado (y se va con él si lo seguía)
   endBarter(eid, 'se fue'); // ciudad, fase 6: el trueque en curso se cancela
   for (const c of petsOf(world, charId)) { // se guardan; las que lo seguían se van con él, las que se quedaron siguen
+    // La enganchada a un vehículo se queda con él (si no, al volver la carreta no tendría animal): pasa a «quedarse».
+    if (grabbed(world, c) >= 0 && hasComponent(world, grabbed(world, c), Vehicle)) Creature.order[c] = 'quedarse';
     dropCarry(c);
     storePet(c);
     if (!STAYS.includes(Creature.order[c])) despawn(c);
@@ -1123,17 +1145,35 @@ function cargoChanged(v) {
 
 // Crea un vehículo nuevo (fabricado o /vehiculo) en una casilla transitable y libre cerca de (x, y): su fila en la tabla
 // `vehicles` y su entidad. owner = id de personaje (0 = nadie). Devuelve el eid o null si no hay sitio.
-// Una carreta necesita además una casilla libre vecina para su caja.
+// Uno de varias piezas (carreta, embarcaciones) necesita además casillas libres en fila detrás (rowSpots).
 function newVehicle(kind, x, y, owner = 0) {
-  const free = (tx, ty) => isWalkable(tx, ty) && !isOccupied(world, tx, ty) && pileAt(world, tx, ty) === undefined;
-  const two = VEHICLES[kind].segments === 2;
-  const at = freeTileNear(world, x, y, 4, (tx, ty) => free(tx, ty) && (!two || rearSpot(tx, ty, free)));
+  const free = (tx, ty) => afloat(kind, tx, ty) && !isOccupied(world, tx, ty) && pileAt(world, tx, ty) === undefined;
+  const n = VEHICLES[kind].segments ?? 1;
+  const at = freeTileNear(world, x, y, 4, (tx, ty) => free(tx, ty) && !!rowSpots(tx, ty, n, free));
   if (!at) return null;
-  const t = two ? rearSpot(at.x, at.y, free) : null;
-  return spawnVehicle(world, kind, at.x, at.y, db.createVehicle(kind, owner, at.x, at.y, t?.x ?? null, t?.y ?? null), owner, [], t?.x, t?.y);
+  const rest = rowSpots(at.x, at.y, n, free);
+  return spawnVehicle(world, kind, at.x, at.y, db.createVehicle(kind, owner, at.x, at.y, rest), owner, [], rest);
 }
-// Una casilla vecina (en cruz) de (x, y) que cumpla ok, para la caja de una carreta; o null.
-const rearSpot = (x, y, ok) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: x + dx, y: y + dy })).find((p) => ok(p.x, p.y)) ?? null;
+// Las casillas de las piezas 2..n detrás de (x, y), cada una vecina (en cruz) de la anterior y libre (ok), sin repetir: primero
+// en línea recta y, si no hay, como se pueda. [] para una pieza; null si no caben.
+function rowSpots(x, y, n, ok) {
+  const steps = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (const [dx, dy] of steps) {
+    const line = Array.from({ length: n - 1 }, (_, i) => [x + dx * (i + 1), y + dy * (i + 1)]);
+    if (line.every(([px, py]) => ok(px, py))) return line;
+  }
+  const out = [], used = new Set([`${x},${y}`]);
+  for (let [px, py] = [x, y]; out.length < n - 1;) {
+    const next = steps.map(([dx, dy]) => [px + dx, py + dy]).find(([qx, qy]) => !used.has(`${qx},${qy}`) && ok(qx, qy));
+    if (!next) return null;
+    out.push(next);
+    used.add(`${next[0]},${next[1]}`);
+    [px, py] = next;
+  }
+  return out;
+}
+// Dónde puede estar un vehículo: tierra transitable; una embarcación, también el agua (se arma en la orilla).
+const afloat = (kind, x, y) => isWalkable(x, y) || (!!VEHICLES[kind].boat && WATER[tileAt(x, y)] !== undefined);
 // Vehículos, fase 4: levanta el mueble o estación de (x, y) como entidad (Furniture) con su dueño, su integridad y lo que tenía
 // (cofre o comedero); la casilla queda en lo que deja al desmontarlo (work.into). Sus objetos siguen en la DB en (x, y) hasta que
 // se asienta (si el servidor se cae mientras se arrastra, quedan ahí en el suelo).
@@ -1161,10 +1201,10 @@ function settleFurniture() {
   }
 }
 
-// Guarda la posición del vehículo v (las dos piezas de una carreta).
+// Guarda la posición del vehículo v (todas sus piezas: la carreta, las embarcaciones).
 function saveVehicle(v) {
-  const m = mainOf(v), t = Vehicle.tail[m];
-  if (Vehicle.id[m]) db.moveVehicle(Vehicle.id[m], Position.x[m], Position.y[m], t >= 0 ? Position.x[t] : null, t >= 0 ? Position.y[t] : null);
+  const m = mainOf(v);
+  if (Vehicle.id[m]) db.moveVehicle(Vehicle.id[m], Position.x[m], Position.y[m], piecesOf(world, m).slice(1).map((p) => [Position.x[p], Position.y[p]]));
 }
 
 // Tiende la trampa `kind` (tile N/H) en (x, y): guarda el agua que tapa para devolverla al revisarla.
@@ -2494,7 +2534,7 @@ function canHandle(eid) {
   if (hasComponent(world, eid, Ghost)) return log(eid, 'warn', 'Eres un fantasma: no puedes tocar nada.'), false;
   if (cuffed(eid)) return log(eid, 'warn', 'Llevas grilletes: no puedes usar las manos.'), false;
   if (hasComponent(world, eid, Dying)) return log(eid, 'warn', 'Estás en el suelo: no puedes hacer eso.'), false;
-  if (WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined) return log(eid, 'warn', 'Estás nadando: no puedes hacer eso.'), false;
+  if (!hasComponent(world, eid, Aboard) && WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined) return log(eid, 'warn', 'Estás nadando: no puedes hacer eso.'), false;
   if (hasComponent(world, eid, Grappled)) return log(eid, 'warn', 'Te tienen agarrado: muévete para intentar soltarte.'), false;
   return true;
 }
@@ -2517,6 +2557,7 @@ function teleport(eid, x, y) {
   if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // la montura se queda donde estaba
   ungrab(world, eid); // y lo que empujaba
   undrive(world, eid); // y la carreta que conducía
+  unboard(world, eid); // y la embarcación
   if (hasComponent(world, eid, Lassoed)) freeLasso(world, eid, []); // el lazo no viaja
   if (world.lassos.has(eid)) freeLasso(world, world.lassos.get(eid), []);
   for (const C of [MoveIntent, Working, Resting, Running, Fishing, Entangled, Travel]) removeComponent(world, eid, C);
@@ -2741,6 +2782,7 @@ const HANDLERS = {
   goto(eid, msg) {
     if (hasComponent(world, eid, Dying)) return; // nadando sí (ir a la orilla); la acción valida lo suyo al llegar
     if (hasComponent(world, eid, Driving) && !(msg.then?.t === 'drive')) return log(eid, 'warn', 'Vas en el pescante: guía la carreta con las direcciones (o bájate con G).');
+    if (hasComponent(world, eid, Aboard) && !(msg.then?.t === 'board')) return log(eid, 'warn', 'Vas a bordo: rema con las direcciones desde la proa (o bájate con G).');
     // Un fantasma solo se desplaza o va a volver a la vida (muerte y resurrección, fase 1).
     if (hasComponent(world, eid, Ghost) && msg.then && msg.then.t !== 'pray') return log(eid, 'warn', 'Eres un fantasma: no puedes tocar nada.');
     const x = Number(msg.x), y = Number(msg.y);
@@ -3620,6 +3662,15 @@ const HANDLERS = {
     handleEvents(r);
   },
 
+  // Embarcaciones: subir a la pieza de la casilla vecina {dx, dy} (Marinero si está en el agua; también nadando) o, si vas a bordo,
+  // bajar.
+  board(eid, msg) {
+    if (hasComponent(world, eid, Ghost) || hasComponent(world, eid, Dying) || cuffed(eid)) return log(eid, 'warn', 'Ahora no puedes subir a ninguna parte.');
+    const r = board(world, eid, Math.sign(Number(msg.dx) || 0), Math.sign(Number(msg.dy) || 0), Date.now());
+    if (typeof r === 'string') return log(eid, 'warn', r);
+    handleEvents(r);
+  },
+
   // Vehículos, fase 2: enganchar tu mascota {pet} al carro que tenga al lado (tú, al lado de ella o del carro) o, si ya lo está,
   // desengancharla.
   hitch(eid, msg) {
@@ -3896,7 +3947,7 @@ function tick() {
   camp(now);
 
   // Un jugador arrastrado (vehículos, fase 4) también cambia de lugar sin haber pedido el paso.
-  const movedPlayers = [...new Set([...moved, ...[...world.dirty].filter((e) => hasComponent(world, e, Dragged))])].filter((e) => hasComponent(world, e, Player));
+  const movedPlayers = [...new Set([...moved, ...[...world.dirty].filter((e) => hasComponent(world, e, Dragged) || hasComponent(world, e, Aboard))])].filter((e) => hasComponent(world, e, Player)); // y los pasajeros de una embarcación
   for (const eid of movedPlayers) updateVision(world, eid);
   handleEvents(events);
   settleFurniture(); // vehículos, fase 4: el mueble soltado vuelve a ser tile
@@ -3935,14 +3986,17 @@ export function startLoop() {
   }
   for (const r of db.loadVehicles()) { // vehículos (fase 1): donde quedaron, con su carga
     if (!VEHICLES[r.kind]) continue;
-    const two = VEHICLES[r.kind].segments === 2, free = (x, y) => isWalkable(x, y) && !isOccupied(world, x, y);
-    const at = free(r.x, r.y) && (!two || rearSpot(r.x, r.y, free)) ? { x: r.x, y: r.y } : freeTileNear(world, r.x, r.y, 6, (x, y) => free(x, y) && (!two || rearSpot(x, y, free)));
+    const n = VEHICLES[r.kind].segments ?? 1, free = (x, y) => afloat(r.kind, x, y) && !isOccupied(world, x, y);
+    const at = free(r.x, r.y) && rowSpots(r.x, r.y, n, free) ? { x: r.x, y: r.y } : freeTileNear(world, r.x, r.y, 6, (x, y) => free(x, y) && !!rowSpots(x, y, n, free));
     if (!at) continue;
-    // La caja de la carreta (fase 3): donde quedó si sigue al lado y libre; si no, en otra casilla vecina.
-    const near = r.x2 !== null && Math.max(Math.abs(r.x2 - at.x), Math.abs(r.y2 - at.y)) === 1 && free(r.x2, r.y2);
-    const t = !two ? null : near ? { x: r.x2, y: r.y2 } : rearSpot(at.x, at.y, free);
+    // Las demás piezas (carreta, embarcaciones): donde quedaron si siguen en fila desde la principal y libres; si no, en fila de nuevo.
+    const kept = r.rest.length === n - 1 && r.rest.every(([x, y], i) => {
+      const [px, py] = i ? r.rest[i - 1] : [at.x, at.y];
+      return Math.max(Math.abs(x - px), Math.abs(y - py)) === 1 && free(x, y) && (x !== at.x || y !== at.y);
+    });
+    const rest = kept ? r.rest : rowSpots(at.x, at.y, n, free);
     const cargo = db.loadCart(r.id).filter((i) => ITEMS[i.base]).map((i) => (noteFill(i), { id: i.id, base: i.base, qty: i.qty }));
-    spawnVehicle(world, r.kind, at.x, at.y, r.id, r.owner ?? 0, cargo, t?.x, t?.y);
+    spawnVehicle(world, r.kind, at.x, at.y, r.id, r.owner ?? 0, cargo, rest);
   }
   for (const r of db.loadRegrow()) regrow.set(`${r.x},${r.y}`, { tile: r.tile, into: r.spent, at: r.at }); // rebrotes pendientes
   for (const r of db.loadBarrels()) { // fase 7: lo que tiene cada barril (si ya no hay barril, se borra)
@@ -3967,7 +4021,14 @@ export function saveAll() {
   settleFurniture(); // …y el mueble vuelve a ser tile (si no, se perdería)
   for (const c of query(world, [Creature])) storePet(c);
   for (const eid of sockets.keys()) {
+    noteRiding(eid);
     db.savePosition(Player.charId[eid], Position.x[eid], Position.y[eid]);
     db.saveStats(Player.charId[eid], Actor.stats[eid]);
   }
+}
+// Montado al salir o al apagar: stats.riding = id de la mascota (tabla pets) para volver a montarla al entrar.
+function noteRiding(eid) {
+  const s = Actor.stats[eid];
+  if (hasComponent(world, eid, Mounted) && entityExists(world, Mounted.mount[eid])) s.riding = Creature.petId[Mounted.mount[eid]];
+  else delete s.riding;
 }

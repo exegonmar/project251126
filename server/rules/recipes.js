@@ -91,6 +91,14 @@ export const RECIPES = {
   // Fase 3: la carreta (dos casillas; se conduce desde el pescante). Rango alto.
   carreta:    { name: 'Carreta', skill: 'carpintero', rank: 10, dc: 24, needs: { tabla_roble: 16, rueda: 4, arnes: 1 }, lose: { tabla_roble: 4 }, vehicle: 'carreta',
     station: ['T'], tool: 'martillo', ms: 60000, tab: 'Vehículos' },
+  // Embarcaciones, fase 1: el remo (en el banco de carpintero) y la canoa, que se arma donde estés (en la orilla: sin estación) y
+  // sale a tu lado, en tierra o en el agua.
+  remo:       { name: 'Remo', skill: 'carpintero', rank: 1, dc: 10, needs: { tabla: 2 }, item: 'remo', station: ['T'], tool: 'serrucho', ms: 10000, verb: 'tallar', tab: 'Vehículos' },
+  canoa:      { name: 'Canoa', skill: 'carpintero', rank: 4, dc: 15, needs: { tabla: 8, correa: 2 }, lose: { tabla: 2 }, vehicle: 'canoa',
+    tool: 'martillo', ms: 30000, tab: 'Vehículos' },
+  // Fase 2: el bote de remos (cuatro casillas), de roble. Rango alto; también sin estación.
+  bote:       { name: 'Bote de remos', skill: 'carpintero', rank: 7, dc: 20, needs: { tabla_roble: 12, correa: 4 }, lose: { tabla_roble: 3 }, vehicle: 'bote',
+    tool: 'martillo', ms: 60000, tab: 'Vehículos' },
   puerta:     { name: 'Puerta', skill: 'carpintero', rank: 3, dc: 14, needs: { tabla: 4, correa: 2 }, lose: { correa: 1 }, item: 'puerta', station: ['T'], tool: 'martillo', ms: 15000 },
   muro_madera: { name: 'Muro de madera', skill: 'carpintero', dc: 8, needs: { tabla: 4 }, tool: 'martillo', place: 'V', ms: 8000, verb: 'construir' },
   suelo_madera: { name: 'Suelo de madera', skill: 'carpintero', dc: 5, needs: { tabla: 2 }, tool: 'martillo', place: 'P', ms: 5000, verb: 'construir' },

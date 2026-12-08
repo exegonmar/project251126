@@ -50,7 +50,7 @@ export function stats(it) {
   if (it.trap) return ['Trampa: tiéndela en el agua vecina (C, tender) y vuelve a revisarla con c: cuanto más tiempo, más atrapa', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.vessel) return [`Recipiente: le caben ${it.vessel} tragos (se beben 4 al día). Se llena de agua en un río, lago, arroyo o fuente (L, o mirar → Enter) o de un barril (mirar el barril → Enter); un solo líquido a la vez`, `Peso ${it.lb} lb vacío (cada trago, 2 lb más), coste ${it.cost}`];
   if (it.cat === 'herramienta') return [`Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`,
-    ...(it.wield ? [`Se empuña (w) para pescar con f; pegando con ella es un arma improvisada a dos manos (−4 al ataque, daño ${it.dmg} ${it.dmgType})`] : []), ...(it.mw ? [`Acero, obra maestra: ${sg(it.toolBonus)} a las tiradas`] : []), ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
+    ...(it.wield ? [`Se empuña (w) ${it.oar ? 'para remar desde la proa de una embarcación' : 'para pescar con f'}; pegando con ella es un arma improvisada a dos manos (−4 al ataque, daño ${it.dmg} ${it.dmgType})`] : []), ...(it.mw ? [`Acero, obra maestra: ${sg(it.toolBonus)} a las tiradas`] : []), ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'luz') return [`Luz: alumbra ${it.light} casillas. Se empuña en la mano del escudo (W o w) y se enciende con un pedernal (e; no se gasta). Encendida gasta combustible, también de día: apágala (e) o guárdala`,
     it.refuel ? `Combustible: ${hours(it.cap)} como mucho; se carga con carbón (4 h) o madera (2 h)` : `Arde ${hours(it.cap)} y se consume`, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'joya') return ['Joya: por ahora solo vale su coste (para comerciar)', `Peso ${it.lb} lb, coste ${it.cost}`];
@@ -98,7 +98,7 @@ export function inventoryMenu(ctx) {
 // primera), label(c, it, ctx), when(c, it, ctx) con el objeto del catálogo y la fila del inventario, run(ctx, it) → 'close' (cierra), 'back' (vuelve al inventario) o nada (la
 // acción abrió otra ventana, como el apuntado). La ficha muestra solo las que aplican.
 const ACTIONS = [
-  { key: 'w', label: (c, it) => (it.equipped ? 'guardar' : c.wield ? 'empuñar (para pescar con f; pegando es improvisada)' : 'empuñar'), when: (c) => c.cat === 'arma' || !!c.wield,
+  { key: 'w', label: (c, it) => (it.equipped ? 'guardar' : c.wield ? `empuñar (${c.oar ? 'para remar' : 'para pescar con f'}; pegando es improvisada)` : 'empuñar'), when: (c) => c.cat === 'arma' || !!c.wield,
     run: (ctx, it) => void ctx.send({ t: 'equip', id: it.id }) },
   { key: 'W', label: (c, it) => (it.equipped ? 'quitarse' : 'ponerse'), when: (c) => c.cat === 'armadura' || c.cat === 'escudo',
     run: (ctx, it) => void ctx.send({ t: 'equip', id: it.id }) },

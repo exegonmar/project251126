@@ -23,9 +23,16 @@ export const PERSON_LB = 180; // un jugador, más lo que lleva
 //   art/indef  artículos (la/una, el/un) para los mensajes    cost  precio (`cost` del Manual del Jugador o el más parecido)
 //   draft  se le engancha un animal Grande (fase 2)    drive  se conduce desde el pescante (fase 3)
 //   noPush  no se empuja a mano (G)    segments  piezas (2: pescante + caja; la segunda sigue a la primera)
+//   boat  embarcación (se rema desde la proa con un remo empuñado; una persona por pieza)    speed  pies por asalto remando
 export const VEHICLES = {
   carretilla: { name: 'carretilla', art: 'la', indef: 'una', glyph: 'w', color: '#c8955a', lb: 40, maxLb: 250, cost: '5 po' }, // no está en el Manual: como un carro pequeño
   carro: { name: 'carro', art: 'el', indef: 'un', glyph: 'W', color: '#b07a45', lb: 200, maxLb: 800, cost: '15 po', draft: true }, // Manual del Jugador: carro (cart)
+  // Embarcaciones, fase 1 (boat: va por el agua; en tierra solo se empuja con G para botarla o vararla). speed = pies por asalto
+  // remando (como la velocidad de una criatura); seats = una persona por pieza. Adaptado: el bote de remos del Manual del Jugador
+  // (50 po, 100 lb, 1,5 mph) llevado a una canoa de dos.
+  canoa: { name: 'canoa', art: 'la', indef: 'una', glyph: '=', color: '#b07a45', lb: 100, maxLb: 300, cost: '25 po', boat: true, segments: 2, speed: 20 },
+  // Fase 2: el bote de remos del Manual del Jugador (50 po, 1,5 mph ≈ 15 pies por asalto), cuatro casillas y cuatro a bordo.
+  bote: { name: 'bote', art: 'el', indef: 'un', glyph: '=', color: '#9a6a3a', lb: 250, maxLb: 1000, cost: '50 po', boat: true, segments: 4, speed: 15 },
   carreta: { name: 'carreta', art: 'la', indef: 'una', glyph: 'W', color: '#9a6a3a', lb: 400, maxLb: 1600, cost: '35 po', draft: true, drive: true, noPush: true, segments: 2 }, // Manual del Jugador: carreta (wagon)
 };
 
@@ -40,3 +47,15 @@ export const pullTier = (cap, eff) => (eff <= cap / 3 ? 0 : eff <= (2 * cap) / 3
 export const canPull = (cap, eff) => pullTier(cap, eff) < 3;
 // Carga máxima de un jugador con Fuerza base `fue` (la de un animal: carryMax de pets.js).
 export const playerCap = (fue) => limits(fue).heavy;
+
+// Embarcaciones, fase 1 (decisión del usuario): remar es una prueba de **Fuerza** (característica de 3.5: d20 + mod. de Fue, sin
+// XP) contra la corriente o el oleaje del agua (ROW_DC; agua quieta, sin tirada): si falla, ese paso no avanza. Manejar la
+// embarcación es la habilidad **Marinero** (Profesión (marinero) de 3.5): subir a bordo en el agua (BOARD_DC) y mantenerla derecha
+// en cada paso (HELM_DC del agua, +BAD_WEATHER con lluvia o nieve); con tomar 10 fuera de peligro sale sola si alcanza. Fallarla
+// no avanza; fallarla por CAPSIZE_BY o más la vuelca (todos al agua; la carga queda en la embarcación). Valores a balancear.
+export const ROW_DC = { r: 12 };                          // río: la corriente
+export const HELM_DC = { w: 12, r: 10, l: 5, z: 5, '~': 5 }; // mar, río, lago, pantano, foso
+export const BAD_WEATHER = 5;
+export const BOARD_DC = 5;
+export const CAPSIZE_BY = 10;
+export const HELM_SPEED = 10; // Marinero: +1 pie de velocidad por rango, hasta esto

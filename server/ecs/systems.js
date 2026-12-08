@@ -16,9 +16,11 @@
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
-  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture,
+  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
 } from './components.js';
-import { VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC } from '../rules/vehicles.js';
+import {
+  VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC, ROW_DC, HELM_DC, BAD_WEATHER, BOARD_DC, CAPSIZE_BY, HELM_SPEED,
+} from '../rules/vehicles.js';
 import { townSpots, townSize, inTownRect } from '../world/town.js';
 import { inHermitRect } from '../world/hermitage.js';
 import { findPath } from './path.js';
@@ -152,6 +154,8 @@ export function destroyEntity(world, eid) {
   if (hasComponent(world, eid, Dragged) && entityExists(world, Dragged.by[eid])) removeComponent(world, Dragged.by[eid], Grabbing); // fase 4
   if (hasComponent(world, eid, Driving)) undrive(world, eid); // fase 3: quien conducía baja del pescante
   if (hasComponent(world, eid, Vehicle) && Vehicle.driver[eid] >= 0) removeComponent(world, Vehicle.driver[eid], Driving);
+  if (hasComponent(world, eid, Aboard)) unboard(world, eid); // embarcaciones: quien iba a bordo baja
+  if (hasComponent(world, eid, Vehicle) && Vehicle.driver[eid] >= 0) removeComponent(world, Vehicle.driver[eid], Aboard); // la pieza: queda en el agua
   removeEntity(world, eid);
 }
 
@@ -288,8 +292,9 @@ function skillCheck(world, eid, skill, dc, now) {
 // ---------- Vehículos (rules/vehicles.js) ----------
 // Crea el vehículo `kind` en (x, y): ocupa su casilla (Collider) y no es combatiente. id = su fila de la tabla `vehicles`
 // (game.js la crea y guarda su posición y su carga); owner = id de personaje de quien lo hizo.
-// Una carreta (segments 2) lleva además su caja en (x2, y2), vecina: otra entidad con head = la principal.
-export function spawnVehicle(world, kind, x, y, id = 0, owner = 0, items = [], x2, y2) {
+// Una carreta (segments 2) lleva además su caja, vecina: otra entidad con head = la principal. Una embarcación, sus piezas en fila
+// (rest = [[x, y], …] de la segunda en adelante, cada una vecina de la anterior; tail = la de atrás, head = la principal).
+export function spawnVehicle(world, kind, x, y, id = 0, owner = 0, items = [], rest = []) {
   const v = VEHICLES[kind];
   const piece = (px, py, head) => {
     const eid = spawnEntity(world, px, py, v);
@@ -305,8 +310,46 @@ export function spawnVehicle(world, kind, x, y, id = 0, owner = 0, items = [], x
     return eid;
   };
   const eid = piece(x, y, -1);
-  if (v.segments === 2 && x2 !== undefined) Vehicle.tail[eid] = piece(x2, y2, eid);
+  let prev = eid;
+  for (const [px, py] of rest.slice(0, (v.segments ?? 1) - 1)) prev = Vehicle.tail[prev] = piece(px, py, eid);
   return eid;
+}
+// Las piezas de un vehículo, de la principal hacia atrás.
+export function piecesOf(world, m) {
+  const out = [];
+  for (let q = m; q >= 0 && entityExists(world, q) && out.length < 8; q = Vehicle.tail[q]) out.push(q);
+  return out;
+}
+// Quien va sentado en la pieza q (a bordo o en el pescante), o −1.
+const seatOf = (world, q) => {
+  const d = Vehicle.driver[q];
+  return d >= 0 && entityExists(world, d) && (hasComponent(world, d, Aboard) || hasComponent(world, d, Driving)) ? d : -1;
+};
+// Mueve la fila de piezas desde q (la primera a (x, y), cada una a la casilla que dejó la de adelante) con quien va sentado en
+// cada una. Vacía todo antes de ocupar (las casillas se pisan entre sí). Marca dirty (se reenvía y game.js guarda la posición).
+function followChain(world, q, x, y) {
+  const moves = [];
+  for (; q >= 0 && entityExists(world, q) && (Position.x[q] !== x || Position.y[q] !== y); q = Vehicle.tail[q]) {
+    moves.push([q, x, y]);
+    [x, y] = [Position.x[q], Position.y[q]];
+  }
+  for (const [p] of moves) {
+    vacate(world, p);
+    if (seatOf(world, p) >= 0) vacate(world, seatOf(world, p));
+  }
+  for (const [p, px, py] of moves) {
+    Position.x[p] = px;
+    Position.y[p] = py;
+    if (hasComponent(world, p, Collider)) occupy(world, p);
+    world.dirty.add(p);
+    const d = seatOf(world, p);
+    if (d < 0) continue;
+    Position.x[d] = px;
+    Position.y[d] = py;
+    if (hasComponent(world, d, Collider)) occupy(world, d);
+    world.dirty.add(d);
+    if (isPlayer(world, d)) world.dirtySelf.add(d);
+  }
 }
 // La pieza principal de un vehículo (la caja de una carreta lleva a su pescante: carga, fila de la DB y enganche).
 export const mainOf = (v) => (Vehicle.head[v] >= 0 ? Vehicle.head[v] : v);
@@ -315,6 +358,7 @@ export function vehicleIn(world, x, y) {
   const o = world.occupancy.get(key(x, y));
   if (o === undefined) return -1;
   if (hasComponent(world, o, Vehicle)) return mainOf(o);
+  if (hasComponent(world, o, Aboard) && entityExists(world, Aboard.piece[o])) return mainOf(Aboard.piece[o]); // embarcaciones
   return hasComponent(world, o, Driving) && entityExists(world, Driving.vehicle[o]) ? Driving.vehicle[o] : -1;
 }
 // Peso total (lb): el vehículo y su carga.
@@ -378,6 +422,7 @@ export function grab(world, eid, dx, dy, now = Date.now()) {
   if (!dx && !dy) return 'Elige la casilla vecina donde está lo que quieres agarrar.';
   if (hasComponent(world, eid, Mounted)) return 'Montado no puedes agarrar nada: bájate primero.';
   if (hasComponent(world, eid, Driving)) return 'Vas en el pescante: bájate primero (G).';
+  if (hasComponent(world, eid, Aboard)) return 'Vas a bordo: bájate primero (G).';
   const x = Position.x[eid] + dx, y = Position.y[eid] + dy, o = world.occupancy.get(key(x, y));
   let v = vehicleIn(world, x, y);
   if (v < 0 && o !== undefined && (hasComponent(world, o, Furniture) || hasComponent(world, o, Creature) || hasComponent(world, o, Player))) v = o;
@@ -387,6 +432,7 @@ export function grab(world, eid, dx, dy, now = Date.now()) {
   if (hasComponent(world, v, Vehicle)) {
     if (VEHICLES[Vehicle.kind[v]].noPush) return `${cap(name)} no se empuja a mano: engánchale un animal y súbete al pescante (mirar → Enter).`;
     if (Vehicle.by[v] >= 0 && entityExists(world, Vehicle.by[v])) return `${cap(name)} ya lo lleva ${label(world, Vehicle.by[v])}.`;
+    if (VEHICLES[Vehicle.kind[v]].boat && piecesOf(world, v).some((q) => seatOf(world, q) >= 0)) return `Hay alguien a bordo: que baje primero.`;
   } else {
     if (isDragged(world, v)) return `${cap(name)} ya lo arrastra ${label(world, Dragged.by[v])}.`;
     if (hasComponent(world, v, Creature) && Creature.owner[v] === Player.charId[eid]) { // tu mascota
@@ -462,7 +508,8 @@ function cartStep(world, eid, nx, ny, dx, dy, now, events) {
   if (!intoCart && !isWalkable(nx, ny)) return null;
   if (!isPlayer(world, eid)) return intoCart ? null : { v, x: px, y: py }; // remolque: detrás del animal
   const flat = hasComponent(world, v, Pile) || hasComponent(world, v, Furniture), furn = hasComponent(world, v, Furniture);
-  const free = (x, y) => isWalkable(x, y) && (!flat || pileAt(world, x, y) === undefined) && !(furn && inTown(x, y))
+  const boat = hasComponent(world, v, Vehicle) && VEHICLES[Vehicle.kind[v]].boat; // embarcaciones: se empuja al agua (botarla) y de vuelta
+  const free = (x, y) => (isWalkable(x, y) || (boat && WATER[tileAt(x, y)] !== undefined)) && (!flat || pileAt(world, x, y) === undefined) && !(furn && inTown(x, y))
     && ((x === px && y === py) || !isOccupied(world, x, y));
   if (free(tx, ty)) return { v, x: tx, y: ty };
   return intoCart || !free(px, py) ? null : { v, x: px, y: py }; // se acomoda detrás; de frente contra algo, no se avanza
@@ -498,6 +545,7 @@ function setDying(world, eid, now) {
   if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // cae de la montura
   ungrab(world, eid); // y suelta el vehículo que empujaba
   undrive(world, eid, [], true); // o cae del pescante
+  unboard(world, eid, [], true); // o de la embarcación (embarcaciones)
   addComponent(world, eid, Dying);
   Dying.nextBleed[eid] = now + dnd.ROUND_MS;
   Dying.stable[eid] = false;
@@ -600,6 +648,7 @@ function makeGhost(world, eid, ev) {
   if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // muerto, la montura queda en el suelo
   ungrab(world, eid); // el vehículo que empujaba queda donde está
   undrive(world, eid); // y la carreta que conducía
+  unboard(world, eid); // y la embarcación en la que iba
   if (hasComponent(world, eid, Lassoed)) freeLasso(world, eid, []); // y el lazo se suelta (como la red)
   if (world.lassos?.has(eid)) freeLasso(world, world.lassos.get(eid), []);
   const items = Inventory.items[eid];
@@ -860,7 +909,7 @@ function bump(world, a, b, now, events) {
 
 // ---------- Rasgos (fauna, fase 4; datos en rules/traits.js) ----------
 const traitsOf = (world, e) => (hasComponent(world, e, Creature) ? CREATURES[Creature.kind[e]] : null);
-const inWater = (world, e) => WATER[tileAt(Position.x[e], Position.y[e])] !== undefined;
+const inWater = (world, e) => !hasComponent(world, e, Aboard) && WATER[tileAt(Position.x[e], Position.y[e])] !== undefined; // a bordo no se nada
 // Trepado: en un árbol o sobre un muro de piedra (ciudad, fase 4).
 export const inTree = (world, e) => TREES.has(tileAt(Position.x[e], Position.y[e])) || WALLS.has(tileAt(Position.x[e], Position.y[e]));
 const sizeMod = (world, e) => SIZE_MOD[traitsOf(world, e)?.size ?? 'mediano'] ?? 0;
@@ -1221,6 +1270,11 @@ function msPerStep(world, eid) {
     const a = Vehicle.by[Driving.vehicle[eid]];
     return (a >= 0 && entityExists(world, a) && hasComponent(world, a, Creature) ? msPerStep(world, a) : dnd.ROUND_MS) / (hasComponent(world, eid, Running) ? 4 : 1);
   }
+  if (hasComponent(world, eid, Aboard)) { // embarcaciones: la velocidad de la embarcación, más la maña del remero (Marinero)
+    const m = mainOf(Aboard.piece[eid]), k = VEHICLES[Vehicle.kind[m]] ?? {};
+    const ms = dnd.msPerTile((k.speed ?? 15) + Math.min(HELM_SPEED, dnd.ranks(Actor.stats[eid], 'marinero'))) * (rowTier(world, eid, m) ? 4 / 3 : 1);
+    return ms / (hasComponent(world, eid, Running) ? 2 : 1); // remar a toda fuerza (cansa como correr)
+  }
   let ms = dnd.msPerTile(profile(world, eid).speed);
   if (hasComponent(world, eid, Sneaking)) ms *= 2;
   if (hasComponent(world, eid, Creature) && towTier(world, eid)) ms *= 4 / 3; // vehículos: un animal con carga media o pesada, a ¾ (3.5)
@@ -1271,6 +1325,7 @@ function driveStep(world, eid, dx, dy, now, events) {
 export function drive(world, eid, dx, dy, now) {
   if (hasComponent(world, eid, Driving)) return undrive(world, eid);
   if (hasComponent(world, eid, Mounted)) return 'Montado no puedes subir al pescante: bájate primero.';
+  if (hasComponent(world, eid, Aboard)) return 'Vas a bordo: bájate primero (G).';
   if (hasComponent(world, eid, Grabbing)) return 'Suelta primero lo que empujas (G).';
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
   const v = vehicleIn(world, Position.x[eid] + dx, Position.y[eid] + dy);
@@ -1285,6 +1340,11 @@ export function drive(world, eid, dx, dy, now) {
   events.unshift({ type: ok ? 'drive' : 'driveFail', a: eid, aName: label(world, eid), what: Look.name[v], roll, bonus, dc: DRIVE_DC, take10,
     hitched: Vehicle.by[v] >= 0 && entityExists(world, Vehicle.by[v]) });
   if (!ok) return events;
+  seatDriver(world, eid, v);
+  return events;
+}
+// Sienta a eid en el pescante de v (sin tirada): el pescante deja de ocupar su casilla y la ocupa eid. La usan drive y joinPlayer.
+export function seatDriver(world, eid, v) {
   vacate(world, eid);
   vacate(world, v);
   removeComponent(world, v, Collider);
@@ -1297,12 +1357,12 @@ export function drive(world, eid, dx, dy, now) {
   world.dirty.add(v);
   world.dirty.add(eid);
   world.dirtySelf.add(eid);
-  return events;
 }
 
 // Bajar (o caerse: fall) del pescante: a una casilla libre al lado; el pescante vuelve a ocupar la suya. Cayéndose, derribado.
-// La llaman drive, la muerte, caer, teleport, salir y destroyEntity.
-export function undrive(world, eid, events = [], fall = false) {
+// La llaman drive, la muerte, caer, teleport, salir y destroyEntity. stay (salir del juego): no se mueve; se guarda en el pescante
+// y, al volver, joinPlayer lo sienta de nuevo si sigue libre.
+export function undrive(world, eid, events = [], fall = false, stay = false) {
   if (!hasComponent(world, eid, Driving)) return events;
   const v = Driving.vehicle[eid];
   removeComponent(world, eid, Driving);
@@ -1310,6 +1370,13 @@ export function undrive(world, eid, events = [], fall = false) {
   world.dirtySelf.add(eid);
   if (!entityExists(world, v) || !hasComponent(world, v, Vehicle) || Vehicle.driver[v] !== eid) return events;
   Vehicle.driver[v] = -1;
+  if (stay) {
+    vacate(world, eid);
+    addComponent(world, v, Collider);
+    occupy(world, v);
+    world.dirty.add(v);
+    return events;
+  }
   const spot = freeTileNear(world, Position.x[eid], Position.y[eid], 4);
   if (spot) {
     vacate(world, eid);
@@ -1328,6 +1395,151 @@ export function undrive(world, eid, events = [], fall = false) {
   return events;
 }
 
+// ---------- Embarcaciones (rules/vehicles.js: boat) ----------
+// ¿Empuña un remo? (decisión del usuario: hay que llevarlo equipado para remar)
+const heldOar = (world, eid) => !!Inventory.items[eid]?.some((i) => i.equipped && ITEMS[i.base]?.oar);
+// Qué tan cargada va la embarcación m para el remero (pullTier: 0–3, como empujar un vehículo).
+const rowTier = (world, eid, m) => pullTier(pullCap(world, eid), haulLb(world, m));
+
+// Subir a la pieza de la embarcación en (x+dx, y+dy) (vecina, sin nadie sentado; desde tierra o nadando) o, si ya vas a bordo,
+// bajar. Con la embarcación en el agua, Marinero contra BOARD_DC (tomar 10 fuera de peligro; falla = pierdes el asalto). En la
+// proa (la pieza principal) remas; en las demás vas de pasajero. Cualquiera sube a cualquiera (el trabajo es libre).
+// Devuelve eventos o un texto de error.
+export function board(world, eid, dx, dy, now) {
+  if (hasComponent(world, eid, Aboard)) return unboard(world, eid);
+  if (hasComponent(world, eid, Mounted)) return 'Montado no puedes subir a bordo: bájate primero.';
+  if (hasComponent(world, eid, Grabbing)) return 'Suelta primero lo que llevas (G).';
+  if (hasComponent(world, eid, Driving)) return 'Vas en el pescante: bájate primero (G).';
+  if (hasComponent(world, eid, Underwater)) return 'Estás bajo el agua: sal a la superficie primero.';
+  if (Math.max(Math.abs(dx), Math.abs(dy)) !== 1) return 'Elige la casilla vecina donde está la embarcación.';
+  const x = Position.x[eid] + dx, y = Position.y[eid] + dy, o = world.occupancy.get(key(x, y));
+  if (o !== undefined && hasComponent(world, o, Aboard)) return `Ahí ya va sentado ${label(world, o)}: sube por otra parte.`;
+  if (o === undefined || !hasComponent(world, o, Vehicle) || !VEHICLES[Vehicle.kind[o]]?.boat) return 'Ahí no hay ninguna embarcación.';
+  const m = mainOf(o), k = VEHICLES[Vehicle.kind[m]];
+  if (Vehicle.by[m] >= 0 && entityExists(world, Vehicle.by[m])) return `La sujeta ${label(world, Vehicle.by[m])}: que la suelte primero.`;
+  if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
+  Actor.nextAttack[eid] = now + dnd.ROUND_MS;
+  const events = [], afloat = WATER[tileAt(x, y)] !== undefined, r = afloat ? skillCheck(world, eid, 'marinero', BOARD_DC, now) : null;
+  if (r) trainSkill(world, eid, 'marinero', dnd.rollXp(BOARD_DC - r.bonus, r.ok), events);
+  stopWork(world, eid, events);
+  stopRest(world, eid, events);
+  tire(world, eid, FATIGUE.row, events); // toda acción cansa
+  events.unshift({ type: r && !r.ok ? 'boardFail' : 'board', a: eid, aName: label(world, eid), what: Look.name[m], art: k.art, rower: o === m,
+    oar: heldOar(world, eid), ...(r ? { roll: r.roll, bonus: r.bonus, dc: BOARD_DC, take10: r.take10 } : {}) });
+  if (r && !r.ok) return events;
+  removeComponent(world, eid, Running);
+  if (hasComponent(world, eid, MoveIntent)) MoveIntent.queue[eid].length = 0;
+  sit(world, eid, o);
+  return events;
+}
+// Sienta a eid en la pieza o (sin tirada): la pieza deja de ocupar su casilla y la ocupa eid. La usan board y joinPlayer (volver a
+// entrar al juego en el asiento donde se salió).
+export function sit(world, eid, o) {
+  vacate(world, eid);
+  vacate(world, o);
+  removeComponent(world, o, Collider); // como el pescante: la ocupa quien va sentado
+  Position.x[eid] = Position.x[o];
+  Position.y[eid] = Position.y[o];
+  if (hasComponent(world, eid, Collider)) occupy(world, eid);
+  addComponent(world, eid, Aboard);
+  Aboard.piece[eid] = o;
+  Vehicle.driver[o] = eid;
+  world.dirty.add(o);
+  world.dirty.add(mainOf(o));
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+}
+// El asiento libre en (x, y), o −1: una pieza de embarcación o el pescante de una carreta sin nadie sentado. Para volver a entrar
+// al juego donde se salió (joinPlayer: `sit` en la embarcación, `seatDriver` en el pescante).
+export function freeSeatAt(world, x, y) {
+  const o = world.occupancy.get(key(x, y)), k = o !== undefined && hasComponent(world, o, Vehicle) ? VEHICLES[Vehicle.kind[o]] : null;
+  return k && Vehicle.driver[o] < 0 && (k.boat || (k.drive && Vehicle.head[o] < 0)) ? o : -1;
+}
+
+// Bajar de la embarcación (o caerse: fall, al volcar o caer moribundo) a una casilla libre al lado: tierra si hay a un paso; si no,
+// el agua (se sigue nadando). La pieza vuelve a ocupar su casilla. La llaman board, volcar, la muerte, teleport y destroyEntity.
+// stay (salir del juego): no se mueve; se guarda en su asiento y, al volver, joinPlayer lo sienta de nuevo si sigue libre.
+export function unboard(world, eid, events = [], fall = false, stay = false) {
+  if (!hasComponent(world, eid, Aboard)) return events;
+  const p = Aboard.piece[eid];
+  removeComponent(world, eid, Aboard);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  if (!entityExists(world, p) || !hasComponent(world, p, Vehicle) || Vehicle.driver[p] !== eid) return events;
+  Vehicle.driver[p] = -1;
+  const x = Position.x[eid], y = Position.y[eid], wet = (tx, ty) => isWalkable(tx, ty) || WATER[tileAt(tx, ty)] !== undefined;
+  if (stay) { // la pieza vuelve a ocupar su casilla; el jugador sale del mundo ahí mismo
+    vacate(world, eid);
+    addComponent(world, p, Collider);
+    occupy(world, p);
+    world.dirty.add(p);
+    return events;
+  }
+  const spot = (!fall && freeTileNear(world, x, y, 1)) || freeTileNear(world, x, y, fall ? 1 : 2, wet);
+  if (spot) {
+    vacate(world, eid);
+    Position.x[eid] = spot.x;
+    Position.y[eid] = spot.y;
+    if (hasComponent(world, eid, Collider)) occupy(world, eid);
+  }
+  addComponent(world, p, Collider);
+  if (spot) occupy(world, p); // sin sitio (raro), la pieza queda bajo quien iba sentado
+  world.dirty.add(p);
+  world.dirty.add(mainOf(p));
+  const m = mainOf(p);
+  events.push({ type: 'unboard', a: eid, aName: label(world, eid), what: Look.name[m], art: VEHICLES[Vehicle.kind[m]]?.art ?? 'la', fall,
+    swim: !!spot && WATER[tileAt(spot.x, spot.y)] !== undefined });
+  return events;
+}
+
+// Volcar la embarcación m: todos al agua (la carga queda en ella, que sigue a flote).
+function capsize(world, m, events) {
+  events.push({ type: 'capsize', a: seatOf(world, m), what: Look.name[m], art: VEHICLES[Vehicle.kind[m]].art, at: [Position.x[m], Position.y[m]] });
+  for (const q of piecesOf(world, m)) if (seatOf(world, q) >= 0 && hasComponent(world, seatOf(world, q), Aboard)) unboard(world, seatOf(world, q), events, true);
+}
+
+// Un paso remando: las direcciones del que va en la proa mueven la proa y las demás piezas la siguen en fila (con quien va
+// sentado en ellas). Hace falta el remo empuñado y agua delante (contra la orilla o algo, se detiene; hacia atrás, hay que girar).
+// Fuerza contra la corriente (ROW_DC) y Marinero contra el oleaje (HELM_DC, peor con mal tiempo; fallar por CAPSIZE_BY la vuelca).
+// Un pasajero no rema. Devuelve true si avanzó.
+function rowStep(world, eid, dx, dy, now, events) {
+  const p = Aboard.piece[eid], m = mainOf(p), k = VEHICLES[Vehicle.kind[m]];
+  const stuck = (why, extra = {}) => {
+    Actor.nextMove[eid] = now + dnd.ROUND_MS; // un aviso por asalto mientras insiste
+    events.push({ type: 'rowStuck', a: eid, what: Look.name[m], art: k.art, [why]: true, ...extra, private: true });
+    return false;
+  };
+  if (!entityExists(world, p) || !canAct(world, eid) || hasComponent(world, eid, Prone)) return false;
+  if (p !== m) return stuck('seat');
+  if (!heldOar(world, eid)) return stuck('oar');
+  if (Vehicle.by[m] >= 0 && entityExists(world, Vehicle.by[m])) return stuck('held', { bName: label(world, Vehicle.by[m]) });
+  if (fatigueState(Actor.stats[eid]) === 2) return stuck('tired');
+  const nx = Position.x[m] + dx, ny = Position.y[m] + dy, t = tileAt(nx, ny);
+  if (WATER[t] === undefined) return stuck('land');
+  if (isOccupied(world, nx, ny)) return stuck('blocked'); // alguien, otra embarcación o su propia fila (hay que girar)
+  if (!canPull(pullCap(world, eid), haulLb(world, m))) return stuck('heavy');
+  tire(world, eid, FATIGUE.row, events); // remar (o intentarlo) cansa; la carga, más despacio (msPerStep)
+  const cur = ROW_DC[t] ?? 0; // la corriente: prueba de Fuerza (característica: sin XP)
+  if (cur) {
+    const roll = dnd.d20(), bonus = dnd.mod(dnd.eff(Actor.stats[eid], 'fue'));
+    if (roll + bonus < cur) return stuck('current', { roll, bonus, dc: cur });
+  }
+  const sky = weatherAt(world, nx, ny, now), helm = (HELM_DC[t] ?? 0) + (sky === 'lluvia' || sky === 'nieve' ? BAD_WEATHER : 0);
+  if (helm) { // el oleaje: Marinero (tomar 10 fuera de peligro)
+    const r = skillCheck(world, eid, 'marinero', helm, now);
+    trainSkill(world, eid, 'marinero', dnd.rollXp(helm - r.bonus, r.ok), events);
+    if (!r.ok && helm - (r.roll + r.bonus) >= CAPSIZE_BY) return capsize(world, m, events), false;
+    if (!r.ok) return stuck('waves', { roll: r.roll, bonus: r.bonus, dc: helm });
+  }
+  followChain(world, m, nx, ny);
+  stopWork(world, eid, events);
+  stopRest(world, eid, events);
+  const ms = msPerStep(world, eid), base = ms < TICK_MS ? Math.max(Actor.nextMove[eid], now - TICK_MS) : now;
+  Actor.nextMove[eid] = base + ms;
+  Actor.lastMove[eid] = now;
+  return true;
+}
+
 // Un paso: false si no se pudo (bloqueado, ocupado → choque, moribundo).
 function tryStep(world, eid, dx, dy, now, events) {
   const actor = hasComponent(world, eid, Actor);
@@ -1335,6 +1547,7 @@ function tryStep(world, eid, dx, dy, now, events) {
   // Puerta cerrada (industria, fase 2): un jugador que choca contra ella la abre (game.js cambia el tile); las criaturas no.
   // Preso (ciudad, fase 4): empujar la reja o la puerta de la celda es intentar fugarse (una tirada por asalto).
   if (hasComponent(world, eid, Jailed) && !cellSet().has(key(nx, ny))) return breakOut(world, eid, now, events, nx, ny), false;
+  if (hasComponent(world, eid, Aboard)) return rowStep(world, eid, dx, dy, now, events); // embarcaciones: remar (o ir de pasajero)
   const door = TILES[tileAt(nx, ny)];
   if (door?.door && !door.walkable && (isPlayer(world, eid) || townFolk(world, eid)) && canAct(world, eid) && !hasComponent(world, eid, Prone)
     && !hasComponent(world, eid, Grappled) && !hasComponent(world, eid, Entangled)) {
@@ -1395,13 +1608,7 @@ function tryStep(world, eid, dx, dy, now, events) {
       if (hasComponent(world, d, Collider)) occupy(world, d);
       world.dirty.add(d);
     }
-    if (t >= 0 && entityExists(world, t) && (cx !== move.x || cy !== move.y)) { // la caja, a la casilla que dejó el pescante
-      vacate(world, t);
-      Position.x[t] = cx;
-      Position.y[t] = cy;
-      occupy(world, t);
-      world.dirty.add(t);
-    }
+    if (t >= 0 && entityExists(world, t) && (cx !== move.x || cy !== move.y)) followChain(world, t, cx, cy); // la caja (o las piezas de atrás), en fila
   }
   if (pet >= 0) {
     Position.x[pet] = ox;
@@ -3952,6 +4159,12 @@ export function mountPet(world, eid, c, now) {
   trainSkill(world, eid, 'montar', dnd.rollXp(MOUNT_DC - bonus, ok), events);
   events.unshift({ type: ok ? 'mount' : 'mountFail', a: eid, b: c, aName: label(world, eid), bName: label(world, c), roll, bonus, dc: MOUNT_DC, take10 });
   if (!ok) return events;
+  seatRider(world, eid, c);
+  return events;
+}
+// Sube a eid a la montura c (sin tirada): ella deja de ocupar casilla y va bajo él. La usan mountPet y joinPlayer (volver a entrar
+// montado si se salió montado).
+export function seatRider(world, eid, c) {
   vacate(world, c);
   removeComponent(world, c, Collider);
   removeComponent(world, c, MoveIntent);
@@ -3965,7 +4178,6 @@ export function mountPet(world, eid, c, now) {
   world.dirty.add(c);
   world.dirty.add(eid);
   world.dirtySelf.add(eid);
-  return events;
 }
 
 // Bajar (o caerse: fall) de la montura: vuelve a ocupar una casilla libre al lado del jinete. Cayéndose, el jinete queda derribado.

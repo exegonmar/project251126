@@ -277,6 +277,10 @@ if (!db.prepare('PRAGMA table_info(vehicles)').all().some((c) => c.name === 'x2'
   db.exec('ALTER TABLE vehicles ADD COLUMN x2 INTEGER');
   db.exec('ALTER TABLE vehicles ADD COLUMN y2 INTEGER');
 }
+// Migración (embarcaciones, fase 2): las piezas de la tercera en adelante (el bote de remos), JSON [[x, y], ...] o NULL.
+if (!db.prepare('PRAGMA table_info(vehicles)').all().some((c) => c.name === 'trail')) {
+  db.exec('ALTER TABLE vehicles ADD COLUMN trail TEXT');
+}
 
 const q = {
   insertUser: db.prepare('INSERT INTO users (username, pass_hash, salt) VALUES (?, ?, ?)'),
@@ -314,9 +318,9 @@ const q = {
   bagItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = ?, vehicle = NULL WHERE id = ?'),
   cart: db.prepare('SELECT id, base, qty, born, fill FROM items WHERE vehicle = ? ORDER BY id'),
   cartItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = NULL, vehicle = ? WHERE id = ?'),
-  createVehicle: db.prepare('INSERT INTO vehicles (kind, owner, x, y, x2, y2) VALUES (?, ?, ?, ?, ?, ?)'),
-  moveVehicle: db.prepare('UPDATE vehicles SET x = ?, y = ?, x2 = ?, y2 = ? WHERE id = ?'),
-  vehicles: db.prepare('SELECT id, kind, owner, x, y, x2, y2 FROM vehicles ORDER BY id'),
+  createVehicle: db.prepare('INSERT INTO vehicles (kind, owner, x, y, x2, y2, trail) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+  moveVehicle: db.prepare('UPDATE vehicles SET x = ?, y = ?, x2 = ?, y2 = ?, trail = ? WHERE id = ?'),
+  vehicles: db.prepare('SELECT id, kind, owner, x, y, x2, y2, trail FROM vehicles ORDER BY id'),
   setBorn: db.prepare('UPDATE items SET born = ? WHERE id = ?'),
   born: db.prepare('SELECT born FROM items WHERE id = ?'),
   setQty: db.prepare('UPDATE items SET qty = ? WHERE id = ?'),
@@ -463,9 +467,12 @@ export const bagItems = (ids, petId) => tx(() => ids.forEach((id) => q.bagItem.r
 // ---------- Vehículos (rules/vehicles.js) ----------
 // owner = id de personaje (o null). createVehicle devuelve el id de la fila.
 // x2, y2: la segunda pieza (carreta) o null.
-export const createVehicle = (kind, owner, x, y, x2 = null, y2 = null) => Number(q.createVehicle.run(kind, owner || null, x, y, x2, y2).lastInsertRowid);
-export const moveVehicle = (id, x, y, x2 = null, y2 = null) => q.moveVehicle.run(x, y, x2, y2, id);
-export const loadVehicles = () => q.vehicles.all();
+// rest = [[x, y], ...] de la segunda pieza en adelante: la segunda va en x2, y2 y las demás en trail (JSON).
+const restCols = (rest) => [rest[0]?.[0] ?? null, rest[0]?.[1] ?? null, rest.length > 1 ? JSON.stringify(rest.slice(1)) : null];
+export const createVehicle = (kind, owner, x, y, rest = []) => Number(q.createVehicle.run(kind, owner || null, x, y, ...restCols(rest)).lastInsertRowid);
+export const moveVehicle = (id, x, y, rest = []) => q.moveVehicle.run(x, y, ...restCols(rest), id);
+// Cada fila con `rest` = las casillas guardadas de la segunda pieza en adelante.
+export const loadVehicles = () => q.vehicles.all().map((r) => ({ ...r, rest: [...(r.x2 !== null ? [[r.x2, r.y2]] : []), ...(r.trail ? JSON.parse(r.trail) : [])] }));
 export const loadCart = (vehicleId) => q.cart.all(vehicleId);
 export const cartItems = (ids, vehicleId) => tx(() => ids.forEach((id) => q.cartItem.run(vehicleId, id)));
 
