@@ -5,7 +5,7 @@ import { esc } from './keys.js';
 
 const GROUPS = { moneda: 'Monedas', arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', luz: 'Luces', herramienta: 'Herramientas', mueble: 'Muebles', joya: 'Joyas', comida: 'Comida', remedio: 'Remedios', carnada: 'Carnada', material: 'Materiales', cadaver: 'Cadáveres', restos: 'Restos' };
 const ORDER = ['moneda', 'arma', 'armadura', 'escudo', 'municion', 'luz', 'herramienta', 'mueble', 'joya', 'comida', 'remedio', 'carnada', 'material', 'cadaver', 'restos'];
-const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña', cuchillo: 'despiezar cadáveres y peces y cortar juncos', cana: 'pescar (p) con carnada',
+const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña', cuchillo: 'despiezar cadáveres y peces y cortar juncos', cana: 'pescar con carnada (empuñada, con f; o mirar el agua → Enter)',
   martillo: 'construir y desmontar lo construido (c)', serrucho: 'aserrar y tallar madera (recetas de carpintería)', cincel: 'labrar piedra (recetas de mampostería)',
   azada: 'arar un surco donde sembrar (B → Campo)' };
 const WORK_TOOLS = new Set(['hacha', 'pico', 'cuchillo', 'martillo']); // las que trabajan casillas con c
@@ -49,12 +49,13 @@ export function stats(it) {
   if (it.cat === 'material') return [`Material: se obtiene con los oficios (c) o fabricando (C)`, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.trap) return ['Trampa: tiéndela en el agua vecina (C, tender) y vuelve a revisarla con c: cuanto más tiempo, más atrapa', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.vessel) return [`Recipiente: le caben ${it.vessel} tragos (se beben 4 al día). Se llena de agua en un río, lago, arroyo o fuente (L, o mirar → Enter) o de un barril (mirar el barril → Enter); un solo líquido a la vez`, `Peso ${it.lb} lb vacío (cada trago, 2 lb más), coste ${it.cost}`];
-  if (it.cat === 'herramienta') return [`Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`, ...(it.mw ? [`Acero, obra maestra: ${sg(it.toolBonus)} a las tiradas`] : []), ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.cat === 'herramienta') return [`Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`,
+    ...(it.wield ? [`Se empuña (w) para pescar con f; pegando con ella es un arma improvisada a dos manos (−4 al ataque, daño ${it.dmg} ${it.dmgType})`] : []), ...(it.mw ? [`Acero, obra maestra: ${sg(it.toolBonus)} a las tiradas`] : []), ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'luz') return [`Luz: alumbra ${it.light} casillas. Se empuña en la mano del escudo (W o w) y se enciende con un pedernal (e; no se gasta). Encendida gasta combustible, también de día: apágala (e) o guárdala`,
     it.refuel ? `Combustible: ${hours(it.cap)} como mucho; se carga con carbón (4 h) o madera (2 h)` : `Arde ${hours(it.cap)} y se consume`, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'joya') return ['Joya: por ahora solo vale su coste (para comerciar)', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'mueble') return ['Mueble: colócalo en una casilla libre con C (colocar); se desmonta con martillo (c)', `Peso ${it.lb} lb, coste ${it.cost}`];
-  if (it.cat === 'carnada') return ['Carnada para pescar (p): se encuentra inspeccionando (e) o atrapando bichos (chocando contra ellos). No se pudre', `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.cat === 'carnada') return ['Carnada para pescar (f con la caña empuñada, o desde aquí): se encuentra inspeccionando (e) o atrapando bichos (chocando contra ellos). No se pudre', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'comida') return [
     `${it.drink ? 'Bebida' : 'Comida'}: quita ${[it.food ? `${it.food} de hambre` : '', it.water ? `${it.water} de sed` : ''].filter(Boolean).join(' y ')}${it.raw ? '; cruda, puede enfermarte (ásala en una fogata)' : ''}`,
     ...(it.holds ? [`Se bebe de a un trago; le caben ${it.cap}. Vacío te queda el ${it.empty}, que se vuelve a llenar. Se echa a un barril y se llena de él (mirar el barril → Enter)`] : []),
@@ -96,7 +97,7 @@ export function inventoryMenu(ctx) {
 // primera), label(c, it, ctx), when(c, it, ctx) con el objeto del catálogo y la fila del inventario, run(ctx, it) → 'close' (cierra), 'back' (vuelve al inventario) o nada (la
 // acción abrió otra ventana, como el apuntado). La ficha muestra solo las que aplican.
 const ACTIONS = [
-  { key: 'w', label: (c, it) => (it.equipped ? 'guardar' : 'empuñar'), when: (c) => c.cat === 'arma',
+  { key: 'w', label: (c, it) => (it.equipped ? 'guardar' : c.wield ? 'empuñar (para pescar con f; pegando es improvisada)' : 'empuñar'), when: (c) => c.cat === 'arma' || !!c.wield,
     run: (ctx, it) => void ctx.send({ t: 'equip', id: it.id }) },
   { key: 'W', label: (c, it) => (it.equipped ? 'quitarse' : 'ponerse'), when: (c) => c.cat === 'armadura' || c.cat === 'escudo',
     run: (ctx, it) => void ctx.send({ t: 'equip', id: it.id }) },
@@ -136,8 +137,8 @@ const ACTIONS = [
     when: (c, it, ctx) => made(ctx, it).length > 0, run: (ctx, it) => ctx.craft((r) => made(ctx, it).includes(r)) },
   { key: 'B', label: (c, it, ctx) => `construir / colocar: ${few(built(ctx, it))}`,
     when: (c, it, ctx) => built(ctx, it).length > 0, run: (ctx, it) => ctx.build((r) => built(ctx, it).includes(r)) },
-  { key: 'p', label: () => 'pescar con esta carnada', when: (c) => c.cat === 'carnada', run: (ctx, it) => ctx.cast(it.id) },
-  { key: 'p', label: () => 'pescar (elige la carnada)', when: (c) => c.tool === 'cana', run: (ctx) => ctx.fish() },
+  { key: 'f', label: () => 'pescar con esta carnada', when: (c) => c.cat === 'carnada', run: (ctx, it) => ctx.cast(it.id) },
+  { key: 'f', label: () => 'pescar (elige la carnada)', when: (c) => c.tool === 'cana', run: (ctx) => ctx.fish() },
   // Disparar: el arma a distancia empuñada, o su munición (dispara esa munición).
   { key: 'f', label: (c) => (c.cat === 'municion' ? 'disparar esta munición' : 'disparar'),
     when: (c, it, ctx) => (c.fireTiles > 0 && it.equipped) || (c.cat === 'municion' && wielded(ctx)?.ammo === c.ammo),
@@ -150,6 +151,9 @@ const ACTIONS = [
   // Lazo: arrojarlo enlaza (F); con alguien enlazado, soltarlo.
   { key: 'u', label: (c, it, ctx) => `soltar a ${ctx.self().lassoing} del lazo`, when: (c, it, ctx) => !!c.lasso && !!ctx.self()?.lassoing,
     run: (ctx) => (ctx.send({ t: 'unlasso' }), 'close') },
+  // Issue #8: ponerlo en el carcaj (lo que dispara o arroja el autodisparo, p); también con Q en el mapa.
+  { key: 'Q', label: (c, it, ctx) => (ctx.self()?.quiver === it.base ? 'ya está en el carcaj (p lo dispara o arroja)' : 'ponerlo en el carcaj (p lo dispara o arroja)'),
+    when: (c) => quiverable(c), run: (ctx, it) => void ctx.send({ t: 'quiver', base: it.base }) },
   { key: 'F', label: () => 'arrojar', when: () => true, run: (ctx, it) => ctx.aim('throw', it.id) },
   { key: 'd', label: () => 'soltar', when: () => true, run: (ctx, it) => (ctx.send({ t: 'drop', ids: [it.id] }), 'back') },
 ];
@@ -169,7 +173,7 @@ export function equipMenu(ctx, cats, title) {
     title,
     items: () => rows(ctx.self()?.items ?? [], ctx.catalog())
       .map((r, i) => ({ ...r, letter: letterFor(i) }))
-      .filter((r) => cats.includes(r.cat)),
+      .filter((r) => cats.includes(r.cat) || (cats.includes('arma') && ctx.catalog()[r.base].wield)), // issue #8: la caña también se empuña
     help: 'letra o Enter: equipar / quitar · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
     onPick: (row) => {
       ctx.send({ t: 'equip', id: row.id });
@@ -202,6 +206,23 @@ function itemView(ctx, id, back) {
         + '<div class="menu-help">tecla de la acción (Enter: la primera) · Esc: volver</div>';
     },
   };
+}
+
+// Issue #8: lo que va en el carcaj (como `quiverable` de server/rules/items.js): munición o un arma arrojadiza apilable.
+export const quiverable = (c) => !!c && (c.cat === 'municion' || (!!c.thrown && !!c.stack));
+
+// Carcaj (Q): lo que puede ir en él, con su letra del inventario y su ficha al lado; elegirlo lo pone.
+export function quiverMenu(ctx) {
+  return menu({
+    title: 'Carcaj: lo que dispara (con su arma empuñada) o arroja el autodisparo (p)',
+    items: () => rows(ctx.self()?.items ?? [], ctx.catalog())
+      .map((r, i) => ({ ...r, letter: letterFor(i) }))
+      .filter((r) => quiverable(ctx.catalog()[r.base]))
+      .map((r) => ({ ...r, name: r.name + (r.base === ctx.self()?.quiver ? ' (en el carcaj)' : '') })),
+    info: (r) => stats(ctx.catalog()[r.base]).map((l) => `<div>${esc(l)}</div>`).join(''),
+    help: 'letra o Enter: ponerlo en el carcaj · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
+    onPick: (row) => (ctx.send({ t: 'quiver', base: row.base }), 'close'),
+  });
 }
 
 // Arrojar (F): cualquier objeto, con su letra del inventario. Elegirlo pasa al apuntado.

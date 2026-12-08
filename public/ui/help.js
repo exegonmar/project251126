@@ -15,7 +15,7 @@ const TOPICS = (bar) => [
     'En los menús: letra o Enter elige; ↑↓, numpad o Ctrl+j/k mueven el cursor; Esc cierra.',
   ])],
   ['Mirar y hacer a distancia', () => li([
-    `${k('x')} mirar: lista de lo que ves a la derecha y un cursor que describe la casilla. ${k('Tab')} salta al siguiente.`,
+    `${k('x')} mirar: lista de lo que ves a la derecha y un cursor que describe la casilla. ${k('Tab')} salta al siguiente; ${k('a')} lo ataca y ${k('p')} le dispara ya mismo.`,
     `${k('Enter')} sobre una casilla: <b>todo lo que puedes hacer ahí</b> (recoger, talar, construir, abrir, comerciar, atacar, trepar, ir hasta ahí…). Si está lejos, tu personaje camina solo y lo hace al llegar.`,
     'Moverte con una tecla o hacer otra cosa cancela el viaje. El destino parpadea en amarillo.',
     `${k('O')} <b>autoexplorar</b>: caminas solo hacia lo que no has visto hasta que aparece un peligro, algo interesante (objetos, gente, la ciudad, una ermita, lo construido, una veta), empeora tu estado (hambre, sed, cansancio, enfermedad, poca vida) o das 200 pasos. ${k('O')} de nuevo o moverte lo detiene. Cansa un poco.`,
@@ -27,6 +27,8 @@ const TOPICS = (bar) => [
   ])],
   ['Combate', () => li([
     `${k('!')} modo combate: chocar ataca. Mirar → Enter → <b>atacar</b> lo persigue hasta que cae (con arco empuñado, dispara).`,
+    `${k('a')} <b>ataque automático</b>: a tu objetivo (el último que atacaste o elegiste con mirar + Tab; parpadea en rojo) o, si no hay, al hostil más cercano. Lo persigue hasta que cae.`,
+    `${k('p')} <b>autodisparo</b>: igual, con lo del carcaj (munición con su arma empuñada, o jabalinas). ${k('Q')} elige qué va en el carcaj; se llena solo con lo primero que recoges.`,
     `${k('f')} disparar · ${k('F')} arrojar · ${k('s')} sigilo (atacar oculto: ataque furtivo) · ${k('r')} robar · ${k('R')} correr (cansa y gasta el aliento).`,
     'A 0 PG caes al suelo y te desangras; a −10 mueres y quedas como <b>fantasma</b>: tu <b>cadáver</b> queda con todo lo que llevabas (cualquiera puede registrarlo; se pudre a los 3 días de juego y lo demás sigue en el suelo).',
     `Fantasma: atraviesas todo y no tocas nada. Ve a un <b>altar</b> (É), en el templo de la ciudad o en una ermita: mirar ${k('x')} → Enter → <b>volver a la vida</b> (desnudo, con −2 a Fue, Des y Con por unos días, la mitad de los PG y fatigado).`,
@@ -35,7 +37,7 @@ const TOPICS = (bar) => [
     `${k('c')} trabajar la casilla de al lado: talar (hacha), picar (pico), segar o despiezar (cuchillo), desmontar lo tuyo (martillo).`,
     `${k('C')} fabricar y ${k('B')} construir, por pestañas; usan lo que llevas y lo de los montones y cofres a la vista. ${k('-')}/${k('_')} repiten lo último.`,
     'Las estaciones (fragua, horno, mesa de carpintero, tina…) hacen falta al lado. Trabajar lleva un rato y moverte lo corta.',
-    `${k('e')} inspeccionar una casilla (carnada, lo oculto) · ${k('X')} leer la zona · ${k('p')} pescar con caña y carnada.`,
+    `${k('e')} inspeccionar una casilla (carnada, lo oculto) · ${k('X')} leer la zona · pescar: empuña la caña (${k('w')}) y ${k('f')}, o mirar el agua → Enter.`,
   ])],
   ['Vehículos', () => li([
     `Carretilla (Carpintero 3, en la mesa de carpintero): sale a tu lado. ${k('G')} la agarra y ${k('G')} otra vez la suelta; mientras la agarras se mueve contigo (adelante la empujas, atrás tiras de ella, de costado la corres).`,
@@ -78,7 +80,7 @@ const TOPICS = (bar) => [
     'El bardo (@ lila, junto al hogar de la taberna) canta rumores (♪): lo que pasó, dónde abunda la caza. Con una propina (mirar → Enter) te canta uno.',
     `La gente de la ciudad te saluda (una vez por día) y, si le hablas (${k('T')} o mirar → Enter), te da un consejo de su oficio.`,
     '<b>Trueque</b> con otro jugador: mirar → Enter → comerciar. Espacio ofrece, = iguala con monedas, Enter acepta.',
-    `<b>Guardia</b>: robo y agresión a la vista = cárcel; asesinato y asedio = muerte en el acto. Si te roban o te atacan, ${k('a')} pide auxilio.`,
+    `<b>Guardia</b>: robo y agresión a la vista = cárcel; asesinato y asedio = muerte en el acto. Si te roban o te atacan, ${k('A')} pide auxilio.`,
     'Dentro de la muralla no se construye ni se tala. Los muros de piedra se trepan (muy difícil) desde mirar.',
   ])],
   ['Lo que ves en el mapa', () => li([

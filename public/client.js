@@ -6,7 +6,7 @@ import { shade, quant, lightMap, sunShadow, MAX_LIGHT } from './light.js';
 import { dirOf, esc } from './ui/keys.js';
 import { addLog } from './ui/log.js';
 import { sheetView } from './ui/sheet.js';
-import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu, baitMenu, hours } from './ui/items.js';
+import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu, baitMenu, hours, quiverMenu, quiverable } from './ui/items.js';
 import { targetView } from './ui/target.js';
 import { menu } from './ui/menu.js';
 import { craftMenu } from './ui/craft.js';
@@ -16,7 +16,7 @@ import { shopView } from './ui/shop.js';
 import { barterView } from './ui/barter.js';
 import { helpView } from './ui/help.js';
 import { petsView } from './ui/pets.js';
-import { tileRows, petRows } from './ui/actions.js';
+import { tileRows, petRows, runAction } from './ui/actions.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -37,7 +37,7 @@ function measure() {
 window.addEventListener('resize', () => { measure(); render(); });
 
 let ws, tileset = {}, catalog = {}, selfId = null;
-let quitting = false; // salir del juego (Q): el cierre de la conexión no es un error
+let quitting = false; // salir del juego (S): el cierre de la conexión no es un error
 // Chunks recibidos: "cx,cy" -> string de chunkSize² ids de tile. Se descartan los que quedan
 // a más de keepR chunks del jugador (la misma regla que aplica el servidor).
 const chunks = new Map();
@@ -74,7 +74,7 @@ let self = null;     // {sheet, items, combat, down}: hoja e inventario propios 
 let online = [];     // nombres de todos los conectados
 let overlay = null;  // ventana abierta: {onKey(e) → 'close'?, render() → html, marks?(), hint?()} o null
 const missiles = new Set(); // proyectiles en vuelo (animación de `fx`): {x, y, glyph, color}
-const lastTarget = { id: null }; // objetivo recordado entre disparos
+const lastTarget = { id: null }; // objetivo recordado (Net.id): disparar, atacar, mirar + Tab; lo usa el ataque automático (issue #8)
 let windedEnd = 0;   // hasta cuándo estás sin aliento (reloj local)
 let work = null;     // trabajo en curso (oficios): {verb, end} (reloj local)
 let chest = null;    // cofre abierto (industria, fase 2): {dx, dy, items, max} del último `chest`
@@ -312,7 +312,7 @@ function connect(token, pj) {
     if (Object.hasOwn(ON, msg.t) && ON[msg.t](msg) !== false) render();
   };
   ws.onclose = (e) => {
-    if (quitting) return; // salir del juego (Q): ya se va a personajes
+    if (quitting) return; // salir del juego (S): ya se va a personajes
     if (e.code === 4001) {
       sessionStorage.removeItem('token');
       return location.replace('/');
@@ -412,6 +412,9 @@ function render() {
   // Ir y hacer: el destino (o a quien sigues) parpadea mientras vas, aunque solo lo recuerdes.
   const goalKey = self?.goal ? `${self.goal[0]},${self.goal[1]}` : null;
   if (goalKey && blink()) fxAt.set(goalKey, fxAt.get(goalKey) ?? 'anim-goal');
+  // Issue #8: el objetivo recordado parpadea (en las fases pares: alterna con el de ir y hacer cuando lo persigues).
+  const tgt = validTarget();
+  if (tgt && !blink()) fxAt.set(`${tgt.x},${tgt.y}`, fxAt.get(`${tgt.x},${tgt.y}`) ?? 'anim-target');
   const flying = new Map();
   for (const m of missiles) if (visible.has(m.y * worldW + m.x)) flying.set(`${m.x},${m.y}`, m);
 
@@ -538,6 +541,8 @@ function render() {
   if (held) acts.push((held.fill ?? catalog[held.base].cap) <= 0 ? tag('log-warn', `${catalog[held.base].name.toUpperCase()} VACÍA`)
     : held.lit ? tag('work-on', `${catalog[held.base].name.toUpperCase()} · ${hours(held.fill ?? catalog[held.base].cap)}`) : tag('log-sys', `${catalog[held.base].name.toUpperCase()} APAGADA`));
   if (self?.driving) acts.push(tag('work-on', `CONDUCIENDO · ${esc(self.driving.name)}`)); // fase 3: en el pescante
+  const qv = quiverItem(); // issue #8: lo que dispara o arroja el autodisparo (p)
+  if (qv) acts.push(tag('log-sys', `CARCAJ · ${qv.qty} ${esc(qv.qty > 1 ? catalog[qv.base].plural ?? catalog[qv.base].name : catalog[qv.base].name)}`));
   // Supervivencia, fase 1: hambre y sed (sheet.needs, 0–100): 50 con hambre/sed, 80 famélico/deshidratado.
   const nd = s && !s.ghost ? s.needs : null;
   if (self?.resting) acts.push(nd && (nd.hunger >= 50 || nd.thirst >= 50)
@@ -592,6 +597,7 @@ const ui = {
   recipes: () => recipes,
   catalog: () => catalog,
   chest: () => chest,
+  setTarget: (id) => { lastTarget.id = id; }, // issue #8: el objetivo recordado (atacar desde mirar)
   shop: () => shop,
   barter: () => barter,
   // Casilla vecina con un cofre ({dx, dy}) o null (guardar desde la ficha de un objeto).
@@ -869,6 +875,15 @@ const lookCtx = {
   damage: (x, y) => damage.get(`${x},${y}`) ?? 0,
   crop: (x, y) => crops.get(`${x},${y}`)?.text ?? barrels.get(`${x},${y}`)?.text ?? lamps.get(`${x},${y}`)?.text, // agricultura; fase 7: lo que tiene el barril; día y noche: la luz colocada
   act: (x, y) => ui.tileMenu(x, y),
+  pick: (id) => { const p = ents.get(id); if (p && isFoe(p, ents.get(selfId))) lastTarget.id = id; }, // issue #8: Tab elige el objetivo
+  // Issue #8: a / p en mirar atacan o autodisparan a quien está bajo el cursor (sin Tab ni Enter). false si ahí no hay a quién.
+  strike: (key, x, y) => {
+    const me = ents.get(selfId), p = [...ents.values()].find((q) => q.x === x && q.y === y && q.id !== selfId && isFoe(q, me) && visible.has(y * worldW + x));
+    if (!p) return addLog('warn', 'Ahí no hay a quién atacar.'), false;
+    lastTarget.id = p.id;
+    (key === 'p' ? autoFire : autoAttack)();
+    return true;
+  },
 };
 
 // Lo que necesita el apuntado: dónde estoy, a quién puedo apuntar (vivos visibles, el más cercano primero).
@@ -884,6 +899,51 @@ const aimCtx = {
   isOpaque,
   last: lastTarget,
 };
+
+// ---------- Ataque automático (issue #8, como DCSS) ----------
+// A quién se puede atacar: otro jugador o una criatura que no es tu mascota.
+const isFoe = (p, me) => !p.ghost && (p.kind === 'player' || (p.kind === 'creature' && p.owner !== me?.name));
+// El objetivo recordado si sigue a la vista; si murió o no se ve, se olvida.
+function validTarget() {
+  const p = lastTarget.id === null ? null : ents.get(lastTarget.id);
+  if (p && p.id !== selfId && isFoe(p, ents.get(selfId)) && visible.has(p.y * worldW + p.x)) return p;
+  lastTarget.id = null;
+  return null;
+}
+// El objetivo recordado o, si no hay, la criatura hostil más cercana a la vista (no tu mascota); null si no hay ninguno.
+function autoTarget() {
+  const me = ents.get(selfId);
+  return validTarget() ?? aimCtx.targets().find((p) => p.kind === 'creature' && p.mood === 'hostil' && isFoe(p, me)) ?? null;
+}
+// Hace la fila `id` de TILE_ACTIONS sobre el objetivo automático (extra: datos de más para la fila, como el carcaj).
+function strike(id, extra = {}) {
+  const t = autoTarget();
+  if (!t) return addLog('warn', 'No hay ningún enemigo a la vista.');
+  lastTarget.id = t.id;
+  const c = tileCtx(t.x, t.y);
+  if (!c || !runAction(id, { ...c, who: t, ...extra }, send, () => ents.get(selfId))) addLog('warn', 'No puedes atacar a eso.');
+}
+// a: ataca con la fila «atacar» de mirar (dispara si empuñas un arma a distancia con munición, si no cuerpo a cuerpo; lo
+// persigue hasta que cae).
+const autoAttack = () => strike('attack');
+// Lo del carcaj que llevas: lo elegido (`self.quiver`, una clave) o, si ya no lo llevas, la munición del arma empuñada o lo
+// primero que va en el carcaj. Un objeto del inventario o null.
+function quiverItem() {
+  const items = self?.items ?? [], ok = items.filter((i) => quiverable(catalog[i.base]));
+  const w = catalog[items.find((i) => i.equipped && catalog[i.base]?.fireTiles)?.base];
+  return ok.find((i) => i.base === self?.quiver) ?? ok.find((i) => w && catalog[i.base].ammo === w.ammo) ?? ok[0] ?? null;
+}
+// p: autodisparo (como DCSS) con lo del carcaj: munición (hace falta empuñar su arma) o jabalinas; persigue a tiro hasta que cae.
+function autoFire() {
+  const q = quiverItem(), c = q && catalog[q.base];
+  if (!q) return addLog('warn', 'El carcaj está vacío: lleva munición o jabalinas (Q para elegir).');
+  const w = catalog[(self?.items ?? []).find((i) => i.equipped && catalog[i.base]?.fireTiles)?.base];
+  if (c.cat === 'municion' && w?.ammo !== c.ammo) {
+    const arm = Object.values(catalog).filter((x) => x.cat === 'arma' && x.ammo === c.ammo).map((x) => x.name);
+    return addLog('warn', `Para disparar ${c.plural ?? c.name} empuña ${[...new Set(arm)].slice(0, 2).join(' o ') || 'su arma'} (w).`);
+  }
+  strike('autofire', { quiver: q });
+}
 
 // Objetos del montón de la casilla (x, y).
 function pileAt(x, y) {
@@ -909,8 +969,8 @@ const BAR = [
   ['Personaje', [['@', 'hoja'], ['i', 'inventario'], ['w', 'empuñar'], ['W', 'ponerse'], ['m', 'mascotas']]],
   ['Mundo', [['x', 'mirar'], ['X', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['O', 'autoexplorar'], ['G', 'agarrar / soltar'], ['z', 'descansar'], ['T', 'hablar']]],
   ['Hacer', [['C', 'fabricar'], ['B', 'construir'], ['-', 'repetir fabricar'], ['_', 'repetir construir']]],
-  ['Combate', [['!', 'modo combate'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['r', 'robar'], ['a', 'pedir auxilio']]],
-  ['Otros', [['?', 'ayuda'], ['t', 'chat'], ['Q', 'salir del juego']]],
+  ['Combate', [['!', 'modo combate'], ['a', 'auto-atacar'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['p', 'autodisparo'], ['Q', 'carcaj'], ['r', 'robar'], ['A', 'pedir auxilio']]],
+  ['Otros', [['?', 'ayuda'], ['t', 'chat'], ['S', 'salir del juego']]],
 ];
 function barHtml() {
   const on = overlay?.barKey;
@@ -944,7 +1004,8 @@ function askText(hint, value, fn) {
 const MAP_KEYS = {
   t: () => { chatInput.disabled = false; chatInput.focus(); },
   '!': () => send({ t: 'combat' }),
-  a: () => send({ t: 'auxilio' }), // ciudad, fase 4: pedir auxilio a la guardia
+  a: () => autoAttack(), // issue #8: ataque automático (como el Tab de DCSS)
+  A: () => send({ t: 'auxilio' }), // ciudad, fase 4: pedir auxilio a la guardia
   '@': () => ui.open(sheetView(ui, () => ents.get(selfId)?.name ?? '')),
   i: () => ui.open(inventoryMenu(ui)),
   d: () => ui.open(dropMenu(ui)),
@@ -956,7 +1017,7 @@ const MAP_KEYS = {
   R: () => send({ t: 'run' }),
   r: () => ui.open(directionPrompt('¿Robar en qué dirección?', (dx, dy) => send({ t: 'steal', dx, dy }))),
   c: () => ui.work(),
-  p: () => ui.fish(), // pesca, fase 2
+  p: () => autoFire(), // issue #8: autodisparo con lo del carcaj (como DCSS)
   C: () => ui.craft(),
   B: () => ui.build(),   // industria, fase 4 (como CDDA)
   '-': () => ui.recraft(),
@@ -971,29 +1032,32 @@ const MAP_KEYS = {
   X: () => send({ t: 'survey' }),
   O: () => send({ t: 'explore' }), // autoexplorar (como DCSS): de nuevo, se detiene
   e: () => ui.open(directionPrompt('¿Inspeccionar qué casilla? (busca carnada y lo que esté oculto)', (dx, dy) => send({ t: 'search', dx, dy }), true)),
-  f: () => ui.aim('fire'),
+  f: () => ((self?.items ?? []).some((i) => i.equipped && catalog[i.base]?.tool === 'cana') ? ui.fish() // issue #8: con la caña empuñada, pesca
+    : catalog[quiverItem()?.base]?.thrown ? ui.aim('throw', quiverItem().id) // issue #8: f dispara o arroja lo del carcaj (como DCSS)
+  : ui.aim('fire', catalog[quiverItem()?.base]?.cat === 'municion' ? quiverItem().id : undefined)),
   F: () => ui.open(throwMenu(ui)),
   m: () => ui.pets(), // mascotas: lista y órdenes
   T: () => ui.open(directionPrompt('¿Hablar con quién? (la gente de la ciudad te da consejos de su oficio)', (dx, dy) => send({ t: 'talk', dx, dy }))), // vida de los NPC, fase 5
-  Q: () => ui.open(quitPrompt()), // salir del juego (pide confirmar)
+  Q: () => ui.open(quiverMenu(ui)), // issue #8: elegir lo del carcaj
+  S: () => ui.open(quitPrompt()), // salir del juego (pide confirmar; antes Q)
   '?': () => ui.open(helpView(BAR)), // ayuda rápida (como la de DCSS: ?? = teclas)
 };
 
-// Salir del juego (Q): confirma con Q / Enter / s y vuelve a personajes (el servidor guarda al cerrarse la conexión). Como pedir
+// Salir del juego (S): confirma con S / Enter / s y vuelve a personajes (el servidor guarda al cerrarse la conexión). Como pedir
 // dirección: no tapa el mapa.
 function quitPrompt() {
   return {
-    barKey: 'Q',
+    barKey: 'S',
     onKey(e) {
-      if (!['Q', 'Enter', 's', 'S'].includes(e.key)) return 'close';
+      if (!['S', 'Enter', 's'].includes(e.key)) return 'close';
       quitting = true;
       ws?.close(1000, 'salir');
       location.href = '/personajes.html';
       return 'close';
     },
-    ask: '¿Salir del juego? Q / Enter / s: sí',
+    ask: '¿Salir del juego? S / Enter / s: sí',
     marks: () => new Map(),
-    hint: () => '¿Salir del juego? Tu personaje se guarda (y tus mascotas que te siguen se van contigo). Q / Enter / s: sí · cualquier otra tecla: no',
+    hint: () => '¿Salir del juego? Tu personaje se guarda (y tus mascotas que te siguen se van contigo). S / Enter / s: sí · cualquier otra tecla: no',
     render: () => '',
   };
 }
@@ -1032,6 +1096,10 @@ function hold(e, dir) {
   if (e.repeat && held) return;
   stopHold();
   const move = () => send({ t: 'move', dx: dir[0], dy: dir[1] });
+  // Issue #8: chocar contra alguien en modo combate es atacarlo: queda como objetivo recordado.
+  const me = ents.get(selfId);
+  const foe = self?.combat && me && [...ents.values()].find((p) => p.x === me.x + dir[0] && p.y === me.y + dir[1] && p.id !== selfId && isFoe(p, me));
+  if (foe) lastTarget.id = foe.id;
   move();
   held = {
     code: e.code,

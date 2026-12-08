@@ -33,15 +33,17 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | Tecla | Acción |
 |---|---|
 | `!` | activar o desactivar el **modo combate**. Con él activo, moverte contra alguien lo ataca. Sin él, moverte contra un bicho (rana, cangrejo, mariposa, mosca) **intenta atraparlo** para carnada. |
-| `f` | disparar el arco, la ballesta o la honda que empuñas |
+| `a` | **atacar automáticamente** (como el `Tab` de DCSS): a tu objetivo, o si no tienes, a la criatura hostil más cercana; lo persigues hasta que cae (§6) |
+| `f` | disparar el arco, la ballesta o la honda que empuñas; con la **caña** empuñada, **pescar** (eliges la carnada y apuntas el anzuelo al agua, §5 Pesca) |
 | `F` | arrojar un objeto (cualquiera) |
 | `R` | **correr** / dejar de correr (no se puede fatigado) |
 | `s` | activar o desactivar el **sigilo** |
 | `r` | robar a quien tengas al lado (pide la dirección) |
-| `a` | **pedir auxilio** a la guardia: si alguien te robó o te atacó hace poco cerca de la ciudad, la guardia va por él |
+| `A` | **pedir auxilio** a la guardia: si alguien te robó o te atacó hace poco cerca de la ciudad, la guardia va por él |
 | `x` | **mirar**: a la derecha, la lista de lo que ves (animales, gente, cosas en el suelo); un cursor que mueves con las direcciones te describe cada casilla, y **`Enter` te ofrece lo que puedes hacer ahí**, aunque esté lejos: tu personaje va solo y lo hace (§5, Mirar) |
 | `X` | **leer la zona**: en qué bioma estás, qué agua hay cerca y, si sabes leerla, qué animales abundan y qué carnada hay aquí |
-| `p` | **pescar**: con una caña, eliges la carnada y apuntas el anzuelo al agua (§5, Pesca) |
+| `p` | **autodisparo** (como DCSS): dispara o arroja lo del **carcaj** a tu objetivo, o al hostil más cercano, y lo persigue a tiro hasta que cae (§6) |
+| `Q` | **carcaj**: elige qué munición o arma arrojadiza (jabalinas) usa el autodisparo |
 | `e` | **inspeccionar** una casilla al lado (o la tuya con `.` o `5`): buscas carnada y lo que esté escondido ahí |
 | `c` | **trabajar**: talar un árbol, picar roca y montaña, cortar juncos, segar pasto o hierba (forraje, con cuchillo), desmontar lo construido (martillo), o despiezar un cadáver o un pez al lado tuyo o **a tus pies** (pide la dirección; `.` o `5` = tu casilla) |
 | `C` | **fabricar**: tablas, barras, herramientas, armas, munición, armaduras, comida, joyas… por pestañas (§5) |
@@ -62,7 +64,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `d` | soltar objetos |
 | `t` | escribir en el chat (`Enter` envía, `Esc` cancela) |
 | `?` | **ayuda rápida**: un resumen de las teclas y las mecánicas para consultar jugando (`?` otra vez: las teclas). El detalle está en este manual |
-| `Q` | **salir del juego**: pide confirmar (`Q`, `Enter` o `s`) y vuelve a la lista de personajes. Tu personaje se guarda y las mascotas que te siguen se van contigo |
+| `S` | **salir del juego**: pide confirmar (`S`, `Enter` o `s`) y vuelve a la lista de personajes. Tu personaje se guarda y las mascotas que te siguen se van contigo |
 | `Esc` | cerrar la ventana abierta |
 
 **Barra de acciones**: a la derecha del chat tienes siempre las teclas principales agrupadas (también puedes pulsarlas con el ratón). Algunos menús, como el de mascotas (`m`), se abren en el lugar de esa barra, sin tapar ni achicar el mapa. Se cierran con `Esc` o apretando cualquier tecla que el menú no use: esa tecla hace lo suyo (por ejemplo, moverte) y la barra vuelve.
@@ -88,8 +90,9 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
   - comida y bebida: `e` **comer** o **beber** (con hambre o sed; ver §5, Hambre y sed); carne o pescado crudos: `C` **cocinar** (junto a una fogata); odre o balde vacío (o de agua a medias): `L` **llenar de agua** (pide la dirección); de un odre o balde se bebe **de a un trago** y la ficha dice cuántos le quedan;
   - cadáveres y peces: `c` **despiezar** (lo dejas a tus pies y lo despiezas ahí; hace falta un cuchillo);
   - materiales: `C` **fabricar** con ellos (solo las recetas que los usan);
-  - carnada: `p` **pescar** con esa carnada; caña de pescar: `p` pescar (eliges la carnada);
+  - carnada: `f` **pescar** con esa carnada; caña de pescar: `w` **empuñarla** y `f` pescar (eliges la carnada);
   - arco, ballesta u honda empuñados, o su munición: `f` **disparar**;
+  - munición y jabalinas: `Q` **ponerlas en el carcaj** (las usa el autodisparo `p`);
   - hacha, pico, cuchillo o daga: `c` **trabajar** con ellos (pide la dirección);
   - cualquier objeto: `F` arrojar, `d` soltar.
   - `Enter` hace la primera acción de la lista.
@@ -190,7 +193,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Cocina | Sabiduría | asar, moler trigo, hornear pan, cocer arroz | cocinando (`C`) |
 | Cervecería | Sabiduría | preparar cerveza e hidromiel en el barril | preparando el barril (mirar → `Enter`) |
 | Cazador | Sabiduría | despiezar cadáveres más rápido y con menos fallos | despiezando (`c`) |
-| Pesca | Sabiduría | pescar y atrapar bichos para carnada | pescando (`p`) y atrapando bichos (moverte contra ellos) |
+| Pesca | Sabiduría | pescar y atrapar bichos para carnada | pescando (caña empuñada + `f`) y atrapando bichos (moverte contra ellos) |
 | Buscar | Inteligencia | encontrar carnada y lo escondido al inspeccionar una casilla | inspeccionando (`e`) |
 | Percepción | Sabiduría | ver y oír al que se esconde, notar al ladrón y ver más lejos a oscuras | tirando para descubrir a alguien escondido o que te roba |
 | Curtidor | Inteligencia | curtir pieles y hacer cosas de cuero (correas, honda, armadura de cuero) | fabricando sus recetas (`C`) |
@@ -235,7 +238,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - Los cadáveres grandes pesan mucho (un oso, 600 lb): despiézalos donde caen.
 
 ### Mirar, leer la zona e inspeccionar
-- **Mirar** (`x`): a la derecha aparece la lista de lo que ves, del más cercano al más lejano, con su distancia y dirección. Mueve el cursor con las teclas de dirección, o salta de uno a otro con `Tab`/`Espacio` (el cursor se queda sobre el elegido aunque se mueva): arriba de esa lista se describe la casilla del cursor (el terreno y qué se puede hacer en él, quién está y cómo —huye, avisa, hostil, herido en el suelo, nadando…— y qué hay en el suelo). **`Enter` sobre una casilla abre lo que puedes hacer ahí** según lo que haya: recoger, talar, picar o cortar juncos, despiezar, revisar una trampa, avivar una fogata, tender una nasa o la red, inspeccionar, pescar en esa agua, construir o colocar algo ahí (fogata, muro, cofre…), demoler o desmontar, reparar, abrir un cofre o una puerta, darle de comer a un animal, soltar algo ahí, robar a alguien, moverte contra un animal (atrapa un bicho; con modo combate, ataca), **atacarlo** o simplemente **ir hasta ahí**. Sobre tu mascota, además, todas sus acciones (montar, silla, alforjas, ordeñar, órdenes…). `Esc` o `x` para salir. Mirar no gasta tiempo.
+- **Mirar** (`x`): a la derecha aparece la lista de lo que ves, del más cercano al más lejano, con su distancia y dirección. Mueve el cursor con las teclas de dirección, o salta de uno a otro con `Tab`/`Espacio` (el cursor se queda sobre el elegido aunque se mueva; elegirlo así lo deja de **objetivo**). **`a`** ataca y **`p`** autodispara ya mismo a quien está bajo el cursor (§6, Ataque automático): arriba de esa lista se describe la casilla del cursor (el terreno y qué se puede hacer en él, quién está y cómo —huye, avisa, hostil, herido en el suelo, nadando…— y qué hay en el suelo). **`Enter` sobre una casilla abre lo que puedes hacer ahí** según lo que haya: recoger, talar, picar o cortar juncos, despiezar, revisar una trampa, avivar una fogata, tender una nasa o la red, inspeccionar, pescar en esa agua, construir o colocar algo ahí (fogata, muro, cofre…), demoler o desmontar, reparar, abrir un cofre o una puerta, darle de comer a un animal, soltar algo ahí, robar a alguien, moverte contra un animal (atrapa un bicho; con modo combate, ataca), **atacarlo** o simplemente **ir hasta ahí**. Sobre tu mascota, además, todas sus acciones (montar, silla, alforjas, ordeñar, órdenes…). `Esc` o `x` para salir. Mirar no gasta tiempo.
 - **Ir y hacer**: no hace falta estar al lado. Si eliges algo lejano (el menú lo agrupa como "A 8 m: vas y…"), tu personaje **camina solo** rodeando lo que no se pisa (no se mete en el agua honda ni trepa árboles) y lo hace al llegar; a un animal que se mueve lo sigue. Lo que hay que elegir (qué comida, qué recoger, qué construir) se elige antes de salir. Mientras vas, el destino **parpadea en amarillo** y la barra dice `[YENDO · n m]`. Caminar cansa como siempre. **Te detienes** si te mueves con una tecla, haces otra acción, pierdes de vista lo que seguías, un animal hostil va por ti o te atacan; si no hay camino, te avisa. También sirve en una casilla que solo recuerdas, para ir hasta ella.
 - **Atacar desde mirar**: enciende el modo combate si estaba apagado, va hasta el animal o la persona y **lo sigue atacando** mientras lo vea, aunque huya, hasta que cae. La barra dice `[PERSIGUIENDO · nombre]` y él parpadea. Lo dejas si te mueves con una tecla, haces otra cosa o lo pierdes de vista. A tu mascota no la ataca.
 - **A distancia desde mirar**: con un arco, ballesta u honda empuñados (y munición), **atacar** dispara: se acerca hasta tenerlo a tiro y **a la vista** (si hay un árbol o una roca en medio, se corre hasta verlo) y dispara cada asalto, siguiéndolo, hasta que cae; se detiene si te quedas sin munición, lo pierdes de vista o te mueves. Si llevas un lazo, **enlazarlo** se acerca y lo lanza una vez. **Arrojar algo** te deja elegir qué (una jabalina, una red, carne para atraer a un animal…) y lo lanza una vez, también a una casilla vacía. **Robar** a otro jugador también va hasta él y lo intenta (si vas en sigilo, te acercas en sigilo).
@@ -274,8 +277,8 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - La **carnada** no se pudre y se apila. Sirve para pescar (ver abajo).
 
 ### Pesca
-- Necesitas **llevar una caña de pescar** (viene con el pescador, o fabrícala con `C`: 1 tronco y 2 fibras) y **carnada**.
-- Pulsa **`p`**: si llevas varias carnadas, eliges cuál; después apuntas el anzuelo a una casilla de **agua** que veas, a **6 casillas o menos** (el cursor empieza en la más cercana). Se pesca en el mar, lagos, ríos, arroyos, vados y charcos.
+- Necesitas una **caña de pescar** (viene con el pescador, o fabrícala con `C`: 1 tronco y 2 fibras) y **carnada**. También puedes pescar sin empuñarla, con solo llevarla: mira el agua (`x`) → `Enter` → pescar ahí. Pegar con la caña en la mano es un arma improvisada (−4 al ataque, 1d6).
+- **Empuña la caña** (`w`; ocupa las dos manos) y pulsa **`f`**: si llevas varias carnadas, eliges cuál; después apuntas el anzuelo a una casilla de **agua** que veas, a **6 casillas o menos** (el cursor empieza en la más cercana). Se pesca en el mar, lagos, ríos, arroyos, vados y charcos.
 - Espera. La barra muestra `[PESCANDO · carnada]` y el anzuelo parpadea. Si a un pez le gusta tu carnada, **lo ves salir de su escondite y nadar hasta el anzuelo** (`[PESCANDO · ¡ALGO SE ACERCA!]`). Al llegar, **pica**: tiras d20 + Pesca + Sabiduría contra la dificultad del pez.
   - Si sale, el pez va a tu inventario (entero: **despiézalo** con un cuchillo, `c`, para sacar pescado).
   - Si falla, se suelta y huye. **La carnada se gasta** en los dos casos.
@@ -659,6 +662,11 @@ Ya no son competencias aparte: son dos **habilidades**, **Armadura** y **Escudo*
 - **Iniciativa**: si dos ataques ocurren a la vez, va primero quien tiene más Destreza (tirada de d20 + Destreza).
 - **Equiparse** en combate gasta tu ataque de ese asalto.
 
+### Ataque automático (`a`)
+- **`a`** ataca a tu **objetivo** con lo que empuñas: si es un arco, una ballesta o una honda y llevas su munición, disparas; si no, cuerpo a cuerpo (enciende el modo combate). Te acercas solo y lo **persigues hasta que cae**, lo pierdes de vista o haces otra cosa (moverte lo corta).
+- **Tu objetivo** es el último al que atacaste (chocando en modo combate, con mirar → atacar o con `a`), al que disparaste con `f`, o el que elegiste en mirar (`x`) con `Tab`. En mirar, `a` (o `p`) sobre alguien lo ataca enseguida, sin `Enter`. Su casilla **parpadea en rojo**. Se olvida cuando muere o lo pierdes de vista.
+- **Sin objetivo**, `a` elige la criatura **hostil** (las que se ven en rojo) más cercana. A un animal tranquilo, a un vecino o a otro jugador solo lo ataca si antes lo elegiste. Nunca ataca a tu mascota.
+
 ### Correr
 - **`R`** activa o desactiva la carrera. Corres a **×4** tu velocidad (×3 con armadura o carga pesada; fatigado no puedes correr): un humano pasa de unas 4 a unas 16 casillas por segundo. El panel del personaje muestra `[CORRIENDO · aliento N/M]`.
 - **Mientras corres** no puedes atacar, disparar, arrojar ni robar, y estás **desprevenido**: quien te ataque no cuenta tu Destreza en tu CA (y un pícaro te puede meter su ataque furtivo). Correr y el sigilo no se pueden usar a la vez.
@@ -668,7 +676,9 @@ Ya no son competencias aparte: son dos **habilidades**, **Armadura** y **Escudo*
 
 ### Combate a distancia
 - **Disparar** (`f`): empuña un arco, una ballesta o una honda y lleva su munición (flechas, virotes, balas o piedras de honda). Cada disparo gasta una. Para elegir cuál, dispara desde la ficha de esa munición (`i` → munición → `f`); si no, se usa la primera que llevas. La munición cambia el ataque según su material (ver §5, Flechero).
-- **Arrojar** (`F`): puedes arrojar **cualquier objeto**. Daga, lanza y jabalina están hechas para eso; cualquier otra cosa es un arma improvisada (−4 al ataque, 1d4 de daño, poco alcance). Si arrojas tu arma, te quedas sin ella hasta recogerla.
+- **Arrojar** (`F`): puedes arrojar **cualquier objeto**. Daga, lanza y jabalina están hechas para eso; cualquier otra cosa es un arma improvisada (−4 al ataque, 1d4 de daño, poco alcance). Si arrojas tu arma, te quedas sin ella hasta recogerla. Las **jabalinas se apilan** como la munición: si empuñas una pila, al arrojar una sigues empuñando las demás.
+- **Carcaj** (`Q`): elige qué munición o arma arrojadiza usa el **autodisparo** (`p`). Se llena solo con lo primero de eso que recoges (si está vacío o ya no llevas lo que tenía) y el panel lo muestra (`[CARCAJ · 18 flechas]`). **El carcaj manda**: `f` dispara o arroja lo del carcaj, y si llevas jabalinas en él, `a` las arroja aunque empuñes un arco (con munición en el carcaj, el arco dispara esa).
+- **Autodisparo** (`p`, como DCSS): igual que el ataque automático (`a`, mismo objetivo), pero con lo del carcaj: munición (hace falta empuñar su arco, ballesta u honda) o jabalinas (aunque empuñes una espada). Te pones a tiro donde lo veas y sigues disparando o arrojando hasta que cae, lo pierdes de vista o se te acaba lo del carcaj.
 - **La tirada**: d20 + rango de **Tiro con arco** (al disparar) o de **Lanzar** (al arrojar) + **Destreza**, −2 por cada incremento de distancia que superes (el incremento depende del arma; cada casilla son 5 pies), −4 con un arma marcial sin rangos en esa habilidad, y −4 si el objetivo está peleando cuerpo a cuerpo con otro (salvo con la dote Disparo preciso).
 - **Alcance**: 10 incrementos disparando, 5 arrojando, y nunca más allá de lo que ves.
 - **Daño**: el del arma (las piedras de honda, 1d3). Las arrojadizas y la honda suman tu Fuerza; los arcos solo la restan si es negativa; la ballesta no la usa.
@@ -968,6 +978,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/hab <habilidad> <rango> [@j]` | mod | fija el rango de una habilidad (`cuerpo_a_cuerpo tiro_con_arco lanzar apunalar correr esconderse robar lenador minero supervivencia nadar trepar armadura escudo`, 0 a 20); al subir respeta el tope total. Las competencias de armadura salen de `armadura` (1, 4, 8) y `escudo` (1) |
 | `/ecologia [@j]` | mod | cuántos animales de cada especie quedan en la zona y cuántos caben |
 | `/ecologia avanzar <horas> [@j]` | admin | adelanta el tiempo de esa zona (1–72 h) para ver cómo se recupera |
+| `/maniqui [grado] [n]` | mod | **maniquí de práctica** junto a ti (máx. 10): no se mueve, no ataca ni huye y siempre está hostil (el ataque automático lo elige); grados `principiante`, `novato`, `experto`, `maestro`, `gran_maestro`, para los niveles 1, 5, 10, 15 y 20 (más vida y más CA). No deja cadáver |
 | `/spawn <criatura> [n] [distancia]` | admin | criaturas junto a ti (máx. 20); con distancia, a esas casillas en una dirección al azar |
 | `/vehiculo [tipo]` | admin | crea un vehículo tuyo a tu lado (`carretilla`, `carro` o `carreta`) sin fabricarlo |
 | `/enredar [criatura]` | admin | enreda en una red a la criatura más cercana: queda indefensa para arrastrarla (`G`) |
@@ -993,7 +1004,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/ciudad [@j]` | admin | a la ciudad de arranque (dentro del portón) |
 | `/ermita [@j] [n]` | admin | a la puerta de la ermita n (sin número, la más cercana) |
 | `/reparar_ciudad` | admin | repara ya la ciudad y las ermitas (lo que hacen solas cada día de juego) |
-| `/auxilio` | jugador | pide auxilio a la guardia (como la tecla `a`) |
+| `/auxilio` | jugador | pide auxilio a la guardia (como la tecla `A`) |
 | `/carcel [días] [@j]` | admin | a la cárcel por esos días de juego (1 = 2 h por defecto; `0,01` = poco más de un minuto) |
 | `/liberar [@j]` | admin | lo saca de la cárcel, le quita los grilletes y deja de ser buscado |
 | `/delito <robo\|agresion\|asesinato\|vandalismo> [@j]` | admin | la guardia lo busca por ese crimen |

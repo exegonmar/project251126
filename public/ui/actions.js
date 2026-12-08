@@ -4,6 +4,7 @@
 //
 // **Una acción nueva sobre casillas o entidades = una fila aquí** (y su `t` en GOTO_THEN de server/game.js si se puede
 // pedir de lejos). Cada fila:
+//   id          nombre para usarla fuera del menú (`runAction`: el ataque automático usa 'attack')
 //   name(c)     texto del menú
 //   options(c)  en vez de name/run: varias opciones [{name, msg}] (una por receta, una por mascota…), cada una manda msg
 //   when(c)     si se ofrece en esa casilla (sin when: siempre)
@@ -37,6 +38,10 @@ const items = (c) => c.self?.items ?? [];
 const wielded = (c) => items(c).map((i) => c.catalog[i.base]).find((w, n) => items(c)[n].equipped && w?.fireTiles);
 // El arma a distancia empuñada, si además llevas munición para ella (si no, se ataca cuerpo a cuerpo).
 const shooter = (c) => { const w = wielded(c); return w && items(c).some((i) => c.catalog[i.base]?.cat === 'municion' && c.catalog[i.base].ammo === w.ammo) ? w : null; };
+// Issue #8: la munición del carcaj, si es la del arma empuñada (atacar dispara esa; si no, la primera).
+// Las jabalinas del carcaj si empuñas un arma a distancia: el carcaj manda (atacar las arroja en vez de disparar el arco).
+const quiverThrown = (c) => (wielded(c) ? items(c).find((i) => i.base === c.self?.quiver && c.catalog[i.base]?.thrown) : null);
+const quiverAmmo = (c) => items(c).find((i) => i.base === c.self?.quiver && c.catalog[i.base]?.ammo === shooter(c)?.ammo);
 const lassoOf = (c) => items(c).find((i) => c.catalog[i.base]?.lasso);
 const remedy = (c) => items(c).find((i) => c.catalog[i.base]?.cure); // supervivencia, fase 2
 // Supervivencia, fase 7 (líquidos): los líquidos que hay (`holds` del catálogo: agua, leche, cerveza, hidromiel), los tragos de
@@ -200,10 +205,27 @@ export const TILE_ACTIONS = [
   },
   // Atacar (fases 2 y 3): con un arma a distancia empuñada y munición, dispara y lo persigue a tiro; si no, cuerpo a cuerpo
   // (enciende el modo combate). Sigue hasta que cae, lo pierdes de vista o te mueves. Se para donde lo vea (sight).
+  // Issue #8: la misma fila la usa el ataque automático (Tab, `runAction('attack', …)`); atacar fija el objetivo recordado.
   {
-    name: (c) => (shooter(c) ? `atacar con ${shooter(c).name} (disparas y lo persigues a tiro hasta que cae)` : 'atacar (lo persigues hasta que cae; enciende el modo combate)'),
-    when: foe, reachOf: (c) => (shooter(c) ? [1, shooter(c).fireTiles] : [1, 1]), follow: true, chase: true, sight: true,
-    run: (c, go) => go(shooter(c) ? { t: 'fire' } : { t: 'attack', id: c.who.id }),
+    id: 'attack',
+    name: (c) => (quiverThrown(c) ? `atacar arrojándole ${c.catalog[quiverThrown(c).base].name}s del carcaj (lo persigues a tiro hasta que cae)`
+      : shooter(c) ? `atacar con ${shooter(c).name} (disparas y lo persigues a tiro hasta que cae)` : 'atacar (lo persigues hasta que cae; enciende el modo combate)'),
+    when: foe, reachOf: (c) => (quiverThrown(c) ? [1, c.catalog[quiverThrown(c).base].throwTiles] : shooter(c) ? [1, shooter(c).fireTiles] : [1, 1]),
+    follow: true, chase: true, sight: true,
+    run: (c, go) => {
+      c.ui.setTarget(c.who.id);
+      go(quiverThrown(c) ? { t: 'throw', id: quiverThrown(c).id } : shooter(c) ? { t: 'fire', ammo: quiverAmmo(c)?.id } : { t: 'attack', id: c.who.id });
+    },
+  },
+  // Issue #8: autodisparo (p) con lo del carcaj (`c.quiver`, el objeto que elige client.js): munición con su arma empuñada o
+  // jabalinas. Solo por `runAction('autofire', …)`: tileCtx no trae `quiver`, así que no sale en el menú de mirar.
+  {
+    id: 'autofire',
+    name: (c) => `${c.catalog[c.quiver.base].cat === 'municion' ? 'dispararle' : 'arrojarle'} ${c.catalog[c.quiver.base].plural ?? c.catalog[c.quiver.base].name}`,
+    when: (c) => !!c.quiver && foe(c),
+    reachOf: (c) => [1, c.catalog[c.quiver.base].cat === 'municion' ? wielded(c)?.fireTiles ?? 1 : c.catalog[c.quiver.base].throwTiles],
+    follow: true, chase: true, sight: true,
+    run: (c, go) => go(c.catalog[c.quiver.base].cat === 'municion' ? { t: 'fire', ammo: c.quiver.id } : { t: 'throw', id: c.quiver.id }),
   },
   // Lazo y arrojar (fase 3): una vez, desde donde lo tengas a tiro y a la vista.
   {
@@ -307,6 +329,14 @@ export const PET_ACTIONS = [
 const GROUPS = ['Al alcance', 'far', 'Desde aquí', 'Moverte'];
 export const tileRows = (c, send, me) => actionRows([...TILE_ACTIONS, ...(c.pet ? PET_ACTIONS : [])], c, send, me);
 export const petRows = (c, send, me) => actionRows(PET_ACTIONS, c, send, me);
+
+// Issue #8: hace ya la fila de TILE_ACTIONS con ese `id` sobre la casilla c (el ataque automático usa la de atacar, con su
+// alcance, persecución y disparo). false si no se ofrece ahí.
+export function runAction(id, c, send, me) {
+  const row = actionRows(TILE_ACTIONS.filter((a) => a.id === id), c, send, me)[0];
+  row?.run();
+  return !!row;
+}
 
 // Filas [{name, group, key, run}] de una tabla de acciones para el contexto c.
 function actionRows(table, c, send, me) {

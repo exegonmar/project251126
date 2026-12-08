@@ -1815,6 +1815,8 @@ const huntsMe = (world, o, c) => !!kindOf(world, o) && CREATURES[kindOf(world, o
 // k = { world, c, info, now, seen (actores que percibe), allies (de su especie, a la vista), events }.
 // Cada regla devuelve { state, target?, x?, y?, mood, act } o null. act: attack | flee | go | stay | eat | graze | wander.
 const BEHAVIOR = [
+  // Issue #8: maniquí de práctica (/maniqui): quieto, siempre hostil (el ataque automático lo elige) y sin atacar ni huir.
+  { name: 'maniqui', decide: (k) => (k.info.dummy ? { state: 'maniqui', mood: 'hostil', act: 'stay' } : null) },
   { // Anzuelo (pesca, fase 2): el pez al que fishingSystem le asignó un anzuelo nada hasta él; al llegar, espera
     // (fishingSystem decide si pica). Va antes que huir: el pescador está en la orilla, a su lado.
     name: 'anzuelo',

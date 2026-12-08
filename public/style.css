@@ -100,6 +100,7 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .fx-splash > span { background: #28c; color: #fff !important; }    /* el anzuelo cae al agua */
 .anim-hook > span { background: #fff; color: #06c !important; }    /* anzuelo en el agua (parpadea) */
 .anim-goal > span { background: #fd4; color: #000 !important; }    /* ir y hacer: destino o a quien sigues (parpadea) */
+.anim-target > span { background: #c33; color: #fff !important; }  /* objetivo recordado del ataque automático (Tab, issue #8) */
 .look-cur { background: #246; outline: 1px solid #8cf; }            /* mirar (x): casilla del cursor */
 .st-drunk { color: #c8f !important; }                               /* ebrio o mareado: alterna con ¿ (supervivencia, fase 5) */
 .st-starving { color: #c63 !important; }                            /* famélico o deshidratado: alterna con % (supervivencia, fase 1) */

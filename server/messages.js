@@ -420,7 +420,7 @@ const FORMAT = {
     const life = e.life.length ? e.life.map(([n, a]) => `${n}: ${a}`).join(', ') : 'nada que se note';
     return { kind: 'info', text: `Lees la zona (Supervivencia ${tirada(e)}). ${where}. Fauna: ${life}. Carnada aquí: ${e.bait.length ? e.bait.join(', ') : 'ninguna'}.` };
   },
-  // Pesca, fase 2 (tecla p): anzuelo, picada y captura. La tirada: d20 + Pesca + caña contra la CD del pez.
+  // Pesca, fase 2 (caña empuñada + f, o mirar → Enter; antes tecla p): anzuelo, picada y captura. La tirada: d20 + Pesca + caña contra la CD del pez.
   cast: (e, v) => (v === e.a
     ? { kind: 'info', text: `Lanzas el anzuelo con ${itemName(e.bait)}. Espera a que algo pique; moverte o pelear recoge el sedal.` }
     : { kind: 'info', text: `${cap(e.aName)} lanza el anzuelo.` }),

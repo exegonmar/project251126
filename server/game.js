@@ -26,7 +26,7 @@ import { townTile, townSpots, TOWN_W, TOWN_H } from './world/town.js';
 import { hermitTile, HERMIT_W, HERMIT_H } from './world/hermitage.js';
 import { SHOPS, dailyOf, salePrice, buyPrice, tragoSale, tragoBuy, buys, PURSE_PC, salary, MAKER, PRODUCER, TARGETS, STARTING, NEEDS, HUNT_WANT, HUNT_SELL } from './rules/shops.js';
 import { maxHp, stage } from './rules/structures.js';
-import { ITEMS, equipped, toggleEquip, itemName, slotOf, weightOf, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE, LIQUIDS, BARREL_CAP, TRAGO_LB, filled, FUELS } from './rules/items.js';
+import { ITEMS, equipped, toggleEquip, itemName, slotOf, quiverable, weightOf, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE, LIQUIDS, BARREL_CAP, TRAGO_LB, filled, FUELS } from './rules/items.js';
 import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks, hasFeat } from './rules/dnd.js';
 import { petLimit, hdOf, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
 import { DAY_MS, WEEK_MS, HOUR_MS } from './rules/time.js';
@@ -57,7 +57,7 @@ const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como
 // y hasta dónde. Una acción nueva sobre una casilla o entidad = su `t` aquí y su fila en TILE_ACTIONS (public/ui/actions.js).
 const GOTO_THEN = new Set(['hang', 'lamp', 'grab', 'hitch', 'drive', 'pour', 'draw', 'brew', 'tavern', 'sow', 'water', 'reap', 'treat', 'cure', 'drink', 'fill', 'tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray']);
 const GOTO_MAX = FOV_RADIUS * 2;
-const CHASE = new Set(['attack', 'fire']); // acciones que se repiten persiguiendo (goto con chase)
+const CHASE = new Set(['attack', 'fire', 'throw']); // acciones que se repiten persiguiendo (goto con chase; throw: autodisparo de jabalinas, issue #8)
 // Lo que corta el viaje si el jugador lo hace a mano mientras va (dar órdenes a una mascota no).
 const STOPS_TRAVEL = new Set(['move', ...[...GOTO_THEN].filter((t) => t !== 'order')]);
 
@@ -181,6 +181,7 @@ function sendSelf(eid) {
     wanted: world.wanted.get(Player.charId[eid]) ?? null, // ciudad, fase 4: {crime, death}
     jailed: hasComponent(world, eid, Jailed) ? Math.max(0, Jailed.until[eid] - Date.now()) : 0, // ms de cárcel que quedan
     swim: WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined, tree: inTree(world, eid),
+    quiver: s.quiver ?? null, // issue #8: la clave de lo que va en el carcaj (autodisparo p)
     weather: s.sky ?? 'despejado', // clima, fase 4: lo que hace donde está (barra y lluvia o nieve en el mapa)
     place: zoneSet(eid), // panel del personaje: ciudad, ermita o bioma
     air: hasComponent(world, eid, Underwater) ? Underwater.air[eid] : null, // asaltos de aire bajo el agua
@@ -918,7 +919,20 @@ function addToInventory(eid, items) {
     }
   }
   db.giveItems(fresh, Player.charId[eid]);
+  autoQuiver(eid, items);
   world.dirtySelf.add(eid);
+}
+
+// Issue #8: el carcaj (`stats.quiver`, la clave del objeto: sobrevive a que las pilas se junten o se gasten) se llena solo con
+// lo primero que entra y va en él (`quiverable`) si está vacío o ya no llevas lo que tenía. Se elige con Q (handler `quiver`).
+function autoQuiver(eid, items) {
+  const s = Actor.stats[eid];
+  if (s.quiver && Inventory.items[eid].some((i) => i.base === s.quiver)) return;
+  const it = items.find((i) => quiverable(i.base));
+  if (!it) return;
+  s.quiver = it.base;
+  db.saveStats(Player.charId[eid], s);
+  log(eid, 'info', `Carcaj: ${itemName(it.base, 2)} (p dispara o arroja lo del carcaj; Q lo cambia).`);
 }
 
 // Saca 1 unidad de un objeto del inventario (disparar/arrojar) y la deja en (x, y), o la destruye si broke.
@@ -2115,7 +2129,7 @@ function pay(eid, pc, to = null) {
 // ---------- Ciudad, fase 4: guardia y justicia ----------
 // world.wanted: id de personaje → {crime, death} (buscados, en memoria; los guardias van por ellos con la regla `justicia`).
 // Un crimen cuenta si lo ve un guardia (perceives, a su `perception`) o si la víctima es un NPC de la ciudad que lo ve (grita
-// pidiendo auxilio solo); un jugador víctima puede pedir auxilio (tecla a) hasta AUXILIO_MS después. Robo y agresión: arresto
+// pidiendo auxilio solo); un jugador víctima puede pedir auxilio (tecla A) hasta AUXILIO_MS después. Robo y agresión: arresto
 // (1 día de cárcel, JAIL_MS); asesinato y vandalismo (asedio de lo ajeno o de la ciudad): pena capital, y lo que llevaba va al
 // cofre del garito (lo vende el alguacil). Atacar a un buscado o a quien te atacó hace poco (legítima defensa) no es crimen.
 const CRIMES = { robo: false, agresion: false, fuga: false, asesinato: true, vandalismo: true }; // true = pena capital
@@ -3019,7 +3033,7 @@ const HANDLERS = {
     world.dirtySelf.add(eid);
   },
 
-  // Ciudad, fase 4: pedir auxilio a la guardia (tecla a, /auxilio): si alguien te robó o te atacó hace poco y estás en la
+  // Ciudad, fase 4: pedir auxilio a la guardia (tecla A, /auxilio): si alguien te robó o te atacó hace poco y estás en la
   // zona de la ciudad, lo buscan. Gritar cansa un poco.
   auxilio(eid) {
     if (hasComponent(world, eid, Ghost)) return log(eid, 'warn', 'Eres un fantasma: nadie te oye.');
@@ -3805,7 +3819,20 @@ const HANDLERS = {
   throw(eid, msg) {
     if (!canHandle(eid) || !notRunning(eid)) return;
     const it = Inventory.items[eid].find((i) => i.id === msg.id);
-    if (it) launch(eid, msg, 'throw', ITEMS[it.base], it);
+    if (!it) return log(eid, 'warn', 'Ya no llevas eso para arrojar.'); // autodisparo: se acabaron las jabalinas (corta la persecución)
+    launch(eid, msg, 'throw', ITEMS[it.base], it);
+  },
+
+  // Issue #8: elegir lo del carcaj (tecla Q o la ficha del objeto): munición o jabalinas que lleves. Es configuración: no gasta
+  // el asalto ni cansa.
+  quiver(eid, msg) {
+    if (!canHandle(eid)) return;
+    const base = typeof msg.base === 'string' ? msg.base : '';
+    if (!quiverable(base) || !Inventory.items[eid].some((i) => i.base === base)) return log(eid, 'warn', 'En el carcaj solo va munición o jabalinas que lleves.');
+    Actor.stats[eid].quiver = base;
+    db.saveStats(Player.charId[eid], Actor.stats[eid]);
+    log(eid, 'info', `Carcaj: ${itemName(base, 2)}.`);
+    world.dirtySelf.add(eid);
   },
 };
 

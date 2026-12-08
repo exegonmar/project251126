@@ -369,6 +369,7 @@ export function characterProfile(s, eq) {
   // Sin competencia, el penalizador de armadura/escudo se aplica al ataque.
   let atk = base + str + (w.mwAtk ?? 0); // arma de acero: obra maestra, +1 (industria, fase 3)
   if (untrained(s, w, skill)) atk -= 4;
+  if (w.improvised) atk -= 4; // arma improvisada (la caña empuñada, issue #8)
   if (s.drunk?.level >= 2) atk -= 2; // mareado (cerveza, supervivencia fase 5)
   if (missing.armor) atk += armor.penalty;
   if (missing.shield) atk += shield.penalty;

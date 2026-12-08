@@ -9,6 +9,7 @@
 //   onConfirm(ids)  multi: ids marcados (o el del cursor si no hay marcados)
 //   help        línea de ayuda al pie
 //   pass        true = una letra que no elige nada devuelve 'pass' (menús de la columna: se cierran y la tecla va al mapa)
+//   info(it)    html del detalle de la fila del cursor: el menú va en dos columnas | lista | info | (.split)
 import { menuDir, esc } from './keys.js';
 
 export const letterFor = (i) => (i < 26 ? String.fromCharCode(97 + i) : String.fromCharCode(65 + i - 26));
@@ -55,19 +56,20 @@ export function menu(opts) {
   m.render = () => {
     const list = opts.items();
     m.cursor = Math.max(0, Math.min(m.cursor, list.length - 1));
-    let html = `<div class="menu-title">${esc(opts.title)}</div>`;
-    if (!list.length) html += '<div class="menu-empty">(vacío)</div>';
+    const html = `<div class="menu-title">${esc(opts.title)}</div>`;
+    let body = list.length ? '' : '<div class="menu-empty">(vacío)</div>';
     let group = null;
     list.forEach((it, i) => {
       if (it.group !== group) {
         group = it.group;
-        html += `<div class="menu-group">${esc(group)}</div>`;
+        body += `<div class="menu-group">${esc(group)}</div>`;
       }
       const cls = [i === m.cursor ? 'cur' : '', it.equipped ? 'eq' : ''].join(' ');
       const sep = m.marked.has(it.id) ? '+' : '-';
-      html += `<div class="${cls}">${letterOf(it, i)} ${sep} ${esc(it.name)}${it.equipped ? ' (equipado)' : ''}</div>`;
+      body += `<div class="${cls}">${letterOf(it, i)} ${sep} ${esc(it.name)}${it.equipped ? ' (equipado)' : ''}</div>`;
     });
-    return html + `<div class="menu-help">${esc(opts.help)}</div>`;
+    if (opts.info) body = `<div class="split"><div class="split-list">${body}</div><div class="split-info">${list[m.cursor] ? opts.info(list[m.cursor]) : ''}</div></div>`;
+    return html + body + `<div class="menu-help">${esc(opts.help)}</div>`;
   };
 
   return m;

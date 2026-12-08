@@ -53,7 +53,7 @@ export const ITEMS = {
   cuchillo_de_cazador: W('cuchillo de cazador', 'sencilla', 1, '1d4', [19, 2], 'cortante', '3 po', 1, true, { range: 10, thrown: true, tool: 'cuchillo', toolBonus: 2 }),
   maza_ligera:        W('maza ligera', 'sencilla', 1, '1d6', [20, 2], 'contundente', '5 po', 4, true, { tool: 'maza' }), // maza: demoler (rules/structures.js)
   lanza:              W('lanza', 'sencilla', 2, '1d8', [20, 3], 'perforante', '2 po', 6, false, { range: 20, thrown: true }),
-  jabalina:           W('jabalina', 'sencilla', 1, '1d6', [20, 2], 'perforante', '1 po', 2, false, { range: 30, thrown: true }),
+  jabalina:           W('jabalina', 'sencilla', 1, '1d6', [20, 2], 'perforante', '1 po', 2, false, { range: 30, thrown: true, stack: 1 }), // issue #8: se apilan (van al carcaj)
   honda:              W('honda', 'sencilla', 1, '1d4', [20, 2], 'contundente', '0 po', 0, false, { range: 50, ammo: 'bala' }),
   ballesta_ligera:    W('ballesta ligera', 'sencilla', 2, '1d8', [19, 2], 'perforante', '35 po', 4, false, { range: 80, ammo: 'virote', strDmg: 'none' }),
   espada_corta:       W('espada corta', 'marcial', 1, '1d6', [19, 2], 'perforante', '10 po', 2, true),
@@ -214,7 +214,9 @@ export const ITEMS = {
   lampara_hierro:     { name: 'lámpara de hierro', plural: 'lámparas de hierro', cat: 'luz', glyph: 'ö', color: '#99a', light: 7, cap: 480, refuel: true, cost: '7 po', lb: 2 },
   remedio_de_hierbas: { name: 'remedio de hierbas', plural: 'remedios de hierbas', cat: 'remedio', glyph: '!', color: '#8d8', stack: 1, cost: '—', lb: 0.5, cure: true },
   nasa:               { name: 'nasa', plural: 'nasas', cat: 'herramienta', glyph: '0', color: '#c96', trap: 'N', cost: '1 po', lb: 5 },
-  cana_de_pescar:     { name: 'caña de pescar', cat: 'herramienta', glyph: '/', color: '#c96', tool: 'cana', cast: 6, cost: '1 po', lb: 4 },
+  cana_de_pescar:     { name: 'caña de pescar', cat: 'herramienta', glyph: '/', color: '#c96', tool: 'cana', cast: 6, cost: '1 po', lb: 4,
+    // Issue #8: se empuña (`wield`, ranura del arma) para pescar con f; en cuerpo a cuerpo es un arma improvisada (3.5: −4, 1d6).
+    wield: true, improvised: true, prof: 'sencilla', hands: 2, dmg: '1d6', crit: [20, 2], dmgType: 'contundente' },
   pescado:            { ...R('trozo de pescado crudo', 'trozos de pescado crudo', '%', '#f99', 0.5), cat: 'comida', rotMin: 20, feeds: MEAT_EATERS, food: 20, raw: true },
   pescado_asado:      { ...R('trozo de pescado asado', 'trozos de pescado asado', '%', '#fb7', 0.5), cat: 'comida', rotMin: 120, feeds: MEAT_EATERS, food: 30 },
 };
@@ -374,7 +376,9 @@ export const money = (pc) => [[Math.floor(pc / 100), 'po'], [Math.floor(pc / 10)
 const SLOT = { arma: 'weapon', armadura: 'armor', escudo: 'shield', luz: 'light' };
 // Combustible de las lámparas (día y noche, fase 3): minutos de juego que da cada unidad. El carbón dura el doble que la madera.
 export const FUELS = { carbon: 240, tronco: 120 };
-export const slotOf = (base) => SLOT[ITEMS[base]?.cat];
+export const slotOf = (base) => (ITEMS[base]?.wield ? 'weapon' : SLOT[ITEMS[base]?.cat]); // wield: herramienta que se empuña (caña, issue #8)
+// Issue #8: lo que va en el carcaj (autodisparo, tecla p): munición o un arma arrojadiza apilable (la jabalina).
+export const quiverable = (base) => Object.hasOwn(ITEMS, base) && (ITEMS[base].cat === 'municion' || (!!ITEMS[base].thrown && !!ITEMS[base].stack));
 // La mejor herramienta de tipo `tool` que lleva (equipada o no; la de mayor toolBonus), del catálogo, o null.
 export function bestTool(items, tool) {
   let best = null;
@@ -403,7 +407,7 @@ export function toggleEquip(items, id) {
     return true;
   }
   const slot = slotOf(it.base);
-  const twoHanded = (i) => ITEMS[i.base].cat === 'arma' && ITEMS[i.base].hands === 2;
+  const twoHanded = (i) => slotOf(i.base) === 'weapon' && ITEMS[i.base].hands === 2;
   for (const o of items) {
     if (!o.equipped) continue;
     if (slotOf(o.base) === slot) o.equipped = false;

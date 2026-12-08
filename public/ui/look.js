@@ -57,7 +57,7 @@ const DAMAGE = ['', 'dañada', 'muy dañada', 'crítica'];
 function tileText(t, dmg = 0) {
   const out = [dmg ? `${t.name} (${DAMAGE[dmg]}; /estado para ver cuánto)` : t.name];
   if (t.work) out.push(`se puede ${t.work.verb}${t.work.tool ? ` con ${t.work.tool}` : ' (c)'}`);
-  if (t.fish) out.push('se pesca (p)');
+  if (t.fish) out.push('se pesca (caña empuñada + f, o Enter)');
   if (t.drink) out.push('agua dulce: se bebe (Enter)');
   if (!t.walkable) out.push('no se pisa');
   return out.join(', ');
@@ -94,11 +94,13 @@ export function lookView(ctx) {
       if (e.key === 'Escape' || e.key === 'x') return 'close';
       follow();
       if (e.key === 'Enter') return void ctx.act(cur.x, cur.y);
+      if (e.key === 'a' || e.key === 'p') return ctx.strike?.(e.key, cur.x, cur.y) ? 'close' : undefined; // issue #8: atacar / autodisparo ahí
       const l = list();
       if ((e.key === 'Tab' || e.key === ' ') && l.length) {
         const i = l.findIndex((p) => p.id === sel);
         const next = l[(i + (e.shiftKey ? l.length - 1 : 1) + (i < 0 && e.shiftKey ? 1 : 0)) % l.length];
         sel = next.id;
+        ctx.pick?.(sel); // issue #8: queda como objetivo del ataque automático (si se lo puede atacar)
         [cur.x, cur.y] = [next.x, next.y];
         return;
       }

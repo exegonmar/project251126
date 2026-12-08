@@ -640,6 +640,32 @@ Object.assign(CREATURES, {
   },
 });
 
+// Issue #8: maniquíes de práctica, solo por comando (/maniqui, mod o admin; no están en FAUNA). Adaptado: ficha del objeto
+// animado Mediano del Manual de Monstruos 3.5 (constructo: d10 por DG + 20 PG por ser Mediano, golpe 1d6), con DG y CA que
+// acompañan al nivel del jugador en 5 grados (DUMMY_GRADES). No se mueven, no atacan ni huyen y siempre están hostiles (el
+// ataque automático los elige): regla `maniqui`, la primera de BEHAVIOR. Sin carne: no dejan cadáver.
+export const DUMMY_GRADES = ['principiante', 'novato', 'experto', 'maestro', 'gran_maestro'];
+const dummy = (grade, hd, hpAvg, ac, cr) => ({
+  name: `maniquí ${grade.replace('_', ' ')}`, article: 'el', glyph: 'Y', color: '#c96', perception: 0, dummy: true,
+  traits: [], diet: 'insectivoro', temper: 'asustadizo', prey: [], pack: false, courage: 1, hungerMin: 1e9, meat: 0,
+  size: 'mediano', type: 'constructo', hd, hpAvg, init: 0, speed: { land: 30 },
+  ac: { total: ac, size: 0, dex: 0, natural: ac - 10, armor: 0, touch: 10, flat: ac },
+  bab: 0, grapple: 0,
+  attacks: [{ name: 'golpe', verb: 'golpea', bonus: 0, dmg: '1d6', crit: [20, 2], dmgType: 'contundente' }],
+  space: 5, reach: 5, special: ['práctica: no se mueve, no ataca ni huye'],
+  saves: { fort: 0, ref: 0, vol: 0 }, abilities: { fue: 12, des: 10, con: 10, int: 1, sab: 1, car: 1 },
+  skills: {}, feats: [], environment: 'solo por comando (/maniqui)', organization: 'solitario', cr, treasure: 'ninguno', alignment: 'siempre neutral',
+});
+// Grado = nivel del jugador al que acompaña: 1, 5, 10, 15 y 20 (DG = nivel; CA = 10 + 4 por grado: el ataque de un jugador de ese
+// nivel le pega más o menos la mitad de las veces).
+Object.assign(CREATURES, {
+  maniqui_principiante: dummy('principiante', '1d10+20', 25, 10, 1 / 4),
+  maniqui_novato: dummy('novato', '5d10+20', 47, 14, 3),
+  maniqui_experto: dummy('experto', '10d10+20', 75, 18, 7),
+  maniqui_maestro: dummy('maestro', '15d10+20', 102, 22, 11),
+  maniqui_gran_maestro: dummy('gran_maestro', '20d10+20', 130, 26, 15),
+});
+
 // Día y noche, fase 2: visión del Manual de Monstruos 3.5 (rules/light.js). 'penumbra' = visión en la penumbra (casi todos
 // los animales, también los adaptados: el gato del conejo, las aves del cuervo); un número = visión en la oscuridad en
 // casillas (60 pies = 12). Sin entrada: visión normal (personas, la víbora, peces y critters).

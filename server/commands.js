@@ -18,7 +18,7 @@ import { TRICKS } from './rules/pets.js';
 import { world as gameMap, biomeAt, findBiome, CHUNK, tileAt } from './world/map.js';
 import { maxHp, STAGES, stage } from './rules/structures.js';
 import { B, BIOME_NAMES } from './world/generate.js';
-import { CREATURES } from './rules/creatures.js';
+import { CREATURES, DUMMY_GRADES } from './rules/creatures.js';
 import { VEHICLES } from './rules/vehicles.js';
 import { TILES } from './world/tiles.js';
 import { townSpots } from './world/town.js';
@@ -400,6 +400,22 @@ export const COMMANDS = {
       ctx.reply('sys', `Aparecen ${made} × ${CREATURES[kind].name}.`);
     },
   },
+  // Issue #8: maniquí de práctica (no se mueve ni ataca, siempre hostil) del grado que acompaña tu nivel, junto a ti.
+  maniqui: {
+    role: 'mod', args: '[grado] [n]', help: `maniquí de práctica: quieto, hostil, no ataca (grados: ${DUMMY_GRADES.join(', ')}; nivel 1, 5, 10, 15, 20)`,
+    run: (ctx, [grade = 'principiante', n]) => {
+      const count = int(n, 1, 1, 10), kind = `maniqui_${grade}`;
+      if (!DUMMY_GRADES.includes(grade) || count === null) return ctx.reply('warn', `Uso: /maniqui [${DUMMY_GRADES.join('|')}] [n 1-10]`);
+      let made = 0;
+      for (let i = 0; i < count; i++) {
+        const pos = freeTileNear(ctx.world, Position.x[ctx.eid], Position.y[ctx.eid], 6);
+        if (!pos) break;
+        spawnCreature(ctx.world, kind, pos.x, pos.y);
+        made++;
+      }
+      ctx.reply('sys', `Aparecen ${made} × ${CREATURES[kind].name}.`);
+    },
+  },
   // Vehículos, fase 4: enredar en una red a la criatura más cercana (indefensa: se la puede arrastrar con G).
   enredar: {
     role: 'admin', args: '[criatura]', help: 'enreda en una red a la criatura más cercana (a ≤ 8 casillas): queda indefensa y se la puede arrastrar (G)',
@@ -485,7 +501,7 @@ export const COMMANDS = {
   },
   // Ciudad, fase 4: guardia y justicia.
   auxilio: {
-    role: 'jugador', args: '', help: 'pide auxilio a la guardia (igual que la tecla a): si alguien te robó o te atacó hace poco en la ciudad, lo buscan',
+    role: 'jugador', args: '', help: 'pide auxilio a la guardia (igual que la tecla A): si alguien te robó o te atacó hace poco en la ciudad, lo buscan',
     run: (ctx) => ctx.auxilio(),
   },
   carcel: {
