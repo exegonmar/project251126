@@ -3830,7 +3830,7 @@ const HANDLERS = {
   quiver(eid, msg) {
     if (!canHandle(eid)) return;
     const base = typeof msg.base === 'string' ? msg.base : '';
-    if (!quiverable(base) || !Inventory.items[eid].some((i) => i.base === base)) return log(eid, 'warn', 'En el carcaj solo va munición o jabalinas que lleves.');
+    if (!quiverable(base) || !Inventory.items[eid].some((i) => i.base === base)) return log(eid, 'warn', 'En el carcaj solo va munición, jabalinas o piedras que lleves.');
     Actor.stats[eid].quiver = base;
     db.saveStats(Player.charId[eid], Actor.stats[eid]);
     log(eid, 'info', `Carcaj: ${itemName(base, 2)}.`);

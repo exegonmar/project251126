@@ -209,8 +209,9 @@ function itemView(ctx, id, back) {
   };
 }
 
-// Issue #8: lo que va en el carcaj (como `quiverable` de server/rules/items.js): munición o un arma arrojadiza apilable.
-export const quiverable = (c) => !!c && (c.cat === 'municion' || (!!c.thrown && !!c.stack));
+// Issue #8: lo que va en el carcaj (como `quiverable` de server/rules/items.js): munición, un arma arrojadiza apilable o
+// algo marcado `quiver` (la piedra).
+export const quiverable = (c) => !!c && (c.cat === 'municion' || !!c.quiver || (!!c.thrown && !!c.stack));
 
 // Carcaj (Q): lo que puede ir en él, con su letra del inventario y su ficha al lado; elegirlo lo pone.
 export function quiverMenu(ctx) {

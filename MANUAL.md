@@ -43,7 +43,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `x` | **mirar**: a la derecha, la lista de lo que ves (animales, gente, cosas en el suelo); un cursor que mueves con las direcciones te describe cada casilla, y **`Enter` te ofrece lo que puedes hacer ahí**, aunque esté lejos: tu personaje va solo y lo hace (§5, Mirar) |
 | `X` | **leer la zona**: en qué bioma estás, qué agua hay cerca y, si sabes leerla, qué animales abundan y qué carnada hay aquí |
 | `p` | **autodisparo** (como DCSS): dispara o arroja lo del **carcaj** a tu objetivo, o al hostil más cercano, y lo persigue a tiro hasta que cae (§6) |
-| `Q` | **carcaj**: elige qué munición o arma arrojadiza (jabalinas) usa el autodisparo |
+| `Q` | **carcaj**: elige qué munición, arma arrojadiza (jabalinas) o piedras usa el autodisparo |
 | `e` | **inspeccionar** una casilla al lado (o la tuya con `.` o `5`): buscas carnada y lo que esté escondido ahí |
 | `c` | **trabajar**: talar un árbol, picar roca y montaña, cortar juncos, arbustos o cactus, recoger lo suelto (ramas, piedras, huesos, madera a la deriva), segar pasto o hierba (forraje, con cuchillo), desmontar lo construido (martillo), o despiezar un cadáver o un pez al lado tuyo o **a tus pies** (pide la dirección; `.` o `5` = tu casilla) |
 | `C` | **fabricar**: tablas, barras, herramientas, armas, munición, armaduras, comida, joyas… por pestañas (§5) |
@@ -92,7 +92,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
   - materiales: `C` **fabricar** con ellos (solo las recetas que los usan);
   - carnada: `f` **pescar** con esa carnada; caña de pescar: `w` **empuñarla** y `f` pescar (eliges la carnada);
   - arco, ballesta u honda empuñados, o su munición: `f` **disparar**;
-  - munición y jabalinas: `Q` **ponerlas en el carcaj** (las usa el autodisparo `p`);
+  - munición, jabalinas y piedras: `Q` **ponerlas en el carcaj** (las usa el autodisparo `p`);
   - hacha, pico, cuchillo o daga: `c` **trabajar** con ellos (pide la dirección);
   - cualquier objeto: `F` arrojar, `d` soltar.
   - `Enter` hace la primera acción de la lista.
@@ -697,8 +697,8 @@ Ya no son competencias aparte: son dos **habilidades**, **Armadura** y **Escudo*
 ### Combate a distancia
 - **Disparar** (`f`): empuña un arco, una ballesta o una honda y lleva su munición (flechas, virotes, balas o piedras de honda). Cada disparo gasta una. Para elegir cuál, dispara desde la ficha de esa munición (`i` → munición → `f`); si no, se usa la primera que llevas. La munición cambia el ataque según su material (ver §5, Flechero).
 - **Arrojar** (`F`): puedes arrojar **cualquier objeto**. Daga, lanza y jabalina están hechas para eso; cualquier otra cosa es un arma improvisada (−4 al ataque, 1d4 de daño, poco alcance). Si arrojas tu arma, te quedas sin ella hasta recogerla. Las **jabalinas se apilan** como la munición: si empuñas una pila, al arrojar una sigues empuñando las demás.
-- **Carcaj** (`Q`): elige qué munición o arma arrojadiza usa el **autodisparo** (`p`). Se llena solo con lo primero de eso que recoges (si está vacío o ya no llevas lo que tenía) y el panel lo muestra (`[CARCAJ · 18 flechas]`). **El carcaj manda**: `f` dispara o arroja lo del carcaj, y si llevas jabalinas en él, `a` las arroja aunque empuñes un arco (con munición en el carcaj, el arco dispara esa).
-- **Autodisparo** (`p`, como DCSS): igual que el ataque automático (`a`, mismo objetivo), pero con lo del carcaj: munición (hace falta empuñar su arco, ballesta u honda) o jabalinas (aunque empuñes una espada). Te pones a tiro donde lo veas y sigues disparando o arrojando hasta que cae, lo pierdes de vista o se te acaba lo del carcaj.
+- **Carcaj** (`Q`): elige qué munición, arma arrojadiza o **piedras** usa el **autodisparo** (`p`). Las piedras se arrojan como arma improvisada (−4 al ataque, 1d4, poco alcance), pero sirven para cazar o defenderte cuando no tienes otra cosa. Se llena solo con lo primero de eso que recoges (si está vacío o ya no llevas lo que tenía) y el panel lo muestra (`[CARCAJ · 18 flechas]`). **El carcaj manda**: `f` dispara o arroja lo del carcaj, y si llevas jabalinas o piedras en él, `a` las arroja aunque empuñes un arco (con munición en el carcaj, el arco dispara esa).
+- **Autodisparo** (`p`, como DCSS): igual que el ataque automático (`a`, mismo objetivo), pero con lo del carcaj: munición (hace falta empuñar su arco, ballesta u honda), jabalinas o piedras (aunque empuñes una espada). Te pones a tiro donde lo veas y sigues disparando o arrojando hasta que cae, lo pierdes de vista o se te acaba lo del carcaj.
 - **La tirada**: d20 + rango de **Tiro con arco** (al disparar) o de **Lanzar** (al arrojar) + **Destreza**, −2 por cada incremento de distancia que superes (el incremento depende del arma; cada casilla son 5 pies), −4 con un arma marcial sin rangos en esa habilidad, y −4 si el objetivo está peleando cuerpo a cuerpo con otro (salvo con la dote Disparo preciso).
 - **Alcance**: 10 incrementos disparando, 5 arrojando, y nunca más allá de lo que ves.
 - **Daño**: el del arma (las piedras de honda, 1d3). Las arrojadizas y la honda suman tu Fuerza; los arcos solo la restan si es negativa; la ballesta no la usa.

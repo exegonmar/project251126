@@ -110,7 +110,7 @@ export const ITEMS = {
   tronco:             { ...R('tronco de pino', 'troncos de pino', '=', '#a73', 10), group: ['tronco', 'troncos'] }, // madera blanda (conífera); la clave se conserva
   tronco_roble:       { ...R('tronco de roble', 'troncos de roble', '=', '#862', 12), is: 'tronco' }, // madera dura (árbol)
   tronco_acacia:      { ...R('tronco de acacia', 'troncos de acacia', '=', '#b94', 10), is: 'tronco' }, // madera dura (acacia)
-  piedra:             R('piedra', 'piedras', '*', '#aaa', 5),
+  piedra:             { ...R('piedra', 'piedras', '*', '#aaa', 5), quiver: true }, // hotfix issue #8: va al carcaj (se arroja improvisada)
   pedernal:           R('pedernal', 'pedernales', '*', '#ddc', 1),
   carne:              { ...R('trozo de carne cruda', 'trozos de carne cruda', '%', '#c44', 1), cat: 'comida', rotMin: 30, feeds: MEAT_EATERS, food: 35, raw: true }, // del despiece; se asa en la fogata
   carne_asada:        { ...R('trozo de carne asada', 'trozos de carne asada', '%', '#c84', 1), cat: 'comida', rotMin: 180, feeds: MEAT_EATERS, food: 50 },
@@ -382,7 +382,8 @@ const SLOT = { arma: 'weapon', armadura: 'armor', escudo: 'shield', luz: 'light'
 export const FUELS = { carbon: 240, tronco: 120 };
 export const slotOf = (base) => (ITEMS[base]?.wield ? 'weapon' : SLOT[ITEMS[base]?.cat]); // wield: herramienta que se empuña (caña, issue #8)
 // Issue #8: lo que va en el carcaj (autodisparo, tecla p): munición o un arma arrojadiza apilable (la jabalina).
-export const quiverable = (base) => Object.hasOwn(ITEMS, base) && (ITEMS[base].cat === 'municion' || (!!ITEMS[base].thrown && !!ITEMS[base].stack));
+// Munición, un arma arrojadiza apilable o algo marcado `quiver` (la piedra: se arroja improvisada).
+export const quiverable = (base) => Object.hasOwn(ITEMS, base) && (ITEMS[base].cat === 'municion' || ITEMS[base].quiver || (!!ITEMS[base].thrown && !!ITEMS[base].stack));
 // La mejor herramienta de tipo `tool` que lleva (equipada o no; la de mayor toolBonus), del catálogo, o null.
 export function bestTool(items, tool) {
   let best = null;

@@ -933,10 +933,10 @@ function quiverItem() {
   const w = catalog[items.find((i) => i.equipped && catalog[i.base]?.fireTiles)?.base];
   return ok.find((i) => i.base === self?.quiver) ?? ok.find((i) => w && catalog[i.base].ammo === w.ammo) ?? ok[0] ?? null;
 }
-// p: autodisparo (como DCSS) con lo del carcaj: munición (hace falta empuñar su arma) o jabalinas; persigue a tiro hasta que cae.
+// p: autodisparo (como DCSS) con lo del carcaj: munición (hace falta empuñar su arma), jabalinas o piedras; persigue a tiro hasta que cae.
 function autoFire() {
   const q = quiverItem(), c = q && catalog[q.base];
-  if (!q) return addLog('warn', 'El carcaj está vacío: lleva munición o jabalinas (Q para elegir).');
+  if (!q) return addLog('warn', 'El carcaj está vacío: lleva munición, jabalinas o piedras (Q para elegir).');
   const w = catalog[(self?.items ?? []).find((i) => i.equipped && catalog[i.base]?.fireTiles)?.base];
   if (c.cat === 'municion' && w?.ammo !== c.ammo) {
     const arm = Object.values(catalog).filter((x) => x.cat === 'arma' && x.ammo === c.ammo).map((x) => x.name);
@@ -1033,7 +1033,7 @@ const MAP_KEYS = {
   O: () => send({ t: 'explore' }), // autoexplorar (como DCSS): de nuevo, se detiene
   e: () => ui.open(directionPrompt('¿Inspeccionar qué casilla? (busca carnada y lo que esté oculto)', (dx, dy) => send({ t: 'search', dx, dy }), true)),
   f: () => ((self?.items ?? []).some((i) => i.equipped && catalog[i.base]?.tool === 'cana') ? ui.fish() // issue #8: con la caña empuñada, pesca
-    : catalog[quiverItem()?.base]?.thrown ? ui.aim('throw', quiverItem().id) // issue #8: f dispara o arroja lo del carcaj (como DCSS)
+    : quiverItem() && catalog[quiverItem().base]?.cat !== 'municion' ? ui.aim('throw', quiverItem().id) // issue #8: f dispara o arroja lo del carcaj (como DCSS)
   : ui.aim('fire', catalog[quiverItem()?.base]?.cat === 'municion' ? quiverItem().id : undefined)),
   F: () => ui.open(throwMenu(ui)),
   m: () => ui.pets(), // mascotas: lista y órdenes

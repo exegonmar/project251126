@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-08',
+    title: 'Piedras en el carcaj',
+    text: 'Ahora puedes poner piedras en el carcaj (Q) y arrojarlas con el autodisparo (p) o con f, como las jabalinas. No pegan tan fuerte como un arma de verdad, pero cualquiera puede juntar un puñado y defenderse.',
+  },
+  {
+    date: '2026-12-08',
     title: 'Lo básico en cualquier bioma',
     text: 'Ya no hace falta volver al bosque para sobrevivir: cada bioma tiene su fibra, su piedra y su madera. Con la daga cortas arbustos y cactus para sacar fibra, y a mano recoges piedras, ramas, huesos y la madera que el agua deja en las orillas de mares, lagos y ríos. Cada bioma tiene lo suyo: el desierto da fibra de cactus y huesos, la pradera arbustos, el pantano ramas y juncos, y el glaciar casi nada. Todo vuelve a aparecer con los días. Se ve en los mundos nuevos.',
   },

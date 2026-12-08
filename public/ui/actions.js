@@ -39,8 +39,8 @@ const wielded = (c) => items(c).map((i) => c.catalog[i.base]).find((w, n) => ite
 // El arma a distancia empuñada, si además llevas munición para ella (si no, se ataca cuerpo a cuerpo).
 const shooter = (c) => { const w = wielded(c); return w && items(c).some((i) => c.catalog[i.base]?.cat === 'municion' && c.catalog[i.base].ammo === w.ammo) ? w : null; };
 // Issue #8: la munición del carcaj, si es la del arma empuñada (atacar dispara esa; si no, la primera).
-// Las jabalinas del carcaj si empuñas un arma a distancia: el carcaj manda (atacar las arroja en vez de disparar el arco).
-const quiverThrown = (c) => (wielded(c) ? items(c).find((i) => i.base === c.self?.quiver && c.catalog[i.base]?.thrown) : null);
+// Las jabalinas o piedras del carcaj si empuñas un arma a distancia: el carcaj manda (atacar las arroja en vez de disparar el arco).
+const quiverThrown = (c) => (wielded(c) ? items(c).find((i) => i.base === c.self?.quiver && c.catalog[i.base] && c.catalog[i.base].cat !== 'municion') : null);
 const quiverAmmo = (c) => items(c).find((i) => i.base === c.self?.quiver && c.catalog[i.base]?.ammo === shooter(c)?.ammo);
 const lassoOf = (c) => items(c).find((i) => c.catalog[i.base]?.lasso);
 const remedy = (c) => items(c).find((i) => c.catalog[i.base]?.cure); // supervivencia, fase 2
@@ -218,7 +218,7 @@ export const TILE_ACTIONS = [
     },
   },
   // Issue #8: autodisparo (p) con lo del carcaj (`c.quiver`, el objeto que elige client.js): munición con su arma empuñada o
-  // jabalinas. Solo por `runAction('autofire', …)`: tileCtx no trae `quiver`, así que no sale en el menú de mirar.
+  // jabalinas o piedras. Solo por `runAction('autofire', …)`: tileCtx no trae `quiver`, así que no sale en el menú de mirar.
   {
     id: 'autofire',
     name: (c) => `${c.catalog[c.quiver.base].cat === 'municion' ? 'dispararle' : 'arrojarle'} ${c.catalog[c.quiver.base].plural ?? c.catalog[c.quiver.base].name}`,
