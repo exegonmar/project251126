@@ -186,7 +186,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Escudo | Fuerza | competencia con escudos; menos penalizador | recibiendo ataques con escudo |
 | Correr | Constitución | dotes Correr y Aguante | corriendo **en peligro**: en combate o perseguido |
 | Nadar | Fuerza | cruzar lagos, ríos y el mar | nadando |
-| Marinero | Sabiduría | subir a una embarcación en el agua y mantenerla derecha con oleaje (sin volcar); rema más rápido | subiendo a bordo y remando con oleaje (el mar, o con lluvia o nieve) |
+| Marinero | Sabiduría | subir a una embarcación en el agua y mantenerla derecha con oleaje (sin volcar); rema más rápido y ayuda más a remar | subiendo a bordo y remando con oleaje (el mar, o con lluvia o nieve); a bordo de pasajero, mirando (la mitad) |
 | Trepar | Fuerza | subir a los árboles | trepando |
 | Esconderse | Destreza | que no te vean ni te oigan en sigilo | estando oculto mientras alguien intenta descubrirte |
 | Juego de manos | Destreza | quitarle cosas a otro jugador (tecla `r`, robar) | robando |
@@ -624,7 +624,8 @@ La **canoa** (`==`) ocupa **dos casillas** (la proa y la popa), lleva hasta **30
 - **Remar**: con el **remo empuñado** (`w`), tus direcciones mueven la proa y la popa la sigue, en fila. Hacia atrás no se puede: hay que girar. Con `R` remas a toda fuerza (el doble de rápido, cansa como correr). Remar cansa un poco por paso; la carga la hace más lenta. Si te agotas, no remas hasta descansar.
 - **Corriente y oleaje**: contra la corriente de un **río**, cada paso es una prueba de **Fuerza** (dificultad 12): si falla, no avanzas. En el **mar** (dificultad 12), un río (10) o agua quieta (5), una prueba de **Marinero** para mantenerla derecha, y con **lluvia o nieve** es 5 más difícil: si falla no avanzas, y si falla **por 10 o más, la canoa vuelca**: todos caen al agua (a nadar) y la carga queda en la canoa, que sigue a flote. Con la habilidad baja, mejor no salir al mar con mal tiempo.
 - **Bajar**: `G` (o mirar tu casilla → `Enter`): a tierra si hay a un paso; si no, al agua. También bajas al morir o teletransportarte; la canoa queda donde estaba. Si **sales del juego** a bordo, al volver apareces **en tu mismo asiento** (si la embarcación sigue ahí y nadie lo ocupó); si no, en la orilla más cercana.
-- **Pasajeros**: van sentados y se mueven con la canoa; no reman. A bordo **no se nada** ni se cansa uno como nadando.
+- **Pasajeros**: van sentados y se mueven con la canoa; no la guían, pero si llevan un **remo empuñado** **ayudan a remar** (la barra dice `[AYUDANDO A REMAR]`): cada uno ayuda 1, más su modificador de Fuerza (si es positivo), más 1 por cada 4 rangos de Marinero. Esa ayuda se suma a la prueba de Fuerza contra la corriente y da 2 pies más de velocidad por punto (hasta 15 pies entre todos). Ayudar a remar cansa como remar. A bordo **no se nada** ni se cansa uno como nadando.
+- **Todos aprenden**: cuando el de la proa tiene que hacer una prueba de Marinero por el oleaje, los demás a bordo también ganan Marinero, la mitad, mirando (en agua tranquila, nadie).
 - La carga se abre con `o` (desde a bordo, tu casilla). Cualquiera puede usar una canoa ajena; no se puede empujar mientras alguien va a bordo.
 - **El bote de remos** (`====`) funciona igual, pero ocupa **cuatro casillas** (la proa y tres asientos de pasajero, en fila), lleva hasta **1000 lb** y es algo más lento. Se hace con Carpintero 7: 12 tablas de roble, 4 correas y un martillo, también en la orilla. Rema uno (el de la proa); los demás van de pasajeros. Es largo: para girar necesita espacio.
 

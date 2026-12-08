@@ -13,7 +13,7 @@ import {
   conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee, startExplore,
-  spawnVehicle, grab, ungrab, grabbed, vehicleLb, hitchPet, drive, undrive, mainOf, vehicleIn, rawLb, spawnFurniture, isDragged, board, unboard, piecesOf, sit, freeSeatAt, seatDriver, seatRider,
+  spawnVehicle, grab, ungrab, grabbed, vehicleLb, hitchPet, drive, undrive, mainOf, vehicleIn, rawLb, spawnFurniture, isDragged, board, unboard, piecesOf, sit, freeSeatAt, seatDriver, seatRider, heldOar,
   tire, reapCrop, isMine, inTownArea, cellEntrance, label, setNick, greetSystem, revive, REVIVE_WEAK, kill as slay,
 } from './ecs/systems.js';
 import { personFor, cleanName, dogFor } from './rules/names.js';
@@ -218,7 +218,7 @@ function sendSelf(eid) {
     herding: hasComponent(world, eid, Herding), // arreando (mascotas, fase 2)
     mounted: hasComponent(world, eid, Mounted) ? Look.name[Mounted.mount[eid]] : null, // montado en (fase 4)
     driving: hasComponent(world, eid, Driving) ? { id: Net.id[Driving.vehicle[eid]], name: Look.name[Driving.vehicle[eid]] } : null, // vehículos, fase 3: en el pescante
-    aboard: hasComponent(world, eid, Aboard) ? { id: Net.id[mainOf(Aboard.piece[eid])], name: Look.name[mainOf(Aboard.piece[eid])], art: VEHICLES[Vehicle.kind[mainOf(Aboard.piece[eid])]]?.art ?? 'la', rower: Aboard.piece[eid] === mainOf(Aboard.piece[eid]) } : null, // embarcaciones
+    aboard: hasComponent(world, eid, Aboard) ? { id: Net.id[mainOf(Aboard.piece[eid])], name: Look.name[mainOf(Aboard.piece[eid])], art: VEHICLES[Vehicle.kind[mainOf(Aboard.piece[eid])]]?.art ?? 'la', rower: Aboard.piece[eid] === mainOf(Aboard.piece[eid]), oar: heldOar(world, eid) } : null, // embarcaciones (oar: un pasajero con remo ayuda)
     grabbing: grabbed(world, eid) >= 0 ? { id: Net.id[grabbed(world, eid)], name: Look.name[grabbed(world, eid)], lb: Math.round(rawLb(world, grabbed(world, eid))), wheels: hasComponent(world, grabbed(world, eid), Vehicle), led: !!Creature.owner[grabbed(world, eid)] && !hasComponent(world, grabbed(world, eid), Dying) && !hasComponent(world, grabbed(world, eid), Entangled) } : null, // vehículos: lo que empuja
     lassoing: world.lassos.has(eid) ? Look.name[world.lassos.get(eid)] : null, // a quién tiene enlazado
     lassoed: hasComponent(world, eid, Lassoed), // te enlazaron

@@ -54,6 +54,7 @@ const TOPICS = (bar) => [
     `Remar: tus direcciones mueven la proa y el resto la sigue; ${k('R')} rema a toda fuerza. Contra la corriente de un río, <b>Fuerza</b>; con oleaje (el mar, y peor si llueve), <b>Marinero</b>: fallar mucho <b>vuelca</b> la canoa (todos al agua; la carga queda en ella).`,
     `${k('o')} abre su carga, también desde a bordo (tu casilla).`,
     'Bote de remos (Carpintero 7, roble): cuatro casillas, cuatro a bordo, 1000 lb. Rema el de la proa; para girar necesita espacio.',
+    'Pasajeros con remo empuñado <b>ayudan a remar</b> (según su Fuerza y su Marinero): más rápido y más fuerza contra la corriente. Todos a bordo aprenden Marinero con el oleaje.',
   ])],
   ['Objetos y monedas', () => li([
     `${k('i')} inventario: cada objeto tiene su ficha con <b>todas sus acciones</b> (equipar, comer, arrojar, soltar, guardar…).`,

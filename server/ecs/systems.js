@@ -20,6 +20,7 @@ import {
 } from './components.js';
 import {
   VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC, ROW_DC, HELM_DC, BAD_WEATHER, BOARD_DC, CAPSIZE_BY, HELM_SPEED,
+  AID_SPEED, AID_SPEED_MAX, aidOf, PASSIVE_XP,
 } from '../rules/vehicles.js';
 import { townSpots, townSize, inTownRect } from '../world/town.js';
 import { inHermitRect } from '../world/hermitage.js';
@@ -1272,7 +1273,8 @@ function msPerStep(world, eid) {
   }
   if (hasComponent(world, eid, Aboard)) { // embarcaciones: la velocidad de la embarcación, más la maña del remero (Marinero)
     const m = mainOf(Aboard.piece[eid]), k = VEHICLES[Vehicle.kind[m]] ?? {};
-    const ms = dnd.msPerTile((k.speed ?? 15) + Math.min(HELM_SPEED, dnd.ranks(Actor.stats[eid], 'marinero'))) * (rowTier(world, eid, m) ? 4 / 3 : 1);
+    const aid = rowHelpers(world, m, eid).reduce((t, d) => t + helperAid(d), 0); // los pasajeros que reman con él
+    const ms = dnd.msPerTile((k.speed ?? 15) + Math.min(HELM_SPEED, dnd.ranks(Actor.stats[eid], 'marinero')) + Math.min(AID_SPEED_MAX, AID_SPEED * aid)) * (rowTier(world, eid, m) ? 4 / 3 : 1);
     return ms / (hasComponent(world, eid, Running) ? 2 : 1); // remar a toda fuerza (cansa como correr)
   }
   let ms = dnd.msPerTile(profile(world, eid).speed);
@@ -1397,7 +1399,12 @@ export function undrive(world, eid, events = [], fall = false, stay = false) {
 
 // ---------- Embarcaciones (rules/vehicles.js: boat) ----------
 // ¿Empuña un remo? (decisión del usuario: hay que llevarlo equipado para remar)
-const heldOar = (world, eid) => !!Inventory.items[eid]?.some((i) => i.equipped && ITEMS[i.base]?.oar);
+export const heldOar = (world, eid) => !!Inventory.items[eid]?.some((i) => i.equipped && ITEMS[i.base]?.oar);
+// Los de a bordo de m que no son el remero, y los que además ayudan a remar (remo empuñado, pueden actuar y no están agotados).
+const crewOf = (world, m, rower) => piecesOf(world, m).map((q) => seatOf(world, q)).filter((d) => d >= 0 && d !== rower && hasComponent(world, d, Aboard));
+const rowHelpers = (world, m, rower) => crewOf(world, m, rower).filter((d) => heldOar(world, d) && canAct(world, d) && fatigueState(Actor.stats[d]) < 2);
+// Cuánto ayuda a remar d: según su Fuerza y su Marinero (aidOf).
+const helperAid = (d) => aidOf(dnd.mod(dnd.eff(Actor.stats[d], 'fue')), dnd.ranks(Actor.stats[d], 'marinero'));
 // Qué tan cargada va la embarcación m para el remero (pullTier: 0–3, como empujar un vehículo).
 const rowTier = (world, eid, m) => pullTier(pullCap(world, eid), haulLb(world, m));
 
@@ -1519,15 +1526,21 @@ function rowStep(world, eid, dx, dy, now, events) {
   if (isOccupied(world, nx, ny)) return stuck('blocked'); // alguien, otra embarcación o su propia fila (hay que girar)
   if (!canPull(pullCap(world, eid), haulLb(world, m))) return stuck('heavy');
   tire(world, eid, FATIGUE.row, events); // remar (o intentarlo) cansa; la carga, más despacio (msPerStep)
-  const cur = ROW_DC[t] ?? 0; // la corriente: prueba de Fuerza (característica: sin XP)
+  const helpers = rowHelpers(world, m, eid), aid = helpers.reduce((t, d) => t + helperAid(d), 0);
+  for (const d of helpers) tire(world, d, FATIGUE.row, events); // ayudar a remar también cansa
+  const cur = ROW_DC[t] ?? 0; // la corriente: prueba de Fuerza (característica: sin XP) + lo que ayudan los demás
   if (cur) {
-    const roll = dnd.d20(), bonus = dnd.mod(dnd.eff(Actor.stats[eid], 'fue'));
-    if (roll + bonus < cur) return stuck('current', { roll, bonus, dc: cur });
+    const roll = dnd.d20(), bonus = dnd.mod(dnd.eff(Actor.stats[eid], 'fue')) + aid;
+    if (roll + bonus < cur) return stuck('current', { roll, bonus, dc: cur, aid });
   }
   const sky = weatherAt(world, nx, ny, now), helm = (HELM_DC[t] ?? 0) + (sky === 'lluvia' || sky === 'nieve' ? BAD_WEATHER : 0);
   if (helm) { // el oleaje: Marinero (tomar 10 fuera de peligro)
     const r = skillCheck(world, eid, 'marinero', helm, now);
     trainSkill(world, eid, 'marinero', dnd.rollXp(helm - r.bonus, r.ok), events);
+    for (const d of crewOf(world, m, eid)) { // los demás aprenden mirando (pedido del usuario), con su propio bonificador
+      const b = dnd.skillBonus(Actor.stats[d], gear(world, d), 'marinero');
+      trainSkill(world, d, 'marinero', Math.floor(dnd.rollXp(helm - b, r.ok) * PASSIVE_XP), events);
+    }
     if (!r.ok && helm - (r.roll + r.bonus) >= CAPSIZE_BY) return capsize(world, m, events), false;
     if (!r.ok) return stuck('waves', { roll: r.roll, bonus: r.bonus, dc: helm });
   }

@@ -543,7 +543,7 @@ function render() {
   if (held) acts.push((held.fill ?? catalog[held.base].cap) <= 0 ? tag('log-warn', `${catalog[held.base].name.toUpperCase()} VACÍA`)
     : held.lit ? tag('work-on', `${catalog[held.base].name.toUpperCase()} · ${hours(held.fill ?? catalog[held.base].cap)}`) : tag('log-sys', `${catalog[held.base].name.toUpperCase()} APAGADA`));
   if (self?.driving) acts.push(tag('work-on', `CONDUCIENDO · ${esc(self.driving.name)}`)); // fase 3: en el pescante
-  if (self?.aboard) acts.push(tag('work-on', `${self.aboard.rower ? 'REMANDO' : 'A BORDO'} · ${esc(self.aboard.name)}`)); // embarcaciones
+  if (self?.aboard) acts.push(tag('work-on', `${self.aboard.rower ? 'REMANDO' : self.aboard.oar ? 'AYUDANDO A REMAR' : 'A BORDO'} · ${esc(self.aboard.name)}`)); // embarcaciones
   const qv = quiverItem(); // issue #8: lo que dispara o arroja el autodisparo (p)
   if (qv) acts.push(tag('log-sys', `CARCAJ · ${qv.qty} ${esc(qv.qty > 1 ? catalog[qv.base].plural ?? catalog[qv.base].name : catalog[qv.base].name)}`));
   // Supervivencia, fase 1: hambre y sed (sheet.needs, 0–100): 50 con hambre/sed, 80 famélico/deshidratado.

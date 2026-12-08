@@ -59,3 +59,14 @@ export const BAD_WEATHER = 5;
 export const BOARD_DC = 5;
 export const CAPSIZE_BY = 10;
 export const HELM_SPEED = 10; // Marinero: +1 pie de velocidad por rango, hasta esto
+// Pedido del usuario: los pasajeros con un remo empuñado ayudan a remar (como «Ayudar a otro» de 3.5, pero sin tirada y según
+// quién ayuda): cada uno suma aidOf(mod. de Fue, rangos de Marinero) a la prueba de Fuerza contra la corriente y AID_SPEED pies
+// por punto a la velocidad (hasta AID_SPEED_MAX en total). Remar ayudando cansa como remar.
+export const AID_BASE = 1;
+export const AID_RANKS = 4;       // +1 por cada tantos rangos de Marinero
+export const AID_SPEED = 2;       // pies por punto de ayuda
+export const AID_SPEED_MAX = 15;
+export const aidOf = (fueMod, ranks) => AID_BASE + Math.max(0, fueMod) + Math.floor(ranks / AID_RANKS);
+// Todos los de a bordo aprenden Marinero mirando cuando hay oleaje de verdad (una tirada de Marinero del remero): PASSIVE_XP de
+// la XP que les daría a ellos esa misma tirada (antigrind: en agua quieta o si no podían fallar, nada).
+export const PASSIVE_XP = 0.5;

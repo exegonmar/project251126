@@ -247,7 +247,7 @@ const FORMAT = {
   board: (e, v) => (v === e.a
     ? { kind: 'hit', text: `Subes ${al(e)} ${e.what}${e.dc ? ` (Marinero ${tirada(e)})` : ''}. ${e.rower
       ? (e.oar ? 'Vas en la proa: rema con las direcciones (R para remar a toda fuerza), G para bajar.' : 'Vas en la proa, pero sin remo: empuña uno (w) para remar. G para bajar.')
-      : 'Vas de pasajero: rema quien va en la proa. G para bajar.'}` }
+      : e.oar ? 'Vas de pasajero con un remo: ayudas a remar (más rápido y más fuerza contra la corriente). G para bajar.' : 'Vas de pasajero: rema quien va en la proa (con un remo empuñado, ayudas). G para bajar.'}` }
     : { kind: 'info', text: `${cap(e.aName)} sube a ${un(e)} ${e.what}.` }),
   boardFail: (e, v) => (v === e.a ? { kind: 'miss', text: `${cap(e.art)} ${e.what} se mueve y no consigues subir (Marinero ${tirada(e)}).` } : null),
   unboard: (e, v) => (e.fall
@@ -260,7 +260,7 @@ const FORMAT = {
     : e.land ? `Ahí no hay agua: ${e.art} ${e.what} no avanza (G para bajar a tierra).`
     : e.blocked ? `Algo le tapa el paso ${al(e)} ${e.what} (para ir hacia atrás, gira).`
     : e.heavy ? `${cap(e.art)} ${e.what} va demasiado ${e.art === 'el' ? 'cargado' : 'cargada'} para ti: sácale carga.`
-    : e.current ? `La corriente te gana (Fuerza ${tirada(e)}): no avanzas.`
+    : e.current ? `La corriente te gana (Fuerza ${tirada(e)}${e.aid ? `, con +${e.aid} de los que reman contigo` : ''}): no avanzas.`
     : `El oleaje te desvía (Marinero ${tirada(e)}): no avanzas.` }),
   capsize: (e, v) => ({ kind: 'hurt', text: v === e.a ? `¡El oleaje vuelca ${e.art} ${e.what}! Todos al agua (la carga sigue a bordo).` : `¡Se vuelca ${un(e)} ${e.what}!` }),
   craftFail(e) {

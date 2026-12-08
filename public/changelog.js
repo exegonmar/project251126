@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-08',
+    title: 'Remar entre todos',
+    text: 'Los pasajeros que llevan un remo en las manos ahora ayudan a remar: el bote va más rápido y le gana mejor a la corriente, y cuanto más fuerte y más marinero es cada uno, más ayuda (también se cansan). Además, cuando hay oleaje todos a bordo aprenden algo de Marinero mirando cómo se maneja.',
+  },
+  {
+    date: '2026-12-08',
     title: 'A remar',
     text: 'Ya puedes salir al agua. El carpintero arma una canoa para dos o un bote de remos para cuatro en la misma orilla; empújalos al agua con G, súbete y rema desde la proa con un remo en las manos (el carpintero de la ciudad los vende). Los demás van de pasajeros y llevan carga. Contra la corriente de un río hace falta fuerza, y en el mar manda la nueva habilidad Marinero: con oleaje o mal tiempo, un novato puede volcar y terminar nadando. Y si sales del juego a bordo, en el pescante de la carreta o montado, al volver sigues ahí.',
   },
