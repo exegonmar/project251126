@@ -807,8 +807,6 @@ export function joinPlayer(ws, user, char) {
   views.set(eid, { cx: 0, cy: 0, sent: new Set(), ents: new Set() });
   since.set(eid, Date.now());
   lastSeen.set(eid, Date.now());
-  const online = byUser.size;
-  if (online > db.getRecord('online_max')) db.setRecord('online_max', online);
 
   send(ws, {
     t: 'init', selfId: Net.id[eid], width: gameMap.width, height: gameMap.height,
@@ -874,7 +872,7 @@ export function leavePlayer(eid, ws, silent = false) {
 }
 
 // ---------- Lobby (GET /api/lobby, público) ----------
-// Conectados, totales, mundo y ranking. Sin coordenadas ni cuentas: solo nombres de personaje y el bioma.
+// Conectados y ranking (la portada ya no muestra servidor ni mundo). Sin coordenadas ni cuentas: solo nombres de personaje y el bioma.
 const LOBBY_MS = 10_000;
 let lobby = null, lobbyAt = 0;
 export function lobbyInfo() {
@@ -892,15 +890,7 @@ export function lobbyInfo() {
     const s = migrateCharacter(JSON.parse(c.stats));
     return [{ name: c.name, level: s.level, xp: s.xp, title: title(s), ghost: !!s.ghost }];
   }).sort((a, b) => b.level - a.level || b.xp - a.xp).slice(0, 10).map(({ xp, ...r }) => r);
-  const c = db.counts();
-  lobby = {
-    online, ranking, now,
-    server: { ...c, online: online.length, onlineMax: Math.max(online.length, db.getRecord('online_max')) },
-    world: {
-      width: gameMap.width, height: gameMap.height, seed: gameMap.seed, arena: ARENA,
-      fires: fires.size, creatures: query(world, [Creature]).length,
-    },
-  };
+  lobby = { online, ranking, now };
   lobbyAt = now;
   return lobby;
 }

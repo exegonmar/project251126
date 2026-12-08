@@ -18,13 +18,14 @@
 | Un patrón o una trampa de un área (servidor, cliente, reglas D&D, generación, scripts) | `.claude/rules/<área>.md` | Se cargan solo al tocar esa área. |
 | Una decisión o preferencia del usuario, el estado de una hoja de ruta | memoria del proyecto | Con el porqué; actualizar la que exista antes de crear otra. |
 | La visión del juego cambia (algo pasa de idea a hecho) | `DESIGN_DOCUMENT.md` | Solo el estado, una línea. |
+| Algo llega a `main` (merge de una hoja de ruta o cambio suelto que el jugador nota) | `public/changelog.js` | Entrada nueva arriba de `CHANGELOG`: fecha, título y resumen en lenguaje natural para el jugador. |
 
 ## Hojas de ruta (flujo fijo)
 1. Plan aprobado por el usuario, con las fases. Si hay decisiones suyas, preguntarlas antes de cada fase.
 2. **Una rama por hoja de ruta** (`git checkout -b <nombre>` desde `main`).
 3. Cada fase: código + documentación + `node --check` → entregar la **prueba como checklist** (casillas `- [ ]` con los comandos exactos de la arena, agrupadas por tema) → el usuario prueba.
 4. Cuando el usuario aprueba la fase: marcarla como "probada" en el README y la memoria, y **un commit por fase** (`FEAT - <Hoja>, fase N: …`).
-5. Al cerrar la hoja de ruta: **merge squash a `main`** (un commit `FEAT - <Hoja>: …` que resuma las fases) y un commit `DOCS - Hoja de ruta de <hoja> cerrada y en main`. La rama queda (el usuario decide si borrarla).
+5. Al cerrar la hoja de ruta: **merge squash a `main`** (un commit `FEAT - <Hoja>: …` que resuma las fases) y un commit `DOCS - Hoja de ruta de <hoja> cerrada y en main` que incluye la entrada nueva de **Novedades** (`CHANGELOG` de `public/changelog.js`). La rama queda (el usuario decide si borrarla).
 6. **Nunca push** salvo que el usuario lo pida.
 
 ## Probar sin esperar

@@ -57,7 +57,7 @@ db.exec(`
     created INTEGER NOT NULL DEFAULT (unixepoch())
   );
   CREATE INDEX IF NOT EXISTS characters_user ON characters(user_id);
-  -- Récords del servidor para el lobby (online_max).
+  -- Récords del servidor (sueldo_at, bolsa_<vendedor>).
   CREATE TABLE IF NOT EXISTS records (
     key TEXT PRIMARY KEY,
     n   INTEGER NOT NULL
@@ -292,12 +292,6 @@ const q = {
   charByName: db.prepare('SELECT * FROM characters WHERE name = ?'),
   deleteChar: db.prepare('DELETE FROM characters WHERE id = ?'),
   allChars: db.prepare('SELECT name, stats FROM characters WHERE stats IS NOT NULL'),
-  counts: db.prepare(`SELECT
-    (SELECT COUNT(*) FROM users) AS accounts,
-    (SELECT COUNT(*) FROM characters) AS characters,
-    (SELECT COUNT(*) FROM characters WHERE json_extract(stats, '$.ghost')) AS ghosts,
-    (SELECT COUNT(*) FROM chunks) AS chunks,
-    (SELECT COUNT(*) FROM builds) AS builds`),
   record: db.prepare('SELECT n FROM records WHERE key = ?'),
   setRecord: db.prepare('INSERT OR REPLACE INTO records (key, n) VALUES (?, ?)'),
   userByToken: db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?'),
@@ -425,7 +419,6 @@ export const getCharacter = (id) => q.charById.get(id);
 export const getCharacterByName = (name) => q.charByName.get(name);
 export const deleteCharacter = (id) => q.deleteChar.run(id); // sus objetos se borran en cascada
 export const allCharacterStats = () => q.allChars.all();
-export const counts = () => q.counts.get();
 export const getRecord = (key) => q.record.get(key)?.n ?? 0;
 export const setRecord = (key, n) => q.setRecord.run(key, n);
 export const savePosition = (id, x, y) => q.savePos.run(x, y, id);

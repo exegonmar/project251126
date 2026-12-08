@@ -22,9 +22,13 @@ button:hover { background: white; }
 #auth label { white-space: nowrap; }
 #auth input { width: 10em; }
 .links { margin: 0.2em 0 1em; }
-.stats { margin: 0.3em 0; line-height: 1.5; }
-.stats b { font-weight: normal; color: white; }
-.stats span { color: #A2A2A2; white-space: nowrap; }
+/* Novedades (changelog.js): fecha gris, título blanco, resumen debajo */
+#news { text-align: left; }
+.news { margin: 0.6em 0 1em; line-height: 1.4; }
+.news p { margin: 0; }
+.news-head span { color: #A2A2A2; }
+.news-head b { color: white; }
+.news p + p { color: #DDDDDD; }
 
 /* Tablas como #player_list de crawl */
 .scroll { overflow-x: auto; }

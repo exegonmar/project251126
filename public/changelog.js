@@ -1,0 +1,135 @@
+// Novedades de la portada (lobby.js): un anuncio por cada cambio que llega a main y que el jugador nota.
+// La más nueva primero. Fecha del merge (AAAA-MM-DD), título corto y resumen en lenguaje natural, sin código.
+// Actualizar en cada merge a main (regla de CLAUDE.md).
+export const CHANGELOG = [
+  {
+    date: '2026-12-07',
+    title: 'Día y noche',
+    text: 'El mundo ahora tiene reloj: un día dura dos horas, con amanecer, atardecer y noches oscuras de verdad. De noche solo ves lo que está iluminado o muy cerca, y lo mismo les pasa a los demás: es buen momento para esconderse o robar. Lleva una antorcha o una lámpara en la mano (se encienden con pedernal y gastan combustible), cuelga luces en muros y suelo, y busca los faroles de la ciudad. La nueva habilidad Percepción reemplaza a Avistar y Escuchar, y el buhonero vende antorchas.',
+  },
+  {
+    date: '2026-12-07',
+    title: 'Panel del personaje',
+    text: 'A la derecha del mapa tienes siempre a la vista tu nombre, nivel, vida, dónde estás y todo lo que te pasa: lo que estás haciendo (correr, trabajar, ir a algún lado) y tu estado (hambre, cansancio, clima…). Se fue la barra de abajo y el mapa gana espacio.',
+  },
+  {
+    date: '2026-12-04',
+    title: 'Autoexplorar',
+    text: 'Pulsa O y tu personaje sale solo a descubrir lo que no conoces. Se detiene si aparece un peligro, algo interesante (gente, objetos, una ermita, vetas), si empiezas a tener hambre, sed o cansancio, o tras 200 pasos. O otra vez, o moverte, lo para.',
+  },
+  {
+    date: '2026-12-04',
+    title: 'Vehículos',
+    text: 'Construye una carretilla para mover carga sin reventarte la espalda, un carro que tira tu animal grande o una carreta que conduces desde el pescante. Con G también puedes arrastrar muebles, montones, cadáveres o a alguien que no puede defenderse, y atar a tu mascota donde quieras.',
+  },
+  {
+    date: '2026-12-04',
+    title: 'Supervivencia y agricultura',
+    text: 'Ahora hay que comer y beber: llena tus odres en el agua dulce y no salgas sin provisiones. Llegan las enfermedades (y las hierbas, los remedios y el sacerdote para curarlas), la agricultura (arar, sembrar, regar y cosechar según la región), el clima con lluvia, nieve, calor y frío, la cocina, el pan y la cerveza, y los barriles de la taberna. Cuidado con los animales sueltos: se comen lo sembrado.',
+  },
+  {
+    date: '2026-12-04',
+    title: 'Muerte y resurrección',
+    text: 'Al morir dejas un cadáver con tus cosas y te vuelves un fantasma que atraviesa todo. Busca el altar del templo de la ciudad o una de las ermitas repartidas por el mundo y reza para volver a la vida, algo débil al principio. Date prisa: a los tres días el cadáver se pudre y tus cosas quedan tiradas para cualquiera.',
+  },
+  {
+    date: '2026-12-03',
+    title: 'Los habitantes de la ciudad cobran vida',
+    text: 'Vendedores y guardias tienen nombre, comen y duermen en la taberna y cobran un sueldo. Los artesanos fabrican lo que venden con materia prima que te compran a ti. Hay un cazador con su perro, el bardo canta los rumores del mundo (y acepta propinas) y puedes hablar con todos con T.',
+  },
+  {
+    date: '2026-12-03',
+    title: 'Servidor más seguro',
+    text: 'Respaldos automáticos del mundo y protecciones contra quien intente adivinar contraseñas a la fuerza.',
+  },
+  {
+    date: '2026-12-02',
+    title: 'Robar ahora es Juego de manos',
+    text: 'La habilidad de robar pasa a llamarse Juego de manos, como en D&D 3.5. No pierdes nada de lo entrenado y la tecla sigue siendo la misma.',
+  },
+  {
+    date: '2026-12-02',
+    title: 'Moderación de cuentas',
+    text: 'Los moderadores pueden suspender cuentas por un tiempo y averiguar de quién es cada personaje, para mantener el mundo tranquilo.',
+  },
+  {
+    date: '2026-12-02',
+    title: 'Ayuda rápida',
+    text: 'Pulsa ? en cualquier momento para ver las teclas y un resumen de cada tema: combate, oficios, mascotas, la ciudad y más.',
+  },
+  {
+    date: '2026-12-02',
+    title: 'La ciudad',
+    text: 'Una ciudad amurallada te recibe al entrar al mundo: talleres, plaza, taberna y guardia. Llegan las monedas de cobre, plata y oro, los vendedores que compran y venden, el trueque entre jugadores y la justicia: si te ven delinquir, la guardia te persigue y te mete en la celda.',
+  },
+  {
+    date: '2026-12-02',
+    title: 'Ir y hacer',
+    text: 'Mira cualquier casilla (x) y pulsa Enter: elige qué hacer ahí y tu personaje camina solo hasta el lugar y lo hace. También sirve para perseguir y atacar hasta que el enemigo cae.',
+  },
+  {
+    date: '2026-12-02',
+    title: 'Estructuras',
+    text: 'Lo construido tiene resistencia según su material: se puede demoler golpe a golpe (haciendo ruido) y reparar con la mitad del material. Para defenderte, el herrero ya hace puertas reforzadas, de hierro y rejas.',
+  },
+  {
+    date: '2026-12-01',
+    title: 'Mascotas',
+    text: 'Gánate la confianza de un animal dándole de comer y hazlo tuyo. Enséñale trucos (traer, rastrear, guardar), átalo, arréalo, ensíllalo y móntalo. Construye corrales y comederos, cría animales y aprovecha su leche, lana, huevos y plumas.',
+  },
+  {
+    date: '2026-12-01',
+    title: 'Nueva portada y varios personajes',
+    text: 'La portada muestra quién está jugando y el ranking. Cada cuenta puede tener hasta cinco personajes, y solo se juega con uno a la vez.',
+  },
+  {
+    date: '2026-12-01',
+    title: 'Arcos y flechas',
+    text: 'Fabrica arcos, ballestas, jabalinas y tu propia munición: la calidad del material cuenta. Llegan las aves, las plumas al despiezar y ramas y piedras sueltas por el mapa, que vuelven a aparecer con el tiempo.',
+  },
+  {
+    date: '2026-12-01',
+    title: 'Industria',
+    text: 'Madera de distintos árboles, vetas de carbón, cobre, hierro, oro y gemas, curtido, carpintería, mampostería y herrería. Construye muros, puertas, muebles y cofres, y forja en acero las mejores piezas. Menús nuevos para construir (B) y fabricar (C) que usan los materiales que tienes cerca.',
+  },
+  {
+    date: '2026-11-30',
+    title: 'Pesca',
+    text: 'Busca carnada, mira el agua y pesca con caña: verás al pez acercarse al anzuelo. También puedes tender nasas y redes, arrojar una red para enredar a un enemigo y jugar de reciario con tridente. Además, todo lo que haces con un objeto se puede hacer desde su ficha.',
+  },
+  {
+    date: '2026-11-30',
+    title: 'Fauna y caza',
+    text: 'El mundo se llena de animales que comen, huyen, cazan y se reproducen según la región. Caza, despieza con cuchillo, asa la carne y cuídate de los venenosos. Nadar y Trepar también son para ti.',
+  },
+  {
+    date: '2026-11-30',
+    title: 'Oficios y supervivencia',
+    text: 'Tala árboles, pica piedra, enciende fogatas y descansa junto al fuego. Lo que cargas pesa y todo cansa: trabajar, pelear y correr te agotan.',
+  },
+  {
+    date: '2026-11-30',
+    title: 'Progresión sin clases',
+    text: 'No hay clases: eliges un arquetipo para empezar y mejoras las habilidades que usas. Tu título refleja lo que de verdad haces.',
+  },
+  {
+    date: '2026-11-27',
+    title: 'Combate a distancia, sigilo y robo',
+    text: 'Dispara arcos y hondas o arroja lo que tengas a mano. Escóndete, muévete en silencio, roba a los descuidados y corre cuando haga falta.',
+  },
+  {
+    date: '2026-11-27',
+    title: 'Combate D&D 3.5',
+    text: 'Combate en tiempo real con las reglas de D&D 3.5: asaltos, críticos, inventario y equipo. Si caes, puedes desangrarte; si mueres, sueltas todo.',
+  },
+  {
+    date: '2026-11-26',
+    title: 'Campo de visión',
+    text: 'Solo ves lo que tu personaje alcanza a ver: los muros y los árboles tapan la vista.',
+  },
+  {
+    date: '2026-11-25',
+    title: 'Nace el mundo',
+    text: 'Un mundo generado con continentes, ríos, montañas y biomas, listo para explorar.',
+  },
+];
