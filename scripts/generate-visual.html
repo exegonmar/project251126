@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generador visual del mundo</title>
+<style>
+  :root { --bg: #111; --fg: #ccc; --dim: #777; --acc: #fc3; --line: #333; --bad: #f66; }
+  body { margin: 0; height: 100vh; display: flex; background: var(--bg); color: var(--fg);
+         font: 13px/1.3 ui-monospace, Menlo, Consolas, monospace; }
+  #side { width: 380px; overflow-y: auto; border-right: 1px solid var(--line); padding: 8px; box-sizing: border-box; }
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #wrap { flex: 1; position: relative; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  h3 { margin: 10px 0 4px; font-size: 12px; font-weight: normal; color: var(--dim); border-bottom: 1px solid var(--line); }
+  .p { padding: 3px 4px; border-left: 2px solid transparent; }
+  .p.sel { border-left-color: var(--acc); background: #1c1c1c; }
+  .p.sel .name { color: var(--acc); }
+  .row { display: flex; align-items: center; gap: 6px; }
+  .name { width: 80px; }
+  input[type=range] { flex: 1; accent-color: var(--acc); }
+  input[type=number], input[type=text] { width: 72px; background: #000; color: var(--fg); border: 1px solid var(--line); font: inherit; }
+  .help { color: var(--dim); font-size: 11px; }
+  .rng { color: #999; }
+  .def { cursor: pointer; text-decoration: underline dotted; }
+  button { background: #222; color: var(--fg); border: 1px solid #555; font: inherit; padding: 3px 8px; cursor: pointer; }
+  button:hover { border-color: var(--acc); }
+  button.save { border-color: #a52; }
+  #load { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center;
+          background: rgba(0, 0, 0, 0.6); color: var(--acc); font-size: 16px; white-space: pre; z-index: 1; }
+  #load.on { display: flex; }
+  button:disabled { opacity: 0.5; cursor: wait; }
+  #warn { color: var(--bad); min-height: 1.3em; }
+  #info { border-top: 1px solid var(--line); padding: 6px 8px; white-space: pre-wrap; max-height: 40vh; overflow-y: auto; }
+  table { border-collapse: collapse; }
+  td, th { padding: 0 8px 0 0; text-align: right; font-weight: normal; }
+  td:first-child, th:first-child { text-align: left; }
+  .off { color: var(--bad); }
+  #legend span { margin-right: 12px; white-space: nowrap; }
+  .sw { display: inline-block; width: 10px; height: 10px; margin-right: 3px; vertical-align: -1px; }
+  .dim { color: var(--dim); }
+</style>
+</head>
+<body>
+<div id="side">
+  <div class="row"><span class="name">Seed</span><input id="seed" type="text" placeholder="aleatoria">
+    <button id="rnd" title="r">otra</button></div>
+  <div class="help">Misma seed + mismos valores = mismo mundo. Vacía = una al azar en cada generación.</div>
+  <div id="params"></div>
+  <div id="warn"></div>
+  <div class="row" style="margin-top:6px">
+    <button id="gen">Generar (Enter)</button>
+    <button id="reset">Valores por defecto</button>
+    <button id="save" class="save">Guardar (S)</button>
+  </div>
+  <p class="help">
+    j k / ↑ ↓ / numpad 8 2: elegir valor · h l / ← → / numpad 4 6: cambiar (Shift: ×10) · Enter: generar ·
+    r: seed nueva · S: guardar. Nada se genera hasta pulsar Generar · clic en "def." vuelve al valor por defecto.<br>
+    <b>Guardar</b> reemplaza el mundo de <code>data/game.db</code> como <code>npm run generate</code>: detené el servidor antes;
+    conserva las cuentas y resetea las posiciones.
+  </p>
+</div>
+<div id="main">
+  <div id="wrap"><canvas id="map"></canvas><div id="load"></div></div>
+  <div id="info">Ajustá los valores y pulsá <b>Generar</b> (o Enter).</div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// Mismas teclas que el juego: vi-keys + flechas + numpad.
+const KEYS = {
+  k: 'up', ArrowUp: 'up', Numpad8: 'up', j: 'down', ArrowDown: 'down', Numpad2: 'down',
+  h: 'less', ArrowLeft: 'less', Numpad4: 'less', l: 'more', ArrowRight: 'more', Numpad6: 'more',
+};
+const RIVER = '#5dd', VOLCANO = '#f40', TOWN = '#fd8', HERMIT = '#fff', SPAWN = '#f0f';
+
+let P = [], BIOMES = {}, sel = 0, W = null, busy = false, hover = null;
+const inputs = {}; // clave → { range, num }
+
+fetch('/api/params').then((r) => r.json()).then((d) => {
+  P = d.params;
+  BIOMES = d.biomes;
+  let group = '';
+  P.forEach((p, i) => {
+    if (p.group !== group) { group = p.group; $('params').insertAdjacentHTML('beforeend', `<h3>${esc(group)}</h3>`); }
+    const el = document.createElement('div');
+    el.className = 'p';
+    el.innerHTML = `<div class="row"><span class="name">${esc(p.name)}</span>
+      <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.def}">
+      <input type="number" min="0" step="${p.step}" value="${p.def}"></div>
+      <div class="help"><span class="rng">rango ${p.min}–${p.max} · <span class="def">def. ${p.def}</span></span> · ${esc(p.help)}</div>`;
+    const [range, num] = el.querySelectorAll('input');
+    inputs[p.key] = { range, num };
+    range.addEventListener('input', () => { num.value = range.value; check(); });
+    num.addEventListener('change', () => { range.value = num.value; check(); });
+    el.querySelector('.def').addEventListener('click', () => set(p, p.def));
+    el.addEventListener('mousedown', () => { sel = i; mark(); });
+    $('params').appendChild(el);
+  });
+  mark();
+  check();
+});
+
+const value = (p) => Number(inputs[p.key].num.value);
+function set(p, v) {
+  v = Math.max(0, Math.round(v / p.step) * p.step);
+  v = Number(v.toFixed(2));
+  inputs[p.key].num.value = v;
+  inputs[p.key].range.value = v;
+  check();
+}
+function mark() {
+  document.querySelectorAll('.p').forEach((el, i) => el.classList.toggle('sel', i === sel));
+  document.querySelectorAll('.p')[sel]?.scrollIntoView({ block: 'nearest' });
+}
+
+// Avisos en vivo: la suma que el servidor rechaza y cómo quedan los pesos de la tierra.
+function check() {
+  const v = Object.fromEntries(P.map((p) => [p.key, value(p)]));
+  const water = v.ocean + v.mountains + v.lakes;
+  const share = v.forest + v.grassland + v.desert + v.cold + v.swamp;
+  let msg = water >= 100 ? `océano + montañas + lagos = ${water} % (debe ser < 100)` : '';
+  if (!share) msg += (msg ? ' · ' : '') + 'todos los pesos de la tierra en 0: queda todo pradera';
+  $('warn').textContent = msg;
+  return water < 100;
+}
+
+// Cartel sobre el mapa mientras el servidor genera: segundos transcurridos y lo que tardó la anterior.
+function loading(on, what) {
+  clearInterval(loading.t);
+  $('load').classList.toggle('on', on);
+  $('gen').disabled = $('save').disabled = on;
+  if (!on) return;
+  const t0 = Date.now(), spin = '|/-\\';
+  const tick = () => {
+    const s = (Date.now() - t0) / 1000;
+    $('load').textContent = `${spin[Math.floor(s * 4) % 4]} Generando ${what}\n${s.toFixed(1)} s` +
+      (W ? `\n(la anterior, de ${W.width}×${W.height} m, tardó ${(W.ms / 1000).toFixed(1)} s)` : '');
+  };
+  tick();
+  loading.t = setInterval(tick, 100);
+}
+
+function generate() {
+  if (!check() || busy) return;
+  busy = true;
+  const q = new URLSearchParams(P.map((p) => [p.key, value(p)]));
+  if ($('seed').value.trim()) q.set('seed', $('seed').value.trim());
+  const side = Math.max(256, Math.round(value(P.find((p) => p.key === 'size')) / 64) * 64);
+  loading(true, `${side}×${side} m${q.has('seed') ? ` · seed ${q.get('seed')}` : ''}…`);
+  fetch(`/api/preview?${q}`).then((r) => r.json()).then((d) => {
+    if (d.error) { $('info').textContent = d.error; return; }
+    W = d;
+    W.mw = W.width / W.zone;
+    W.mh = W.height / W.zone;
+    W.img = image();
+    draw();
+  }).catch((e) => { $('info').textContent = `Error: ${e.message}`; }).finally(() => {
+    busy = false;
+    loading(false);
+  });
+}
+
+function save() {
+  if (!W || busy) return;
+  if (!confirm(`¿Guardar este mundo (seed ${W.seed}, ${W.width}×${W.height} m) en data/game.db?\n` +
+    'Reemplaza el mundo actual y resetea las posiciones (las cuentas se conservan). El servidor del juego tiene que estar detenido.')) return;
+  fetch('/api/save', { method: 'POST' }).then((r) => r.json()).then((d) => {
+    alert(d.error ?? `Mundo guardado (seed ${d.seed}). Ya podés arrancar el servidor con npm start.`);
+  });
+}
+
+// ---------- Mapa ----------
+function rgb(hex) {
+  let h = String(hex ?? '#888').replace('#', '');
+  if (h.length === 3) h = [...h].map((c) => c + c).join('');
+  const n = parseInt(h, 16);
+  return Number.isNaN(n) ? [136, 136, 136] : [n >> 16, (n >> 8) & 255, n & 255];
+}
+
+// Una imagen de mw×mh píxeles: un píxel por zona (bioma, con los ríos encima).
+function image() {
+  const c = document.createElement('canvas');
+  c.width = W.mw;
+  c.height = W.mh;
+  const g = c.getContext('2d'), img = g.createImageData(W.mw, W.mh);
+  const cols = {};
+  for (const k in BIOMES) cols[k] = rgb(BIOMES[k].color);
+  const river = rgb(RIVER);
+  for (let i = 0; i < W.macro.length; i++) {
+    const [r, gg, b] = W.rivers[i] === '1' ? river : cols[W.macro[i]] ?? [0, 0, 0];
+    img.data.set([r, gg, b, 255], i * 4);
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+function view() {
+  const cv = $('map'), r = cv.getBoundingClientRect();
+  const s = Math.min(r.width / W.mw, r.height / W.mh);
+  return { s, ox: (r.width - W.mw * s) / 2, oy: (r.height - W.mh * s) / 2, r };
+}
+
+function draw() {
+  if (!W) return;
+  const cv = $('map'), v = view(), dpr = devicePixelRatio || 1;
+  cv.width = v.r.width * dpr;
+  cv.height = v.r.height * dpr;
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(W.img, v.ox, v.oy, W.mw * v.s, W.mh * v.s);
+  const m = v.s / W.zone; // píxeles por metro
+  const at = (x, y) => [v.ox + x * m, v.oy + y * m];
+  const box = (x, y, w, h, color, min) => {
+    const [px, py] = at(x, y);
+    const pw = Math.max(min, w * m), ph = Math.max(min, h * m);
+    g.strokeStyle = color;
+    g.lineWidth = 2;
+    g.strokeRect(px + (w * m - pw) / 2, py + (h * m - ph) / 2, pw, ph);
+  };
+  for (let k = 0; k < W.volcanoes.length; k += 3) {
+    const [px, py] = at(W.volcanoes[k], W.volcanoes[k + 1]);
+    g.fillStyle = VOLCANO;
+    g.beginPath(); g.moveTo(px, py - 7); g.lineTo(px - 6, py + 5); g.lineTo(px + 6, py + 5); g.fill();
+  }
+  for (const h of W.hermits) box(h.x, h.y, h.w, h.h, HERMIT, 8);
+  if (W.town) box(W.town.x, W.town.y, W.town.w, W.town.h, TOWN, 12);
+  const [sx, sy] = at(W.spawn.x, W.spawn.y);
+  g.fillStyle = SPAWN;
+  g.fillRect(sx - 2, sy - 2, 4, 4);
+  info();
+}
+
+function info() {
+  const pct = (n) => n.toFixed(2);
+  const rows = W.rows.map(([name, want, got, of]) => {
+    const off = Math.abs(got - want) > Math.max(2, want * 0.25) ? ' class="off"' : '';
+    return `<tr><td>${esc(name)}</td><td>${pct(want)}</td><td${off}>${pct(got)}</td><td class="dim">${of}</td></tr>`;
+  }).join('');
+  const legend = Object.values(BIOMES).map((b) => `<span><span class="sw" style="background:${b.color}"></span>${esc(b.name)}</span>`).join('') +
+    `<span><span class="sw" style="background:${RIVER}"></span>río</span><span style="color:${VOLCANO}">▲ volcán</span>` +
+    `<span style="color:${TOWN}">□ ciudad</span><span style="color:${HERMIT}">□ ermita</span><span style="color:${SPAWN}">■ aparición</span>`;
+  let at = '';
+  if (hover) {
+    const i = hover.zy * W.mw + hover.zx;
+    at = `\nCursor: (${hover.zx * W.zone}, ${hover.zy * W.zone}) m · ${esc(BIOMES[W.macro[i]]?.name ?? '?')}${W.rivers[i] === '1' ? ' (río)' : ''}`;
+  }
+  $('info').innerHTML =
+    `seed <b>${W.seed}</b> · ${W.width}×${W.height} m · generado en ${W.ms} ms · aparición (${W.spawn.x}, ${W.spawn.y})\n` +
+    `${esc(W.summary)}${at}\n<span id="legend">${legend}</span>\n` +
+    `<table><tr><th>rasgo</th><th>objetivo</th><th>obtenido</th><th>% de</th></tr>${rows}</table>` +
+    `<span class="dim">En rojo: lejos del objetivo (el generador cumple las cuotas sobre lo que queda: con mucho mar o montaña no siempre llega).</span>`;
+}
+
+$('map').addEventListener('mousemove', (e) => {
+  if (!W) return;
+  const v = view();
+  const zx = Math.floor((e.clientX - v.r.left - v.ox) / v.s), zy = Math.floor((e.clientY - v.r.top - v.oy) / v.s);
+  hover = zx >= 0 && zy >= 0 && zx < W.mw && zy < W.mh ? { zx, zy } : null;
+  info();
+});
+window.addEventListener('resize', draw);
+
+// ---------- Botones y teclado ----------
+$('gen').onclick = generate;
+$('save').onclick = save;
+$('rnd').onclick = () => { $('seed').value = (Math.random() * 2 ** 31) | 0; };
+$('reset').onclick = () => P.forEach((p) => set(p, p.def));
+
+document.addEventListener('keydown', (e) => {
+  if (!P.length || e.ctrlKey || e.metaKey || e.altKey) return;
+  const typing = e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox';
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (typing) e.target.blur(); // dispara su 'change' (sincroniza el deslizador) antes de generar
+    generate();
+    return;
+  }
+  if (typing) { if (e.key === 'Escape') e.target.blur(); return; }
+  if (e.key === 'r') return $('rnd').onclick();
+  if (e.key === 'S') return save();
+  // e.code para el numpad (con Bloq Num apagado e.key sería una flecha).
+  const a = KEYS[e.code] ?? KEYS[e.key] ?? KEYS[e.key.toLowerCase()];
+  if (!a) return;
+  e.preventDefault();
+  if (a === 'up' || a === 'down') {
+    sel = (sel + (a === 'up' ? P.length - 1 : 1)) % P.length;
+    return mark();
+  }
+  const p = P[sel];
+  set(p, value(p) + (a === 'more' ? 1 : -1) * p.step * (e.shiftKey ? 10 : 1));
+});
+</script>
+</body>
+</html>

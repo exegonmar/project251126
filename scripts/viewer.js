@@ -12,6 +12,7 @@ import { TILES } from '../server/world/tiles.js';
 import { TOWN_W, TOWN_H } from '../server/world/town.js';
 import { loadWorld, loadChunk } from '../server/db.js';
 import { parseWorldArgs } from './args.js';
+import { riverMask } from './report.js';
 
 const PORT = Number(process.env.VIEWER_PORT) || 3001;
 const HTML = join(dirname(fileURLToPath(import.meta.url)), 'viewer.html');
@@ -33,18 +34,7 @@ const mw = w.width / ZONE, mh = w.height / ZONE;
 const ctx = { seed: w.seed, macro: w.macro, mw, mh, volcanoes: w.features.volcanoes, town: w.features.town ?? null, hermits: w.features.hermits ?? [], ...indexFeatures(w.features) };
 const chunkAt = (cx, cy) => (given ? null : loadChunk(cx, cy)) ?? generateChunk(ctx, cx, cy);
 
-// Máscara de zonas que cruza un río (muestreando las polilíneas cada 4 m).
-const rivers = new Uint8Array(mw * mh);
-for (const p of w.features.rivers) {
-  for (let k = 0; k + 3 < p.length; k += 3) {
-    const steps = Math.max(1, Math.ceil(Math.hypot(p[k + 3] - p[k], p[k + 4] - p[k + 1]) / 4));
-    for (let s = 0; s <= steps; s++) {
-      const zx = Math.floor((p[k] + (p[k + 3] - p[k]) * s / steps) / ZONE);
-      const zy = Math.floor((p[k + 1] + (p[k + 4] - p[k + 1]) * s / steps) / ZONE);
-      if (zx >= 0 && zy >= 0 && zx < mw && zy < mh) rivers[zy * mw + zx] = 1;
-    }
-  }
-}
+const rivers = riverMask(w);
 
 const latin1 = (bytes) => Buffer.from(bytes).toString('latin1');
 const biomes = Object.fromEntries([...LOOK].map(([code, [tile]]) => [String.fromCharCode(code), { name: BIOME_NAMES[code], tile }]));

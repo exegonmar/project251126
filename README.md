@@ -7,6 +7,7 @@ Cómo se juega (controles, reglas, objetos, criaturas): ver [`MANUAL.md`](MANUAL
 ## Qué hay implementado (índice)
 Lista corta para no olvidar lo que ya existe; el detalle está en la sección indicada (y en `MANUAL.md` para el jugador). **Toda funcionalidad nueva agrega aquí su línea.**
 - **Mundo**: generación procedural en dos niveles (macro + chunks), biomas, ríos, vados y pasos; visor; arena de pruebas → "Uso", "Generación procedural", "Tiles".
+- **Generador visual** (probado): `npm run generate -- visual` abre una página en :3003 con deslizadores (rangos, valor por defecto y referencia de cada uno), vista previa del mapa macro con la tabla objetivo vs. obtenido, y botón para guardar el mundo elegido → "Uso" (Generador visual).
 - **Cuentas y roles**: login, sesiones, roles jugador/mod/admin y comandos de chat → "Roles y comandos", "Base de datos", `npm run db`.
 - **Administración de cuentas** (probada): `/banear` en el juego (mod hasta 30 días, admin también para siempre; un ban de admin solo lo toca un admin), `/cuenta`; `npm run db -- users|user|passwd|ban|delete-user` → "Roles y comandos", "Respaldo y restauración", "Base de datos".
 - **Despliegue y seguridad básica** (probada): `deploy/` (servicio systemd endurecido, `Caddyfile` con HTTPS/WSS automático, `backup.sh` diario por cron); el servidor escucha en `HOST` (producción: `127.0.0.1`, solo detrás de Caddy), limita los intentos (login fallidos: 10 cada 15 min por IP + usuario; registros: 10 por hora por IP; tope de 100 cada 15 min por IP → 429; `TRUST_PROXY=1` toma la IP de `X-Forwarded-For`), rechaza WebSockets de otro origen y mensajes de más de 64 KiB → "Despliegue".
@@ -90,6 +91,7 @@ npm run generate -- --area 16000000                # superficie en m² (mundo cu
 npm run generate -- --ocean 30 --mountains 10 --lakes 1 --rivers 0.3 \
                     --forest 40 --grassland 25 --desert 15 --cold 12 --swamp 8 --volcanoes 1
 npm run generate -- --size 26112 --hermits 4      # ermitas por cada 13056×13056 m (6 por defecto; escala con el tamaño)
+npm run generate -- visual   # generador visual en http://localhost:3003 (GENERATE_PORT): probar valores y guardar el elegido
 ```
 npm run viewer             # visor del mundo guardado en http://localhost:3001 (VIEWER_PORT)
 npm run viewer -- --seed 7 --size 2048 --ocean 50   # vista previa en memoria, sin guardar
@@ -107,6 +109,9 @@ Variables de entorno: `PORT` (por defecto 3000), `DB_FILE` (base, por defecto `d
 | Chunk | 64 m | Unidad de generación, guardado (`chunks`) y envío al cliente. |
 | Zona | 16 m | Celda del mapa macro (`ZONE`): bioma, lagos, ríos y pasos se deciden acá. |
 | Tile | 1 m | Escala real, la que ve el jugador. |
+
+### Generador visual (`npm run generate -- visual`)
+Abre el navegador con un panel de deslizadores (seed, lado, océano, montañas, lagos, ríos, pesos de bosque/pradera/desierto/frío/pantano, volcanes y ermitas), cada uno con su rango, su valor por defecto y una referencia de qué produce cada rango. Nada se genera hasta pulsar **Generar** (o `Enter`): crea una vista previa en memoria (mientras tanto, un cartel sobre el mapa con los segundos que lleva y lo que tardó la anterior; los botones quedan desactivados) y la dibuja (un píxel por zona: biomas, ríos, volcanes, ciudad, ermitas y aparición; el cursor dice el bioma) junto con la tabla **objetivo vs. obtenido** de `npm run generate` (en rojo lo que quedó lejos). Avisa en vivo si océano + montañas + lagos llega a 100 %. **Guardar** escribe el último mundo generado en `data/game.db` igual que `npm run generate` (con el servidor detenido; conserva cuentas y resetea posiciones); nada se guarda sin ese botón. Teclas: `j k` / ↑ ↓ / numpad 8 2 eligen el valor, `h l` / ← → / numpad 4 6 lo cambian (Shift: ×10), `Enter` genera, `r` seed nueva, `S` guarda.
 
 ### Visor (`npm run viewer`)
 Abre el navegador con cuatro columnas (Región → Chunk → Zona → Tile) centradas en un cursor común. Región y chunk muestran el bioma dominante de sus zonas; zona, el bioma macro con ríos y volcanes; tile, los chunks reales. Cada columna resalta el área que muestra la siguiente. Es de solo lectura: con el mundo guardado lee los chunks de la DB y genera en memoria los que faltan, sin guardarlos.
@@ -329,7 +334,10 @@ public/
   ui/actions.js       Ir y hacer: tablas TILE_ACTIONS (mirar → Enter) y PET_ACTIONS (mascota) y el armado de sus filas (go: ya o goto)
 scripts/
   args.js             Flags de mundo compartidos (--seed, --size, --area, porcentajes)
-  generate.js         CLI de `npm run generate`
+  generate.js         CLI de `npm run generate` (con `visual` carga generate-visual.js)
+  generate-visual.js  Servidor del generador visual (:3003): /api/params, /api/preview, POST /api/save
+  generate-visual.html  Página del generador visual (deslizadores con rangos de referencia + mapa macro)
+  report.js           Máscara de ríos y tabla objetivo vs. obtenido (generate, generador visual y visor)
   viewer.js           Servidor del visor (`npm run viewer`): /api/world y /api/chunk, solo lectura
   viewer.html         Página del visor (columnas Región/Chunk/Zona/Tile)
   arena.js            `npm run arena`: borra data/arena.db y arranca el servidor en modo ARENA

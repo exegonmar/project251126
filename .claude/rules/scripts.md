@@ -6,6 +6,7 @@ paths:
 # Scripts (CLI y herramientas)
 
 - `generate.js` y `viewer.js` comparten los flags de mundo de `args.js` (`parseWorldArgs`): un flag nuevo se agrega ahí y en el README.
+- `npm run generate -- visual` (`generate.js` → `import()` de `generate-visual.js` + `.html`, puerto 3003): los rangos, pasos y textos de ayuda de cada valor viven en `PARAMS` de `generate-visual.js` (un flag nuevo de `args.js` = una fila ahí también). Genera en memoria y **solo guarda con POST `/api/save`** (el último generado). La tabla objetivo vs. obtenido y la máscara de ríos están en `report.js` (las usan generate, el generador visual y el visor).
 - `viewer.js` (+ `viewer.html`) es de **solo lectura**: nunca `saveChunk`/`saveWorld`. Con flags hace una vista previa en memoria. Controles iguales al juego (vi + flechas + numpad).
 - `db.js` **no importa `server/db.js`** (ese módulo abre la base al cargarse y `restore` la reemplaza). `restore` exige el servidor detenido y respalda antes en `backups/`.
 - `arena.js` borra `data/arena.db*` y pone `ARENA`, `DB_FILE` y `PORT` **antes** de un `import()` dinámico de `server/index.js` (db.js y map.js leen el entorno al cargarse). Puerto propio (3002) para no mezclar la sesión del navegador.
