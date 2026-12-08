@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-08',
+    title: 'Ojos y oídos atentos',
+    text: 'Con X miras lejos: el mapa sigue a tu cursor para recorrer lo que ves y recuerdas. Leer la zona pasa a la E y ahora te cuenta en palabras quién anda cerca y hacia dónde; con tu Percepción puedes descubrir animales y jugadores ocultos y oír lo que no ves. Inspeccionar (e) busca escondidos en la casilla y alrededor, con ventaja. Y aunque no veas a quien se mueve en sigilo cerca tuyo, quizá lo oigas.',
+  },
+  {
+    date: '2026-12-08',
     title: 'Piedras en el carcaj',
     text: 'Ahora puedes poner piedras en el carcaj (Q) y arrojarlas con el autodisparo (p) o con f, como las jabalinas. No pegan tan fuerte como un arma de verdad, pero cualquiera puede juntar un puñado y defenderse.',
   },

@@ -17,6 +17,24 @@ const compass = (dx, dy) => {
   const a = Math.round(Math.atan2(-dy, dx) / (Math.PI / 4));
   return ['al este', 'al noreste', 'al norte', 'al noroeste', 'al oeste', 'al suroeste', 'al sur', 'al sureste'][(a + 8) % 8];
 };
+// Leer la zona (E): "a unos 6 m al norte". Junto lo visible por rumbo ("al norte, a unos 4 m, un ciervo y Juan").
+const near = (w) => (w.d <= 1 ? 'a tu lado' : `${compass(w.dx, w.dy)}, a unos ${w.d} m`);
+const NOISE = { diminuto: 'un leve roce', pequeño: 'algo pequeño', mediano: 'algo moverse', grande: 'algo grande' };
+const counted = (names) => [...new Set(names)].map((n) => { const k = names.filter((m) => m === n).length; return k > 1 ? `${n} (×${k})` : n; }).join(', ');
+function aroundText(e) {
+  const out = [], by = new Map();
+  for (const w of e.seen ?? []) {
+    const k = w.d <= 1 ? 'a tu lado' : compass(w.dx, w.dy);
+    if (!by.has(k)) by.set(k, { d: w.d, names: [] });
+    by.get(k).d = Math.min(by.get(k).d, w.d);
+    by.get(k).names.push(w.name);
+  }
+  const groups = [...by].sort((a, b) => a[1].d - b[1].d).map(([k, g]) => `${k}${g.d > 1 ? ` (desde ${g.d} m)` : ''}: ${counted(g.names)}`);
+  out.push(groups.length ? `Ves ${groups.join('; ')}.` : 'No ves a nadie cerca.');
+  for (const w of e.found ?? []) out.push(`¡Descubres ${toA(w.name)}, que se ocultaba ${near(w)}!`);
+  for (const w of e.heard ?? []) out.push(w.player ? `Oyes pasos de alguien ${near(w)}.` : `Oyes ${NOISE[w.size] ?? 'algo'} ${near(w)}.`);
+  return out;
+}
 const deA = (name) => (name.startsWith('el ') ? `del ${name.slice(3)}` : `de ${name}`); // "de el" → "del"
 const toA = (name) => (name.startsWith('el ') ? `al ${name.slice(3)}` : `a ${name}`); // "a el" → "al"
 
@@ -102,7 +120,8 @@ const FORMAT = {
   skillCap: (e) => ({ kind: 'warn', text: `${SKILLS[e.key].name} no puede subir: llegaste al tope total de ${SKILL_CAP} rangos y las demás están bloqueadas. Desbloquea alguna en la hoja (@, L).` }),
   spotted: (e, v) => (v === e.b
     ? { kind: 'warn', text: `${cap(e.aName)} te descubre.` }
-    : { kind: 'info', text: `Descubres ${toA(e.bName)}, que intentaba ocultarse.` }),
+    : e.quiet ? null // leer la zona (E) ya lo cuenta
+      : { kind: 'info', text: `Descubres ${toA(e.bName)}, que intentaba ocultarse.` }),
   steal(e, v) {
     if (v === e.a) {
       const seen = e.noticed ? ' ¡Se da cuenta!' : '';
@@ -162,6 +181,8 @@ const FORMAT = {
     return { kind: 'hit', text: `Reparas ${e.tile} (${tirada(e)}): +${e.heal}, ${left}.` };
   },
   repairStop: (e) => ({ kind: 'warn', text: `Dejas de reparar ${e.tile}: te falta ${e.need}.` }),
+  // Oído automático (stealthSystem): alguien en sigilo se mueve cerca y no lo ves. Solo lo lee quien oye (no se le avisa al otro).
+  heard: (e, v) => (v === e.a ? { kind: 'warn', text: e.player ? `Oyes pasos sigilosos ${near(e)}.` : `Oyes ${NOISE[e.size] ?? 'algo'} ${near(e)}.` } : null),
   noise: (e) => ({ kind: 'warn', text: e.what === 'demolish' ? `Oyes golpes ${compass(e.dx, e.dy)}, como si alguien demoliera algo.` : `Oyes ruido ${compass(e.dx, e.dy)}.` }),
   workStop: () => ({ kind: 'warn', text: 'Dejas de trabajar.' }),
   // Ir y hacer (travelSystem): llegar solo avisa si no había acción (la acción tiene su propio texto).
@@ -402,7 +423,7 @@ const FORMAT = {
   brew: (e) => (e.ok
     ? { kind: 'hit', text: `Preparas ${e.kind} con ${e.n} tragos de agua y ${e.need} (Cervecería ${tirada(e)}): fermenta dos días de juego.` }
     : { kind: 'miss', text: `Se te arruina la mezcla (Cervecería ${tirada(e)}): pierdes ${e.need}; el agua sigue en el barril.` }),
-  // Pesca, fase 1: inspeccionar (tecla e, Buscar), atrapar critters (chocando contra ellos, Pesca) y leer la zona (tecla X).
+  // Pesca, fase 1: inspeccionar (tecla e, Buscar), atrapar critters (chocando contra ellos, Pesca) y leer la zona (tecla E, antes X).
   forage(e) {
     if (e.item) return { kind: 'hit', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): encuentras ${itemName(e.item)}.` };
     if (e.missed) return { kind: 'miss', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): ${e.live ? 'algo se mueve, pero se te escapa' : 'te parece ver algo, pero no lo encuentras'}.` };
@@ -414,11 +435,16 @@ const FORMAT = {
   catchFail: (e, v) => (v === e.a
     ? { kind: 'miss', text: `Se te escapa ${e.bName} (Pesca ${tirada(e)}).` }
     : null),
+  // Leer la zona (tecla E): en prosa, lo que ves, lo oculto que descubres, lo que oyes y, con Supervivencia, la fauna.
   survey(e) {
-    const where = `${e.biome ? cap(e.biome) : 'Terreno sin bioma (arena)'}; clima: ${SKY[e.weather] ?? 'despejado'}; agua cerca: ${e.waters.length ? e.waters.join(', ') : 'ninguna'}`;
-    if (!e.ok) return { kind: 'miss', text: `Lees la zona. ${where}. No sacas mucho más en claro (Supervivencia ${tirada(e)}).` };
-    const life = e.life.length ? e.life.map(([n, a]) => `${n}: ${a}`).join(', ') : 'nada que se note';
-    return { kind: 'info', text: `Lees la zona (Supervivencia ${tirada(e)}). ${where}. Fauna: ${life}. Carnada aquí: ${e.bait.length ? e.bait.join(', ') : 'ninguna'}.` };
+    const where = `${e.biome ? cap(e.biome) : 'Terreno sin bioma (arena)'}, ${SKY[e.weather] ?? 'despejado'}; agua cerca: ${e.waters.length ? e.waters.join(', ') : 'ninguna'}`;
+    const out = [`Lees la zona: ${where}.`, ...aroundText(e)];
+    if (!e.ok) out.push(`De la fauna no sacas mucho en claro (Supervivencia ${tirada(e)}).`);
+    else {
+      const life = e.life.length ? e.life.map(([n, a]) => `${n}: ${a}`).join(', ') : 'nada que se note';
+      out.push(`Fauna (Supervivencia ${tirada(e)}): ${life}. Carnada aquí: ${e.bait.length ? e.bait.join(', ') : 'ninguna'}.`);
+    }
+    return { kind: e.ok ? 'info' : 'miss', text: out.join(' ') };
   },
   // Pesca, fase 2 (caña empuñada + f, o mirar → Enter; antes tecla p): anzuelo, picada y captura. La tirada: d20 + Pesca + caña contra la CD del pez.
   cast: (e, v) => (v === e.a

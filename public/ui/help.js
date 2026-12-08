@@ -16,6 +16,7 @@ const TOPICS = (bar) => [
   ])],
   ['Mirar y hacer a distancia', () => li([
     `${k('x')} mirar: lista de lo que ves a la derecha y un cursor que describe la casilla. ${k('Tab')} salta al siguiente; ${k('a')} lo ataca y ${k('p')} le dispara ya mismo.`,
+    `${k('X')} <b>mirar lejos</b>: lo mismo, pero el mapa sigue al cursor para recorrerlo. ${k('E')} <b>leer la zona</b>: te cuenta qué hay alrededor (lo que ves, lo oculto que descubres con Percepción, lo que oyes fuera de la vista) y, con Supervivencia, qué fauna y carnada hay.`,
     `${k('Enter')} sobre una casilla: <b>todo lo que puedes hacer ahí</b> (recoger, talar, construir, abrir, comerciar, atacar, trepar, ir hasta ahí…). Si está lejos, tu personaje camina solo y lo hace al llegar.`,
     'Moverte con una tecla o hacer otra cosa cancela el viaje. El destino parpadea en amarillo.',
     `${k('O')} <b>autoexplorar</b>: caminas solo hacia lo que no has visto hasta que aparece un peligro, algo interesante (objetos, gente, la ciudad, una ermita, lo construido, una veta), empeora tu estado (hambre, sed, cansancio, enfermedad, poca vida) o das 200 pasos. ${k('O')} de nuevo o moverte lo detiene. Cansa un poco.`,
@@ -37,7 +38,7 @@ const TOPICS = (bar) => [
     `${k('c')} trabajar la casilla de al lado: talar (hacha), picar (pico), segar o despiezar (cuchillo), desmontar lo tuyo (martillo).`,
     `${k('C')} fabricar y ${k('B')} construir, por pestañas; usan lo que llevas y lo de los montones y cofres a la vista. ${k('-')}/${k('_')} repiten lo último.`,
     'Las estaciones (fragua, horno, mesa de carpintero, tina…) hacen falta al lado. Trabajar lleva un rato y moverte lo corta.',
-    `${k('e')} inspeccionar una casilla (carnada, lo oculto) · ${k('X')} leer la zona · pescar: empuña la caña (${k('w')}) y ${k('f')}, o mirar el agua → Enter.`,
+    `${k('e')} inspeccionar una casilla (carnada; lo oculto ahí y alrededor, más fácil que con ${k('E')}) · ${k('E')} leer la zona · pescar: empuña la caña (${k('w')}) y ${k('f')}, o mirar el agua → Enter.`,
   ])],
   ['Vehículos', () => li([
     `Carretilla (Carpintero 3, en la mesa de carpintero): sale a tu lado. ${k('G')} la agarra y ${k('G')} otra vez la suelta; mientras la agarras se mueve contigo (adelante la empujas, atrás tiras de ella, de costado la corres).`,

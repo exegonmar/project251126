@@ -62,7 +62,7 @@ const CHASE = new Set(['attack', 'fire', 'throw']); // acciones que se repiten p
 const STOPS_TRAVEL = new Set(['move', ...[...GOTO_THEN].filter((t) => t !== 'order')]);
 
 const world = createWorld({
-  occupancy: new Map(), vision: new Map(), explored: new Map(), lassos: new Map(), piles: new Map(), builds: new Map(), integrity: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), clockShift: 0, nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
+  occupancy: new Map(), vision: new Map(), explored: new Map(), lassos: new Map(), piles: new Map(), builds: new Map(), integrity: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), heard: new Map(), sneaky: new Set(), clockShift: 0, nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
 });
 const sockets = new Map(); // eid -> ws
 const byUser = new Map();  // id de cuenta -> eid (una conexión por cuenta)

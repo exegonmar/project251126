@@ -1,4 +1,4 @@
-// Mirar (tecla x, estilo CDDA): lista lateral de lo que se ve (criaturas, jugadores y montones, el más cercano
+// Mirar (tecla x, estilo CDDA; X: igual, con la cámara en el cursor): lista lateral de lo que se ve (criaturas, jugadores y montones, el más cercano
 // primero) y un cursor libre que describe la casilla arriba de esa lista. Solo cliente: usa lo que ya llegó
 // (tiles del catálogo, entidades con su `mood`, estados y objetos de los montones). Como el apuntado, marca la casilla
 // (marks()) en lugar de tapar el mapa; `side` pide que el panel de la lista vaya a la derecha.
@@ -63,7 +63,8 @@ function tileText(t, dmg = 0) {
   return out.join(', ');
 }
 
-export function lookView(ctx) {
+// camera (tecla X): el mapa se dibuja centrado en el cursor (`center()`, lo lee render() de client.js) para recorrerlo.
+export function lookView(ctx, { camera = false } = {}) {
   // La lista se pide al día en cada tecla y render (las criaturas se mueven). Tab fija al elegido (`sel`, su Net.id) y el
   // cursor lo sigue mientras se mueve; mover el cursor a mano lo suelta.
   const list = () => { const me = ctx.me(); return ctx.things().sort((a, b) => dist(me, a) - dist(me, b)); };
@@ -91,7 +92,7 @@ export function lookView(ctx) {
   return {
     side: true,
     onKey(e) {
-      if (e.key === 'Escape' || e.key === 'x') return 'close';
+      if (e.key === 'Escape' || e.key === (camera ? 'X' : 'x')) return 'close';
       follow();
       if (e.key === 'Enter') return void ctx.act(cur.x, cur.y);
       if (e.key === 'a' || e.key === 'p') return ctx.strike?.(e.key, cur.x, cur.y) ? 'close' : undefined; // issue #8: atacar / autodisparo ahí
@@ -111,7 +112,8 @@ export function lookView(ctx) {
       }
     },
     marks: () => (follow(), new Map([[`${cur.x},${cur.y}`, 'look-cur']])),
-    hint: () => `Mirar (${cur.x},${cur.y}): ${describe(cur.x, cur.y)} — Enter: acciones · Tab/Espacio: siguiente · hjkl yubn / flechas / numpad: mover · Esc/x: salir`,
+    center: camera ? () => (follow(), cur) : undefined,
+    hint: () => `Mirar (${cur.x},${cur.y}): ${describe(cur.x, cur.y)} — Enter: acciones · Tab/Espacio: siguiente · hjkl yubn / flechas / numpad: mover · Esc/${camera ? 'X' : 'x'}: salir`,
     render() {
       const me = ctx.me();
       const rows = list().map((p) => {

@@ -92,5 +92,8 @@ export const NET = { escapeDc: 20, burstDc: 25, atk: -2, ac: -2 };
 export const SEARCH_MS = 6000;  // inspeccionar una casilla, con rango 0 de Buscar (dnd.workMs lo acorta)
 export const SURVEY_R = 8;      // leer la zona: casillas alrededor en las que mira el agua y la fauna "cercana"
 export const SURVEY_DC = 10;    // Supervivencia para sacar en claro qué vive en la zona
+export const SEARCH_SPOT = 10;  // inspeccionar (e) busca a fondo (unos segundos): +10 a Percepción contra quien se oculta ahí o al lado
+export const SURVEY_SPOT = 5;   // leer la zona (E) presta atención: +5 a Percepción (ver ocultos y oír) sobre la detección automática
+export const HEAR_DC = 10;      // leer la zona (E): Percepción (escuchar) para oír lo que no ves; + Moverse sigilosamente si va en sigilo
 // Abundancia (n/K de la ecología) → palabra que da leer la zona.
 export const abundance = (f) => (f >= 0.66 ? 'abunda' : f >= 0.33 ? 'hay' : f >= 0.05 ? 'escasea' : 'casi no queda');

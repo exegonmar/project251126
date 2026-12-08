@@ -418,8 +418,9 @@ function render() {
   const flying = new Map();
   for (const m of missiles) if (visible.has(m.y * worldW + m.x)) flying.set(`${m.x},${m.y}`, m);
 
-  const ox = me.x - Math.floor(viewW / 2);
-  const oy = me.y - Math.floor(viewH / 2);
+  const cam = overlay?.center?.() ?? me; // mirar con X: la cámara sigue al cursor
+  const ox = cam.x - Math.floor(viewW / 2);
+  const oy = cam.y - Math.floor(viewH / 2);
   // Globos (fase 5 de la vida de los NPC): casilla → letra, sobre lo que haya debajo.
   const bubbleAt = new Map();
   for (const [id, b] of says) {
@@ -967,7 +968,7 @@ function pickupAt(dx, dy) {
 // abierta marca su tecla (`barKey`). Una acción nueva del mapa con tecla propia = una fila aquí además de en MAP_KEYS.
 const BAR = [
   ['Personaje', [['@', 'hoja'], ['i', 'inventario'], ['w', 'empuñar'], ['W', 'ponerse'], ['m', 'mascotas']]],
-  ['Mundo', [['x', 'mirar'], ['X', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['O', 'autoexplorar'], ['G', 'agarrar / soltar'], ['z', 'descansar'], ['T', 'hablar']]],
+  ['Mundo', [['x', 'mirar'], ['X', 'mirar lejos'], ['E', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['O', 'autoexplorar'], ['G', 'agarrar / soltar'], ['z', 'descansar'], ['T', 'hablar']]],
   ['Hacer', [['C', 'fabricar'], ['B', 'construir'], ['-', 'repetir fabricar'], ['_', 'repetir construir']]],
   ['Combate', [['!', 'modo combate'], ['a', 'auto-atacar'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['p', 'autodisparo'], ['Q', 'carcaj'], ['r', 'robar'], ['A', 'pedir auxilio']]],
   ['Otros', [['?', 'ayuda'], ['t', 'chat'], ['S', 'salir del juego']]],
@@ -1029,9 +1030,10 @@ const MAP_KEYS = {
   // Pesca, fase 1: mirar (cursor y lista, solo cliente), leer la zona e inspeccionar una casilla (los critters se
   // atrapan chocando contra ellos sin modo combate).
   x: () => ui.open(lookView(lookCtx)),
-  X: () => send({ t: 'survey' }),
+  X: () => ui.open(lookView(lookCtx, { camera: true })), // mirar lejos: la cámara sigue al cursor
+  E: () => send({ t: 'survey' }), // leer la zona (antes X): fauna, lo que ves, lo oculto y lo que oyes
   O: () => send({ t: 'explore' }), // autoexplorar (como DCSS): de nuevo, se detiene
-  e: () => ui.open(directionPrompt('¿Inspeccionar qué casilla? (busca carnada y lo que esté oculto)', (dx, dy) => send({ t: 'search', dx, dy }), true)),
+  e: () => ui.open(directionPrompt('¿Inspeccionar qué casilla? (busca carnada y lo que esté oculto ahí y alrededor)', (dx, dy) => send({ t: 'search', dx, dy }), true)),
   f: () => ((self?.items ?? []).some((i) => i.equipped && catalog[i.base]?.tool === 'cana') ? ui.fish() // issue #8: con la caña empuñada, pesca
     : quiverItem() && catalog[quiverItem().base]?.cat !== 'municion' ? ui.aim('throw', quiverItem().id) // issue #8: f dispara o arroja lo del carcaj (como DCSS)
   : ui.aim('fire', catalog[quiverItem()?.base]?.cat === 'municion' ? quiverItem().id : undefined)),

@@ -82,6 +82,8 @@ export const FEATS = {
 };
 export const SNEAK_RANGE = 6;   // casillas (30 pies): ataque furtivo a distancia
 export const STUDY_ROUNDS = 3;  // asaltos de estudio para el golpe mortal
+export const HEAR_R = 8;        // oído automático: casillas a las que un jugador puede oír moverse a alguien en sigilo que no ve
+export const HEAR_EVERY = 10000; // ms entre dos tiradas de oído del mismo jugador por el mismo (que no llene el registro)
 export const WINDED_ROUNDS = 10; // sin aliento: asaltos de descanso (15 s; en 3.5 es 1 minuto)
 
 // Bolsa de monedas con la que empieza todo personaje, sea cual sea su arquetipo (ciudad, fase 2): 5 po en total.

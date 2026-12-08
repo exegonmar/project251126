@@ -40,12 +40,12 @@ import { NEEDS, RATE, CHECK_MS, NEED_TICK, NEED_MAX, NEED_FATIGUE, BEER_DC, BEER
 import { loadOf, FATIGUE, FATIGUED, fatigueState, conFactor, FATIGUE_PENALTY } from '../rules/load.js';
 import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
-import { SNEAK_RANGE, STUDY_ROUNDS, WINDED_ROUNDS, RUN_XP, SKILLS } from '../rules/progression.js';
+import { SNEAK_RANGE, STUDY_ROUNDS, HEAR_R, HEAR_EVERY, WINDED_ROUNDS, RUN_XP, SKILLS } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT, CRAFT_R } from '../rules/recipes.js';
 import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, ACTIVE_R, SPAWN_MS, DESPAWN_MS, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
-  BAIT, FIND, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
+  BAIT, FIND, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, SEARCH_SPOT, SURVEY_SPOT, HEAR_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
 } from '../rules/fishing.js';
 import { BIOME_NAMES } from '../world/generate.js';
 import { greetFor, GREET_R } from '../rules/dialogue.js';
@@ -119,6 +119,9 @@ export function destroyEntity(world, eid) {
   world.explored.delete(eid); // autoexplorar: lo visto en la sesión
   world.spotted.delete(eid);
   world.study.delete(eid);
+  world.heard?.delete(eid); // oído automático (stealthSystem)
+  world.sneaky?.delete(eid); // /ocultar
+  for (const m of world.heard?.values() ?? []) m.delete(eid);
   world.climbs?.delete(eid);
   world.npcPaths?.delete(eid);
   world.npcJobs?.delete(eid); // vida de los NPC, fase 3: trabajo asignado por game.js (npcPlans)
@@ -2575,6 +2578,7 @@ export function aiSystem(world, now) {
     }
     // Peces: en agua profunda se esconden, salvo yendo al anzuelo (así el pescador lo ve acercarse).
     if (hasTrait(info, 'acuatico')) d.sneak = d.state !== 'anzuelo' && DEEP.has(tileAt(Position.x[c], Position.y[c]));
+    if (world.sneaky?.has(c)) d.sneak = true; // /ocultar (arena): sigue en sigilo hasta que lo revelen
     // Emboscada y acecho: sigilo mientras la regla lo pida (stealthSystem la oculta); si no, se muestra.
     if (d.sneak && !hasComponent(world, c, Sneaking)) {
       addComponent(world, c, Sneaking);
@@ -3193,6 +3197,25 @@ function hide(world, eid) {
   world.dirty.add(eid);
   world.dirtySelf.add(eid);
 }
+// Arena (/ocultar): en sigilo (world.sneaky: la IA no se lo quita) y oculto sin que nadie lo haya visto; desde el asalto
+// siguiente, la detección automática (stealthSystem) tira por él como por cualquiera en sigilo. Atacar lo revela (y
+// vuelve a ocultarse, como el sigilo). Para probar la Percepción: e, E y el oído automático.
+export function conceal(world, eid) {
+  (world.sneaky ??= new Set()).add(eid);
+  addComponent(world, eid, Sneaking);
+  Sneaking.nextCheck[eid] = 0;
+  addComponent(world, eid, Hidden);
+  world.spotted.set(eid, new Set());
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+}
+// Arena (/revelar): lo contrario de conceal, sale del sigilo y queda a la vista (la IA vuelve a decidir si se oculta).
+export function unconceal(world, eid) {
+  world.sneaky?.delete(eid);
+  if (hasComponent(world, eid, Sneaking)) removeComponent(world, eid, Sneaking);
+  reveal(world, eid);
+  world.dirty.add(eid);
+}
 export function reveal(world, eid) {
   if (!hasComponent(world, eid, Hidden)) return;
   removeComponent(world, eid, Hidden);
@@ -3214,6 +3237,46 @@ function covered(eid) {
   return false;
 }
 
+// Tirada de o (observador) para ver a eid (oculto): d20 + Avistar (−1 cada 2 casillas, oscuridad, + bonus) contra
+// d20 + Esconderse (−10 sin cobertura, salvo a oscuras). `need` = lo que necesitaba sacar o (XP de Percepción);
+// `hide` = lo que necesitaba el que se oculta (XP de Esconderse). Lo usan el sigilo, inspeccionar (e) y leer la zona (E).
+function spotRoll(world, o, eid, bonus = 0) {
+  const spot = darkSpot(world, o, eid), cov = spot || covered(eid) || deepFish(world, eid) ? 0 : -10; // un pez en agua profunda tiene donde esconderse
+  const hideBonus = skill(world, eid, 'esconderse');
+  const look = skill(world, o, 'avistar') - Math.floor(dist(o, eid) / 2) + spot + bonus;
+  return { seen: dnd.d20() + look > dnd.d20() + hideBonus + cov, need: 11 + hideBonus + cov - look, hide: 11 + look - hideBonus - cov };
+}
+// o descubre a eid (oculto): lo ve desde ahora (world.spotted) y se avisa a los dos. quiet: sin texto para o (leer la
+// zona ya lo cuenta).
+function spot(world, o, eid, events, quiet = false) {
+  if (!world.spotted.has(eid)) world.spotted.set(eid, new Set());
+  world.spotted.get(eid).add(o);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  events.push({ type: 'spotted', a: o, b: eid, aName: label(world, o), bName: label(world, eid), quiet, private: true });
+}
+
+// Oído automático: si eid (en sigilo) se movió, cada jugador a ≤ HEAR_R que no lo ve tira Percepción (Escuchar −1 cada 2
+// casillas) contra su Moverse sigilosamente, como mucho cada HEAR_EVERY por pareja (world.heard: eid → Map jugador → ms).
+// Si gana, lo oye (evento `heard`, solo para él) sin descubrirlo: sabe hacia dónde, no quién es. Entrena Percepción.
+function hearSneak(world, eid, now, events) {
+  const next = world.heard.get(eid) ?? new Map();
+  world.heard.set(eid, next);
+  for (const p of query(world, [Player, Position])) {
+    const d = dist(p, eid);
+    if (p === eid || d > HEAR_R || now < (next.get(p) ?? 0) || !canAct(world, p) || hasComponent(world, p, Ghost)) continue;
+    if (inView(world, p, eid) && visibleAt(world, p, eid)) continue; // lo tiene a la vista: ahí tira Avistar y Escuchar
+    next.set(p, now + HEAR_EVERY);
+    const look = skill(world, p, 'escuchar') - Math.floor(d / 2), sneak = skill(world, eid, 'moverse_sigilosamente');
+    const ok = dnd.d20() + look > dnd.d20() + sneak;
+    trainSkill(world, p, 'percepcion', dnd.rollXp(11 + sneak - look, ok), events);
+    if (ok) events.push({
+      type: 'heard', a: p, b: eid, dx: Position.x[eid] - Position.x[p], dy: Position.y[eid] - Position.y[p], d, private: true,
+      player: isPlayer(world, eid), size: hasComponent(world, eid, Creature) ? CREATURES[Creature.kind[eid]].size : 'mediano',
+    });
+  }
+}
+
 // Sigilo, una vez por asalto por cada entidad en modo sigilo:
 // - si no está oculta, se oculta (los que ya la miraban la siguen viendo);
 // - quien la detectó y la pierde de vista, la olvida;
@@ -3232,7 +3295,6 @@ export function stealthSystem(world, now) {
     }
     const spotted = world.spotted.get(eid);
     const moved = now - Actor.lastMove[eid] < dnd.ROUND_MS;
-    const cover = covered(eid) || deepFish(world, eid) ? 0 : -10; // un pez en agua profunda tiene donde esconderse
     let rolled = false, changed = false, need = -Infinity, found = false;
     for (const o of spotted) {
       if (!entityExists(world, o) || !canAct(world, o) || !inView(world, o, eid) || !visibleAt(world, o, eid)) {
@@ -3244,20 +3306,17 @@ export function stealthSystem(world, now) {
       if (spotted.has(o)) continue;
       rolled = true;
       // Día y noche, fase 2: a oscuras para o no hace falta cobertura y o tiene −5 a Avistar (−2 al amanecer o atardecer).
-      const spot = darkSpot(world, o, eid), cov = spot ? 0 : cover;
-      const far = Math.floor(dist(o, eid) / 2), hideBonus = skill(world, eid, 'esconderse');
-      const look = skill(world, o, 'avistar') - far + spot;
-      const seen = dnd.d20() + look > dnd.d20() + hideBonus + cov;
+      const r = spotRoll(world, o, eid), far = Math.floor(dist(o, eid) / 2);
       const heard = moved && dnd.d20() + skill(world, o, 'escuchar') - far > dnd.d20() + skill(world, eid, 'moverse_sigilosamente');
-      need = Math.max(need, 11 + look - hideBonus - cov); // tirada media del observador
-      if (isPlayer(world, o)) trainSkill(world, o, 'percepcion', dnd.rollXp(11 + hideBonus + cov - look, seen || heard), events); // buscar al que se esconde
-      if (seen || heard) {
+      need = Math.max(need, r.hide); // tirada media del observador
+      if (isPlayer(world, o)) trainSkill(world, o, 'percepcion', dnd.rollXp(r.need, r.seen || heard), events); // buscar al que se esconde
+      if (r.seen || heard) {
         found = true;
-        spotted.add(o);
         changed = true;
-        events.push({ type: 'spotted', a: o, b: eid, aName: label(world, o), bName: label(world, eid), private: true });
+        spot(world, o, eid, events);
       }
     }
+    if (moved) hearSneak(world, eid, now, events);
     // Golpe mortal: cuenta los asaltos que lleva viendo a cada objetivo sin que la detecte.
     if (isPlayer(world, eid) && dnd.hasFeat(Actor.stats[eid], 'golpe_mortal')) {
       const before = world.study.get(eid), next = new Map();
@@ -3526,17 +3585,17 @@ function weighted(list) {
   return null;
 }
 
-// Inspección terminada de (x, y): descubre a quien esté oculto ahí y busca carnada. Sale un critter de su lista
+// Inspección terminada de (x, y): busca a quien esté oculto ahí o al lado (Percepción + SEARCH_SPOT contra Esconderse) y carnada. Sale un critter de su lista
 // (forageList: por tile u orilla) o nada; si sale, d20 + Buscar contra su CD (XP antigrind). Lo encontrado lo da
 // game.js (evento `forage` con `item`; `at` = casilla del destello).
 function search(world, eid, x, y) {
   const events = [], tile = TILES[tileAt(x, y)].name, at = [x, y];
-  const o = world.occupancy.get(key(x, y));
-  if (o !== undefined && o !== eid && hasComponent(world, o, Hidden) && !world.spotted.get(o)?.has(eid)) {
-    world.spotted.get(o)?.add(eid);
-    world.dirty.add(o);
-    world.dirtySelf.add(o);
-    events.push({ type: 'spotted', a: eid, b: o, aName: label(world, eid), bName: label(world, o), private: true });
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const o = world.occupancy.get(key(x + dx, y + dy));
+    if (o === undefined || o === eid || !unseenBy(world, o, eid)) continue;
+    const r = spotRoll(world, eid, o, SEARCH_SPOT);
+    trainSkill(world, eid, 'percepcion', dnd.rollXp(r.need, r.seen), events);
+    if (r.seen) spot(world, eid, o, events);
   }
   const pick = weighted(forageList(tileAt, x, y));
   if (!pick) {
@@ -4082,9 +4141,11 @@ export function herdSystem(world, now) {
   return events;
 }
 
-// Leer la zona (tecla X): bioma y agua cercana siempre; con Supervivencia contra SURVEY_DC, además cuánto queda de
+// Leer la zona (tecla E): bioma y agua cercana siempre; con Supervivencia contra SURVEY_DC, además cuánto queda de
 // cada especie del bioma (ecología del área: pop(cx, cy), la pasa game.js) y qué carnada se encuentra aquí. Gasta
 // el asalto y cansa un poco. Devuelve los eventos o un texto de error.
+// Percepción, a ≤ SURVEY_R: lo que ve (`seen`, sin tirada), lo oculto a la vista que descubre (`found`: spotRoll) y
+// lo que oye fuera de la vista (`heard`: d20 + Escuchar − ⌊dist/2⌋ contra HEAR_DC, sin revelarlo). Cada tirada entrena Percepción.
 export function survey(world, eid, pop, now) {
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
   if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
@@ -4103,6 +4164,26 @@ export function survey(world, eid, pop, now) {
   const roll = dnd.d20(), ok = roll + bonus >= SURVEY_DC;
   trainSkill(world, eid, 'supervivencia', dnd.rollXp(SURVEY_DC - bonus, ok), events);
   tire(world, eid, FATIGUE.survey, events);
+  const seen = [], found = [], heard = [];
+  for (const o of query(world, [Actor, Position])) {
+    const d = dist(eid, o);
+    if (o === eid || d > SURVEY_R || hasComponent(world, o, Ghost)) continue;
+    const where = { dx: Position.x[o] - x, dy: Position.y[o] - y, d };
+    if (inView(world, eid, o) && visibleAt(world, eid, o)) {
+      if (!unseenBy(world, o, eid)) { seen.push({ ...where, name: label(world, o), player: isPlayer(world, o) }); continue; }
+      const r = spotRoll(world, eid, o, SURVEY_SPOT);
+      trainSkill(world, eid, 'percepcion', dnd.rollXp(r.need, r.seen), events);
+      if (r.seen) {
+        spot(world, eid, o, events, true);
+        found.push({ ...where, name: label(world, o) });
+      }
+      continue;
+    }
+    const dc = HEAR_DC + (hasComponent(world, o, Sneaking) ? skill(world, o, 'moverse_sigilosamente') : 0);
+    const hear = skill(world, eid, 'escuchar') - Math.floor(d / 2) + SURVEY_SPOT, heardIt = dnd.d20() + hear >= dc;
+    trainSkill(world, eid, 'percepcion', dnd.rollXp(dc - hear, heardIt), events);
+    if (heardIt) heard.push({ ...where, player: isPlayer(world, o), size: hasComponent(world, o, Creature) ? CREATURES[Creature.kind[o]].size : 'mediano' });
+  }
   let life = [], bait = [];
   if (ok) {
     const a = b == null ? null : pop(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
@@ -4113,7 +4194,7 @@ export function survey(world, eid, pop, now) {
     bait = [...new Set(forageList(tileAt, x, y).map(([k]) => k).filter((k) => BAIT[k]))].map((k) => BAIT[k].plural);
   }
   events.unshift({
-    type: 'survey', a: eid, biome: b == null ? null : BIOME_NAMES[b], waters: [...waters], ok, roll, bonus, dc: SURVEY_DC, life, bait, private: true,
+    type: 'survey', a: eid, biome: b == null ? null : BIOME_NAMES[b], waters: [...waters], ok, roll, bonus, dc: SURVEY_DC, life, bait, seen, found, heard, private: true,
     weather: weatherAt(world, Position.x[eid], Position.y[eid], now), // clima, fase 4
   });
   return events;

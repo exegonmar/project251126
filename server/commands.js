@@ -11,7 +11,7 @@
 //   auxilio(), slay(eid), rotNear(x, y, r), newVehicle(kind, x, y, charId) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player, Look } from './ecs/components.js';
-import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, isMine, setNick, label, entangle } from './ecs/systems.js';
+import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, isMine, setNick, label, entangle, conceal, unconceal } from './ecs/systems.js';
 import { personFor } from './rules/names.js';
 import { STARVING } from './rules/needs.js';
 import { TRICKS } from './rules/pets.js';
@@ -414,6 +414,29 @@ export const COMMANDS = {
         made++;
       }
       ctx.reply('sys', `Aparecen ${made} × ${CREATURES[kind].name}.`);
+    },
+  },
+  // Percepción: oculta a las criaturas cercanas (nadie las vio) para probar inspeccionar (e) y leer la zona (E).
+  ocultar: {
+    role: 'admin', args: '[radio]', help: 'oculta a las criaturas a ≤ radio casillas (8; nadie las ve hasta descubrirlas con e, E o el sigilo; atacar las revela)',
+    run: (ctx, [r]) => {
+      const rad = int(r, 8, 1, 30);
+      if (rad === null) return ctx.reply('warn', 'Uso: /ocultar [radio 1-30]');
+      const x = Position.x[ctx.eid], y = Position.y[ctx.eid];
+      const near = query(ctx.world, [Creature, Position]).filter((c) => Math.max(Math.abs(Position.x[c] - x), Math.abs(Position.y[c] - y)) <= rad && !Creature.owner[c]);
+      for (const c of near) conceal(ctx.world, c);
+      ctx.reply('sys', `Se ocultan ${near.length} criaturas.`);
+    },
+  },
+  revelar: {
+    role: 'admin', args: '[radio]', help: 'lo contrario de /ocultar: las criaturas a ≤ radio casillas (8) salen del sigilo y quedan a la vista',
+    run: (ctx, [r]) => {
+      const rad = int(r, 8, 1, 30);
+      if (rad === null) return ctx.reply('warn', 'Uso: /revelar [radio 1-30]');
+      const x = Position.x[ctx.eid], y = Position.y[ctx.eid];
+      const near = query(ctx.world, [Creature, Position]).filter((c) => Math.max(Math.abs(Position.x[c] - x), Math.abs(Position.y[c] - y)) <= rad && !Creature.owner[c]);
+      for (const c of near) unconceal(ctx.world, c);
+      ctx.reply('sys', `Se muestran ${near.length} criaturas.`);
     },
   },
   // Vehículos, fase 4: enredar en una red a la criatura más cercana (indefensa: se la puede arrastrar con G).
