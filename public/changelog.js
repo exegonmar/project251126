@@ -3,6 +3,11 @@
 // Actualizar en cada merge a main (regla de CLAUDE.md).
 export const CHANGELOG = [
   {
+    date: '2026-12-08',
+    title: 'Ataque automático y carcaj',
+    text: 'Pulsa a para atacar a tu objetivo (el último que atacaste o elegiste mirando) o, si no tienes, al enemigo más cercano: tu personaje lo persigue hasta que cae. Con p disparas o arrojas lo que llevas en el carcaj (Q para elegir flechas, virotes o jabalinas, que ahora se apilan). Mirando con x, a y p atacan al instante a quien señalas. Cambian algunas teclas: pedir auxilio es A, salir del juego es S y para pescar empuñas la caña y usas f.',
+  },
+  {
     date: '2026-12-07',
     title: 'Día y noche',
     text: 'El mundo ahora tiene reloj: un día dura dos horas, con amanecer, atardecer y noches oscuras de verdad. De noche solo ves lo que está iluminado o muy cerca, y lo mismo les pasa a los demás: es buen momento para esconderse o robar. Lleva una antorcha o una lámpara en la mano (se encienden con pedernal y gastan combustible), cuelga luces en muros y suelo, y busca los faroles de la ciudad. La nueva habilidad Percepción reemplaza a Avistar y Escuchar, y el buhonero vende antorchas.',
