@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-08',
+    title: 'Kit de viaje para todos',
+    text: 'Todo personaje nuevo empieza con un odre vacío para llenarlo de agua, un saco de dormir de cuero y una daga, sea cual sea su comienzo. El saco de dormir se tiende en el suelo y a su lado se descansa como junto a una cama: ya puedes recuperarte lejos de la ciudad sin fogata (ojo, cualquiera puede levantarlo). El curtidor cose y vende sacos de dormir y odres.',
+  },
+  {
+    date: '2026-12-08',
     title: 'Ataque automático y carcaj',
     text: 'Pulsa a para atacar a tu objetivo (el último que atacaste o elegiste mirando) o, si no tienes, al enemigo más cercano: tu personaje lo persigue hasta que cae. Con p disparas o arrojas lo que llevas en el carcaj (Q para elegir flechas, virotes o jabalinas, que ahora se apilan). Mirando con x, a y p atacan al instante a quien señalas. Cambian algunas teclas: pedir auxilio es A, salir del juego es S y para pescar empuñas la caña y usas f.',
   },

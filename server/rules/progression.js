@@ -86,6 +86,9 @@ export const WINDED_ROUNDS = 10; // sin aliento: asaltos de descanso (15 s; en 3
 
 // Bolsa de monedas con la que empieza todo personaje, sea cual sea su arquetipo (ciudad, fase 2): 5 po en total.
 export const START_PURSE = [['moneda_oro', 2], ['moneda_plata', 20], ['moneda_cobre', 100]];
+// Kit común de todo personaje, además del de su arquetipo: un odre (vacío, para llenarlo de agua), un saco de dormir y un
+// cuchillo básico (la daga del Manual del Jugador). La daga se saltea si el arquetipo ya trae un cuchillo (daga o de cazador).
+export const COMMON_KIT = ['odre', 'saco_de_dormir', 'daga'];
 
 // Arquetipos al crear el personaje: la tirada (6 × 4d6, ordenada de mayor a menor) se reparte en `order`;
 // `kit` se entrega (el primer objeto de cada ranura, equipado; [objeto, cantidad] para varios de un apilable) y cada habilidad de `skills` empieza en rango 1 (además,

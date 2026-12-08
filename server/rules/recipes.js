@@ -56,6 +56,9 @@ export const RECIPES = {
   alforjas:   { name: 'Alforjas', skill: 'curtidor', dc: 10, needs: { cuero_curtido: 2, correa: 2 }, item: 'alforjas', tool: 'cuchillo', ms: 12000, verb: 'coser' },
   lazo_de_cuero: { name: 'Lazo de cuero', skill: 'curtidor', dc: 12, needs: { cuero_curtido: 1, correa: 2 }, item: 'lazo_de_cuero', tool: 'cuchillo', ms: 10000, verb: 'trenzar' },
   odre:       { name: 'Odre', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 1, correa: 1 }, item: 'odre', tool: 'cuchillo', ms: 8000, verb: 'coser' },
+  saco_de_dormir: { name: 'Saco de dormir', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 2, correa: 1 }, item: 'saco_de_dormir', tool: 'cuchillo', ms: 10000, verb: 'coser' },
+  // Tenderlo en el suelo (tile `_`): cualquiera, sin herramienta ni tirada (dc 0); fuera de la ciudad, como todo lo colocado.
+  colocar_saco_de_dormir: { name: 'Tender el saco de dormir', skill: 'supervivencia', dc: 0, needs: { saco_de_dormir: 1 }, place: '_', ms: 2000, verb: 'tender' },
   // Vida de los NPC, fase 3: la armadura acolchada (la vende el curtidor) no tenía receta: tela de fibra acolchada y cosida.
   acolchada:  { name: 'Armadura acolchada', skill: 'curtidor', dc: 10, needs: { fibra: 6, correa: 1 }, item: 'acolchada', tool: 'cuchillo', ms: 15000, verb: 'coser' },
   correas:    { name: 'Correas', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 1 }, item: 'correa', qty: 4, tool: 'cuchillo', ms: 5000, verb: 'cortar' },

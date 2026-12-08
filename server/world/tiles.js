@@ -131,6 +131,9 @@ export const TILES = {
   h: { name: 'silla',             glyph: 'h', color: '#a73', walkable: true, drag: true, work: BUILT('carpintero', 'silla', 1, 'madera') },
   E: { name: 'mesa',              glyph: 'n', color: '#a73', walkable: false, drag: true, work: BUILT('carpintero', 'mesa', 1, 'madera') },
   R: { name: 'cama',              glyph: '8', color: '#c66', walkable: true, rest: true, drag: true, work: BUILT('carpintero', 'cama', 1, 'madera') },
+  // Kit común: el saco de dormir tendido. Se descansa a su lado como junto a la cama; no es construido (sin `built`): cualquiera
+  // lo levanta sin herramienta (dc 0: no falla ni da XP) y el saco cae a sus pies.
+  _: { name: 'saco de dormir',    glyph: '=', color: '#a75', walkable: true, rest: true, art: 'un', work: { skill: 'supervivencia', verb: 'levantar', dc: 0, ms: 2000, item: 'saco_de_dormir', qty: 1, into: 'x' } },
   X: { name: 'cofre',             glyph: '=', color: '#b85', walkable: false, chest: true, art: 'un', drag: true, work: BUILT('carpintero', 'cofre', 1, 'madera') },
   V: { name: 'muro de madera',    glyph: '#', color: '#a73', walkable: false, opaque: true, art: 'un', work: BUILT('carpintero', 'tabla', 2, 'madera') },
   P: { name: 'suelo de madera',   glyph: '.', color: '#a73', walkable: true, art: 'un', work: BUILT('carpintero', 'tabla', 1, 'madera') },

@@ -51,7 +51,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `-` / `_` | **repetir** lo último que fabricaste / construiste (construir: en la misma dirección) |
 | `T` | **hablar** con la gente de la ciudad que tienes al lado (pide la dirección): te da un consejo de su oficio. También desde mirar → `Enter` a cualquier distancia (vas hasta él). |
 | `m` | **mascotas**: tus animales domesticados, cómo están (vida, lealtad, hambre, trucos) y sus órdenes: `S` seguirte, `Q` quedarse, `T` atarla con una correa, `A` atacar, `G` guardar, `R` rastrear, `F` traer, `L` liberar; `E` entrenar un truco; `M` montar o bajarte; `Enter` todo lo que puedes hacer con ella (silla, alforjas, ordeñar…); `H` arrear el rebaño. Lo que pide estar a su lado (montarla, la silla, las alforjas, ordeñar, atarla, entrenarla) lo haces aunque esté lejos: vas hasta ella. Al dar la orden, el menú se cierra (§5, Mascotas) |
-| `z` | **descansar** junto a una fogata encendida o una cama / dejar de descansar |
+| `z` | **descansar** junto a una fogata encendida, una cama o un saco de dormir tendido / dejar de descansar |
 | `O` | **autoexplorar**: caminas solo hacia lo que todavía no has visto hasta que algo te detiene (§5, Mirar) |
 | `o` | **abrir / cerrar** (pide dirección; `.`/`5` tu casilla): una puerta, un cofre o un comedero para ver lo que tiene, la carga de una carretilla o las alforjas de tu mascota (§5, Carpintería y mampostería; Mascotas; Vehículos) |
 | `G` | **agarrar / soltar** (pide dirección): un vehículo para empujarlo, o **arrastrar** tu mascota, un mueble o estación, un montón (también cadáveres) o a alguien indefenso; en el pescante de una carreta, **bajar** (§5, Vehículos) |
@@ -126,7 +126,7 @@ Al crear el personaje eliges un punto de partida. Se tiran 6 veces 4 dados de 6 
 | Flechero | Inteligencia, Destreza, Sabiduría, Constitución, Fuerza, Carisma | arco corto, 20 flechas de hierro, cuchillo de cazador, 10 plumas, armadura de cuero | Flechero |
 | Pastor | Carisma, Sabiduría, Constitución, Destreza, Fuerza, Inteligencia | 8 manojos de forraje, cuchillo de cazador, jabalina, armadura de cuero | Trato con animales |
 
-Todos empiezan además con **Armadura 1** y una **bolsa de 5 po**: 2 monedas de oro, 20 de plata y 100 de cobre (ver §7, Monedas). El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero, el cuchillo de cazador con el cazador y la caña con el pescador (la daga del pícaro, el asesino y el arquero también despieza, peor). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
+Todos empiezan además con **Armadura 1**, una **bolsa de 5 po** (2 monedas de oro, 20 de plata y 100 de cobre; ver §7, Monedas) y un **kit común**: un **odre vacío** (llénalo de agua en un río o lago), un **saco de dormir** de cuero (tiéndelo en el suelo para descansar en cualquier lado; ver §5, Descansar) y una **daga**, el cuchillo básico (quien ya trae daga o cuchillo de cazador no recibe otra). El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero, el cuchillo de cazador con el cazador y la caña con el pescador (la daga que todos llevan también despieza y corta, peor que el cuchillo de cazador). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
 
 El registro te muestra la tirada. **Las características no suben con el uso**: en los niveles 4, 8, 12, 16 y 20 ganas 1 punto que repartes tú (en la hoja, `+`).
 
@@ -330,7 +330,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Tender una nasa / la red (Pesca) | 1 nasa / 1 red, junto al agua | 5 | queda tendida en el agua (§5, Trampas) | no pierdes nada |
 
 - Una fogata **arde 30 minutos** y queda en ceniza; avívala con un tronco para que siga. No se puede pisar.
-- **Descansar** (`z`): a **2 casillas o menos** de una fogata encendida **o de una cama**, te sientas junto al fuego y **se te pasa el agotamiento** (unos 3 minutos de 100 a 0). **Moverte, pelear o trabajar lo interrumpe**, y si el fuego se apaga dejas de descansar.
+- **Descansar** (`z`): a **2 casillas o menos** de una fogata encendida, **de una cama o de un saco de dormir tendido**, te sientas junto al fuego y **se te pasa el agotamiento** (unos 3 minutos de 100 a 0). **Moverte, pelear o trabajar lo interrumpe**, y si el fuego se apaga dejas de descansar.
 - **Campamento**: descansando, si tienes **hambre o sed** tu personaje **come y bebe solo** lo que lleve: primero lo asado (carne, pescado, huevos), después el pan, el arroz, la leche, el nabo y la miel y, si no hay otra cosa, lo crudo (puede contagiarte la fiebre); para la sed, un trago de agua o de leche (nunca la cerveza). **Sin hambre ni sed te curas 6 veces más rápido** (tu nivel en PG cada 10 s, fuera de combate); **con hambre o sed el descanso no cura**. La barra muestra `[CAMPAMENTO]` o `[DESCANSANDO · CON HAMBRE: NO CURAS]`.
 
 ### Hambre y sed
@@ -340,7 +340,7 @@ Tu personaje **pasa hambre y sed** mientras juegas (desconectado no corre). Las 
 - **Famélico o deshidratado** (80, `[FAMÉLICO]` / `[DESHIDRATADO]`; tu `@` alterna con `%` y los demás lo ven): cada 10 minutos de hambre y cada 5 de sed tiras **Constitución** (cada vez más difícil; la dote Aguante ayuda). Si fallas pierdes **1 punto de Constitución**, y **si llega a 0 mueres**. Lo perdido vuelve como el daño del veneno (1 punto por día de juego, más rápido descansando), pero solo sin hambre ni sed.
 - **Comer**: desde el inventario (`i` → la comida → `e`). Cada comida quita lo que dice su ficha: carne asada 50, carne cruda 35, pescado asado 30, pescado crudo 20, huevo asado 20, huevo 15, leche 25 (y 50 de sed). Lo crudo puede contagiarte la fiebre: ásalo en una fogata. Sin hambre no comes («No tienes hambre»).
 - **Beber**: mira el agua (`x`) → `Enter` → **beber** (si está lejos, vas solo): ríos, lagos, arroyos, vados, el foso y la **fuente** de la plaza. Te quita toda la sed. **El agua del mar no se bebe.**
-- **Odres y baldes**: para viajar lejos del agua, lleva agua. Se bebe **de a un trago** (cada trago de agua quita 60 de sed; hacen falta unos 4 al día). Al **odre** le caben **2 tragos** (medio galón, como en D&D; lo vende y lo cose el curtidor) y al **balde**, **12** (3 galones; lo hace y vende el carpintero). Cada trago pesa 2 lb. Se llenan en el agua dulce desde mirar → `Enter` → **llenar de agua tus odres y baldes** o desde su ficha (`L`, pide la dirección): los vacíos y los de agua a medias, todos los que puedas cargar. Vacío te queda el recipiente. Cada uno lleva un solo líquido (agua, leche, cerveza o hidromiel) y el inventario dice cuántos tragos le quedan.
+- **Odres y baldes**: para viajar lejos del agua, lleva agua. Se bebe **de a un trago** (cada trago de agua quita 60 de sed; hacen falta unos 4 al día). Al **odre** le caben **2 tragos** (medio galón, como en D&D; todos empiezan con uno vacío; lo vende y lo cose el curtidor) y al **balde**, **12** (3 galones; lo hace y vende el carpintero). Cada trago pesa 2 lb. Se llenan en el agua dulce desde mirar → `Enter` → **llenar de agua tus odres y baldes** o desde su ficha (`L`, pide la dirección): los vacíos y los de agua a medias, todos los que puedas cargar. Vacío te queda el recipiente. Cada uno lleva un solo líquido (agua, leche, cerveza o hidromiel) y el inventario dice cuántos tragos le quedan.
 - Mientras estás **preso** la ciudad te da de comer: no pasas hambre ni sed. Al **volver a la vida** empiezas sin hambre ni sed.
 
 ### Cocina, barril y cerveza
@@ -404,7 +404,7 @@ Con **Agricultura** (Sabiduría, un oficio) cultivas tu propia comida y la de tu
 
 ### Industria: carbón y curtido
 - **Carbón vegetal** (Leñador): con **rango 3 en Leñador** puedes construir una **carbonera** (`O` anaranjado que titila) y, a su lado, convertir troncos en carbón. También se saca carbón de las vetas.
-- **Curtir** (Curtidor): construye una **tina de curtido** (`u`) y, a su lado, curte las **pieles** del despiece. Con el cuero curtido y un **cuchillo** cortas correas y coses una honda o una armadura de cuero.
+- **Curtir** (Curtidor): construye una **tina de curtido** (`u`) y, a su lado, curte las **pieles** del despiece. Con el cuero curtido y un **cuchillo** cortas correas y coses una honda, un odre, un saco de dormir o una armadura de cuero.
 - Desde **mirar** (`x`) → `Enter` sobre una carbonera o una tina te ofrece sus recetas.
 
 | Receta | Habilidad | Materiales | Dónde / con qué | Dificultad | Tiempo (sin rangos) | Si sale | Si falla |
@@ -415,6 +415,8 @@ Con **Agricultura** (Sabiduría, un oficio) cultivas tu propia comida y la de tu
 | Cuero curtido | Curtidor | 2 pieles | junto a una tina | 10 | 30 s | 1 cuero curtido | pierdes 1 piel |
 | Correas | Curtidor | 1 cuero curtido | con cuchillo | 8 | 5 s | 4 correas | no pierdes nada |
 | Honda | Curtidor | 1 cuero curtido + 1 correa | con cuchillo | 8 | 6 s | 1 honda | no pierdes nada |
+| Odre | Curtidor | 1 cuero curtido + 1 correa | con cuchillo | 8 | 8 s | 1 odre (vacío) | no pierdes nada |
+| Saco de dormir | Curtidor | 2 cueros curtidos + 1 correa | con cuchillo | 8 | 10 s | 1 saco de dormir | no pierdes nada |
 | Armadura de cuero | Curtidor 2 | 4 cueros curtidos + 2 correas | con cuchillo | 14 | 20 s | 1 armadura de cuero | pierdes 1 correa |
 
 - Los minerales y las gemas los aprovecha la herrería.
@@ -423,6 +425,7 @@ Con **Agricultura** (Sabiduría, un oficio) cultivas tu propia comida y la de tu
 - **Herramientas**: el **serrucho** y el **martillo** (carpintero), el **cincel** y el martillo (mampostero). Basta con llevarlos. Vienen con esos comienzos o los forja el herrero.
 - **Estaciones**: el **banco de sierra** (`\`) convierte troncos en tablas; la **mesa de carpintero** (`n`) hace mangos y muebles; el **banco de cantero** (`n` gris) labra bloques de piedra. Se construyen con `C` en la casilla que elijas y se trabaja a su lado.
 - **Muebles**: se fabrican como objetos (pesan) y se **colocan** con `C` → *Colocar…* (o desde su ficha del inventario) en una casilla libre. La **silla** y la **cama** se pisan; la mesa y el cofre no. **Junto a una cama se descansa** (`z`) como junto a una fogata (para cocinar sigue haciendo falta fuego).
+- **Saco de dormir**: todos empiezan con uno (lo cose y vende el curtidor). Se **tiende** en una casilla libre (`B` → *Tender el saco de dormir*, o desde su ficha; sin herramienta y sin fallar, fuera de la ciudad) y a su lado se **descansa** (`z`) igual que junto a una cama: es la cama de viaje. Se pisa. **Cualquiera lo levanta** sin herramienta (mirarlo → `Enter` → *levantar*, o `c`): el saco queda a los pies de quien lo levanta, así que si dejas el tuyo tendido te lo pueden llevar.
 - **Muros y suelos** se construyen directamente en la casilla de al lado (libre y sin objetos). Los muros tapan la vista.
 - **Puertas**: el carpintero hace la puerta y el **mampostero la coloca** (en el hueco de un muro, por ejemplo). Para **abrirla, camina contra ella**; para **cerrarla, `o`** y la dirección (tiene que estar libre). Cualquier persona puede abrirlas (todavía no hay cerraduras), pero **los animales no**: una casa cerrada te protege de la fauna.
 - **Cofres**: colócalo y ábrelo con `o` (o mirar → `Enter`). Ves lo que tiene; **Tab** cambia a tu inventario para **guardar**. Marca varias cosas con su letra y confirma con `Enter`. Caben 30 cosas (las pilas cuentan como una). Desde la ficha de un objeto, `s` lo guarda en el cofre de al lado. **Ojo: los cofres no tienen cerradura**: cualquiera que llegue a él puede abrirlo. Lo que se pudre, se pudre también dentro.
@@ -827,7 +830,7 @@ De noche (ver *Día y noche*) se ve poco: una luz alumbra a tu alrededor (y te d
 | Bloque de piedra | 15 lb | labrando piedras junto a un banco de cantero |
 | Barra de cobre / hierro / acero / oro | 2 lb | fundiendo junto a un horno de fundición |
 
-**Muebles** (se colocan con `C`): silla 8 lb, mesa 30 lb, cama 40 lb, cofre 25 lb, puerta 30 lb. **Herramientas de oficio**: serrucho y martillo (2 lb), cincel (1 lb).
+**Muebles** (se colocan con `B`): silla 8 lb, mesa 30 lb, cama 40 lb, cofre 25 lb, puerta 30 lb, saco de dormir 5 lb. **Herramientas de oficio**: serrucho y martillo (2 lb), cincel (1 lb).
 | Piedra | 5 lb | picando roca o montaña; también piedras sueltas del suelo |
 | Pedernal | 1 lb | fabricándolo con 2 piedras (`C`) |
 | Piel | 3 lb | despiezando (si el despiece sale bien) |

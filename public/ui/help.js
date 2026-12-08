@@ -56,7 +56,7 @@ const TOPICS = (bar) => [
   ['Comer, beber, descansar y cansarse', () => li([
     '<b>Hambre y sed</b> (0–100, en la hoja @): suben solas (unas 2 comidas y 4 tragos por día de juego). Con hambre o sed (50) no te curas y te cansas el doble; famélico o deshidratado (80) pierdes Constitución, y con 0 mueres.',
     'Come desde el inventario (i → la comida → e). Bebe en un río, un lago, un arroyo o una fuente (x → Enter → beber, también lejos: vas solo) y llena ahí tus odres (2 tragos) y baldes (12) para viajar: se bebe de a un trago. El mar no se bebe.',
-    `${k('z')} descansar junto a una fogata, un hogar o una cama: sin hambre ni sed te curas mucho más rápido (comes y bebes solo lo que lleves).`,
+    `${k('z')} descansar junto a una fogata, un hogar, una cama o un saco de dormir tendido (todos empiezan con uno): sin hambre ni sed te curas mucho más rápido (comes y bebes solo lo que lleves).`,
     'Toda acción cansa. Fatigado (50) pierdes Fue y Des; exhausto (90) vas a media velocidad y no trabajas. Descansar o quedarte quieto lo baja.',
     'La carne y el pescado se pudren. Lo crudo puede enfermarte (fiebre): ásalo en una fogata (C).',
     '<b>Cocina</b> (habilidad): asa, muele trigo en un molino de piedra (B, Mampostero) y hornea pan con harina y un trago de agua junto al fuego: dura mucho.',

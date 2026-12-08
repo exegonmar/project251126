@@ -32,7 +32,7 @@ import { petLimit, hdOf, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, prod
 import { DAY_MS, WEEK_MS, HOUR_MS } from './rules/time.js';
 import { MAX_LIGHT, HANG_WALLS, canHold } from './rules/light.js';
 import { limits, fatigueState, FATIGUE } from './rules/load.js';
-import { ARCHETYPES, SKILLS, START_PURSE } from './rules/progression.js';
+import { ARCHETYPES, SKILLS, START_PURSE, COMMON_KIT } from './rules/progression.js';
 import { VEHICLES } from './rules/vehicles.js';
 import { RECIPES, FIRE_MS, REST_R, recipeTab, TABS } from './rules/recipes.js';
 import { TRAPS } from './rules/fishing.js';
@@ -731,7 +731,9 @@ function rollCharacter(charId, archetype) {
   db.deleteInventory(charId);
   dropPets(charId);
   const slots = new Set(); // se equipa el primero de cada ranura (el arquero empuña el arco, no la daga)
-  for (const entry of [...ARCHETYPES[archetype].kit, ...START_PURSE]) { // 'objeto' o ['objeto', cantidad] (apilables); más la bolsa
+  const kit = ARCHETYPES[archetype].kit, hasKnife = kit.some((e) => !Array.isArray(e) && ITEMS[e].tool === 'cuchillo');
+  const common = COMMON_KIT.filter((b) => !(hasKnife && ITEMS[b].tool === 'cuchillo')); // un solo cuchillo
+  for (const entry of [...kit, ...common, ...START_PURSE]) { // 'objeto' o ['objeto', cantidad] (apilables); más el kit común y la bolsa
     const [base, qty] = Array.isArray(entry) ? entry : [entry, ITEMS[entry].stack ?? 1];
     const slot = slotOf(base), equip = !!slot && !slots.has(slot);
     if (equip) slots.add(slot);
@@ -1261,7 +1263,7 @@ function rot(now) {
   for (const id of rotting.keys()) if (!seen.has(id)) rotting.delete(id); // comido, gastado o borrado
 }
 
-// Campamento (fauna, fase 5; supervivencia, fase 1): descansando junto a una fogata o una cama, con hambre o con sed el
+// Campamento (fauna, fase 5; supervivencia, fase 1): descansando junto a una fogata, una cama o un saco de dormir, con hambre o con sed el
 // personaje come y bebe solo lo que lleva (MEALS y DRINKS de hunting.js, en ese orden: lo asado antes que lo crudo, que
 // puede contagiar la fiebre). Sin hambre ni sed el descanso cura REST_MULT veces más rápido (regenSystem); con hambre o sed
 // no cura. stats.campWarned: ya se le avisó que no lleva qué comer o beber (hasta que se le pase).

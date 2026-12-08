@@ -37,7 +37,7 @@ export const SHOPS = {
   tabernero: ['carne_asada', 'pescado_asado', 'huevo_asado', 'pan', 'arroz_cocido', 'odre_de_cerveza', 'odre_de_hidromiel'], // supervivencia, fases 5 y 7: pan, arroz, cerveza e hidromiel (los compra)
   herrero:   ['martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'azada'],
   carpintero: ['serrucho', 'cana_de_pescar', 'lanza', 'arco_rustico', 'flechas_madera', 'balde'], // fase 7: el balde
-  curtidor:  ['acolchada', 'cuero', 'odre', 'lazo_de_fibra'],
+  curtidor:  ['acolchada', 'cuero', 'odre', 'saco_de_dormir', 'lazo_de_fibra'],
   buhonero:  ['cuchillo_de_cazador', 'nasa', 'jabalina', 'semillas_de_trigo', 'semillas_de_cebada', 'semillas_de_nabo', 'antorcha', 'pedernal'], // agricultura: las semillas comunes; día y noche, fase 4: antorchas y pedernal
   alguacil:  [], // ciudad, fase 4: vende lo confiscado en el garito (su cofre); no se le repone ni compra
 };
@@ -78,7 +78,7 @@ export function buys(vendor, base) {
 export const MAKES = {
   herrero: ['barra_hierro', 'carbon', 'martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'serrucho', 'lanza', 'cuchillo_de_cazador', 'jabalina'],
   carpintero: ['tablas', 'tablas_roble', 'mango', 'cana', 'arco_rustico', 'flechas_madera', 'nasa', 'balde'],
-  curtidor: ['cuero_curtido', 'correas', 'armadura_cuero', 'odre', 'lazo_de_fibra', 'acolchada'],
+  curtidor: ['cuero_curtido', 'correas', 'armadura_cuero', 'odre', 'saco_de_dormir', 'lazo_de_fibra', 'acolchada'],
   tabernero: ['asar', 'asar_pescado', 'asar_huevo', 'pan', 'cocer_arroz'], // supervivencia, fase 5: con la harina y el arroz que le venden
   buhonero: ['antorcha', 'pedernal'], // día y noche, fase 4: las hace él (Supervivencia, sin estación) con troncos y piedras
 };

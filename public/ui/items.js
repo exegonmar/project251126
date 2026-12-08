@@ -54,12 +54,13 @@ export function stats(it) {
   if (it.cat === 'luz') return [`Luz: alumbra ${it.light} casillas. Se empuña en la mano del escudo (W o w) y se enciende con un pedernal (e; no se gasta). Encendida gasta combustible, también de día: apágala (e) o guárdala`,
     it.refuel ? `Combustible: ${hours(it.cap)} como mucho; se carga con carbón (4 h) o madera (2 h)` : `Arde ${hours(it.cap)} y se consume`, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'joya') return ['Joya: por ahora solo vale su coste (para comerciar)', `Peso ${it.lb} lb, coste ${it.cost}`];
-  if (it.cat === 'mueble') return ['Mueble: colócalo en una casilla libre con C (colocar); se desmonta con martillo (c)', `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.rest) return ['Saco de dormir: tiéndelo en una casilla libre (B → tender, o desde aquí; fuera de la ciudad) y descansa a su lado (z) como junto a una cama. Cualquiera lo levanta sin herramienta (mirar → Enter o c)', `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.cat === 'mueble') return ['Mueble: colócalo en una casilla libre con B (colocar); se desmonta con martillo (c)', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'carnada') return ['Carnada para pescar (f con la caña empuñada, o desde aquí): se encuentra inspeccionando (e) o atrapando bichos (chocando contra ellos). No se pudre', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'comida') return [
     `${it.drink ? 'Bebida' : 'Comida'}: quita ${[it.food ? `${it.food} de hambre` : '', it.water ? `${it.water} de sed` : ''].filter(Boolean).join(' y ')}${it.raw ? '; cruda, puede enfermarte (ásala en una fogata)' : ''}`,
     ...(it.holds ? [`Se bebe de a un trago; le caben ${it.cap}. Vacío te queda el ${it.empty}, que se vuelve a llenar. Se echa a un barril y se llena de él (mirar el barril → Enter)`] : []),
-    ...(it.beer ? ['Alcohol: cada trago pide Fortaleza (más difícil con cada trago de la última hora). Si fallas, ebrio (−2 Des, Sab e Int; +2 Voluntad); si vuelves a fallar, mareado (no corres, −2 al ataque). Se pasa en media hora'] : ['Descansando junto a una fogata o una cama (z), con hambre o sed la comes o bebes sola']),
+    ...(it.beer ? ['Alcohol: cada trago pide Fortaleza (más difícil con cada trago de la última hora). Si fallas, ebrio (−2 Des, Sab e Int; +2 Voluntad); si vuelves a fallar, mareado (no corres, −2 al ataque). Se pasa en media hora'] : ['Descansando junto a una fogata, una cama o un saco de dormir (z), con hambre o sed la comes o bebes sola']),
     ...rot, `Peso ${it.lb} lb${it.holds ? ' lleno' : ''}, coste ${it.cost}`];
   if (it.cat === 'remedio') return ['Remedio contra una enfermedad (la fiebre): quien lo aplica tira Supervivencia contra su dificultad; si sale, cuenta como una salvación superada (dos seguidas curan). Se gasta salga o no', 'Se prepara con 2 hierbas medicinales junto a una fogata (C); las hierbas se encuentran inspeccionando (e) hierba, pasto, flores y musgo', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'restos') return ['Cadáver de una persona: no se despieza. Al pudrirse desaparece; lo que llevaba queda en el suelo', ...rot, `Peso ${it.lb} lb, coste ${it.cost}`];

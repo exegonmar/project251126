@@ -178,6 +178,10 @@ export const ITEMS = {
   // Supervivencia y agricultura, fase 7: el odre y el balde son recipientes (`vessel`: tragos que les caben); lleno de un
   // líquido es `<recipiente>_de_<líquido>` (se generan más abajo, de VESSELS y LIQUIDS).
   odre:               { name: 'odre', plural: 'odres', cat: 'herramienta', glyph: '!', color: '#a75', cost: '1 po', lb: 1, stack: 1, vessel: 2 },
+  // Kit común (todo personaje empieza con uno: COMMON_KIT de progression.js): el saco de dormir (bedroll del Manual del
+  // Jugador: 1 pp, 5 lb), de cuero. Se tiende en el suelo (tile `_`, receta colocar_saco_de_dormir) y se descansa a su lado
+  // (`rest`, como la cama); cualquiera lo levanta sin herramienta.
+  saco_de_dormir:     { name: 'saco de dormir', plural: 'sacos de dormir', cat: 'mueble', glyph: '=', color: '#a75', place: '_', rest: true, cost: '1 pp', lb: 5 },
   balde:              { name: 'balde', plural: 'baldes', cat: 'herramienta', glyph: 'u', color: '#a86', cost: '5 pc', lb: 2, stack: 1, vessel: 12 },
   huevo:              { ...R('huevo', 'huevos', '0', '#eed', 0.1), cat: 'comida', rotMin: 600, food: 15, raw: true },
   huevo_asado:        { ...R('huevo asado', 'huevos asados', '0', '#ec8', 0.1), cat: 'comida', rotMin: 600, food: 20 },

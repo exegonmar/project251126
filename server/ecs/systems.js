@@ -4307,7 +4307,7 @@ export function toggleRest(world, eid) {
     return events[0];
   }
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
-  if (!nearRest(Position.x[eid], Position.y[eid])) return `Necesitas una fogata encendida o una cama a ${REST_R} casillas o menos para descansar.`;
+  if (!nearRest(Position.x[eid], Position.y[eid])) return `Necesitas una fogata encendida, una cama o un saco de dormir tendido a ${REST_R} casillas o menos para descansar.`;
   if (hasComponent(world, eid, MoveIntent)) removeComponent(world, eid, MoveIntent);
   removeComponent(world, eid, Working);
   addComponent(world, eid, Resting);
