@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-08',
+    title: 'Una ciudad junto al mar',
+    text: 'Llegas en barco: los personajes nuevos desembarcan en el puerto de la ciudad, que ahora está en la costa, cerca de la desembocadura de un río. Tiene dos entradas: la puerta del mar, que baja al puerto, y el portón principal, hacia tierra adentro. En el puerto hay un malecón de piedra con faroles y bancos, la casa del puerto, puestos de pescado y un embarcadero de madera entre dos escolleras, que recorre su propio guardia. Se ve en los mundos nuevos.',
+  },
+  {
+    date: '2026-12-08',
     title: 'Ojos y oídos atentos',
     text: 'Con X miras lejos: el mapa sigue a tu cursor para recorrer lo que ves y recuerdas. Leer la zona pasa a la E y ahora te cuenta en palabras quién anda cerca y hacia dónde; con tu Percepción puedes descubrir animales y jugadores ocultos y oír lo que no ves. Inspeccionar (e) busca escondidos en la casilla y alrededor, con ventaja. Y aunque no veas a quien se mueve en sigilo cerca tuyo, quizá lo oigas.',
   },
