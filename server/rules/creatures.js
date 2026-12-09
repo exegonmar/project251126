@@ -377,8 +377,10 @@ Object.assign(CREATURES, {
   // Aves comunes (mascotas, fase 1). Adaptadas: no están en el Manual de Monstruos 3.5; ficha del más parecido, el cuervo
   // (Diminuto, 1/4 DG, garras 1d2−5), achicada o llevada a Pequeño. No cazan: comen semillas, forraje o pastan (herbívoras;
   // la gallina, omnívora) y huyen en bandada. Presas de las rapaces. Se domestican con semillas o forraje.
+  // Granja silvestre, fase 3: `seeds` = granívoras: de lo sembrado y lo tirado solo buscan semillas y granos (GRAINS), y desde
+  // el doble de lejos (issue #27: trepan y nadan, las cercas no las paran; las espanta el espantapájaros).
   gorrion: bird('gorrión', 'el', '#a86', {
-    feathers: 1, diet: 'herbivoro', prey: [], pack: true, wary: 4, hungerMin: 3, perception: 10,
+    feathers: 1, diet: 'herbivoro', prey: [], pack: true, wary: 4, hungerMin: 3, perception: 10, seeds: true,
     hd: '1d2', hpAvg: 1, init: 3, speed: { land: 40, swim: 40, climb: 40 }, // vuelo 40 pies
     ac: { total: 16, size: 2, dex: 3, natural: 1, touch: 15, flat: 13 }, grapple: -17,
     attacks: [{ name: 'pico', verb: 'picotea', bonus: 5, dmg: '1d2-5', crit: [20, 2], dmgType: 'perforante' }],
@@ -386,7 +388,7 @@ Object.assign(CREATURES, {
     skills: { avistar: 6, escuchar: 4 }, environment: 'bosques, praderas y sabanas', organization: 'bandada (3–10)', cr: 1 / 10,
   }),
   paloma: bird('paloma', 'la', '#99a', {
-    feathers: 2, diet: 'herbivoro', prey: [], pack: true, wary: 4, hungerMin: 4, perception: 10,
+    feathers: 2, diet: 'herbivoro', prey: [], pack: true, wary: 4, hungerMin: 4, perception: 10, seeds: true,
     hd: '1d4', hpAvg: 2, init: 2, speed: { land: 50, swim: 50, climb: 50 }, // vuelo 50 pies
     ac: { total: 15, size: 2, dex: 2, natural: 1, touch: 14, flat: 13 }, grapple: -15,
     attacks: [{ name: 'pico', verb: 'picotea', bonus: 4, dmg: '1d2-4', crit: [20, 2], dmgType: 'perforante' }],
@@ -395,7 +397,7 @@ Object.assign(CREATURES, {
   }),
   // La perdiz y la gallina corren más que vuelan: trepan (se posan en los árboles) pero no nadan.
   perdiz: bird('perdiz', 'la', '#b97', {
-    feathers: 2, diet: 'herbivoro', prey: [], pack: true, wary: 5, hungerMin: 4, perception: 10, traits: ['trepar'],
+    feathers: 2, diet: 'herbivoro', prey: [], pack: true, wary: 5, hungerMin: 4, perception: 10, traits: ['trepar'], seeds: true,
     hd: '1d4', hpAvg: 2, init: 2, speed: { land: 40, climb: 20 }, // corre; vuelo corto
     ac: { total: 15, size: 2, dex: 2, natural: 1, touch: 14, flat: 13 }, grapple: -14,
     attacks: [{ name: 'pico', verb: 'picotea', bonus: 4, dmg: '1d2-4', crit: [20, 2], dmgType: 'perforante' }],
@@ -403,7 +405,7 @@ Object.assign(CREATURES, {
     skills: { avistar: 5, escuchar: 4, esconderse: 12 }, environment: 'praderas, bosques, tundra y montañas', organization: 'bandada (2–8)', cr: 1 / 8,
   }),
   gallina: bird('gallina', 'la', '#d95', {
-    feathers: 3, diet: 'omnivoro', prey: [], pack: true, wary: 3, hungerMin: 4, perception: 8, traits: ['trepar'],
+    feathers: 3, diet: 'omnivoro', prey: [], pack: true, wary: 3, hungerMin: 4, perception: 8, traits: ['trepar'], seeds: true,
     hd: '1d4', hpAvg: 2, init: 1, speed: { land: 30, climb: 10 }, // corre; vuelo muy corto
     ac: { total: 14, size: 2, dex: 1, natural: 1, touch: 13, flat: 13 }, grapple: -13,
     attacks: [{ name: 'pico', verb: 'picotea', bonus: 3, dmg: '1d2-3', crit: [20, 2], dmgType: 'perforante' }],
@@ -412,7 +414,7 @@ Object.assign(CREATURES, {
   }),
   // El pato: Pequeño, nada mucho mejor que lo que camina. Vive junto al agua dulce (near en fauna.js).
   pato: bird('pato', 'el', '#5a7', {
-    feathers: 4, diet: 'herbivoro', prey: [], pack: true, wary: 5, hungerMin: 4, perception: 10, traits: ['nadar'],
+    feathers: 4, diet: 'herbivoro', prey: [], pack: true, wary: 5, hungerMin: 4, perception: 10, traits: ['nadar'], seeds: true,
     size: 'pequeño', hd: '1d6', hpAvg: 3, init: 1, speed: { land: 20, swim: 40 }, // vuelo 50 pies; anda torpe, nada bien
     ac: { total: 13, size: 1, dex: 1, natural: 1, touch: 12, flat: 12 }, grapple: -8, space: 5,
     attacks: [{ name: 'pico', verb: 'picotea', bonus: 2, dmg: '1d3-2', crit: [20, 2], dmgType: 'contundente' }],

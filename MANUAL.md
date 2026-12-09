@@ -193,7 +193,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Leñador | Fuerza | talar árboles más rápido y con menos fallos | talando |
 | Minero | Fuerza | picar roca y montaña más rápido y con menos fallos | picando |
 | Supervivencia | Sabiduría | fabricar pedernal, fogatas, remedios; recolectar miel | fabricando (`C`), recolectando (`c`) |
-| Cocina | Sabiduría | asar, moler trigo, hornear pan, cocer arroz | cocinando (`C`) |
+| Cocina | Sabiduría | asar, moler grano, hornear pan, cocer arroz, guiso | cocinando (`C`) |
 | Cervecería | Sabiduría | preparar cerveza e hidromiel en el barril | preparando el barril (mirar → `Enter`) |
 | Cazador | Sabiduría | despiezar cadáveres más rápido y con menos fallos | despiezando (`c`) |
 | Pesca | Sabiduría | pescar y atrapar bichos para carnada | pescando (caña empuñada + `f`) y atrapando bichos (moverte contra ellos) |
@@ -341,7 +341,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 Tu personaje **pasa hambre y sed** mientras juegas (desconectado no corre). Las ves en la hoja (`@`) de 0 a 100 y en la barra cuando ya importan.
 - **Ritmo**: hacen falta unas **2 comidas y 4 tragos por día de juego** (el hambre aparece en 1 hora de juego real y la sed en media hora).
 - **Con hambre o con sed** (50, `[HAMBRE]` / `[SED]`): **no te curas solo** (ni descansando) y **todo te cansa el doble**.
-- **Famélico o deshidratado** (80, `[FAMÉLICO]` / `[DESHIDRATADO]`; tu `@` alterna con `%` y los demás lo ven): cada 10 minutos de hambre y cada 5 de sed tiras **Constitución** (cada vez más difícil; la dote Aguante ayuda). Si fallas pierdes **1 punto de Constitución**, y **si llega a 0 mueres**. Lo perdido vuelve como el daño del veneno (1 punto por día de juego, más rápido descansando), pero solo sin hambre ni sed.
+- **Famélico o deshidratado** (80, `[FAMÉLICO]` / `[DESHIDRATADO]`; tu `@` alterna con `%` y los demás lo ven): cada 5 minutos tiras **Constitución** (el hambre tarda el doble que la sed en llegar ahí, pero después aprieta igual) (cada vez más difícil; la dote Aguante ayuda). Si fallas pierdes **1 punto de Constitución**, y **si llega a 0 mueres**. Lo perdido vuelve como el daño del veneno (1 punto por día de juego, más rápido descansando), pero solo sin hambre ni sed.
 - **Comer**: desde el inventario (`i` → la comida → `e`). Cada comida quita lo que dice su ficha: carne asada 50, carne cruda 35, pescado asado 30, pescado crudo 20, huevo asado 20, huevo 15, leche 25 (y 50 de sed). Lo crudo puede contagiarte la fiebre: ásalo en una fogata. Sin hambre no comes («No tienes hambre»).
 - **Beber**: mira el agua (`x`) → `Enter` → **beber** (si está lejos, vas solo): ríos, lagos, arroyos, vados, el foso y la **fuente** de la plaza. Te quita toda la sed. **El agua del mar no se bebe.**
 - **Odres y baldes**: para viajar lejos del agua, lleva agua. Se bebe **de a un trago** (cada trago de agua quita 60 de sed; hacen falta unos 4 al día). Al **odre** le caben **2 tragos** (medio galón, como en D&D; todos empiezan con uno vacío; lo vende y lo cose el curtidor) y al **balde**, **12** (3 galones; lo hace y vende el carpintero). Cada trago pesa 2 lb. Se llenan en el agua dulce desde mirar → `Enter` → **llenar de agua tus odres y baldes** o desde su ficha (`L`, pide la dirección): los vacíos y los de agua a medias, todos los que puedas cargar. Vacío te queda el recipiente. Cada uno lleva un solo líquido (agua, leche, cerveza o hidromiel) y el inventario dice cuántos tragos le quedan.
@@ -349,8 +349,9 @@ Tu personaje **pasa hambre y sed** mientras juegas (desconectado no corre). Las 
 
 ### Cocina, barril y cerveza
 - **Cocina** es una habilidad propia (Sabiduría): asar, moler, hornear y cocer la entrenan. **Cervecería** (Sabiduría) es la del barril.
-- **Molino de piedra**: dos piedras y una palanca. Lo construye el **Mampostero** (`B` → Fuego y estaciones → *Molino de piedra*: 2 bloques de piedra y un mango, con cincel). Junto a él, `C` → *Moler trigo* (o mirar el molino → `Enter`): 1 haz de trigo da 2 sacos de harina.
+- **Molino de piedra**: dos piedras y una palanca. Lo construye el **Mampostero** (`B` → Fuego y estaciones → *Molino de piedra*: 2 bloques de piedra y un mango, con cincel). Junto a él, `C` → *Moler trigo* (o mirar el molino → `Enter`): 1 haz de trigo da 2 sacos de harina; también se muele **cebada** (1 haz → 2 sacos), **arroz** (1 saco → 1 saco de harina) y **alfalfa** (2 manojos → 1 saco). Toda harina sirve para el pan.
 - **Pan**: junto a una fogata, `C` → *Pan*: 2 sacos de harina y **1 trago de agua** (de un odre o balde que lleves) dan 2 hogazas. El pan quita mucha hambre y **tarda días en ponerse feo**: es la comida para viajar lejos.
+- **Guiso**: junto a una fogata, `C` → *Guiso* (Cocina, dificultad 12): 1 trozo de carne, 1 nabo, 1 manojo de hierbas y **2 tragos de agua** dan 2 cuencos de guiso. Es lo que más llena y además quita algo de sed, pero se pone feo en pocas horas. El tabernero también lo cocina y lo vende.
 - **Arroz cocido**: junto a una fogata, 1 saco de arroz y 1 trago de agua dan 2 cuencos.
 - **Barril**: lo hace el Carpintero (mesa de carpintero) y lo colocas (`B` → *Colocar barril*). Guarda **160 tragos** (40 galones) de **un solo líquido**. Mirándolo (`x` → `Enter`, también de lejos):
   - **echar tu agua (o tu cerveza, tu hidromiel) al barril**: vacía en él tus odres y baldes de ese líquido (la leche no: se agria);
@@ -384,26 +385,30 @@ Un **día de juego dura 2 horas reales**: cada hora del juego son 5 minutos. La 
 - **De día** lo alto (árboles, rocas, muros, la fragua, el horno…) da **sombra**: el sol sale por el este, así que de mañana la sombra cae hacia el oeste y de tarde hacia el este; es larga temprano y al atardecer y casi no hay al mediodía.
 
 ### Agricultura
-Con **Agricultura** (Sabiduría, un oficio) cultivas tu propia comida y la de tus animales. Hace falta asentarse: los cultivos tardan días, hay que regarlos y cada uno crece solo en ciertas tierras.
+Con **Agricultura** (Sabiduría, un oficio) cultivas tu propia comida y la de tus animales. Hace falta asentarse: los cultivos tardan días, hay que regarlos y cada uno se da mejor en ciertas tierras.
 - **Arar**: con una **azada** (la vende el herrero; también se forja), `B` → pestaña **Campo** → *Arar un surco* sobre hierba, pasto, flores, pasto seco, musgo, barro o ceniza. En el surco (`=` marrón) **cualquiera puede sembrar y cosechar**; a quien lo aró le llegan los avisos (helada, animales). Dentro de la ciudad no se ara.
-- **Sembrar**: desde la ficha de las semillas (`S`) o mirando el surco (`x` → `Enter` → *sembrar*). Cada cultivo crece en sus biomas:
+- **Sembrar**: desde la ficha de las semillas (`S`) o mirando el surco (`x` → `Enter` → *sembrar*). Tiras Agricultura contra la dificultad del cultivo: si sale, lo sembraste bien y suma **+1 de cuidado**; si no, la semilla queda plantada igual. **Todo se puede sembrar en cualquier bioma**, pero fuera de su tierra natural crece **a la mitad** de velocidad y sembrarlo, regarlo y cosecharlo es **5 más difícil**:
 
-| Cultivo | Dónde crece | Días | Da |
+| Cultivo | Tierra natural | Días | Da |
 |---|---|---|---|
 | Trigo | pradera, sabana, bosque | 3 | 3 haces de trigo + 2 semillas + 2 haces de paja |
 | Cebada | pradera, taiga | 3 | 3 haces de cebada + 2 semillas + 2 haces de paja |
 | Nabo | bosque, taiga, tundra | 2 | 3 nabos (se comen crudos) + 2 semillas; aguanta la helada |
 | Arroz | pantano | 4 | 3 sacos de arroz + 2 semillas |
-| Alfalfa | pradera, sabana | 2 | 3 manojos de forraje + 1 semilla; vuelve a brotar sin resembrar |
+| Alfalfa | pradera, sabana | 2 | 3 manojos de alfalfa + 1 semilla + 2 manojos de forraje; vuelve a brotar sin resembrar |
 | Hierbas medicinales | pradera, sabana, bosque, taiga, pantano | 2 | 3 hierbas (se siembra una hierba) |
 
-- **Semillas**: el buhonero vende las de trigo, cebada y nabo. Todas se encuentran inspeccionando (`e`) el suelo de su tierra: hierba (trigo), pasto (cebada, alfalfa), pasto seco (alfalfa), musgo (nabo), barro (arroz).
-- **Regar**: lo sembrado **solo crece mientras tiene agua**. Regar (ficha del odre o balde de agua → `R`, o mirar → *regar*) gasta **2 tragos de agua** y moja esa casilla y sus 8 vecinas por un día de juego. Si el agua dulce (río, lago, arroyo, fuente) está a 2 casillas o menos, **tiene riego** y nunca pasa sed: conviene vivir junto al río.
+- **Semillas**: el buhonero vende las de trigo, cebada y nabo. Todas salen de cortar las **plantas silvestres** de su tierra (ver *Plantas silvestres*, en §Flechero → «Qué hay en cada bioma») y también se encuentran inspeccionando (`e`) el suelo de su tierra: hierba (trigo), pasto (cebada, alfalfa), pasto seco (alfalfa), musgo (nabo), barro (arroz).
+- **Regar**: lo sembrado **solo crece mientras tiene agua**. Regar (ficha del odre o balde de agua → `R`, o mirar → *regar*) gasta **2 tragos de agua** y moja esa casilla y sus 8 vecinas por un día de juego. Si alguno **tenía sed**, tiras Agricultura contra 5 (10 si alguno está fuera de su tierra): si sale, cada uno de los que tenían sed suma **+1 de cuidado**. Regar lo que todavía está mojado no cuenta. Si el agua dulce (río, lago, arroyo, fuente) está a 2 casillas o menos, **tiene riego**: nunca pasa sed y cuenta como **+2 de cuidado**. Conviene vivir junto al río.
+- **Cuidado**: suma a la tirada de cosecha (hasta **+3**). Mirar el surco lo muestra (`cuidado +2`).
 - **Sed**: un cultivo sin agua parpadea en ocre y no crece. Si pasa **dos días de juego** sin agua, se seca y se pierde (lo maduro espera a que lo cosechen).
 - **Crecer**: brote (`,`) → creciendo (`"`) → maduro (el glifo del cultivo). Mirar el surco dice el cultivo, su etapa, el porcentaje y si tiene agua.
-- **Cosechar**: mirar → *cosechar* cuando está maduro. Tiras Agricultura (más la azada de acero) contra la dificultad del cultivo (nabo y alfalfa 8, trigo y cebada 10, arroz 12, hierbas 14). Si sale, te llevas todo; si no, la mitad y una semilla. El surco queda listo para volver a sembrar.
-- **Los animales se comen lo sembrado**: ciervos, cabras, aves y todo herbívoro u omnívoro sin dueño (también el ganado suelto) que tenga hambre y vea tu campo va y se lo come. **Cerca el campo** (cercas y tranqueras: no las cruzan). Tus mascotas no lo tocan. Si te comen algo, te enteras.
-- **Comida para tus animales**: el trigo y la cebada (grano) los comen las aves y los herbívoros; la paja (sale al cosechar trigo y cebada) y el forraje de la alfalfa, los herbívoros. Nada de eso se pudre: llena el comedero.
+- **Cosechar**: mirar → *cosechar* cuando está maduro. Tiras Agricultura (más la azada de acero y el cuidado) contra la dificultad del cultivo (nabo y alfalfa 8, trigo y cebada 10, arroz 12, hierbas 14; +5 fuera de su tierra). Si sale, te llevas todo; si no, la mitad y una semilla. El surco queda listo para volver a sembrar.
+- **Los animales se comen lo sembrado** (y lo que dejes tirado): ciervos, cabras y todo herbívoro u omnívoro sin dueño (también el ganado suelto) que tenga hambre y vea tu campo va y se lo come; también la verdura, las semillas, el grano y las hierbas que queden en el suelo. **Cerca el campo** (cercas y tranqueras: no las cruzan). Tus mascotas no lo tocan. Si te comen algo, te enteras.
+- **Las aves** (gorrión, paloma, perdiz, gallina, pato) buscan **semillas y granos** —lo sembrado de trigo, cebada, arroz y alfalfa, y las semillas o el grano tirados— y los ven desde el doble de lejos. Por ahora las cercas también las frenan, pero el espantapájaros las aleja de un campo abierto.
+- **Espantapájaros** (`Ω`): `B` → pestaña **Campo** → *Espantapájaros* (Agricultura, dificultad 5: 2 troncos y 3 haces de paja, o 3 manojos de forraje en vez de la paja). Cuando un animal salvaje viene a comer algo a **3 casillas o menos** de él, se enfrentan: el espantapájaros tira d20 + 5 y el animal d20 + su **Voluntad** + su **tamaño** (diminuto −4, pequeño 0, mediano +2, grande +4, enorme +6). Si pierde el animal, **huye** y por un rato no vuelve; si gana, **le pierde el miedo** a ese espantapájaros por un día de juego. Un gorrión huye casi siempre; un bisonte, casi nunca. Se desmonta con martillo.
+- **El fuego espanta a todos los animales**: una **fogata encendida** (y el hogar) asusta más fuerte (d20 + 8) y no solo a los que vienen a comer: también a los que **cazan** o se acercan a algo (o a alguien) a 3 casillas o menos del fuego, como los **lobos**. El que pierde huye; si ya estaba lejos, se queda mirando desde afuera. El que gana le pierde el miedo a esa fogata por un día. Un animal acorralado o herido que se defiende pelea igual. Cuando se apaga, deja de espantar.
+- **Comida para tus animales**: el trigo, la cebada y la alfalfa (grano) los comen las aves y los herbívoros; la paja (sale al cosechar trigo y cebada) y el forraje (al cosechar alfalfa), los herbívoros. Nada de eso se pudre: llena el comedero.
 - **Arquetipo Granjero**: empieza con azada, semillas de trigo y de nabo, un balde de agua (12 tragos) y armadura acolchada.
 
 ### Industria: carbón y curtido
@@ -524,6 +529,8 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 | Glaciar | — | piedras sueltas | — |
 | Pantano | juncos | piedras (muy pocas) | ramas |
 | Orillas (cualquier bioma) | | | madera a la deriva |
+
+- **Plantas silvestres** (para sembrar sin comprar semillas): en su tierra natural crecen sueltos **trigo silvestre** (`Φ`, bosque, pradera y sabana), **cebada silvestre** (`π`, pradera y taiga), **alfalfa silvestre** (`√`, pradera y sabana), **nabo silvestre** (`σ`, bosque, taiga y tundra) y **arroz silvestre** (`⌡`, pantano). Se cortan con cuchillo (`c`, Supervivencia; dificultad 8 a 12): dan sobre todo **semillas** y a veces el grano, dos veces antes de agotarse, y vuelven a crecer en 3 días de juego. Las **flores** (`*` de la pradera) se cortan igual (dificultad 10) y dan **hierbas medicinales**.
 
 - Las armas y la munición tienen **calidad por material**. La munición se elige al disparar desde su ficha (`i` → la munición → `f`); con `f` en el mapa se usa la primera que llevas.
 
@@ -758,6 +765,7 @@ Míralo (`x`) y `Enter` → **comerciar (trueque)** (si está lejos, vas hasta �
   - La armadura pesa el doble al nadar, y cargar más que una carga ligera también resta. **Nadar cansa mucho.**
   - Nadando no puedes atacar, trabajar ni usar objetos.
 - **Trepar muros de piedra** (cualquiera: la muralla de la ciudad o los que construyen los jugadores): mirar (`x`) → `Enter` → *trepar el muro*. Es **muy difícil** (Trepar + Fuerza contra **28**) y si fallas por 5 o más te caes (1d6). Arriba andas por encima del muro sin tirar más, y bajas a cualquier casilla libre. Chocar contra una pared no te hace trepar. Las aves, que trepan, pasan por encima de los muros.
+- **Trepar cercas y tranqueras**: mirar (`x`) → `Enter` → *trepar la cerca* (o *la tranquera*). Es **fácil** (Trepar contra **10**); quedas arriba y das un paso para bajar del otro lado (por encima de la cerca no se camina). Si fallas por 5 o más, te caes (1d6). Los animales no las trepan: los corrales siguen sirviendo.
 - **Trepar**: camina hacia un árbol y tiras Trepar + Fuerza contra 15. Arriba ves desde ahí, y los animales que no trepan no pueden alcanzarte (la víbora y la rata sí). Si fallas por 5 o más, te caes (1d6). Para bajar, camina a una casilla libre.
 
 ### Venenos y enfermedades
@@ -765,7 +773,7 @@ Míralo (`x`) y `Enter` → **comerciar (trueque)** (si está lejos, vas hasta �
 - **Fiebre de la mugre** (mordedura de rata terrible, o comer carne, pescado o huevos **crudos**): si fallas Fortaleza contra 12, te contagias (la barra dice `[ENFERMO]`). Unos días de juego después empieza: cada día tiras Fortaleza; si fallas, pierdes 1d3 de Destreza y 1d3 de Constitución. Dos salvaciones seguidas te curan.
 - **Curarse**: la fiebre se pasa sola con dos salvaciones seguidas (un día de juego dura 2 horas: son varias horas de juego). Para no esperar:
   - **El sacerdote del templo** (un `@` amarillo pálido junto al altar): míralo (`x`) → `Enter` → *pedirle que te quite la enfermedad*. Cuesta **150 po** (el precio de la plegaria). Lo que ya perdiste de Destreza y Constitución no te lo devuelve: eso vuelve descansando.
-  - **Remedio de hierbas** (gratis, con Supervivencia): busca **hierbas medicinales** inspeccionando (`e`) hierba, pasto, flores o musgo (no es fácil encontrarlas). Con 2 hierbas, junto a una fogata, prepara un **remedio** (`C`). Aplícalo desde su ficha (`i` → el remedio → `u`, y `.` para ti o la dirección de otro jugador) o mirando a un compañero enfermo → `Enter`. Quien lo aplica tira **Supervivencia** contra 12: si sale, cuenta como **una salvación superada** (dos seguidas curan: dos remedios bien aplicados te curan ya). Salga o no, el remedio se gasta.
+  - **Remedio de hierbas** (gratis, con Supervivencia): busca **hierbas medicinales** cortando **flores** con cuchillo (`c`) o inspeccionando (`e`) hierba, pasto, flores o musgo. Con 2 hierbas, junto a una fogata, prepara un **remedio** (`C`). Aplícalo desde su ficha (`i` → el remedio → `u`, y `.` para ti o la dirección de otro jugador) o mirando a un compañero enfermo → `Enter`. Quien lo aplica tira **Supervivencia** contra 12: si sale, cuenta como **una salvación superada** (dos seguidas curan: dos remedios bien aplicados te curan ya). Salga o no, el remedio se gasta.
 - **Asa lo que comes**: es la forma más barata de no enfermarte.
 - Lo perdido es **temporal**: recuperas 1 punto de cada característica por día de juego, **5 veces más rápido descansando junto a una fogata**, y solo **sin hambre ni sed**. Bajar la Constitución también baja tus PG máximos. **Si tu Constitución llega a 0, mueres.**
 
@@ -1026,7 +1034,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/colocar <tile> [n\|s\|e\|o\|ne\|no\|se\|so]` | admin | pone un tile en la casilla vecina (por defecto al este): `fogata` (encendida), `nasa` y `red_tendida` (tendidas sobre el agua que haya), `arbol`, `roca`, `muro_de_piedra`, `columna`, `suelo_de_piedra`… o su letra; sin argumentos, la lista. Queda guardado en el mundo |
 | `/integridad <0-100> [dirección]` | admin | fija la integridad (en %) de lo construido en la casilla de al lado (por defecto al este); con 0 queda en 1 y el próximo golpe lo tira |
 | `/ajeno [dirección]` | admin | hace que lo construido en la casilla de al lado sea de otro, para probar la demolición solo |
-| `/hambre <0-100> [@j]` | admin | fija tu hambre (50 con hambre, desde 80 famélico: la primera tirada de Constitución ya, después cada 10 min) |
+| `/hambre <0-100> [@j]` | admin | fija tu hambre (50 con hambre, desde 80 famélico: la primera tirada de Constitución ya, después cada 5 min) |
 | `/enfermedad <contagiar\|avanzar\|curar> [@j]` | admin | fiebre de la mugre: contagiártela, adelantar su próxima salvación diaria (dos seguidas te curan) o curarla |
 | `/combustible <0-480> [@jugador]` | admin | fija los minutos de combustible de la antorcha o lámpara que empuñas |
 | `/perf` | admin | rendimiento del servidor: cuánto tarda cada tick, la base de datos, cuánto se envía y el ping de cada jugador |
@@ -1034,7 +1042,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/hora [0-23]` | admin | pone el reloj de todo el mundo a esa hora; sin número, te dice la hora |
 | `/clima <despejado\|lluvia\|nieve\|auto> [min]` | admin | fija el clima en todo el mundo por esos minutos (30 si no dices); `auto` lo devuelve a la normalidad |
 | `/fermentar [@j]` | admin | los barriles que fermentan a 10 casillas o menos tienen su cerveza o hidromiel en unos segundos |
-| `/crecer [días] [@j]` | admin | lo sembrado a 10 casillas o menos crece esos días de juego (1 si no dices; 0 = solo regarlo) y queda regado un día |
+| `/crecer [días] [cuidado] [@j]` | admin | lo sembrado a 10 casillas o menos crece esos días de juego (1 si no dices; 0 = solo regarlo) y queda regado un día; con *cuidado* (0-3) fija su cuidado |
 | `/sed <0-100> [@j]` | admin | fija tu sed (50 con sed, desde 80 deshidratado: la primera tirada de Constitución ya, después cada 5 min) |
 | `/hambre <criatura\|todas> <0-100>` | admin | fija el hambre de las criaturas (desde 50 los depredadores cazan) |
 | `/fatiga_npc <criatura\|todas> <0-100>` | admin | fija el agotamiento de las criaturas (50 fatigado: los vendedores van a dormir a la taberna) |

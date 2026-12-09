@@ -399,6 +399,10 @@ const FORMAT = {
   sober: () => ({ kind: 'info', text: 'Se te pasa la borrachera.' }),
   // Animales y cultivos (supervivencia y agricultura, fase 6): un animal se come lo sembrado (testigos) y el aviso al dueño.
   cropEat: (e) => ({ kind: 'warn', text: `${cap(e.aName)} se come lo sembrado.` }),
+  // Granja silvestre, fase 3: un animal que venía a comer se enfrenta al espantapájaros o al fuego (Voluntad contra el espanto).
+  scare: (e) => ({ kind: 'info', text: e.ok
+    ? `${cap(e.aName)} se asusta ${del(e)} ${e.what} y huye (Voluntad ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra ${e.dc}).`
+    : `${cap(e.aName)} no le teme ${al(e)} ${e.what} (Voluntad ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra ${e.dc}): por un día no le hará caso.` }),
   cropLost: (e) => ({ kind: 'warn', text: `${cap(e.bName)} se comió tu ${e.name} en (${e.x}, ${e.y}). Cerca el campo.` }),
   // Clima (supervivencia y agricultura, fase 4): cambia el clima donde estás, la tirada contra el frío o el calor, la lluvia
   // sobre una fogata y la helada de un cultivo tuyo.
@@ -411,8 +415,8 @@ const FORMAT = {
     : { kind: 'info', text: e.ok ? `${cap(e.aName)} protege la fogata de la lluvia.` : 'La lluvia apaga la fogata.' }),
   frost: (e) => ({ kind: 'warn', text: `La helada mató tu ${e.name} en (${e.x}, ${e.y}).` }),
   // Agricultura (supervivencia y agricultura, fase 3): sembrar, regar y cosechar (privados).
-  sow: (e) => ({ kind: 'info', text: `Siembras ${e.name}.${e.irrigated ? ' El agua dulce está cerca: tiene riego y no hace falta regarlo.' : ' Riégalo con un odre de agua: sin agua no crece y, pasados dos días de juego, se seca.'}` }),
-  water: (e) => ({ kind: 'info', text: `Riegas ${e.n === 1 ? 'el cultivo' : `${e.n} cultivos`}: tienen agua por un día de juego.` }),
+  sow: (e) => ({ kind: e.ok ? 'info' : 'miss', text: `${e.ok ? 'Siembras bien' : 'Siembras sin mucho cuidado'} ${e.name} (Agricultura ${tirada(e)}${e.ok ? ': +1 de cuidado' : ''}).${e.off ? ` Está fuera de su bioma (${e.off}): crecerá a la mitad y costará más cuidarlo.` : ''}${e.irrigated ? ' El agua dulce está cerca: tiene riego y no hace falta regarlo.' : ' Riégalo con un odre de agua: sin agua no crece y, pasados dos días de juego, se seca.'}` }),
+  water: (e) => ({ kind: e.roll === undefined || e.ok ? 'info' : 'miss', text: `Riegas ${e.n === 1 ? 'el cultivo' : `${e.n} cultivos`}: tienen agua por un día de juego.${e.roll === undefined ? '' : e.ok ? ` Bien regado (Agricultura ${tirada(e)}): +1 de cuidado a los que tenían sed.` : ` Lo haces con prisa (Agricultura ${tirada(e)}): no suma cuidado.`}` }),
   reap: (e) => ({ kind: e.ok ? 'hit' : 'miss', text: `${e.ok ? 'Cosechas' : 'Cosechas mal'} ${e.name} (Agricultura ${tirada(e)}): ${itemName(e.item, e.qty)}${e.seeds ? ` y ${itemName(e.seed, e.seeds)}` : ''}${e.extra ? ` (y ${e.extra})` : ''}.` }),
   // Supervivencia, fase 2: el remedio de hierbas (Supervivencia de quien lo aplica contra la CD; si sale, una salvación superada) y
   // la cura del sacerdote del templo.

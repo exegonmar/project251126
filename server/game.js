@@ -15,7 +15,7 @@ import {
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee, startExplore,
   spawnVehicle, grab, ungrab, grabbed, vehicleLb, hitchPet, drive, undrive, mainOf, vehicleIn, rawLb, spawnFurniture, isDragged, board, unboard, piecesOf, sit, freeSeatAt, seatDriver, seatRider, heldOar,
-  tire, reapCrop, isMine, inTownArea, cellEntrance, label, setNick, greetSystem, revive, REVIVE_WEAK, kill as slay,
+  tire, reapCrop, farmCheck, isMine, inTownArea, cellEntrance, label, setNick, greetSystem, revive, REVIVE_WEAK, kill as slay,
 } from './ecs/systems.js';
 import { personFor, cleanName, dogFor } from './rules/names.js';
 import { tipFor, TALK_R } from './rules/dialogue.js';
@@ -39,11 +39,11 @@ import { RECIPES, FIRE_MS, REST_R, recipeTab, TABS } from './rules/recipes.js';
 import { TRAPS } from './rules/fishing.js';
 import { CREATURES } from './rules/creatures.js';
 import * as ecology from './ecology.js';
-import { WATER, WALLS, TRAITS, CURE_PC } from './rules/traits.js';
+import { WATER, WALLS, FENCES, TRAITS, CURE_PC } from './rules/traits.js';
 import { MEALS, DRINKS, butcherYields } from './rules/hunting.js';
 import { needState, needy, SATED, BREW_MS, BREWS, BREW_PER } from './rules/needs.js';
 import { FREEZE_CHANCE } from './rules/weather.js';
-import { CROPS, SEEDS, FIELD, WET_MS, IRRIGATE_R, WATER_R, WATER_TRAGOS, CROP_TICK, advance, growsIn, biomesText, stageOf, withered, cropView } from './rules/farming.js';
+import { CROPS, SEEDS, FIELD, WET_MS, IRRIGATE_R, WATER_R, WATER_TRAGOS, CROP_TICK, OFF_BIOME_DC, WATER_DC, CARE_MAX, advance, growsIn, biomesText, stageOf, withered, cropView } from './rules/farming.js';
 import * as db from './db.js';
 import { describe } from './messages.js';
 import { runCommand, ROLES, BAN_MOD_DAYS } from './commands.js';
@@ -565,6 +565,7 @@ const FLASH = {
   water: () => 'splash',
   reap: (ev) => (ev.ok ? 'found' : 'miss'),
   rainFire: (ev) => (ev.ok ? 'found' : 'splash'),
+  scare: (ev) => (ev.ok ? 'found' : 'miss'), // granja silvestre, fase 3: el espanto (en el espantapájaros o el fuego, `at`)
   cropEat: () => 'miss', // fase 6: un animal se come lo sembrado // clima, fase 4: la lluvia sobre la fogata
   fill: () => 'splash',
   pour: () => 'splash', // fase 7: echar al barril, sacar de él y prepararlo (en el barril, `at`)
@@ -2623,7 +2624,7 @@ function commandCtx(eid) {
       broadcast({ t: 'clock', now: Date.now(), shift });
     },
     // Agricultura (supervivencia y agricultura, fase 3; comando /crecer): los cultivos a ≤ r casillas de (x, y) crecen `days`
-    // días de juego regados (0 = solo se riegan) y quedan regados por un día. Devuelve cuántos.
+    // días de juego regados (0 = solo se riegan) y quedan regados por un día; `care` (granja silvestre) fija sus cuidados. Devuelve cuántos.
     // Cervecería (fases 5 y 7; comando /fermentar): los barriles que fermentan a ≤ r casillas terminan en unos segundos. Devuelve cuántos.
     brewNow: (x, y, r) => {
       let n = 0;
@@ -2636,7 +2637,7 @@ function commandCtx(eid) {
       barrelAt = 0;
       return n;
     },
-    growCrops: (x, y, r, days) => {
+    growCrops: (x, y, r, days, care) => {
       const now = Date.now();
       let n = 0;
       for (const [k, c] of crops) {
@@ -2645,6 +2646,7 @@ function commandCtx(eid) {
         advance(c, now);
         c.grown += days * DAY_MS;
         c.wet = now + WET_MS;
+        if (care !== undefined) c.care = care;
         saveCrop(cx, cy, c, now);
         n++;
       }
@@ -3130,11 +3132,12 @@ const HANDLERS = {
     log(eid, 'info', wantFor(c, rec.crime) ? `La guardia te oye: va por ${Look.name[c]}.` : `La guardia ya busca a ${Look.name[c]}.`);
   },
   // Ciudad, fase 4: trepar al muro de piedra vecino {dx, dy} (Trepar, CD muy alta: WALL_DC). Pedirlo a propósito: chocar con una
-  // pared no trepa. Encima del muro se anda sin tirada; bajar es un paso normal.
+  // pared no trepa. Encima del muro se anda sin tirada; bajar es un paso normal. Granja silvestre: también la cerca o la
+  // tranquera cerrada (FENCE_DC, fácil); encima no se anda: se baja.
   climb(eid, msg) {
     if (!canHandle(eid)) return;
     const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0), x = Position.x[eid] + dx, y = Position.y[eid] + dy;
-    if ((!dx && !dy) || !WALLS.has(tileAt(x, y))) return log(eid, 'warn', 'Ahí no hay un muro de piedra que trepar.');
+    if ((!dx && !dy) || !(WALLS.has(tileAt(x, y)) || FENCES.has(tileAt(x, y)))) return log(eid, 'warn', 'Ahí no hay un muro ni una cerca que trepar.');
     (world.climbs ??= new Map()).set(eid, `${x},${y}`);
     enqueueMove(world, eid, dx, dy);
   },
@@ -3381,8 +3384,9 @@ const HANDLERS = {
   },
 
   // Agricultura (supervivencia y agricultura, fase 3): sembrar las semillas {id} en el surco vecino o propio {dx, dy}, sin
-  // cultivo (cualquiera siembra y cosecha en cualquier surco: decisión del usuario, fase 7) y en un bioma donde crezca. Sin tirada (la tirada está al arar y al cosechar); gasta el
-  // asalto y cansa. También desde mirar → Enter (GOTO_THEN).
+  // cultivo (cualquiera siembra y cosecha en cualquier surco: decisión del usuario, fase 7), en cualquier bioma (granja
+  // silvestre, fase 1: fuera del suyo crece a la mitad y la CD sube). Agricultura contra la CD del cultivo (farmCheck): si
+  // sale, suma un cuidado; la semilla queda plantada igual. Gasta el asalto y cansa. También desde mirar → Enter (GOTO_THEN).
   sow(eid, msg) {
     if (!canHandle(eid) || !Number.isInteger(msg.id)) return;
     const it = Inventory.items[eid].find((i) => i.id === msg.id), kind = it && SEEDS[it.base];
@@ -3390,19 +3394,20 @@ const HANDLERS = {
     const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0), x = Position.x[eid] + dx, y = Position.y[eid] + dy;
     if (tileAt(x, y) !== FIELD) return log(eid, 'warn', 'Se siembra en un surco: ara la tierra antes (B, con una azada).');
     if (crops.has(`${x},${y}`)) return log(eid, 'warn', 'Ese surco ya está sembrado.');
-    if (!growsIn(kind, biomeAt(x, y))) return log(eid, 'warn', `${CROPS[kind].name} no crece aquí: solo en ${biomesText(kind, BIOME_NAMES)}.`);
     if (!spendRound(eid)) return;
-    const now = Date.now();
+    const now = Date.now(), off = !growsIn(kind, biomeAt(x, y)), events = [];
+    const check = farmCheck(world, eid, CROPS[kind].dc + (off ? OFF_BIOME_DC : 0), events);
     consume(eid, { [it.base]: 1 });
-    saveCrop(x, y, { kind, grown: 0, t: now, wet: now, irrigated: irrigated(x, y), wk: weatherKey(world, now) }, now);
-    const events = [];
+    saveCrop(x, y, { kind, grown: 0, t: now, wet: now, care: check.ok ? 1 : 0, irrigated: irrigated(x, y), off, wk: weatherKey(world, now) }, now);
     tire(world, eid, FATIGUE.sow, events);
-    events.unshift({ type: 'sow', a: eid, aName: Player.name[eid], name: CROPS[kind].name, irrigated: crops.get(`${x},${y}`).irrigated, at: [x, y], private: true });
+    events.unshift({ type: 'sow', a: eid, aName: Player.name[eid], name: CROPS[kind].name, irrigated: crops.get(`${x},${y}`).irrigated, off: off && biomesText(kind, BIOME_NAMES), ...check, at: [x, y], private: true });
     handleEvents(events);
   },
 
   // Agricultura: regar el cultivo de {dx, dy} y sus vecinos (WATER_R) con WATER_TRAGOS tragos de agua de los odres o baldes
-  // que lleve (fase 7). También desde mirar → Enter y desde la ficha del odre o balde de agua.
+  // que lleve (fase 7). También desde mirar → Enter y desde la ficha del odre o balde de agua. Granja silvestre, fase 1: si
+  // alguno tenía sed, una tirada de Agricultura contra WATER_DC (+OFF_BIOME_DC si alguno está fuera de su bioma); si sale,
+  // cada uno de los que tenían sed suma un cuidado (hasta CARE_MAX). Regar lo que no tiene sed no cuenta (ni entrena).
   water(eid, msg) {
     if (!canHandle(eid)) return;
     if (tragosIn(world, Inventory.items[eid], 'agua') < WATER_TRAGOS) return log(eid, 'warn', `Necesitas ${WATER_TRAGOS} tragos de agua para regar (llena un odre o un balde en un río, un lago o la fuente).`);
@@ -3416,10 +3421,12 @@ const HANDLERS = {
     if (!spendRound(eid)) return;
     const now = Date.now();
     spendLiquid(eid, 'agua', WATER_TRAGOS);
+    const events = [], dry = thirsty.map(([cx, cy]) => crops.get(`${cx},${cy}`)).filter((c) => now >= c.wet);
+    const check = dry.length ? farmCheck(world, eid, WATER_DC + (dry.some((c) => c.off) ? OFF_BIOME_DC : 0), events) : null;
+    if (check?.ok) for (const c of dry) c.care = Math.min(CARE_MAX, (c.care ?? 0) + 1);
     for (const [cx, cy] of thirsty) waterCrop(cx, cy, now);
-    const events = [];
     tire(world, eid, FATIGUE.water, events);
-    events.unshift({ type: 'water', a: eid, aName: Player.name[eid], n: thirsty.length, at: [x, y], private: true });
+    events.unshift({ type: 'water', a: eid, aName: Player.name[eid], n: thirsty.length, ...check, at: [x, y], private: true });
     handleEvents(events);
   },
 
@@ -3433,8 +3440,8 @@ const HANDLERS = {
     advance(c, now);
     if (stageOf(c) < 2) return log(eid, 'warn', `${CROPS[c.kind].name} todavía no está maduro.`);
     if (!spendRound(eid)) return;
-    const events = reapCrop(world, eid, c.kind, x, y), ev = events[0], info = CROPS[c.kind];
-    if (info.regrow) saveCrop(x, y, { ...c, grown: 0, t: now, view: null }, now);
+    const events = reapCrop(world, eid, c, x, y), ev = events[0], info = CROPS[c.kind];
+    if (info.regrow) saveCrop(x, y, { ...c, grown: 0, t: now, care: 0, view: null }, now);
     else saveCrop(x, y, null, now);
     giveOrDrop(eid, info.item, ev.qty);
     if (ev.seeds) giveOrDrop(eid, info.seed, ev.seeds);
@@ -4054,7 +4061,7 @@ export function startLoop() {
   }
   for (const r of db.loadCrops()) { // agricultura: lo sembrado (si el surco ya no está o el cultivo no existe, se borra)
     if (tileAt(r.x, r.y) !== FIELD || !CROPS[r.kind]) db.deleteCrop(r.x, r.y);
-    else crops.set(`${r.x},${r.y}`, { kind: r.kind, grown: r.grown, t: r.t, wet: r.wet, irrigated: irrigated(r.x, r.y), wk: weatherKey(world, Date.now()) });
+    else crops.set(`${r.x},${r.y}`, { kind: r.kind, grown: r.grown, t: r.t, wet: r.wet, care: r.care, irrigated: irrigated(r.x, r.y), off: !growsIn(r.kind, biomeAt(r.x, r.y)), wk: weatherKey(world, Date.now()) });
   }
   world.dirty.clear();
   setInterval(timedTick, TICK_MS);

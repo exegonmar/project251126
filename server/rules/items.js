@@ -189,24 +189,30 @@ export const ITEMS = {
   semillas:           { ...R('puñado de semillas', 'puñados de semillas', ',', '#db7', 0.1), feeds: ['herbivoro', 'omnivoro'] },
   // Supervivencia, fase 2 (enfermedad y curación): hierbas medicinales (se encuentran inspeccionando: FIND/FORAGE en fishing.js) y
   // el remedio que se prepara con ellas junto al fuego (Supervivencia). cat 'remedio' con `cure`: se aplica (handler treat).
-  hierbas:            R('manojo de hierbas medicinales', 'manojos de hierbas medicinales', '"', '#6c8', 0.1),
+  hierbas:            { ...R('manojo de hierbas medicinales', 'manojos de hierbas medicinales', '"', '#6c8', 0.1), feeds: ['herbivoro', 'omnivoro'] },
   // Supervivencia y agricultura, fase 3 (rules/farming.js): semillas de cada cultivo (`seed`), lo cosechado y la azada (arar).
-  semillas_de_trigo:   { ...R('puñado de semillas de trigo', 'puñados de semillas de trigo', ',', '#ec5', 0.1), seed: true },
-  semillas_de_cebada:  { ...R('puñado de semillas de cebada', 'puñados de semillas de cebada', ',', '#cb7', 0.1), seed: true },
-  semillas_de_nabo:    { ...R('puñado de semillas de nabo', 'puñados de semillas de nabo', ',', '#dbd', 0.1), seed: true },
-  semillas_de_arroz:   { ...R('puñado de semillas de arroz', 'puñados de semillas de arroz', ',', '#efe', 0.1), seed: true },
-  semillas_de_alfalfa: { ...R('puñado de semillas de alfalfa', 'puñados de semillas de alfalfa', ',', '#8c5', 0.1), seed: true },
+  semillas_de_trigo:   { ...R('puñado de semillas de trigo', 'puñados de semillas de trigo', ',', '#ec5', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
+  semillas_de_cebada:  { ...R('puñado de semillas de cebada', 'puñados de semillas de cebada', ',', '#cb7', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
+  semillas_de_nabo:    { ...R('puñado de semillas de nabo', 'puñados de semillas de nabo', ',', '#dbd', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
+  semillas_de_arroz:   { ...R('puñado de semillas de arroz', 'puñados de semillas de arroz', ',', '#efe', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
+  semillas_de_alfalfa: { ...R('puñado de semillas de alfalfa', 'puñados de semillas de alfalfa', ',', '#8c5', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
   // Fase 6 (animales y cultivos): el grano es comida de aves y herbívoros (también en el comedero) y la paja, de herbívoros.
+  // Granja silvestre, fase 3: todo vegetal tirado (semillas, grano, nabo, arroz, hierbas) lo comen los herbívoros y omnívoros.
   trigo:              { ...R('haz de trigo', 'haces de trigo', '"', '#ec5', 1), feeds: ['herbivoro', 'omnivoro'] },
   cebada:             { ...R('haz de cebada', 'haces de cebada', '"', '#cb7', 1), feeds: ['herbivoro', 'omnivoro'] },
   paja:               { ...R('haz de paja', 'haces de paja', '"', '#dc8', 1), feeds: ['herbivoro'] },
-  arroz:              R('saco de arroz', 'sacos de arroz', '%', '#efe', 1),
-  nabo:               { ...R('nabo', 'nabos', '%', '#dbd', 0.5), cat: 'comida', rotMin: 2880, food: 15 },
+  // Granja silvestre, fase 2: la alfalfa cosechada (o cortada silvestre) es grano para el molino y comida de animales; al
+  // cosecharla da además forraje.
+  alfalfa:            { ...R('manojo de alfalfa', 'manojos de alfalfa', '"', '#8c5', 1), feeds: ['herbivoro', 'omnivoro'] },
+  arroz:              { ...R('saco de arroz', 'sacos de arroz', '%', '#efe', 1), feeds: ['herbivoro', 'omnivoro'] },
+  nabo:               { ...R('nabo', 'nabos', '%', '#dbd', 0.5), cat: 'comida', rotMin: 2880, food: 15, feeds: ['herbivoro', 'omnivoro'] },
   // Cocina y cerveza (supervivencia y agricultura, fase 5; fase 7): moler el trigo (molino de piedra, tile `>`), el pan (harina
   // y agua; dura mucho: para viajar), el arroz cocido. La cerveza y el hidromiel son líquidos (LIQUIDS): fermentan en el barril.
   harina:             R('saco de harina', 'sacos de harina', '%', '#fff', 1),
   pan:                { ...R('hogaza de pan', 'hogazas de pan', '%', '#da7', 0.5), cat: 'comida', rotMin: 2880, food: 40 },
   arroz_cocido:       { ...R('cuenco de arroz cocido', 'cuencos de arroz cocido', '%', '#eee', 0.5), cat: 'comida', rotMin: 240, food: 30 },
+  // Granja silvestre, fase 2: el guiso (carne, nabo, hierbas y agua al fuego) llena más que nada y quita algo de sed.
+  guiso:              { ...R('cuenco de guiso', 'cuencos de guiso', '%', '#b74', 0.5), cat: 'comida', rotMin: 240, food: 60, water: 15 },
   // Fase 7: la miel sale de los panales silvestres (tile `*`, se recolecta con c); con agua fermenta en hidromiel (barril).
   miel:               { ...R('tarro de miel', 'tarros de miel', '%', '#fc4', 1), cat: 'comida', food: 10 },
   barril:             { name: 'barril', plural: 'barriles', cat: 'mueble', glyph: '0', color: '#a73', place: '}', cost: '2 po', lb: 30 },
@@ -320,6 +326,9 @@ const COSTS = {
   // Cocina y cerveza (fase 5): harina y pan como en los bienes de comercio y la comida del Manual del Jugador; el arroz cocido
   // como una comida pobre.
   harina: '2 pc', pan: '2 pc', arroz_cocido: '3 pc', paja: '1 pc', miel: '1 pp',
+  // Granja silvestre, fase 2: la alfalfa como el trigo; el guiso como una comida común del Manual del Jugador (3 pp) menos lo
+  // casero: lo que valen sus ingredientes y algo más.
+  alfalfa: '1 pc', guiso: '1 pp',
   mineral_cobre: '2 pc', mineral_hierro: '5 pc', mineral_plata: '2 pp', mineral_oro: '15 po',
   barra_cobre: '50 pc', barra_hierro: '2 pp', barra_acero: '1 po', barra_plata: '5 po', barra_oro: '50 po',
   granate: '25 po', esmeralda: '100 po', diamante: '300 po', puntas_hierro: '2 pc', puntas_acero: '1 pp',

@@ -45,6 +45,11 @@ export const CLIMB_DC = 15;
 // (acción trepar desde mirar: chocar contra una pared no trepa); las criaturas que trepan (aves) pasan por encima.
 export const WALLS = new Set(['M']);
 export const WALL_DC = 28;
+// Granja silvestre (pedido del usuario: se trepaban los muros pero no las cercas): la cerca y la tranquera cerrada se trepan
+// como el muro (a propósito, acción trepar), pero fácil: CD 10 (superficie con salientes donde agarrarse, Manual del Jugador
+// 3.5). Arriba no se anda por encima: se baja del otro lado. Las criaturas no las trepan (los corrales siguen sirviendo).
+export const FENCES = new Set(['#', '9']);
+export const FENCE_DC = 10;
 // Ciudad, fase 4: el arresto. Los grilletes del guardia son un lazo sin objeto: soltarse = d20 + lo mejor entre Des y Fue contra
 // CUFFS_DC + la presa del guardia (casi imposible). Fugarse de la celda = d20 + lo mejor entre Des y Fue contra JAIL_DC, un
 // intento por asalto al empujar la puerta o la reja.

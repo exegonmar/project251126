@@ -37,7 +37,7 @@ export const fillOf = (world, it) => world.fills.get(it.id) ?? ITEMS[it.base].ca
 export const tragosIn = (world, items, liquid) => items.reduce((t, i) => t + (ITEMS[i.base]?.holds === liquid ? fillOf(world, i) * i.qty : 0), 0);
 const tragos = (n) => `${n} trago${n === 1 ? '' : 's'}`;
 import { BUTCHER, CORPSE_FOOD, butcherYields } from '../rules/hunting.js';
-import { CROPS } from '../rules/farming.js';
+import { CROPS, OFF_BIOME_DC, careBonus, GRAINS, SCARE_R, SCARE_MS, SCARE_IMMUNE_MS, SCARE_FLEE_R, SCARE_SIZE } from '../rules/farming.js';
 import { weatherOf, periodOf, regionCenter, FIRE_DC, COLD_BIOMES, HOT_BIOMES, EXPOSE_MS, EXPOSE_DC, SURVIVAL_RANKS, COLD_FATIGUE, HEAT_THIRST } from '../rules/weather.js';
 import { NEEDS, RATE, CHECK_MS, NEED_TICK, NEED_MAX, NEED_FATIGUE, BEER_DC, BEER_STEP, BEER_WINDOW, DRUNK_MS, BREWS, needState, needy } from '../rules/needs.js';
 import { loadOf, FATIGUE, FATIGUED, fatigueState, conFactor, FATIGUE_PENALTY } from '../rules/load.js';
@@ -45,7 +45,7 @@ import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
 import { SNEAK_RANGE, STUDY_ROUNDS, HEAR_R, HEAR_EVERY, WINDED_ROUNDS, RUN_XP, SKILLS } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT, CRAFT_R } from '../rules/recipes.js';
-import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
+import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, FENCES, FENCE_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, ACTIVE_R, SPAWN_MS, DESPAWN_MS, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
   BAIT, FIND, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, SEARCH_SPOT, SURVEY_SPOT, HEAR_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
@@ -127,6 +127,7 @@ export function destroyEntity(world, eid) {
   for (const m of world.heard?.values() ?? []) m.delete(eid);
   world.climbs?.delete(eid);
   world.npcPaths?.delete(eid);
+  world.scares?.delete(eid); // granja silvestre, fase 3: a qué espantos les teme
   world.npcJobs?.delete(eid); // vida de los NPC, fase 3: trabajo asignado por game.js (npcPlans)
   world.hunters?.delete(eid); // fase 4: el cazador (su estado) y su perro
   world.dogs?.delete(eid);
@@ -911,8 +912,8 @@ function bump(world, a, b, now, events) {
 // ---------- Rasgos (fauna, fase 4; datos en rules/traits.js) ----------
 const traitsOf = (world, e) => (hasComponent(world, e, Creature) ? CREATURES[Creature.kind[e]] : null);
 const inWater = (world, e) => !hasComponent(world, e, Aboard) && WATER[tileAt(Position.x[e], Position.y[e])] !== undefined; // a bordo no se nada
-// Trepado: en un árbol o sobre un muro de piedra (ciudad, fase 4).
-export const inTree = (world, e) => TREES.has(tileAt(Position.x[e], Position.y[e])) || WALLS.has(tileAt(Position.x[e], Position.y[e]));
+// Trepado: en un árbol, sobre un muro de piedra (ciudad, fase 4) o sobre una cerca (granja silvestre).
+export const inTree = (world, e) => { const t = tileAt(Position.x[e], Position.y[e]); return TREES.has(t) || WALLS.has(t) || FENCES.has(t); };
 const sizeMod = (world, e) => SIZE_MOD[traitsOf(world, e)?.size ?? 'mediano'] ?? 0;
 const strMod = (world, e) => (hasComponent(world, e, Creature) ? dnd.mod(traitsOf(world, e).abilities.fue) : dnd.mod(dnd.eff(Actor.stats[e], 'fue')));
 const dexMod = (world, e) => (hasComponent(world, e, Creature) ? dnd.mod(traitsOf(world, e).abilities.des) : dnd.mod(dnd.eff(Actor.stats[e], 'des')));
@@ -945,6 +946,8 @@ export function canEnter(world, eid, x, y) {
   // Muro de piedra (ciudad, fase 4): las criaturas que trepan; un jugador ya subido a un muro anda por encima, y para subir
   // tiene que pedirlo (handler `climb`: world.climbs guarda la casilla a la que quiere subir).
   if (WALLS.has(t)) return c ? hasTrait(c, 'trepar') : isPlayer(world, eid) && (WALLS.has(tileAt(Position.x[eid], Position.y[eid])) || world.climbs?.get(eid) === key(x, y));
+  // Cerca o tranquera cerrada (granja silvestre): solo un jugador que pidió treparla (handler `climb`); las criaturas, no.
+  if (FENCES.has(t)) return !c && isPlayer(world, eid) && world.climbs?.get(eid) === key(x, y);
   return false;
 }
 
@@ -953,11 +956,11 @@ export function canEnter(world, eid, x, y) {
 // o 0 si no avanzó: fallar por SINK_BY o más hunde (estando en el agua) o tira del árbol (1d6).
 function moveCheck(world, eid, nx, ny, now, events) {
   const here = tileAt(Position.x[eid], Position.y[eid]), there = tileAt(nx, ny), under = hasComponent(world, eid, Underwater);
-  const swim = under || WATER[there] !== undefined, climb = !swim && (TREES.has(there) || WALLS.has(there));
+  const swim = under || WATER[there] !== undefined, climb = !swim && (TREES.has(there) || WALLS.has(there) || FENCES.has(there));
   world.climbs?.delete(eid); // el pedido de trepar vale para un intento
   if (!swim && !climb) return 1;
   if (climb && WALLS.has(here) && WALLS.has(there)) return SWIM_SLOW; // ya arriba: andar por el muro no pide tirada
-  const key = swim ? 'nadar' : 'trepar', dc = swim ? WATER[there] ?? WATER[here] ?? 10 : WALLS.has(there) ? WALL_DC : CLIMB_DC;
+  const key = swim ? 'nadar' : 'trepar', dc = swim ? WATER[there] ?? WATER[here] ?? 10 : WALLS.has(there) ? WALL_DC : FENCES.has(there) ? FENCE_DC : CLIMB_DC;
   const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), key), roll = dnd.d20(), total = roll + bonus;
   trainSkill(world, eid, key, dnd.rollXp(dc - bonus, total >= dc), events);
   if (swim) tire(world, eid, FATIGUE.swim, events); // nadar cansa mucho
@@ -1119,17 +1122,25 @@ export function treatDisease(world, a, b, now) {
   world.dirty.add(b);
   return events;
 }
-// Agricultura (supervivencia y agricultura, fase 3): cosechar un cultivo maduro `kind` en (x, y). d20 + Agricultura contra su
-// CD (como Oficio (granjero) de D&D 3.5): si sale, todo lo que da (`qty` y `seeds`); si no, la mitad (mínimo 1) y una semilla.
+// Granja silvestre, fase 1: Agricultura (+ la mejor azada que lleve) contra `dc`; entrena (rollXp) y devuelve la tirada.
+const farmBonus = (world, eid) => dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'agricultura') + (bestTool(Inventory.items[eid], 'azada')?.toolBonus ?? 0);
+export function farmCheck(world, eid, dc, events) {
+  const bonus = farmBonus(world, eid), roll = dnd.d20(), ok = roll + bonus >= dc;
+  trainSkill(world, eid, 'agricultura', dnd.rollXp(dc - bonus, ok), events);
+  return { roll, bonus, dc, ok };
+}
+// Agricultura (supervivencia y agricultura, fase 3): cosechar el cultivo maduro `crop` ({kind, care, off, irrigated}) en (x, y).
+// d20 + Agricultura + cuidados (careBonus; granja silvestre, fase 1) contra su CD (+OFF_BIOME_DC fuera de su bioma; como Oficio
+// (granjero) de D&D 3.5): si sale, todo lo que da (`qty` y `seeds`); si no, la mitad (mínimo 1) y una semilla.
 // Entrena Agricultura (rollXp) y cansa. No toca el inventario ni los cultivos (game.js): devuelve los eventos; el primero es
 // `reap` con lo que da (`qty`, `seeds`).
-export function reapCrop(world, eid, kind, x, y) {
-  const c = CROPS[kind], bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'agricultura') + (bestTool(Inventory.items[eid], 'azada')?.toolBonus ?? 0);
-  const roll = dnd.d20(), ok = roll + bonus >= c.dc;
+export function reapCrop(world, eid, crop, x, y) {
+  const c = CROPS[crop.kind], bonus = farmBonus(world, eid) + careBonus(crop), dc = c.dc + (crop.off ? OFF_BIOME_DC : 0);
+  const roll = dnd.d20(), ok = roll + bonus >= dc;
   const qty = ok ? c.qty : Math.max(1, Math.floor(c.qty / 2)), seeds = ok ? c.seeds : Math.min(1, c.seeds);
   const extra = Object.entries(c.extra ?? {}).map(([b, n]) => itemName(b, n)).join(', ') || null;
-  const events = [{ type: 'reap', a: eid, aName: label(world, eid), name: c.name, item: c.item, seed: c.seed, qty, seeds, extra, roll, bonus, dc: c.dc, ok, at: [x, y], private: true }];
-  trainSkill(world, eid, 'agricultura', dnd.rollXp(c.dc - bonus, ok), events);
+  const events = [{ type: 'reap', a: eid, aName: label(world, eid), name: c.name, item: c.item, seed: c.seed, qty, seeds, extra, roll, bonus, dc, ok, at: [x, y], private: true }];
+  trainSkill(world, eid, 'agricultura', dnd.rollXp(dc - bonus, ok), events);
   tire(world, eid, FATIGUE.reap, events);
   return events;
 }
@@ -2380,14 +2391,20 @@ const BEHAVIOR = [
   },
   { // Comer: comida de su dieta en el suelo (cadáveres y carne si come carne; forraje si pasta: también la que le dejan las
     // personas para domesticarla, desde LURE_HUNGER) o pasto bajo sus pies (si pasta, desde PECKISH).
+    // Granja silvestre, fase 3: las aves granívoras (`seeds`) solo van por semillas y granos (GRAINS), desde el doble de lejos;
+    // y un animal salvaje que va a comer cerca de un espantapájaros o del fuego se enfrenta a él (`scared`): si pierde, huye.
     name: 'comer',
     decide(k) {
       const { world, c, info } = k;
       if (k.hunger < LURE_HUNGER) return null;
-      const piles = query(world, [Pile, Position]).filter((p) => dist(c, p) <= info.perception
-        && Pile.items[p].some((i) => edible(info.diet, i.base)) && lineOfSight(c, p));
+      const reach = info.seeds ? info.perception * 2 : info.perception;
+      const wants = (base) => edible(info.diet, base) && (!info.seeds || GRAINS.has(base) || ITEMS[base].cat === 'cadaver');
+      const piles = query(world, [Pile, Position]).filter((p) => dist(c, p) <= reach
+        && Pile.items[p].some((i) => wants(i.base)) && lineOfSight(c, p));
       const p = nearest(world, c, piles);
-      if (p >= 0) return dist(c, p) === 0
+      const fear = p >= 0 ? scared(k, Position.x[p], Position.y[p]) : null;
+      if (fear?.flee) return fear.flee;
+      if (p >= 0 && !fear) return dist(c, p) === 0
         ? { state: 'comer', target: p, mood: '', act: 'eat' }
         : { state: 'comer', x: Position.x[p], y: Position.y[p], mood: '', act: 'go' };
       const f = feederNear(world, c, info.diet); // comedero (mascotas, fase 2): se come desde la casilla de al lado
@@ -2397,8 +2414,10 @@ const BEHAVIOR = [
       // Animales y cultivos (supervivencia y agricultura, fase 6): los herbívoros y omnívoros salvajes y el ganado suelto (sin
       // dueño) van por lo sembrado (world.crops, de game.js) y se lo comen: hay que cercar el campo. Las mascotas, no.
       if ((info.diet === 'herbivoro' || info.diet === 'omnivoro') && !Creature.owner[c]) {
-        const cr = cropNear(world, c, info.perception);
-        if (cr) return cr.d === 0 ? { state: 'comer', x: cr.x, y: cr.y, mood: '', act: 'eatCrop' } : { state: 'comer', x: cr.x, y: cr.y, mood: '', act: 'go' };
+        const cr = cropNear(world, c, reach, info.seeds);
+        const fearCrop = cr ? scared(k, cr.x, cr.y) : null;
+        if (fearCrop?.flee) return fearCrop.flee;
+        if (cr && !fearCrop) return cr.d === 0 ? { state: 'comer', x: cr.x, y: cr.y, mood: '', act: 'eatCrop' } : { state: 'comer', x: cr.x, y: cr.y, mood: '', act: 'go' };
       }
       if (k.hunger < PECKISH) return null;
       if ((info.diet === 'herbivoro' || info.diet === 'omnivoro') && GRAZE.has(tileAt(Position.x[c], Position.y[c]))) {
@@ -2597,14 +2616,46 @@ function feederNear(world, c, diet) {
 }
 
 // Animales y cultivos (fase 6): el cultivo más cercano a ≤ r de la criatura c (world.crops: "x,y" → cultivo), o null.
-function cropNear(world, c, r) {
+function cropNear(world, c, r, grainOnly) {
   let best = null;
   for (const [k, cr] of world.crops ?? []) {
-    if (cr.eaten) continue;
+    if (cr.eaten || (grainOnly && !CROPS[cr.kind].grain)) continue;
     const [x, y] = k.split(',').map(Number), d = Math.max(Math.abs(x - Position.x[c]), Math.abs(y - Position.y[c]));
     if (d <= r && (!best || d < best.d)) best = { x, y, d };
   }
   return best;
+}
+
+// Granja silvestre, fase 3 (issue #27): ¿un espanto (tile con `scare`: espantapájaros, fogata, hogar) a ≤ SCARE_R de la comida
+// de (x, y) le quita las ganas a la criatura salvaje k.c? Tirada enfrentada: el espanto d20 + scare contra el animal d20 +
+// Voluntad + SCARE_SIZE (empate: gana el animal). Se recuerda por espanto (world.scares: eid → "x,y" → {until, brave}): si
+// ganó el animal, no le teme a ese espanto por SCARE_IMMUNE_MS; si perdió, no vuelve a intentarlo por SCARE_MS. Devuelve null
+// (nada lo asusta) o {flee}: la decisión de huir del espanto (null si ya está lejos: solo deja esa comida). fireOnly: solo el
+// fuego (aiSystem: espanta a todo animal que se acerque, no solo al que viene a comer).
+function scared(k, x, y, fireOnly = false) {
+  const { world, c, info, now, events } = k;
+  if (Creature.owner[c]) return null;
+  const scares = (world.scares ??= new Map());
+  let mem = scares.get(c);
+  for (let dy = -SCARE_R; dy <= SCARE_R; dy++) {
+    for (let dx = -SCARE_R; dx <= SCARE_R; dx++) {
+      const sx = x + dx, sy = y + dy, t = TILES[tileAt(sx, sy)];
+      if (!t?.scare || (fireOnly && !t.fire)) continue;
+      const key = `${sx},${sy}`, m = mem?.get(key);
+      let afraid = m && now < m.until ? !m.brave : null;
+      if (afraid === null) {
+        const fright = dnd.d20() + t.scare, roll = dnd.d20(), bonus = (info.saves?.vol ?? 0) + (SCARE_SIZE[info.size] ?? 0);
+        afraid = roll + bonus < fright;
+        if (!mem) scares.set(c, (mem = new Map()));
+        mem.set(key, { until: now + (afraid ? SCARE_MS : SCARE_IMMUNE_MS), brave: !afraid });
+        events.push({ type: 'scare', a: c, aName: label(world, c), what: t.name, art: t.art === 'un' ? 'el' : 'la', roll, bonus, dc: fright, ok: afraid, at: [sx, sy] });
+      }
+      if (!afraid) continue;
+      const far = Math.max(Math.abs(Position.x[c] - sx), Math.abs(Position.y[c] - sy)) > SCARE_FLEE_R;
+      return { flee: far ? null : { state: 'espantado', x: sx, y: sy, mood: 'huye', act: 'fleeFrom' } };
+    }
+  }
+  return null;
 }
 
 // Come una ración de su dieta del comedero de (x, y) (MEAT_FOOD de hambre). Lo quita de world.chests y devuelve lo que game.js
@@ -2698,6 +2749,9 @@ function act(world, c, d, now, events, seen = []) {
     case 'go':
       if (!moving && !npcStep(world, c, d.x, d.y, d.near ?? 0)) step(world, c, Math.sign(d.x - Position.x[c]), Math.sign(d.y - Position.y[c]));
       break;
+    case 'fleeFrom': // granja silvestre, fase 3: se aleja del espanto de (x, y)
+      if (!moving) step(world, c, Math.sign(Position.x[c] - d.x), Math.sign(Position.y[c] - d.y));
+      break;
     case 'eat': {
       const r = eatFromPile(world, t, CREATURES[Creature.kind[c]].diet);
       if (r) {
@@ -2788,6 +2842,16 @@ export function aiSystem(world, now) {
     const k = { world, c, info, now, seen, events, owner, away, hunger: Creature.hunger[c], allies: seen.filter((o) => kindOf(world, o) === info.key) };
     let d = null;
     for (const rule of BEHAVIOR) if ((d = rule.decide(k))) break;
+    // Granja silvestre, fase 3 (pedido del usuario): el fuego espanta a todo animal salvaje que va hacia algo junto a él
+    // (cazar, atacar, ir, comer), no solo al que viene a comer; si ya está lejos del fuego, se queda mirando desde afuera.
+    // Defenderse y huir no se tocan (acorralado, pelea igual).
+    if (info.type === 'animal' && !Creature.owner[c] && !['defender', 'huir', 'espantado'].includes(d.state)
+      && ['attack', 'go', 'eat', 'eatCrop', 'eatFeeder'].includes(d.act)) {
+      const to = d.target >= 0 && entityExists(world, d.target) && hasComponent(world, d.target, Position) ? d.target : -1;
+      const tx = to >= 0 ? Position.x[to] : d.x, ty = to >= 0 ? Position.y[to] : d.y;
+      const fear = tx === undefined ? null : scared(k, tx, ty, true);
+      if (fear) d = fear.flee ?? { state: 'espantado', mood: '', act: 'stay' };
+    }
     if (d.state === 'huir' && Creature.state[c] !== 'huir') events.push({ type: 'flee', a: c, aName: label(world, c) });
     Creature.state[c] = d.state;
     Creature.target[c] = d.target ?? -1;

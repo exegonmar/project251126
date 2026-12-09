@@ -703,11 +703,11 @@ export const COMMANDS = {
   },
   // Supervivencia y agricultura, fase 3: hacer crecer lo sembrado sin esperar días.
   crecer: {
-    role: 'admin', target: true, args: '[días] [@jugador]', help: 'los cultivos a 10 casillas o menos crecen esos días de juego (por defecto 1; 0 = solo regarlos) y quedan regados un día',
-    run: (ctx, [d]) => {
-      const days = int(d, 1, 0, 30);
-      if (days === null) return ctx.reply('warn', 'Uso: /crecer [días 0-30] [@jugador].');
-      const n = ctx.growCrops(Position.x[ctx.target], Position.y[ctx.target], 10, days);
+    role: 'admin', target: true, args: '[días] [cuidado] [@jugador]', help: 'los cultivos a 10 casillas o menos crecen esos días de juego (por defecto 1; 0 = solo regarlos) y quedan regados un día; cuidado 0-3 fija sus cuidados (bonificador a la cosecha)',
+    run: (ctx, [d, k]) => {
+      const days = int(d, 1, 0, 30), care = k === undefined ? undefined : int(k, 0, 0, 3);
+      if (days === null || care === null) return ctx.reply('warn', 'Uso: /crecer [días 0-30] [cuidado 0-3] [@jugador].');
+      const n = ctx.growCrops(Position.x[ctx.target], Position.y[ctx.target], 10, days, care);
       ctx.reply('sys', n ? `${n} cultivo${n === 1 ? '' : 's'} crece${n === 1 ? '' : 'n'} ${days} día${days === 1 ? '' : 's'} de juego y queda${n === 1 ? '' : 'n'} regado${n === 1 ? '' : 's'}.` : 'No hay nada sembrado a 10 casillas.');
     },
   },
@@ -718,7 +718,7 @@ export const COMMANDS = {
   },
   hambre: {
     role: 'admin', target: true, args: '<0-100> [@jugador] | <criatura|todas> <0-100>',
-    help: 'fija el hambre de un jugador (50 con hambre; desde 80 famélico: la primera tirada de Con ya, después cada 10 min) o de las criaturas (desde 50 los depredadores cazan)',
+    help: 'fija el hambre de un jugador (50 con hambre; desde 80 famélico: la primera tirada de Con ya, después cada 5 min) o de las criaturas (desde 50 los depredadores cazan)',
     run: (ctx, [kind, v]) => {
       if (v === undefined) return needCmd(ctx, 'hunger', kind); // supervivencia, fase 1: la de un jugador
       const value = int(v, undefined, 0, 100);

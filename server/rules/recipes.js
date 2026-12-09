@@ -24,6 +24,12 @@ export const RECIPES = {
   // Supervivencia y agricultura, fases 5 y 7 (Cocina): moler en el molino de piedra (estación `>`), hornear pan con harina y agua,
   // cocer arroz. La cerveza y el hidromiel no son recetas: se preparan en el barril (handler brew de game.js, Cervecería).
   moler: { name: 'Moler trigo', skill: 'cocina', dc: 5, needs: { trigo: 1 }, item: 'harina', qty: 2, station: ['>'], ms: 6000, verb: 'moler' },
+  // Granja silvestre, fase 2: todo grano da harina (el pan la acepta igual); la cebada como el trigo, el arroz y la alfalfa menos.
+  moler_cebada: { name: 'Moler cebada', skill: 'cocina', dc: 5, needs: { cebada: 1 }, item: 'harina', qty: 2, station: ['>'], ms: 6000, verb: 'moler' },
+  moler_arroz: { name: 'Moler arroz', skill: 'cocina', dc: 5, needs: { arroz: 1 }, item: 'harina', qty: 1, station: ['>'], ms: 6000, verb: 'moler' },
+  moler_alfalfa: { name: 'Moler alfalfa', skill: 'cocina', dc: 8, needs: { alfalfa: 2 }, item: 'harina', qty: 1, station: ['>'], ms: 6000, verb: 'moler' },
+  // Granja silvestre, fase 2: guiso (carne, nabo y hierbas con agua, al fuego).
+  guiso: { name: 'Guiso', skill: 'cocina', dc: 12, needs: { carne: 1, nabo: 1, hierbas: 1 }, liquid: { agua: 2 }, lose: { nabo: 1 }, item: 'guiso', qty: 2, fire: true, ms: 10000, verb: 'cocinar' },
   pan: { name: 'Pan', skill: 'cocina', dc: 10, needs: { harina: 2 }, liquid: { agua: 1 }, lose: { harina: 1 }, item: 'pan', qty: 2, fire: true, ms: 8000, verb: 'hornear' },
   cocer_arroz: { name: 'Cocer arroz', skill: 'cocina', dc: 8, needs: { arroz: 1 }, liquid: { agua: 1 }, lose: { arroz: 1 }, item: 'arroz_cocido', qty: 2, fire: true, ms: 6000, verb: 'cocer' },
   // Supervivencia y agricultura, fase 3: arar un surco (tile `;`, rules/farming.js) donde se siembra. Es de quien lo ara (`field`: le llegan los avisos), pero cualquiera siembra y cosecha.
@@ -114,6 +120,9 @@ export const RECIPES = {
   cerca:      { name: 'Cerca', skill: 'carpintero', dc: 6, needs: { tabla: 2 }, tool: 'martillo', place: '#', ms: 6000, verb: 'construir' },
   cerca_rustica: { name: 'Cerca rústica', skill: 'supervivencia', dc: 8, needs: { tronco: 2 }, place: '#', ms: 10000, verb: 'construir' },
   tranquera:  { name: 'Tranquera', skill: 'carpintero', dc: 10, needs: { tabla: 3, correa: 2 }, lose: { correa: 1 }, tool: 'martillo', place: '9', ms: 10000, verb: 'construir' },
+  // Granja silvestre, fase 3 (issue #27): espantapájaros (Agricultura, como una silla: troncos y paja, o forraje).
+  espantapajaros: { name: 'Espantapájaros', skill: 'agricultura', dc: 5, needs: { tronco: 2, paja: 3 }, place: '\u00ea', ms: 8000, verb: 'construir' },
+  espantapajaros_forraje: { name: 'Espantapájaros (de forraje)', skill: 'agricultura', dc: 5, needs: { tronco: 2, forraje: 3 }, place: '\u00ea', ms: 8000, verb: 'construir' },
   comedero:   { name: 'Comedero', skill: 'carpintero', dc: 8, needs: { tabla: 3 }, tool: 'martillo', place: '$', ms: 8000, verb: 'construir' },
   colocar_puerta: { name: 'Colocar una puerta', skill: 'mampostero', dc: 8, needs: { puerta: 1 }, tool: 'martillo', place: 'D', ms: 6000, verb: 'colocar' },
   // Industria, fase 3: herrería. Estaciones (bloques del mampostero) y fundir barras; forjar y joyería, más abajo (FORGE, JEWELS).
@@ -254,7 +263,7 @@ const BUILD_TABS = { '}': 'Fuego y estaciones', '>': 'Fuego y estaciones', F: 'F
   Q: 'Fuego y estaciones', Y: 'Fuego y estaciones', Z: 'Fuego y estaciones', h: 'Muebles', E: 'Muebles', R: 'Muebles', X: 'Muebles',
   V: 'Muros y suelos', P: 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', '!': 'Muros y suelos',
   D: 'Puertas', '(': 'Puertas', '[': 'Puertas', N: 'Trampas', H: 'Trampas',
-  '#': 'Corrales', 9: 'Corrales', $: 'Corrales', ';': 'Campo' };
+  '#': 'Corrales', 9: 'Corrales', $: 'Corrales', ';': 'Campo', '\u00ea': 'Campo' };
 // `tab` en la receta la pisa (fundir: todas juntas en su pestaña).
 export const recipeTab = (r) => r.tab ?? (r.place ? BUILD_TABS[r.place] ?? 'Otros' : CRAFT_TABS[ITEMS[r.item]?.cat] ?? 'Otros');
 // Orden de las pestañas en el cliente.

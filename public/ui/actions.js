@@ -270,6 +270,8 @@ export const TILE_ACTIONS = [
   { name: (c) => `comerciar con el ${c.who.name} (ver lo que vende)`, when: (c) => c.who?.vendor, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'trade' }) },
   // Ciudad, fase 4: trepar un muro de piedra (Trepar, muy difícil; arriba se anda por encima) y robar a un vendedor (de su cofre).
   { name: () => 'trepar el muro (Trepar, muy difícil; si fallas por mucho, caes)', when: (c) => c.id === 'M' && !c.who, reach: [1, 1], run: (c, go) => go({ t: 'climb' }) },
+  // Granja silvestre: trepar una cerca o una tranquera cerrada (Trepar CD 10; arriba no se anda: se baja del otro lado).
+  { name: (c) => `trepar la ${c.id === '9' ? 'tranquera' : 'cerca'} (Trepar, fácil; después bajas del otro lado)`, when: (c) => (c.id === '#' || c.id === '9') && !c.who, reach: [1, 1], run: (c, go) => go({ t: 'climb' }) },
   { name: (c) => `robarle al ${c.who.name} (de su cofre; es delito)`, when: (c) => c.who?.vendor, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'steal' }) },
   // Ciudad, fase 6: trueque con otro jugador (ventana compartida, ui/barter.js).
   { name: (c) => `comerciar con ${c.who.name} (trueque)`, when: (c) => c.who?.kind === 'player' && !c.who.ghost, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'barter' }) },

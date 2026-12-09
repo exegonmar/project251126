@@ -100,7 +100,8 @@ db.exec(`
     PRIMARY KEY (x, y)
   ) WITHOUT ROWID;
   -- Supervivencia y agricultura, fase 3: lo sembrado sobre un surco. grown = ms regados que lleva creciendo, contados hasta t
-  -- (ms); wet = regado hasta (ms). El riego por agua dulce cercana no se guarda (se calcula al cargar).
+  -- (ms); wet = regado hasta (ms); care = cuidados (granja silvestre, fase 1). El riego por agua dulce cercana y si está
+  -- fuera de su bioma no se guardan (se calculan al cargar).
   CREATE TABLE IF NOT EXISTS crops (
     x     INTEGER NOT NULL,
     y     INTEGER NOT NULL,
@@ -108,6 +109,7 @@ db.exec(`
     grown REAL NOT NULL,
     t     INTEGER NOT NULL,
     wet   INTEGER NOT NULL,
+    care  INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (x, y)
   ) WITHOUT ROWID;
   -- Barriles (supervivencia y agricultura, fase 7): el líquido de un barril (tile de barril) y cuántos tragos tiene (n); brew
@@ -281,6 +283,10 @@ if (!db.prepare('PRAGMA table_info(vehicles)').all().some((c) => c.name === 'x2'
 if (!db.prepare('PRAGMA table_info(vehicles)').all().some((c) => c.name === 'trail')) {
   db.exec('ALTER TABLE vehicles ADD COLUMN trail TEXT');
 }
+// Migración (granja silvestre, fase 1): cuidados del cultivo (siembra y riegos bien hechos).
+if (!db.prepare('PRAGMA table_info(crops)').all().some((c) => c.name === 'care')) {
+  db.exec('ALTER TABLE crops ADD COLUMN care INTEGER NOT NULL DEFAULT 0');
+}
 
 const q = {
   insertUser: db.prepare('INSERT INTO users (username, pass_hash, salt) VALUES (?, ?, ?)'),
@@ -344,9 +350,9 @@ const q = {
   setRegrow: db.prepare('INSERT OR REPLACE INTO regrow (x, y, tile, spent, at) VALUES (?, ?, ?, ?, ?)'),
   deleteRegrow: db.prepare('DELETE FROM regrow WHERE x = ? AND y = ?'),
   regrow: db.prepare('SELECT x, y, tile, spent, at FROM regrow'),
-  setCrop: db.prepare('INSERT OR REPLACE INTO crops (x, y, kind, grown, t, wet) VALUES (?, ?, ?, ?, ?, ?)'),
+  setCrop: db.prepare('INSERT OR REPLACE INTO crops (x, y, kind, grown, t, wet, care) VALUES (?, ?, ?, ?, ?, ?, ?)'),
   deleteCrop: db.prepare('DELETE FROM crops WHERE x = ? AND y = ?'),
-  crops: db.prepare('SELECT x, y, kind, grown, t, wet FROM crops'),
+  crops: db.prepare('SELECT x, y, kind, grown, t, wet, care FROM crops'),
   createPet: db.prepare('INSERT INTO pets (owner, kind, tame, hp, hp_max, hunger, ord, x, y, loose, tricks, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
   savePet: db.prepare('UPDATE pets SET tame = ?, hp = ?, hp_max = ?, hunger = ?, ord = ?, x = ?, y = ?, loose = ?, tricks = ?, extra = ? WHERE id = ?'),
   deletePet: db.prepare('DELETE FROM pets WHERE id = ?'),
@@ -513,7 +519,7 @@ export const deleteRegrow = (x, y) => q.deleteRegrow.run(x, y);
 export const loadRegrow = () => q.regrow.all();
 
 // ---------- Cultivos (supervivencia y agricultura, fase 3; rules/farming.js) ----------
-export const setCrop = (x, y, c) => q.setCrop.run(x, y, c.kind, c.grown, c.t, c.wet);
+export const setCrop = (x, y, c) => q.setCrop.run(x, y, c.kind, c.grown, c.t, c.wet, c.care ?? 0);
 export const deleteCrop = (x, y) => q.deleteCrop.run(x, y);
 export const loadCrops = () => q.crops.all();
 // Barriles (supervivencia y agricultura, fase 7).

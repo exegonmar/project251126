@@ -38,6 +38,11 @@ const LOOSE = (item, into, days) => ({ skill: 'supervivencia', verb: 'recoger', 
 // con escape (\u00XX = byte del chunk, que viaja en latin1) y las tablas por código de tile miden 256.
 // El arbusto se corta con cuchillo (todos llevan daga): da fibra o ramas, dos veces antes de agotarse.
 const BUSH = { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 6, ms: 4000, item: [['fibra', 3], ['tronco', 1]], qty: 2, left: 2, into: 'suelo', regrow: 3 * DAY_MS };
+// Granja silvestre, fase 2: plantas silvestres de cada cultivo, en su bioma natural (world/chunk.js, LOOSE): se cortan con
+// cuchillo (Supervivencia) y dan sobre todo sus semillas (a veces el grano), dos veces antes de agotarse; rebrotan en 3 días.
+// Las flores dan hierbas medicinales (una vez; rebrotan en 3 días).
+const WILD = (seed, grain, dc) => ({ skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc, ms: 4000, item: [[seed, 3], [grain, 1]], qty: 2, left: 2, into: 'suelo', regrow: 3 * DAY_MS });
+const FLOWERS = { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 10, ms: 4000, item: 'hierbas', qty: 1, into: 'suelo', regrow: 3 * DAY_MS };
 // Trampas tendidas (pesca, fase 3): se revisan con c (sin herramienta); lo atrapado y la trampa vuelven al jugador y el
 // agua de debajo (tabla `traps`) reaparece. trap: es una trampa de TRAPS (rules/fishing.js).
 const CHECK = { skill: 'pescador', verb: 'revisar', dc: 8, ms: 3000, trap: true };
@@ -76,7 +81,7 @@ export const TILES = {
   g: { name: 'hierba',         glyph: '"', color: '#2a2', walkable: true, work: MOW },
   t: { name: 'roble',          glyph: 'T', color: '#161', walkable: false, opaque: true, work: { ...TREE, dc: 14, ms: 15000, item: 'tronco_roble', into: 'g' } },
   p: { name: 'pasto',          glyph: ',', color: '#7d4', walkable: true, work: MOW },
-  f: { name: 'flores',         glyph: '*', color: '#d4d', walkable: true },
+  f: { name: 'flores',         glyph: '*', color: '#d4d', walkable: true, work: FLOWERS },
   y: { name: 'pasto seco',     glyph: ',', color: '#cc6', walkable: true },
   q: { name: 'acacia',         glyph: 'T', color: '#9a3', walkable: false, tall: true, work: { ...TREE, dc: 13, item: 'tronco_acacia', qty: 2, into: 'y' } },
   b: { name: 'barro',          glyph: '.', color: '#864', walkable: true },
@@ -113,6 +118,15 @@ export const TILES = {
   '\u00f4': { name: 'ramas caídas',       glyph: '⌠', color: '#a73', walkable: true, work: LOOSE('tronco', 'suelo', 2) }, // 244
   '\u00f0': { name: 'madera a la deriva', glyph: '≡', color: '#b96', walkable: true, work: { ...LOOSE('tronco', 'suelo', 3), ms: 3000, qty: 2 } }, // 240
   '\u00c5': { name: 'huesos',             glyph: '┼', color: '#eed', walkable: true, art: 'unos', work: LOOSE('hueso', 'suelo', 4) }, // 197
+  // Granja silvestre, fase 3 (issue #27): el espantapájaros (Ω, la estatua de DF) asusta a los animales que vienen a comer
+  // (`scare`, rules/farming.js). Se construye con Agricultura y se desmonta con martillo (devuelve un tronco).
+  '\u00ea': { name: 'espantapájaros',     glyph: 'Ω', color: '#cb7', walkable: false, art: 'un', scare: 5, work: BUILT('agricultura', 'tronco', 1, 'madera') }, // 234
+  // Granja silvestre, fase 2: cultivos silvestres (DF no tiene glifo de cultivo silvestre: los más parecidos de CP437 a espiga, tallo y raíz).
+  '\u00e8': { name: 'trigo silvestre',    glyph: 'Φ', color: '#ec5', walkable: true, art: 'un', work: WILD('semillas_de_trigo', 'trigo', 10) },     // 232
+  '\u00e3': { name: 'cebada silvestre',   glyph: 'π', color: '#cb7', walkable: true, work: WILD('semillas_de_cebada', 'cebada', 10) },             // 227
+  '\u00f5': { name: 'arroz silvestre',    glyph: '⌡', color: '#efe', walkable: true, art: 'un', work: WILD('semillas_de_arroz', 'arroz', 12) },     // 245
+  '\u00fb': { name: 'alfalfa silvestre',  glyph: '√', color: '#8c5', walkable: true, work: WILD('semillas_de_alfalfa', 'alfalfa', 8) },            // 251
+  '\u00e5': { name: 'nabo silvestre',     glyph: 'σ', color: '#dbd', walkable: true, art: 'un', work: WILD('semillas_de_nabo', 'nabo', 8) },        // 229
   z: { name: 'charco turbio',  glyph: '~', color: '#574', walkable: false, fish: true },
   // Construidos (la arena, server/world/arena.js) o excavados (S: montaña picada)
   S: { name: 'suelo de piedra', glyph: '.', color: '#999', walkable: true },
@@ -122,7 +136,7 @@ export const TILES = {
   '/': { name: 'farol',           glyph: '†', color: '#fd6', walkable: false, tall: true, art: 'un', light: 6, anim: ['#fd6', '#fb4'] },
   C: { name: 'columna',         glyph: '#', color: '#fd8', walkable: false, opaque: true, hp: 200, work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
   // Supervivencia (rules/recipes.js): la fogata encendida se apaga a ceniza (tabla `fires` de la DB).
-  F: { name: 'fogata',          glyph: '&', color: '#f80', walkable: false, light: 5, rest: true, fire: true, anim: ['#f40', '#f80', '#fc0', '#f80'] },
+  F: { name: 'fogata',          glyph: '&', color: '#f80', walkable: false, light: 5, rest: true, fire: true, scare: 8, anim: ['#f40', '#f80', '#fc0', '#f80'] },
   e: { name: 'ceniza',          glyph: ',', color: '#666', walkable: true },
   // Pesca, fase 3: trampas tendidas en el agua (tabla `traps`); solo con setTrap/takeTrap de game.js.
   N: { name: 'nasa',            glyph: '0', color: '#c96', walkable: false, trap: true, work: CHECK },
@@ -174,7 +188,7 @@ export const TILES = {
   // se demuelen). El hogar de la taberna es una fogata que no se apaga (no va en la tabla `fires`). El foso se nada
   // (WATER de rules/traits.js) y no tiene peces; el puente lo cruza en el portón. En la ciudad tampoco se tala ni se siega
   // (workOf en systems.js): los robles, la hierba y las flores de la plaza son de adorno.
-  '&': { name: 'hogar',              glyph: '&', color: '#f80', walkable: false, light: 5, rest: true, fire: true, art: 'un', anim: ['#f40', '#f80', '#fc0', '#f80'] },
+  '&': { name: 'hogar',              glyph: '&', color: '#f80', walkable: false, light: 5, rest: true, fire: true, scare: 8, art: 'un', anim: ['#f40', '#f80', '#fc0', '#f80'] },
   ':': { name: 'empedrado',          glyph: '.', color: '#bba', walkable: true, art: 'un' },
   '~': { name: 'foso',               glyph: '~', color: '#358', walkable: false, art: 'un', drink: true },
   '=': { name: 'puente',             glyph: '=', color: '#a73', walkable: true, art: 'un' },

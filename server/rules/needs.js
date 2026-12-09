@@ -12,7 +12,8 @@ export const STARVING = 80;
 export const NEED_MAX = 100;
 // Ritmo (decisión del usuario: 2 comidas y 4 tragos por día de juego): de 0 a HUNGRY en ½ día (hambre) y en ¼ (sed).
 export const RATE = { hunger: HUNGRY / (DAY_MS / 2), thirst: HUNGRY / (DAY_MS / 4) }; // por ms
-export const CHECK_MS = { hunger: DAY_MS / 12, thirst: DAY_MS / 24 }; // tirada de Con cada 10 min (hambre) y 5 min (sed)
+// Granja silvestre, fase 1 (decisión del usuario): famélico tira Con al mismo ritmo que deshidratado (llegar tarda el doble).
+export const CHECK_MS = { hunger: DAY_MS / 24, thirst: DAY_MS / 24 }; // tirada de Con cada 5 min reales
 export const NEED_TICK = 5000;   // cada cuánto suben (needsSystem)
 export const SATED = 5;          // por debajo, comer o beber no hace falta ("no tienes hambre")
 export const NEEDS = ['hunger', 'thirst'];

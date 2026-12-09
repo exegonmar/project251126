@@ -38,16 +38,18 @@ function vein(t, x, y, seed) {
 // Recursos por bioma: arbustos (fibra), huesos, piedras y ramas en todo suelo (ids CP437 ≥ 128 de tiles.js: dejan el suelo
 // del bioma, `into: 'suelo'`). Para que en cualquier bioma haya fibra, piedra o madera (salvo el glaciar, sin fibra ni madera).
 const BUSH = '\u00e7', STONES = '\u00f9', TWIGS = '\u00f4', DRIFT = '\u00f0', BONES = '\u00c5'; // 231 τ, 249 ∙, 244 ⌠, 240 ≡, 197 ┼
+// Granja silvestre, fase 2: cultivos silvestres en su bioma natural (CROPS.biomes de rules/farming.js): de ahí salen las semillas.
+const WHEAT = '\u00e8', BARLEY = '\u00e3', RICE = '\u00f5', ALFALFA = '\u00fb', TURNIP = '\u00e5'; // 232 Φ, 227 π, 245 ⌡, 251 √, 229 σ
 const LOOSE = {
-  g: [['1', 0.006], ['7', 0.002], ['*', 0.0005], [BUSH, 0.01], [STONES, 0.002]], // hierba (bosque): ramas, plumas, panales, arbustos, piedras
-  j: [['2', 0.006], [BUSH, 0.006], [STONES, 0.003]],        // musgo (taiga): ramas, arbustos, piedras
-  y: [['3', 0.004], [BUSH, 0.008], [STONES, 0.003], [BONES, 0.001]], // pasto seco (sabana): ramas, arbustos, piedras, huesos
-  p: [['8', 0.002], ['*', 0.0008], [BUSH, 0.008], [STONES, 0.002], [TWIGS, 0.002]], // pasto (pradera): plumas, panales, arbustos…
+  g: [['1', 0.006], ['7', 0.002], ['*', 0.0005], [BUSH, 0.01], [STONES, 0.002], [WHEAT, 0.002], [TURNIP, 0.002]], // hierba (bosque): ramas, plumas, panales, arbustos, piedras, trigo y nabo
+  j: [['2', 0.006], [BUSH, 0.006], [STONES, 0.003], [BARLEY, 0.002], [TURNIP, 0.002]], // musgo (taiga): ramas, arbustos, piedras, cebada y nabo
+  y: [['3', 0.004], [BUSH, 0.008], [STONES, 0.003], [BONES, 0.001], [WHEAT, 0.0015], [ALFALFA, 0.002]], // pasto seco (sabana): …, trigo y alfalfa
+  p: [['8', 0.002], ['*', 0.0008], [BUSH, 0.008], [STONES, 0.002], [TWIGS, 0.002], [WHEAT, 0.0015], [BARLEY, 0.002], [ALFALFA, 0.002]], // pasto (pradera): …, trigo, cebada y alfalfa
   x: [['4', 0.01]],                // paso de montaña: piedras
   s: [['5', 0.003], [TWIGS, 0.002], [BONES, 0.002]], // arena: piedras, ramas secas, huesos (la fibra sale del cactus)
-  n: [['6', 0.003], [BUSH, 0.004], [TWIGS, 0.001], [BONES, 0.001]], // nieve (tundra): piedras, arbustos enanos, ramas, huesos
+  n: [['6', 0.003], [BUSH, 0.004], [TWIGS, 0.001], [BONES, 0.001], [TURNIP, 0.0015]], // nieve (tundra): piedras, arbustos enanos, ramas, huesos, nabo
   i: [[STONES, 0.003], [BONES, 0.001]], // hielo (glaciar): piedras, huesos
-  b: [[TWIGS, 0.006], [STONES, 0.001]], // barro (pantano): ramas, piedras (la fibra sale de los juncos)
+  b: [[TWIGS, 0.006], [STONES, 0.001], [RICE, 0.004]], // barro (pantano): ramas, piedras, arroz (la fibra sale de los juncos)
 };
 function loose(t, x, y, seed) {
   let r = hash2(x, y, seed + 9900);

@@ -34,7 +34,7 @@ const BUYS = { herrero: ['herrero'], carpintero: ['carpintero', 'flechero'], cur
 
 // vendedor → artículos que la ciudad repone en su cofre.
 export const SHOPS = {
-  tabernero: ['carne_asada', 'pescado_asado', 'huevo_asado', 'pan', 'arroz_cocido', 'odre_de_cerveza', 'odre_de_hidromiel'], // supervivencia, fases 5 y 7: pan, arroz, cerveza e hidromiel (los compra)
+  tabernero: ['carne_asada', 'pescado_asado', 'huevo_asado', 'pan', 'arroz_cocido', 'guiso', 'odre_de_cerveza', 'odre_de_hidromiel'], // supervivencia, fases 5 y 7: pan, arroz, cerveza e hidromiel (los compra)
   herrero:   ['martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'azada'],
   carpintero: ['serrucho', 'cana_de_pescar', 'lanza', 'arco_rustico', 'flechas_madera', 'balde', 'remo'], // fase 7: el balde; embarcaciones: el remo
   curtidor:  ['acolchada', 'cuero', 'odre', 'saco_de_dormir', 'lazo_de_fibra'],
@@ -79,7 +79,7 @@ export const MAKES = {
   herrero: ['barra_hierro', 'carbon', 'martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'serrucho', 'lanza', 'cuchillo_de_cazador', 'jabalina'],
   carpintero: ['tablas', 'tablas_roble', 'mango', 'cana', 'arco_rustico', 'flechas_madera', 'nasa', 'balde', 'remo'],
   curtidor: ['cuero_curtido', 'correas', 'armadura_cuero', 'odre', 'saco_de_dormir', 'lazo_de_fibra', 'acolchada'],
-  tabernero: ['asar', 'asar_pescado', 'asar_huevo', 'pan', 'cocer_arroz'], // supervivencia, fase 5: con la harina y el arroz que le venden
+  tabernero: ['asar', 'asar_pescado', 'asar_huevo', 'pan', 'cocer_arroz', 'guiso'], // supervivencia, fase 5: con la harina y el arroz que le venden; granja silvestre, fase 2: el guiso
   buhonero: ['antorcha', 'pedernal'], // día y noche, fase 4: las hace él (Supervivencia, sin estación) con troncos y piedras
 };
 export const START_UNITS = 7; // material inicial: para fabricar 7 de cada artículo a la venta (≈ una venta por día, una semana)
