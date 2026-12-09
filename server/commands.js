@@ -124,6 +124,20 @@ export const COMMANDS = {
       ctx.reply('sys', `${nameOf(ctx.target)}: (${x}, ${y}) · bioma ${b === null ? '—' : BIOME_NAMES[b] ?? '?'} · chunk ${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)} · mundo ${gameMap.width}×${gameMap.height}`);
     },
   },
+  // Rendimiento (issue #19): medir antes de optimizar.
+  perf: {
+    role: 'admin', args: '', help: 'rendimiento del servidor: duración del tick, SQLite, lag del event loop, KB/s enviados y ping de cada jugador (lo que no es del tick cuenta desde el último /perf)',
+    run: (ctx) => { for (const line of ctx.perf()) ctx.reply('sys', line); },
+  },
+  lag: {
+    role: 'admin', target: true, args: '[ms]', help: 'demora artificial en todo lo que te llega (simula un ping alto, 0-2000 ms; sin número o 0, la quita)',
+    run: (ctx, [v]) => {
+      const ms = int(v, 0, 0, 2000);
+      if (ms === null) return ctx.reply('warn', 'Uso: /lag [0-2000].');
+      ctx.setLag(ctx.target, ms);
+      ctx.reply('sys', ms ? `${nameOf(ctx.target)}: todo le llega con ${ms} ms de demora.` : `${nameOf(ctx.target)}: sin demora artificial.`);
+    },
+  },
   quien: {
     role: 'mod', args: '', help: 'jugadores conectados, con posición y rol',
     run: (ctx) => {

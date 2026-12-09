@@ -357,6 +357,17 @@ const q = {
   saveFauna: db.prepare('INSERT OR REPLACE INTO fauna (cx, cy, kind, n, t) VALUES (?, ?, ?, ?, ?)'),
 };
 
+// Rendimiento (issue #19): ms acumulados ejecutando las sentencias de `q` (node:sqlite es sincrónico: todo ese tiempo
+// el event loop está parado). Lo lee game.js para /perf (por tick y en total).
+export const dbTime = { ms: 0, n: 0 };
+for (const [k, s] of Object.entries(q)) {
+  const timed = (m) => (...args) => {
+    const t0 = performance.now();
+    try { return s[m](...args); } finally { dbTime.ms += performance.now() - t0; dbTime.n++; }
+  };
+  q[k] = { run: timed('run'), get: timed('get'), all: timed('all') };
+}
+
 // Guarda el mundo (meta + mapa macro comprimido), borra los chunks y resetea las posiciones
 // de todos los personajes (las cuentas y los personajes se conservan).
 export function saveWorld(w) {

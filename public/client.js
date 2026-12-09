@@ -191,6 +191,7 @@ const ON = {
     if (craftWin && overlay === craftWin) send({ t: 'near' }); // cambió el inventario: lo cercano también pudo cambiar
   },
   online(msg) { online = msg.names; },
+  pong(msg) { rtt = Math.max(0, Math.round(performance.now() - msg.ts)); },
   clock(msg) { // día y noche: diferencia con el reloj del servidor y el desplazamiento de la arena (/hora)
     clockOffset = msg.now - Date.now();
     clockShift = msg.shift ?? 0;
@@ -323,6 +324,12 @@ function connect(token, pj) {
 }
 
 const send = (msg) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
+
+// Rendimiento (issue #19): ping cada PING_MS; el servidor contesta `pong` con el mismo `ts` (ida y vuelta, panel #me) y
+// guarda el último `rtt` para /perf. No cuenta como actividad.
+const PING_MS = 5000;
+let rtt = null;
+setInterval(() => send({ t: 'ping', ts: performance.now(), rtt }), PING_MS);
 
 // ---------- Render ----------
 function tileAt(x, y) {
@@ -582,7 +589,7 @@ function render() {
   const place = self?.place ? self.place[0].toUpperCase() + self.place.slice(1) : '—';
   $('me').innerHTML = `<div class="me-name">${esc(me.name)}${s?.title ? `, ${esc(s.title)}` : ''}${s ? ` · Nv ${s.level}` : ''}</div>`
     + (s ? `<div>PG <span class="hpbar ${hpColor(s.hp, s.hpMax)}"><i style="width:${pct}%"></i></span> <span class="${hpColor(s.hp, s.hpMax)}">${s.hp}/${s.hpMax}</span></div>` : '')
-    + `<div class="me-place">${esc(place)} (${me.x},${me.y}) · ${clockText(hour)} ${PHASE_NAMES[phaseOf(hour)]}</div>`
+    + `<div class="me-place">${esc(place)} (${me.x},${me.y}) · ${clockText(hour)} ${PHASE_NAMES[phaseOf(hour)]}${rtt === null ? '' : ` · <span class="${rtt > 200 ? 'log-warn' : ''}">ping ${rtt} ms</span>`}</div>`
     + row('Haciendo', acts) + row('Estado', conds);
   $('players').innerHTML = online
     .map((name) => `<li class="${name === me.name ? 'me' : ''}">@ ${esc(name)}</li>`).join('');

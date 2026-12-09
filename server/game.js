@@ -1,12 +1,13 @@
 // Orquestación: conexiones, mensajes del cliente, bucle de tick y envío por FOV.
 // La lógica de juego vive en ecs/systems.js; los textos del log en messages.js.
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { createWorld, addComponent, removeComponent, hasComponent, query, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Net, Look, Actor, AttackIntent, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working,
   Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
 } from './ecs/components.js';
 import {
-  movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove,
+  movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove, stepQueued,
   isOccupied, updateVision, raiseAbility, toggleLock,
   perceives, darkness, lightOf, heldLight, resetLight, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
   startWork, startRepair, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
@@ -81,12 +82,28 @@ const traps = new Map();   // "x,y" -> {kind, under, since}: trampas tendidas (c
 const chests = world.chests; // también lo leen los sistemas (fabricar con lo cercano)
 const CHEST_MAX = 30;      // filas (objetos o pilas) por cofre
 
+// Rendimiento (issue #19): lo que mide /perf. `ticks`/`dbTicks`: ms de los últimos PERF_N ticks (en total y en SQLite);
+// `bytes`, el lag del event loop y los ms de DB se cuentan desde el último /perf. Por socket (WeakMap: nada que limpiar):
+// `lagged` = demora artificial de lo que le llega (/lag) y `pings` = último ping que informó su cliente.
+const PERF_N = 600; // 1 min de ticks
+// El histograma del event loop mide cada `LOOP_RES` ms y cada medida incluye esa espera: el lag real es lo que sobra.
+const LOOP_RES = 10;
+const perf = { ticks: [], dbTicks: [], bytes: 0, since: Date.now(), db0: 0, loop: monitorEventLoopDelay({ resolution: LOOP_RES }) };
+perf.loop.enable();
+const lagged = new WeakMap(), pings = new WeakMap();
+let inTick = false; // issue #21: dentro del tick el handler `move` no da el paso inmediato (ir y hacer llega por handleEvents)
+function sendRaw(ws, data) {
+  perf.bytes += data.length;
+  const ms = lagged.get(ws);
+  if (ms) setTimeout(() => ws.readyState === ws.OPEN && ws.send(data), ms); // mismo retraso para todo: no se desordena
+  else ws.send(data);
+}
 function send(ws, msg) {
-  if (ws?.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+  if (ws?.readyState === ws.OPEN) sendRaw(ws, JSON.stringify(msg));
 }
 function broadcast(msg) {
   const data = JSON.stringify(msg);
-  for (const ws of sockets.values()) if (ws.readyState === ws.OPEN) ws.send(data);
+  for (const ws of sockets.values()) if (ws.readyState === ws.OPEN) sendRaw(ws, data);
 }
 const log = (eid, kind, text) => send(sockets.get(eid), { t: 'log', kind, text });
 const here = (eid) => [Position.x[eid], Position.y[eid]];
@@ -331,13 +348,16 @@ function petEvent(ev, now) {
 // percibe (perceives: las ve y no están ocultas para él).
 // changed: Set de eids que se movieron, entraron o cambiaron. Envía `ents` (nuevas en la vista o cambiadas)
 // y `gone` (ya no se ven).
-function syncVisibility(changed) {
+// full (issue #21, paso inmediato): si viene, solo esos jugadores recorren todas las entidades; los demás solo las de
+// `changed` (lo que aparezca por otra causa lo recoge la pasada completa del tick).
+function syncVisibility(changed, full = null) {
   const all = query(world, [Net, Position]);
+  const some = full && [...changed].filter((e) => entityExists(world, e) && hasComponent(world, e, Net) && hasComponent(world, e, Position));
   for (const r of query(world, [Player])) {
     const v = views.get(r);
     if (!v) continue;
     const show = changed.has(r) ? [r] : [], hide = [];
-    for (const p of all) {
+    for (const p of !full || full.has(r) ? all : some) {
       if (p === r) continue;
       if (perceives(world, r, p)) {
         if (!v.ents.has(p) || changed.has(p)) show.push(p);
@@ -2585,6 +2605,9 @@ function commandCtx(eid) {
     world, eid, role: Player.role[eid], arena: ARENA,
     reply: (kind, t) => log(eid, kind, t),
     tell: (to, kind, t) => log(to, kind, t),
+    // Rendimiento (issue #19): /perf y /lag (ms de demora artificial en lo que le llega a `who`; 0 la quita).
+    perf: perfReport,
+    setLag: (who, ms) => { const ws = sockets.get(who); if (ws) ms ? lagged.set(ws, ms) : lagged.delete(ws); },
     // Día y noche, fase 3 (comando /combustible): fija los minutos de combustible de la luz que empuña eid. Devuelve su nombre o null.
     setLightFuel: (who, min) => {
       const it = heldLight(world, who);
@@ -2835,7 +2858,15 @@ const HANDLERS = {
   move(eid, msg) {
     const dx = Math.sign(Number(msg.dx) || 0);
     const dy = Math.sign(Number(msg.dy) || 0);
-    if (dx || dy) enqueueMove(world, eid, dx, dy); // cola corta; la velocidad la aplica movementSystem
+    if (!dx && !dy) return;
+    enqueueMove(world, eid, dx, dy); // cola corta; la velocidad la aplica nextMove
+    // Rendimiento (issue #21): si ya le toca, el paso se da ahora y no en el próximo tick. Dentro del tick (ir y hacer
+    // llega por handleEvents) se deja en la cola: movementSystem ya pasó y lo da el tick siguiente, como antes.
+    const now = Date.now();
+    if (inTick || now < Actor.nextMove[eid]) return;
+    const events = [];
+    const moved = stepQueued(world, eid, now, events);
+    if (moved || events.length) flushMoves(moved ? [eid] : [], events, true);
   },
 
   chat(eid, msg) {
@@ -3899,7 +3930,13 @@ export function handleMessage(eid, ws, raw) {
   if (sockets.get(eid) !== ws) return;
   let msg;
   try { msg = JSON.parse(raw); } catch { return; }
-  if (!msg || typeof msg !== 'object' || !Object.hasOwn(HANDLERS, msg.t)) return;
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.t === 'ping') { // issue #19: responde enseguida y no cuenta como actividad (lobby); `rtt` = el último que midió
+    const rtt = Number(msg.rtt);
+    if (Number.isFinite(rtt) && rtt >= 0 && rtt < 60_000) pings.set(ws, Math.round(rtt));
+    return send(ws, { t: 'pong', ts: Number(msg.ts) || 0 });
+  }
+  if (!Object.hasOwn(HANDLERS, msg.t)) return;
   lastSeen.set(eid, Date.now()); // lobby: inactivo
   if (STOPS_TRAVEL.has(msg.t)) stopTravel(world, eid, []); // moverse a mano u otra acción: deja de ir
   HANDLERS[msg.t](eid, msg);
@@ -3946,6 +3983,13 @@ function tick() {
   barterCheck(now);
   camp(now);
 
+  flushMoves(moved, events);
+}
+
+// El final del tick: visión, eventos, guardar vehículos y enviar lo que cambió. También lo usa el paso inmediato del
+// handler `move` (issue #21) con `partial`: la visibilidad completa solo para quien se movió; a los demás jugadores
+// solo se les revisa lo que cambió (el tick siguiente hace la pasada completa, como siempre).
+function flushMoves(moved, events, partial = false) {
   // Un jugador arrastrado (vehículos, fase 4) también cambia de lugar sin haber pedido el paso.
   const movedPlayers = [...new Set([...moved, ...[...world.dirty].filter((e) => hasComponent(world, e, Dragged) || hasComponent(world, e, Aboard))])].filter((e) => hasComponent(world, e, Player)); // y los pasajeros de una embarcación
   for (const eid of movedPlayers) updateVision(world, eid);
@@ -3956,7 +4000,7 @@ function tick() {
   world.dirty.clear();
   for (const e of changed) if (hasComponent(world, e, Vehicle) && Vehicle.head[e] < 0) saveVehicle(e); // se movió o cambió su carga
   for (const e of changed) if (hasComponent(world, e, Vehicle) && Vehicle.head[e] >= 0 && !changed.has(Vehicle.head[e])) saveVehicle(e); // la caja sola
-  if (changed.size) syncVisibility(changed);
+  if (changed.size) syncVisibility(changed, partial ? new Set(movedPlayers) : null);
   for (const eid of movedPlayers) {
     syncChunks(eid);
     notePile(eid);
@@ -4013,7 +4057,41 @@ export function startLoop() {
     else crops.set(`${r.x},${r.y}`, { kind: r.kind, grown: r.grown, t: r.t, wet: r.wet, irrigated: irrigated(r.x, r.y), wk: weatherKey(world, Date.now()) });
   }
   world.dirty.clear();
-  setInterval(tick, TICK_MS);
+  setInterval(timedTick, TICK_MS);
+}
+
+// Rendimiento (issue #19): el tick con su duración total y la parte en SQLite (ventana de PERF_N ticks).
+function timedTick() {
+  const t0 = performance.now(), d0 = db.dbTime.ms;
+  inTick = true;
+  try { tick(); } finally {
+    inTick = false;
+    perf.ticks.push(performance.now() - t0);
+    perf.dbTicks.push(db.dbTime.ms - d0);
+    if (perf.ticks.length > PERF_N) { perf.ticks.shift(); perf.dbTicks.shift(); }
+  }
+}
+const pct = (list, p) => {
+  if (!list.length) return 0;
+  const a = [...list].sort((x, y) => x - y);
+  return a[Math.min(a.length - 1, Math.floor((p / 100) * a.length))];
+};
+// /perf: las cifras y, después, empieza a contar de nuevo lo que es "desde el último /perf".
+function perfReport() {
+  const ms = (n) => `${n.toFixed(1)} ms`, secs = Math.max(1, (Date.now() - perf.since) / 1000), lag = (ns) => Math.max(0, ns / 1e6 - LOOP_RES), lp = (p) => lag(perf.loop.percentile(p));
+  const players = query(world, [Player]);
+  const lines = [
+    `Tick (últimos ${perf.ticks.length}, cada ${TICK_MS} ms): p50 ${ms(pct(perf.ticks, 50))} · p99 ${ms(pct(perf.ticks, 99))} · máx ${ms(Math.max(0, ...perf.ticks))}`,
+    `SQLite por tick: media ${ms(perf.dbTicks.reduce((a, b) => a + b, 0) / Math.max(1, perf.dbTicks.length))} · p99 ${ms(pct(perf.dbTicks, 99))} · máx ${ms(Math.max(0, ...perf.dbTicks))}`,
+    `Desde el último /perf (${Math.round(secs)} s): lag del event loop p50 ${ms(lp(50))} · p99 ${ms(lp(99))} · máx ${ms(lag(perf.loop.max))} · SQLite ${ms(db.dbTime.ms - perf.db0)} en total · enviado ${(perf.bytes / 1024 / secs).toFixed(1)} KB/s`,
+    `Jugadores ${players.length} · entidades con red ${query(world, [Net]).length}`,
+    `Ping: ${players.map((p) => `${Player.name[p]} ${pings.get(sockets.get(p)) ?? '?'} ms${lagged.get(sockets.get(p)) ? ` (+${lagged.get(sockets.get(p))} /lag)` : ''}`).join(' · ') || '—'}`,
+  ];
+  perf.bytes = 0;
+  perf.since = Date.now();
+  perf.db0 = db.dbTime.ms;
+  perf.loop.reset();
+  return lines;
 }
 
 export function saveAll() {

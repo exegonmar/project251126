@@ -1657,22 +1657,29 @@ function tryStep(world, eid, dx, dy, now, events) {
 // Devuelve { moved: eids que se movieron, events }.
 export function movementSystem(world, now) {
   const moved = new Set(), events = [];
-  for (const eid of [...query(world, [Position, MoveIntent])]) {
-    const actor = hasComponent(world, eid, Actor);
-    const q = MoveIntent.queue[eid];
-    for (let n = 0; n < MAX_STEPS && q.length; n++) {
-      if (actor && now < Actor.nextMove[eid]) break;
-      const [dx, dy] = q.shift();
-      if (!tryStep(world, eid, dx, dy, now, events)) {
-        q.length = 0;
-        break;
-      }
-      moved.add(eid);
-      if (!q.length && hasComponent(world, eid, Creature) && hasComponent(world, eid, Running)) chase(world, eid);
-    }
-    if (!q.length) removeComponent(world, eid, MoveIntent);
-  }
+  for (const eid of [...query(world, [Position, MoveIntent])]) if (stepQueued(world, eid, now, events)) moved.add(eid);
   return { moved: [...moved], events };
+}
+
+// Los pasos encolados de eid que ya tocan (hasta MAX_STEPS). Devuelve si se movió. La usan movementSystem (tick) y
+// el handler `move` de game.js, que da el paso al recibirlo si ya toca (rendimiento, issue #21).
+export function stepQueued(world, eid, now, events) {
+  if (!hasComponent(world, eid, MoveIntent)) return false;
+  const actor = hasComponent(world, eid, Actor);
+  const q = MoveIntent.queue[eid];
+  let moved = false;
+  for (let n = 0; n < MAX_STEPS && q.length; n++) {
+    if (actor && now < Actor.nextMove[eid]) break;
+    const [dx, dy] = q.shift();
+    if (!tryStep(world, eid, dx, dy, now, events)) {
+      q.length = 0;
+      break;
+    }
+    moved = true;
+    if (!q.length && hasComponent(world, eid, Creature) && hasComponent(world, eid, Running)) chase(world, eid);
+  }
+  if (!q.length) removeComponent(world, eid, MoveIntent);
+  return moved;
 }
 
 // ---------- Ir y hacer (mirar → Enter a distancia) ----------
