@@ -66,7 +66,7 @@ Se busca incorporar sistemas como:
 - flora;
 - cadenas tróficas;
 - recursos naturales;
-- agricultura (hecho: hoja de ruta de supervivencia y agricultura —arar, sembrar, regar, cosechar por bioma; hambre y sed del jugador; cocina, cervecería, miel y líquidos en odres, baldes y barriles—);
+- agricultura (hecho: hoja de ruta de supervivencia y agricultura —arar, sembrar, regar, cosechar por bioma; hambre y sed del jugador; cocina, cervecería, miel y líquidos en odres, baldes y barriles—; y de granja silvestre —semillas silvestres, cultivos en cualquier bioma, cuidados, guiso, espantapájaros—);
 - minería;
 - tala;
 - pesca;

@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-09',
+    title: 'Granja silvestre',
+    text: 'Ya no hace falta la ciudad para cultivar. En cada tierra crecen sueltos trigo, cebada, alfalfa, nabo y arroz silvestres: córtalos con el cuchillo y te dan semillas; las flores te dan hierbas medicinales. Todo se puede sembrar en cualquier lugar, aunque fuera de su tierra crece más lento y cuesta más. Sembrar y regar a tiempo ahora piden Agricultura y, si lo haces bien, la cosecha rinde más. El molino también muele cebada, arroz y alfalfa, y hay un plato nuevo: el guiso, que llena como ninguno (el tabernero también lo cocina). Ojo con los animales: se comen lo que dejes tirado, y las aves buscan las semillas desde lejos. Para alejarlos construye un espantapájaros; una fogata encendida espanta todavía más, también a los lobos. Además, ya puedes trepar cercas y tranqueras, y el hambre aprieta tanto como la sed.',
+  },
+  {
+    date: '2026-12-09',
     title: 'Caminar más ágil',
     text: 'Moverse responde al instante: cada paso sale en cuanto aprietas la tecla, sin esa pequeña espera que lo hacía sentir pesado, y al mantenerla apretada el andar es más fluido y va a la velocidad justa de tu personaje. Además, en el panel de tu personaje ahora ves tu ping: lo que tarda tu conexión en ir y volver del servidor (en amarillo si es alto).',
   },
