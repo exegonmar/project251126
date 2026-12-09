@@ -195,6 +195,10 @@ const FORMAT = {
   travelLost: () => ({ kind: 'warn', text: 'Lo pierdes de vista: te detienes.' }),
   travelStop: (e) => ({ kind: 'warn', text: `${cap(e.bName)} te amenaza: te detienes.` }),
   travelHit: () => ({ kind: 'warn', text: 'Te atacan: te detienes.' }),
+  // Tareas en un área (mirar + Shift + dirección → Enter).
+  areaStart: (e) => ({ kind: 'info', text: `Te pones a ${e.name}: ${e.n} ${e.n === 1 ? 'casilla' : 'casillas'}, la más cercana primero (moverte u otra acción lo corta).` }),
+  areaDone: (e) => ({ kind: 'info', text: `Terminas de ${e.name} en el área.` }),
+  areaStop: (e) => ({ kind: 'warn', text: `Dejas de ${e.name}${e.left ? `: ${e.left === 1 ? 'queda 1 casilla' : `quedan ${e.left} casillas`}` : ''}.` }),
   // Autoexplorar (tecla O): por qué se detiene.
   exploreStop: (e) => ({ kind: 'warn', text: EXPLORE_STOP[e.why](e) }),
   combatOn: () => ({ kind: 'combat', text: '⚔ MODO COMBATE ACTIVADO para atacar (pulsa ! para desactivarlo).' }),

@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-09',
+    title: 'Tareas en un área',
+    text: 'Ya no hace falta ir árbol por árbol. Al mirar (x), mantén Shift y muévete para marcar un rectángulo; con Enter eliges qué hacer en todo él: talar, picar, arar, sembrar, regar, cosechar, construir una fila de muros, recoger lo que hay en el suelo y más. Tu personaje va de casilla en casilla hasta terminar, y se detiene si te mueves, te atacan, te agotas o le falta algo (la herramienta, las semillas, el agua).',
+  },
+  {
+    date: '2026-12-09',
     title: 'Granja silvestre',
     text: 'Ya no hace falta la ciudad para cultivar. En cada tierra crecen sueltos trigo, cebada, alfalfa, nabo y arroz silvestres: córtalos con el cuchillo y te dan semillas; las flores te dan hierbas medicinales. Todo se puede sembrar en cualquier lugar, aunque fuera de su tierra crece más lento y cuesta más. Sembrar y regar a tiempo ahora piden Agricultura y, si lo haces bien, la cosecha rinde más. El molino también muele cebada, arroz y alfalfa, y hay un plato nuevo: el guiso, que llena como ninguno (el tabernero también lo cocina). Ojo con los animales: se comen lo que dejes tirado, y las aves buscan las semillas desde lejos. Para alejarlos construye un espantapájaros; una fogata encendida espanta todavía más, también a los lobos. Además, ya puedes trepar cercas y tranqueras, y el hambre aprieta tanto como la sed.',
   },

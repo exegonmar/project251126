@@ -4,9 +4,14 @@
 // (marks()) en lugar de tapar el mapa; `side` pide que el panel de la lista vaya a la derecha.
 //
 // ctx: { me() → {x, y}, things() → entidades visibles (sin uno mismo), tile(x, y) → tile del catálogo o undefined,
-//        seen(x, y), known(x, y) (visible ahora / visto alguna vez), catalog(), damage(x, y) (etapa de daño 0-3), act(x, y) (menú de acciones de esa casilla) }
+//        seen(x, y), known(x, y) (visible ahora / visto alguna vez), catalog(), damage(x, y) (etapa de daño 0-3), act(x, y) (menú de acciones de esa casilla),
+//        areaAct(x0, y0, x1, y1) (menú de lo que se encadena en un área) }
 // Enter: lo que se puede hacer en la casilla del cursor (recoger, talar, revisar una trampa, pescar…).
-import { dirOf, esc } from './keys.js';
+// Shift + dirección elige un área (rectángulo entre el ancla y el cursor, hasta AREA_SIDE por lado); Enter con un área
+// abre lo que se puede encadenar en ella (ctx.areaAct). Mover sin Shift, Tab o Esc la sueltan.
+import { dirOf, shiftDir, esc } from './keys.js';
+
+export const AREA_SIDE = 15;
 
 const dist = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 const COMPASS = { '0,-1': 'N', '1,-1': 'NE', '1,0': 'E', '1,1': 'SE', '0,1': 'S', '-1,1': 'SO', '-1,0': 'O', '-1,-1': 'NO' };
@@ -69,7 +74,8 @@ export function lookView(ctx, { camera = false } = {}) {
   // cursor lo sigue mientras se mueve; mover el cursor a mano lo suelta.
   const list = () => { const me = ctx.me(); return ctx.things().sort((a, b) => dist(me, a) - dist(me, b)); };
   const cur = { x: ctx.me().x, y: ctx.me().y };
-  let sel = null;
+  let sel = null, anchor = null; // anchor: la esquina fija del área (Shift + dirección)
+  const area = () => anchor && { x0: Math.min(anchor.x, cur.x), y0: Math.min(anchor.y, cur.y), x1: Math.max(anchor.x, cur.x), y1: Math.max(anchor.y, cur.y) };
   const follow = () => {
     const p = sel !== null && ctx.things().find((q) => q.id === sel);
     if (p) [cur.x, cur.y] = [p.x, p.y];
@@ -92,12 +98,23 @@ export function lookView(ctx, { camera = false } = {}) {
   return {
     side: true,
     onKey(e) {
+      if (e.key === 'Escape' && anchor) return void (anchor = null); // primero suelta el área; el segundo Esc cierra
       if (e.key === 'Escape' || e.key === (camera ? 'X' : 'x')) return 'close';
       follow();
-      if (e.key === 'Enter') return void ctx.act(cur.x, cur.y);
+      const sd = shiftDir(e);
+      if (sd) { // área: el ancla queda donde estaba el cursor y el cursor estira el rectángulo
+        sel = null;
+        anchor ??= { x: cur.x, y: cur.y };
+        const nx = cur.x + sd[0], ny = cur.y + sd[1];
+        if (Math.abs(nx - anchor.x) < AREA_SIDE) cur.x = nx;
+        if (Math.abs(ny - anchor.y) < AREA_SIDE) cur.y = ny;
+        return;
+      }
+      if (e.key === 'Enter') { const a = area(); return void (a ? ctx.areaAct(a.x0, a.y0, a.x1, a.y1) : ctx.act(cur.x, cur.y)); }
       if (e.key === 'a' || e.key === 'p') return ctx.strike?.(e.key, cur.x, cur.y) ? 'close' : undefined; // issue #8: atacar / autodisparo ahí
       const l = list();
       if ((e.key === 'Tab' || e.key === ' ') && l.length) {
+        anchor = null;
         const i = l.findIndex((p) => p.id === sel);
         const next = l[(i + (e.shiftKey ? l.length - 1 : 1) + (i < 0 && e.shiftKey ? 1 : 0)) % l.length];
         sel = next.id;
@@ -108,12 +125,19 @@ export function lookView(ctx, { camera = false } = {}) {
       const d = dirOf(e);
       if (d) {
         sel = null;
+        anchor = null;
         [cur.x, cur.y] = [cur.x + d[0], cur.y + d[1]];
       }
     },
-    marks: () => (follow(), new Map([[`${cur.x},${cur.y}`, 'look-cur']])),
+    marks: () => {
+      follow();
+      const m = new Map(), a = area();
+      if (a) for (let y = a.y0; y <= a.y1; y++) for (let x = a.x0; x <= a.x1; x++) m.set(`${x},${y}`, 'look-area');
+      m.set(`${cur.x},${cur.y}`, 'look-cur');
+      return m;
+    },
     center: camera ? () => (follow(), cur) : undefined,
-    hint: () => `Mirar (${cur.x},${cur.y}): ${describe(cur.x, cur.y)} — Enter: acciones · Tab/Espacio: siguiente · hjkl yubn / flechas / numpad: mover · Esc/${camera ? 'X' : 'x'}: salir`,
+    hint: () => `Mirar (${cur.x},${cur.y}): ${describe(cur.x, cur.y)} — Enter: acciones · Shift + dirección: elegir un área · Tab/Espacio: siguiente · hjkl yubn / flechas / numpad: mover · Esc/${camera ? 'X' : 'x'}: salir`,
     render() {
       const me = ctx.me();
       const rows = list().map((p) => {
@@ -123,7 +147,9 @@ export function lookView(ctx, { camera = false } = {}) {
         return `<div class="${here ? 'look-sel' : ''}">${p.id === sel ? '>' : ' '} ${line}</div>`;
       });
       // Arriba, lo que hay en la casilla del cursor (antes iba en la barra de abajo).
-      const here = `<div class="look-here">Mirar (${cur.x},${cur.y}): ${esc(describe(cur.x, cur.y))}</div>`;
+      const a = area(), w = a && a.x1 - a.x0 + 1, h = a && a.y1 - a.y0 + 1;
+      const here = a ? `<div class="look-here">Área ${w}×${h} (${w * h} casillas) — Enter: qué hacer en el área · Esc: soltarla</div>`
+        : `<div class="look-here">Mirar (${cur.x},${cur.y}): ${esc(describe(cur.x, cur.y))}</div>`;
       return `${here}<div class="menu-title">A la vista</div>${rows.join('') || '<div class="menu-empty">Nada a la vista.</div>'}`;
     },
   };

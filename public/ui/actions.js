@@ -19,6 +19,9 @@
 //   memory      true = también en una casilla que solo recuerdas (las demás piden verla ahora)
 //   ghost       true = también se ofrece a un fantasma (muerte y resurrección, fase 1: solo desplazarse y volver a la vida)
 //   group       grupo propio en el menú (si no: "Al alcance", "A n m: vas y…" o "Desde aquí", según la distancia)
+//   area        se puede encadenar en un área (mirar + Shift + dirección → Enter; el servidor la hace casilla por casilla, `area`
+//               de server/game.js, con su `t` en AREA_THEN). true: nombre de name(c) u opción de options, y el mensaje sale de
+//               correr run una sola vez (lo que se elige —semillas, qué construir— vale para todas); {name, msg}: fijos.
 //   run(c, go)  hace la acción. go(msg, reach?) manda `msg` ({t, …} sin dx/dy): ya, con la dirección, si estás a `reach`; si no,
 //               como `goto` (el servidor va y la hace al llegar). Lo que pide elegir algo (la comida, qué recoger) se elige
 //               antes de caminar.
@@ -61,28 +64,28 @@ export const TILE_ACTIONS = [
   {
     name: (c) => (c.pile.items.some((i) => c.catalog[i.base]?.cat === 'restos') ? `registrar el cadáver (${c.pile.items.length - 1} cosas)`
       : `recoger (${c.pile.items.length === 1 ? c.catalog[c.pile.items[0].base].name : `${c.pile.items.length} cosas`})`),
-    when: (c) => c.pile, reach: [0, 1],
+    when: (c) => c.pile, reach: [0, 1], area: { name: 'recoger todo lo del suelo', msg: { t: 'pickup', all: true } },
     run: (c, go) => (c.pile.items.length === 1 ? go({ t: 'pickup', ids: [c.pile.items[0].id] })
       : c.ui.open(pickupMenu(c.ui, () => c.pile.items, 0, 0, (ids) => go({ t: 'pickup', ids })))),
   },
-  { name: () => 'despiezar (hace falta un cuchillo)', when: (c) => c.corpse, reach: [0, 1], run: (c, go) => go({ t: 'work' }) },
+  { name: () => 'despiezar (hace falta un cuchillo)', when: (c) => c.corpse, reach: [0, 1], area: true, run: (c, go) => go({ t: 'work' }) },
   {
     name: (c) => (c.t.work.trap ? `revisar la ${c.t.name} (recoges lo atrapado y la trampa)` : `${c.t.work.verb}${c.t.work.tool ? ` (${c.t.work.tool})` : ''}`),
-    when: (c) => !c.corpse && c.t.work && !c.t.work.built, reach: [0, 1], run: (c, go) => go({ t: 'work' }),
+    when: (c) => !c.corpse && c.t.work && !c.t.work.built, reach: [0, 1], area: true, run: (c, go) => go({ t: 'work' }),
   },
   {
     name: () => 'desmontar o demoler (martillo; si no es tuyo, demolerlo: hacha, pico, maza o martillo)',
-    when: (c) => !c.corpse && c.t.work?.built, reach: [0, 1], run: (c, go) => go({ t: 'work' }),
+    when: (c) => !c.corpse && c.t.work?.built, reach: [0, 1], area: true, run: (c, go) => go({ t: 'work' }),
   },
   // Estructuras, fase 2: lo construido con daño lo repara cualquiera (martillo + su material, repairPlan en el servidor).
   {
     name: () => 'reparar (martillo + su material principal; de cero cuesta la mitad de construirlo; sigue solo hasta dejarlo entero)',
-    when: (c) => c.t.work?.built && c.damaged, reach: [0, 1], run: (c, go) => go({ t: 'repair' }),
+    when: (c) => c.t.work?.built && c.damaged, reach: [0, 1], area: true, run: (c, go) => go({ t: 'repair' }),
   },
   // Recetas que se hacen sobre ese tile (avivar una fogata, tender una nasa) y las de una estación (carbonera, tina…).
   {
     options: (c) => c.recipes.filter((r) => r.on?.includes(c.id)).map((r) => ({ name: r.name.toLowerCase(), msg: { t: 'craft', key: r.key } })),
-    when: () => true, reach: [1, 1],
+    when: () => true, reach: [1, 1], area: true, // arar un surco, avivar, tender
   },
   {
     options: (c) => c.recipes.filter((r) => r.station?.includes(c.id))
@@ -92,7 +95,7 @@ export const TILE_ACTIONS = [
   // Construir o colocar algo en esa casilla libre (fogata, trampa, muro, cofre…): el menú de construir (B) sin pedir dirección.
   {
     name: () => 'construir o colocar aquí (fogata, muro, cofre…)',
-    when: (c) => (c.t.walkable || c.id === 'e') && !c.pile && !c.who, reach: [1, 1],
+    when: (c) => (c.t.walkable || c.id === 'e') && !c.pile && !c.who, reach: [1, 1], area: true,
     run: (c, go) => c.ui.build((r) => !r.on, (r) => go({ t: 'craft', key: r.key })),
   },
   {
@@ -140,15 +143,15 @@ export const TILE_ACTIONS = [
   // sembrado, regarlo (odre de agua) y, maduro, cosecharlo. El servidor valida dueño, bioma y madurez.
   {
     name: () => 'sembrar (elige las semillas)',
-    when: (c) => c.id === ';' && !c.crop, reach: [0, 1], run: (c, go) => c.ui.chooseSeed((id) => go({ t: 'sow', id })),
+    when: (c) => c.id === ';' && !c.crop, reach: [0, 1], area: true, run: (c, go) => c.ui.chooseSeed((id) => go({ t: 'sow', id })),
   },
   {
     name: (c) => `regar ${c.crop.text.split(' (')[0]} (y sus vecinos; gasta 2 tragos de agua)`,
-    when: (c) => c.crop && !c.crop.ripe && !c.crop.irrigated && tragos(c, 'agua') >= 2, reach: [0, 1], run: (c, go) => go({ t: 'water' }),
+    when: (c) => c.crop && !c.crop.ripe && !c.crop.irrigated && tragos(c, 'agua') >= 2, reach: [0, 1], area: true, run: (c, go) => go({ t: 'water' }),
   },
   {
     name: (c) => `cosechar ${c.crop.text.split(' (')[0]}`,
-    when: (c) => c.crop?.ripe, reach: [0, 1], run: (c, go) => go({ t: 'reap' }),
+    when: (c) => c.crop?.ripe, reach: [0, 1], area: true, run: (c, go) => go({ t: 'reap' }),
   },
   // Supervivencia, fase 2: remedio de hierbas a ti (tu casilla) o a otro jugador enfermo (verde: `sick`), y la cura del sacerdote.
   {
@@ -197,7 +200,7 @@ export const TILE_ACTIONS = [
     reachOf: lampReach, run: (c, go) => go({ t: 'lamp', act: 'fuel' }),
   },
   { name: (c) => `descolgar la ${c.catalog[c.lamp.kind].name} (a tu inventario)`, when: (c) => !!c.lamp, reachOf: lampReach, run: (c, go) => go({ t: 'lamp', act: 'take' }) },
-  { name: () => 'inspeccionar (busca carnada y lo oculto)', when: () => true, reach: [0, 1], run: (c, go) => go({ t: 'search' }) },
+  { name: () => 'inspeccionar (busca carnada y lo oculto)', when: () => true, reach: [0, 1], area: true, run: (c, go) => go({ t: 'search' }) },
   { name: () => 'pescar aquí', when: (c) => c.t.fish && c.d, reach: null, run: (c) => c.ui.fish(c.x, c.y) },
   {
     name: () => 'moverte contra él (atrapa un bicho; con modo combate, ataca; a tu mascota, cambias de lugar)',
@@ -344,6 +347,20 @@ export function runAction(id, c, send, me) {
   const row = actionRows(TILE_ACTIONS.filter((a) => a.id === id), c, send, me)[0];
   row?.run();
   return !!row;
+}
+
+// Lo que se puede encadenar en la casilla c (filas con `area`): [{name, run(go)}]. run llama a go(msg, reach) con el mensaje
+// (sin dx/dy) que se repite en cada casilla del área (si la fila pide elegir algo, después de elegirlo).
+export function areaRows(c) {
+  const out = [];
+  for (const a of TILE_ACTIONS) {
+    if (!a.area || !c.seen || (a.when && !a.when(c)) || c.self?.sheet?.ghost) continue;
+    const reach = a.reachOf?.(c) ?? a.reach;
+    if (a.area !== true) out.push({ name: a.area.name, run: (go) => go(a.area.msg, reach) });
+    else if (a.options) for (const o of a.options(c)) out.push({ name: o.name, run: (go) => go(o.msg, reach) });
+    else out.push({ name: a.name(c), run: (go) => a.run(c, (msg, r = reach) => msg && go(msg, r)) });
+  }
+  return out;
 }
 
 // Filas [{name, group, key, run}] de una tabla de acciones para el contexto c.

@@ -61,6 +61,13 @@ const GOTO_MAX = FOV_RADIUS * 2;
 const CHASE = new Set(['attack', 'fire', 'throw']); // acciones que se repiten persiguiendo (goto con chase; throw: autodisparo de jabalinas, issue #8)
 // Lo que corta el viaje si el jugador lo hace a mano mientras va (dar órdenes a una mascota no).
 const STOPS_TRAVEL = new Set(['move', ...[...GOTO_THEN].filter((t) => t !== 'order')]);
+// Tareas en un área (mirar + Shift + dirección → Enter): lo que se encadena casilla por casilla y cuántas casillas como mucho
+// (15×15, AREA_SIDE de public/ui/look.js). Una acción encadenable nueva = su `t` aquí y `area` en su fila de TILE_ACTIONS.
+const AREA_THEN = new Set(['work', 'repair', 'search', 'craft', 'sow', 'water', 'reap', 'pickup']);
+const AREA_MAX = 225;
+// Lo que corta la tarea si lo pide el jugador a mano (además de STOPS_TRAVEL); y los eventos que la cortan.
+const AREA_STOPS = new Set(['goto', 'explore', 'rest', 'area']);
+const AREA_STOP_EVENTS = new Set(['workStop', 'travelStop', 'travelHit', 'travelLost', 'travelFail']);
 
 const world = createWorld({
   occupancy: new Map(), vision: new Map(), explored: new Map(), lassos: new Map(), piles: new Map(), builds: new Map(), integrity: new Map(), chests: new Map(), spotted: new Map(), study: new Map(), heard: new Map(), sneaky: new Set(), clockShift: 0, nextNetId: 1, dirty: new Set(), dirtySelf: new Set(),
@@ -105,7 +112,13 @@ function broadcast(msg) {
   const data = JSON.stringify(msg);
   for (const ws of sockets.values()) if (ws.readyState === ws.OPEN) sendRaw(ws, data);
 }
-const log = (eid, kind, text) => send(sockets.get(eid), { t: 'log', kind, text });
+// Tareas en un área: un aviso del handler que hace una de sus casillas (areaEid) la corta (decisión del usuario: cualquier
+// fallo para toda la tarea). Los textos de los eventos van por `send`, no por aquí (no la cortan).
+let areaEid = -1;
+const log = (eid, kind, text) => {
+  if (kind === 'warn' && eid === areaEid && areas.has(eid)) areas.get(eid).warned = true;
+  send(sockets.get(eid), { t: 'log', kind, text });
+};
 const here = (eid) => [Position.x[eid], Position.y[eid]];
 
 // Lo que el cliente sabe de una entidad visible.
@@ -242,6 +255,7 @@ function sendSelf(eid) {
     goal: hasComponent(world, eid, Travel) ? [Travel.x[eid], Travel.y[eid]] : null, // ir y hacer: el destino parpadea
     chase: hasComponent(world, eid, Travel) && Travel.chase[eid] ? Look.name[Travel.target[eid]] : null, // a quién persigue (fase 2)
     exploring: hasComponent(world, eid, Travel) && !!Travel.explore[eid], // autoexplorar (tecla O)
+    area: areas.has(eid) ? { name: areas.get(eid).name, tiles: areas.get(eid).tiles } : null, // tarea en un área: las casillas que faltan
   });
 }
 
@@ -641,7 +655,7 @@ function handleEvents(events) {
       // Quien solo lo oye (ev.noise, sin ver a quien lo hace) recibe el ruido y la dirección, sin destello.
       const heard = ev.noise && r !== ev.a && !(ev.a >= 0 && entityExists(world, ev.a) && perceives(world, r, ev.a));
       const m = heard ? describe({ type: 'noise', what: ev.type, dx: ev.at[0] - Position.x[r], dy: ev.at[1] - Position.y[r] }, r) : describe(ev, r);
-      if (m) log(r, m.kind, m.text);
+      if (m) send(sockets.get(r), { t: 'log', kind: m.kind, text: m.text });
       if (ev.path?.length) send(sockets.get(r), { t: 'fx', path: ev.path, glyph: ev.glyph, color: ev.color });
       if (flash && !heard) send(sockets.get(r), { t: 'fx', flash });
       // Vida de los NPC, fase 5: lo que dice alguien se ve como globo sobre su cabeza (el texto entero, en el log).
@@ -649,11 +663,14 @@ function handleEvents(events) {
     }
     // Ir y hacer: llegó; la acción pedida va a su handler de siempre (valida como si la hubiera mandado estando al lado).
     if (ev.type === 'arrive' && ev.msg && GOTO_THEN.has(ev.msg.t) && sockets.has(ev.a)) {
-      HANDLERS[ev.msg.t](ev.a, ev.msg);
+      areaEid = ev.a; // si es una casilla de una tarea en un área, un aviso del handler la corta
+      try { HANDLERS[ev.msg.t](ev.a, ev.msg); } finally { areaEid = -1; }
       // Persiguiendo: si no quedó un ataque en curso, no se pudo (sin munición, corriendo, nadando…; el handler ya dijo por
       // qué): se deja de perseguir en vez de repetir el aviso en cada tick.
       if (ev.chase && entityExists(world, ev.a) && !hasComponent(world, ev.a, AttackIntent) && Actor.nextAttack[ev.a] <= Date.now()) stopTravel(world, ev.a, []);
     }
+    if (areas.has(ev.a) && AREA_STOP_EVENTS.has(ev.type)) stopArea(ev.a); // tarea en un área: lo que corta ir y hacer la corta
+    if (ev.type === 'workFail' && areas.get(ev.a)?.cur) areas.get(ev.a).tiles.push(areas.get(ev.a).cur); // falló la tirada: se vuelve a intentar
     if (ev.type === 'death' && ev.creature) {
       // Un animal del mundo que muere (lo mate quien lo mate) es uno menos en la ecología de su área.
       if (Creature.areaX[ev.b] >= 0) ecology.kill(Creature.areaX[ev.b], Creature.areaY[ev.b], Creature.kind[ev.b], now);
@@ -898,6 +915,7 @@ export function leavePlayer(eid, ws, silent = false) {
   db.saveStats(charId, Actor.stats[eid]);
   if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // la montura baja a su lado (y se va con él si lo seguía)
   endBarter(eid, 'se fue'); // ciudad, fase 6: el trueque en curso se cancela
+  areas.delete(eid); // la tarea en un área se pierde
   for (const c of petsOf(world, charId)) { // se guardan; las que lo seguían se van con él, las que se quedaron siguen
     // La enganchada a un vehículo se queda con él (si no, al volver la carreta no tendría animal): pasa a «quedarse».
     if (grabbed(world, c) >= 0 && hasComponent(world, grabbed(world, c), Vehicle)) Creature.order[c] = 'quedarse';
@@ -2825,6 +2843,27 @@ const HANDLERS = {
     startTravel(world, eid, target >= 0 ? Position.x[target] : x, target >= 0 ? Position.y[target] : y, target, r, then && rest, Date.now(), chase, msg.sight === true);
   },
 
+  // Tarea en un área (mirar + Shift + dirección → Enter): {tiles: [[x, y]…], reach, then, name}. Hace `then` (una acción de
+  // AREA_THEN, sin dx/dy) en cada casilla, la más cercana primero (areaTick), hasta terminar o hasta que algo la corte.
+  area(eid, msg) {
+    if (!canHandle(eid)) return;
+    const r = msg.reach, then = msg.then;
+    if (!Array.isArray(r) || r.length !== 2 || !r.every((n) => Number.isInteger(n) && n >= 0) || r[0] > r[1]) return;
+    if (!then || typeof then !== 'object' || !AREA_THEN.has(then.t)) return;
+    if (!Array.isArray(msg.tiles) || !msg.tiles.length || msg.tiles.length > AREA_MAX) return;
+    const seen = new Set(), tiles = [];
+    for (const p of msg.tiles) {
+      if (!Array.isArray(p) || !Number.isInteger(p[0]) || !Number.isInteger(p[1]) || !inBounds(p[0], p[1]) || seen.has(`${p[0]},${p[1]}`)) return;
+      seen.add(`${p[0]},${p[1]}`);
+      tiles.push([p[0], p[1]]);
+    }
+    const { dx, dy, x, y, ...rest } = then; // la dirección la pone ir y hacer al llegar
+    const name = typeof msg.name === 'string' && msg.name.trim() ? msg.name.trim().slice(0, 60) : 'la tarea';
+    areas.set(eid, { name, tiles, reach: [r[0], r[1]], then: rest, cur: null, warned: false });
+    world.dirtySelf.add(eid);
+    handleEvents([{ type: 'areaStart', a: eid, name, n: tiles.length, private: true }]);
+  },
+
   // Autoexplorar (tecla O, issue #7): camina solo hacia lo que no vio hasta que algo lo detiene (travelSystem); si ya
   // explora, se detiene. No está en STOPS_TRAVEL (si no, el viaje se cortaría antes de saber si había que detenerlo).
   explore(eid) {
@@ -2903,7 +2942,8 @@ const HANDLERS = {
     // Por peso: solo lo que quepa (en orden), sin pasar de la carga pesada.
     let lb = weightOf(Inventory.items[eid]);
     const max = limits(Actor.stats[eid].ab.fue).heavy, want = [], heavy = [];
-    for (const id of itemIds(msg.ids).slice(0, free)) {
+    // Tarea en un área: `all` = todo el montón (las casillas no saben de antemano qué hay en cada una).
+    for (const id of (msg.all === true ? Pile.items[pile].map((i) => i.id) : itemIds(msg.ids)).slice(0, free)) {
       const it = Pile.items[pile].find((i) => i.id === id);
       if (!it) continue;
       const w = ITEMS[it.base].lb * it.qty;
@@ -3946,6 +3986,7 @@ export function handleMessage(eid, ws, raw) {
   if (!Object.hasOwn(HANDLERS, msg.t)) return;
   lastSeen.set(eid, Date.now()); // lobby: inactivo
   if (STOPS_TRAVEL.has(msg.t)) stopTravel(world, eid, []); // moverse a mano u otra acción: deja de ir
+  if (areas.has(eid) && (STOPS_TRAVEL.has(msg.t) || AREA_STOPS.has(msg.t))) stopArea(eid); // y deja la tarea del área
   HANDLERS[msg.t](eid, msg);
 }
 
@@ -3991,6 +4032,41 @@ function tick() {
   camp(now);
 
   flushMoves(moved, events);
+  // Tareas en un área: después de flushMoves, que es donde se hace la acción de la casilla a la que se llegó (`arrive`): antes,
+  // el viaje ya no está y parecería libre (mandaba a la próxima sin haber hecho esta y la acción chocaba con el asalto).
+  areaTick(Date.now());
+}
+
+// ---------- Tareas en un área ----------
+// areas: eid → {name, tiles: [[x, y]…] que faltan, reach, then, cur (la de ahora), warned}. El jugador va a la casilla más cercana
+// y hace `then` como ir y hacer (HANDLERS.goto: los handlers validan todo como siempre); cuando quedó libre (sin ir, trabajar,
+// pescar ni esperar el asalto), la siguiente. La cortan: moverse u otra acción a mano (handleMessage), lo que corta ir y hacer
+// o el trabajo (AREA_STOP_EVENTS) y cualquier aviso del handler de una casilla (`warned`, por `log`).
+const areas = new Map();
+
+function stopArea(eid, done = false) {
+  const a = areas.get(eid);
+  if (!a) return;
+  areas.delete(eid);
+  world.dirtySelf.add(eid);
+  handleEvents([{ type: done ? 'areaDone' : 'areaStop', a: eid, name: a.name, left: a.tiles.length + (a.cur && !done ? 1 : 0), private: true }]);
+}
+
+function areaTick(now) {
+  for (const [eid, a] of areas) {
+    if (!entityExists(world, eid) || !sockets.has(eid)) { areas.delete(eid); continue; }
+    if (a.warned || hasComponent(world, eid, Ghost) || hasComponent(world, eid, Dying)) { stopArea(eid); continue; }
+    if (hasComponent(world, eid, Travel) || hasComponent(world, eid, Working) || hasComponent(world, eid, Fishing) || now < Actor.nextAttack[eid]) continue;
+    a.cur = null; // la anterior terminó
+    if (!a.tiles.length) { stopArea(eid, true); continue; }
+    const px = Position.x[eid], py = Position.y[eid], d = ([x, y]) => Math.max(Math.abs(x - px), Math.abs(y - py));
+    let best = 0;
+    for (let i = 1; i < a.tiles.length; i++) if (d(a.tiles[i]) < d(a.tiles[best])) best = i;
+    a.cur = a.tiles.splice(best, 1)[0];
+    areaEid = eid;
+    try { HANDLERS.goto(eid, { x: a.cur[0], y: a.cur[1], reach: a.reach, then: a.then }); } finally { areaEid = -1; }
+    world.dirtySelf.add(eid);
+  }
 }
 
 // El final del tick: visión, eventos, guardar vehículos y enviar lo que cambió. También lo usa el paso inmediato del

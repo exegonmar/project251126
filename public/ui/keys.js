@@ -10,6 +10,9 @@ export const DIRS = {
 // Dirección de una tecla (vi y flechas por e.key, numpad por e.code), o undefined.
 export const dirOf = (e) => DIRS[e.key] ?? DIRS[e.code];
 
+// Shift + dirección (mirar: elegir un área). Shift+hjkl yubn llega en mayúsculas; flechas y numpad, por key/code.
+export const shiftDir = (e) => (e.shiftKey ? DIRS[e.key.length === 1 ? e.key.toLowerCase() : e.key] ?? DIRS[e.code] : undefined);
+
 // En los menús las letras eligen objetos, así que las vi-keys navegan solo con Ctrl (Ctrl+j / Ctrl+k);
 // flechas y numpad navegan siempre.
 export function menuDir(e) {

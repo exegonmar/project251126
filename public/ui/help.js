@@ -19,6 +19,7 @@ const TOPICS = (bar) => [
     `${k('X')} <b>mirar lejos</b>: lo mismo, pero el mapa sigue al cursor para recorrerlo. ${k('E')} <b>leer la zona</b>: te cuenta qué hay alrededor (lo que ves, lo oculto que descubres con Percepción, lo que oyes fuera de la vista) y, con Supervivencia, qué fauna y carnada hay.`,
     `${k('Enter')} sobre una casilla: <b>todo lo que puedes hacer ahí</b> (recoger, talar, construir, abrir, comerciar, atacar, trepar, ir hasta ahí…). Si está lejos, tu personaje camina solo y lo hace al llegar.`,
     'Moverte con una tecla o hacer otra cosa cancela el viaje. El destino parpadea en amarillo.',
+    `<b>Shift + dirección</b> en mirar elige un <b>área</b>; ${k('Enter')} encadena una tarea en cada casilla (talar, arar, sembrar, regar, cosechar, construir, recoger…). Se corta como el viaje o al primer aviso.`,
     `${k('O')} <b>autoexplorar</b>: caminas solo hacia lo que no has visto hasta que aparece un peligro, algo interesante (objetos, gente, la ciudad, una ermita, lo construido, una veta), empeora tu estado (hambre, sed, cansancio, enfermedad, poca vida) o das 200 pasos. ${k('O')} de nuevo o moverte lo detiene. Cansa un poco.`,
   ])],
   ['Tu personaje', () => li([

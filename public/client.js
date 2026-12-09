@@ -16,7 +16,7 @@ import { shopView } from './ui/shop.js';
 import { barterView } from './ui/barter.js';
 import { helpView } from './ui/help.js';
 import { petsView } from './ui/pets.js';
-import { tileRows, petRows, runAction } from './ui/actions.js';
+import { tileRows, petRows, runAction, areaRows } from './ui/actions.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -420,6 +420,8 @@ function render() {
   // Ir y hacer: el destino (o a quien sigues) parpadea mientras vas, aunque solo lo recuerdes.
   const goalKey = self?.goal ? `${self.goal[0]},${self.goal[1]}` : null;
   if (goalKey && blink()) fxAt.set(goalKey, fxAt.get(goalKey) ?? 'anim-goal');
+  // Tarea en un área: las casillas que faltan, tenues en las fases impares (la de ahora ya parpadea como destino).
+  if (self?.area && !blink()) for (const [x, y] of self.area.tiles) fxAt.set(`${x},${y}`, fxAt.get(`${x},${y}`) ?? 'anim-area');
   // Issue #8: el objetivo recordado parpadea (en las fases pares: alterna con el de ir y hacer cuando lo persigues).
   const tgt = validTarget();
   if (tgt && !blink()) fxAt.set(`${tgt.x},${tgt.y}`, fxAt.get(`${tgt.x},${tgt.y}`) ?? 'anim-target');
@@ -540,6 +542,7 @@ function render() {
   if (self?.chase) acts.push(tag('combat-on', `PERSIGUIENDO · ${esc(self.chase)}`));
   else if (self?.exploring) acts.push(tag('work-on', 'EXPLORANDO'));
   else if (self?.goal) acts.push(tag('work-on', `YENDO · ${Math.max(Math.abs(self.goal[0] - me.x), Math.abs(self.goal[1] - me.y))} m`));
+  if (self?.area) acts.push(tag('work-on', `ÁREA · ${esc(self.area.name)} · ${self.area.tiles.length} casillas`)); // tarea en un área
   if (work) acts.push(tag('work-on', `${gerund(work.verb)} ${Math.max(0, Math.ceil((work.end - Date.now()) / 1000))} s`));
   if (self?.fishing) acts.push(self.fishing.lured ? tag('log-warn', 'PESCANDO · ¡ALGO SE ACERCA!') : tag('work-on', `PESCANDO · ${esc(catalog[self.fishing.bait]?.name ?? '')}`));
   if (self?.herding) acts.push(tag('work-on', 'ARREANDO'));
@@ -791,7 +794,34 @@ const ui = {
         acts[it.id].run();
         return overlay === m ? 'close' : undefined;
       },
-      help: 'letra o Enter: hacer · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
+      help: 'letra o Enter: hacer · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar · en mirar, Shift + dirección elige un área',
+    });
+    ui.open(m);
+  },
+  // Lo que se puede encadenar en el área (x0, y0)–(x1, y1) (mirar + Shift + dirección → Enter): filas con `area` de
+  // TILE_ACTIONS agrupadas por nombre. Elegir manda `area` con las casillas de ese grupo: el servidor va y la hace en cada una,
+  // la más cercana primero, hasta terminar o hasta que algo la corte (lo mismo que corta ir y hacer, o cualquier aviso).
+  areaMenu: (x0, y0, x1, y1) => {
+    const groups = new Map(); // nombre → {run de la primera casilla, tiles}
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const c = tileCtx(x, y);
+      if (!c) continue;
+      for (const r of areaRows(c)) {
+        if (!groups.has(r.name)) groups.set(r.name, { run: r.run, tiles: [] });
+        groups.get(r.name).tiles.push([x, y]);
+      }
+    }
+    if (!groups.size) return addLog('info', 'En esa área no hay nada que se pueda hacer casilla por casilla.');
+    const list = [...groups].map(([name, g]) => ({ name, ...g }));
+    const m = menu({
+      title: `Hacer en el área (${x1 - x0 + 1}×${y1 - y0 + 1})`,
+      items: () => list.map((g, i) => ({ id: i, name: `${g.name} — ${g.tiles.length} ${g.tiles.length === 1 ? 'casilla' : 'casillas'}` })),
+      onPick: (it) => {
+        const g = list[it.id];
+        g.run((msg, reach) => send({ t: 'area', tiles: g.tiles, reach, then: msg, name: g.name.split(' (')[0] }));
+        return overlay === m ? 'close' : undefined;
+      },
+      help: 'letra o Enter: hacerlo en cada casilla (se corta si te mueves, te atacan, te agotas o algo falla) · Esc: cerrar',
     });
     ui.open(m);
   },
@@ -885,6 +915,7 @@ const lookCtx = {
   damage: (x, y) => damage.get(`${x},${y}`) ?? 0,
   crop: (x, y) => crops.get(`${x},${y}`)?.text ?? barrels.get(`${x},${y}`)?.text ?? lamps.get(`${x},${y}`)?.text, // agricultura; fase 7: lo que tiene el barril; día y noche: la luz colocada
   act: (x, y) => ui.tileMenu(x, y),
+  areaAct: (x0, y0, x1, y1) => ui.areaMenu(x0, y0, x1, y1),
   pick: (id) => { const p = ents.get(id); if (p && isFoe(p, ents.get(selfId))) lastTarget.id = id; }, // issue #8: Tab elige el objetivo
   // Issue #8: a / p en mirar atacan o autodisparan a quien está bajo el cursor (sin Tab ni Enter). false si ahí no hay a quién.
   strike: (key, x, y) => {
