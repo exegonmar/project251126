@@ -3,6 +3,11 @@
 // Actualizar en cada merge a main (regla de CLAUDE.md).
 export const CHANGELOG = [
   {
+    date: '2026-12-09',
+    title: 'Caminar más ágil',
+    text: 'Moverse responde al instante: cada paso sale en cuanto aprietas la tecla, sin esa pequeña espera que lo hacía sentir pesado, y al mantenerla apretada el andar es más fluido y va a la velocidad justa de tu personaje. Además, en el panel de tu personaje ahora ves tu ping: lo que tarda tu conexión en ir y volver del servidor (en amarillo si es alto).',
+  },
+  {
     date: '2026-12-08',
     title: 'Remar entre todos',
     text: 'Los pasajeros que llevan un remo en las manos ahora ayudan a remar: el bote va más rápido y le gana mejor a la corriente, y cuanto más fuerte y más marinero es cada uno, más ayuda (también se cansan). Además, cuando hay oleaje todos a bordo aprenden algo de Marinero mirando cómo se maneja.',
