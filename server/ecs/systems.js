@@ -675,6 +675,7 @@ export function kill(world, b, killer, events, skill) {
   const creature = hasComponent(world, b, Creature);
   const ev = { type: 'death', a: killer, b, aName: killer >= 0 ? label(world, killer) : null, bName: label(world, b), creature };
   events.push(ev);
+  freeNet(world, b, events); // la red que lo envolvía queda donde cae
   if (!creature) makeGhost(world, b, ev); // las criaturas las borra game.js (avisa a los clientes)
   if (killer >= 0 && entityExists(world, killer) && isPlayer(world, killer) && !hasComponent(world, killer, Ghost)) {
     const s = Actor.stats[b];
@@ -882,7 +883,8 @@ export function rangedAttack(world, a, tx, ty, shot, now) {
   const ev = attack(world, a, b, now, events, p, fx);
   // Al impactar, la munición disparada se rompe la mitad de las veces; lo arrojado se conserva. Un lazo que acierta queda en la
   // mano (held): game.js no lo suelta.
-  return { events, land, broke: ev.hit && shot.mode === 'fire' && Math.random() < 0.5, held: ev.hit && !!shot.weapon.lasso, b }; // b: a quién (o −1)
+  return { events, land, broke: ev.hit && shot.mode === 'fire' && Math.random() < 0.5, held: ev.hit && !!shot.weapon.lasso, b, // b: a quién (o −1)
+    tangled: ev.hit && !!shot.weapon.entangle }; // la red que enreda va con el enredado (game.js: Entangled.item)
 }
 
 // Choque: si corresponde, convierte el movimiento en ataque. Un jugador sin modo combate que choca contra un critter
@@ -1015,6 +1017,7 @@ export function entangle(world, b, now, events) {
   if (hasComponent(world, b, Entangled)) return;
   addComponent(world, b, Entangled);
   Entangled.nextEscape[b] = now + dnd.ROUND_MS;
+  Entangled.item[b] = null; // la red la pone game.js (launch): el eid se recicla
   if (hasComponent(world, b, Running)) removeComponent(world, b, Running);
   if (hasComponent(world, b, MoveIntent)) removeComponent(world, b, MoveIntent);
   stopWork(world, b, events);
@@ -1030,11 +1033,22 @@ function escapeNet(world, eid, now, events) {
   const burst = fue - NET.burstDc > des - NET.escapeDc, bonus = burst ? fue : des, dc = burst ? NET.burstDc : NET.escapeDc;
   const roll = dnd.d20(), ok = roll + bonus >= dc;
   if (ok) {
+    freeNet(world, eid, events);
     removeComponent(world, eid, Entangled);
     world.dirty.add(eid);
     world.dirtySelf.add(eid);
   }
   events.push({ type: ok ? 'netFree' : 'netFail', a: eid, aName: label(world, eid), burst, roll, bonus, dc, private: !ok });
+}
+// La red que envuelve a eid (Entangled.item) cae al montón de su casilla actual (issue #29: si lo arrastraron, viajó con él);
+// game.js la baja en la DB con el evento `netDrop`. No le quita Entangled: eso lo hace quien llama.
+export function freeNet(world, eid, events) {
+  const it = hasComponent(world, eid, Entangled) && Entangled.item[eid];
+  if (!it) return;
+  Entangled.item[eid] = null;
+  const x = Position.x[eid], y = Position.y[eid];
+  addToPile(world, x, y, [it]);
+  events.push({ type: 'netDrop', itemId: it.id, x, y, private: true });
 }
 // CA de toque (red): las criaturas, la de su bloque; un jugador, su CA sin armadura ni escudo.
 function touchAc(world, b, q) {
@@ -3775,10 +3789,11 @@ export function workSystem(world, now) {
       continue;
     }
     const s = Actor.stats[eid], bonus = dnd.skillBonus(s, gear(world, eid), w.skill) + (tool.toolBonus ?? 0);
-    const roll = dnd.d20(), ok = roll + bonus >= w.dc;
-    trainSkill(world, eid, w.skill, Math.round(dnd.rollXp(w.dc - bonus, ok) * (w.built ? DISMANTLE_XP : 1)), events); // desmantelar: XP reducida
+    const free = w.dc === 0 && !w.corpse && !w.trap; // recoger lo suelto (LOOSE): sin tirada ni XP, a la mochila (game.js)
+    const roll = free ? 0 : dnd.d20(), ok = free || roll + bonus >= w.dc;
+    if (!free) trainSkill(world, eid, w.skill, Math.round(dnd.rollXp(w.dc - bonus, ok) * (w.built ? DISMANTLE_XP : 1)), events); // desmantelar: XP reducida
     tire(world, eid, dnd.workMs(w.ms, dnd.ranks(s, w.skill)) / 1000 / FATIGUE.workSecs, events); // trabajar cansa
-    const tile = workName(w, x, y), check = { roll, bonus, dc: w.dc };
+    const tile = workName(w, x, y), check = free ? { free } : { roll, bonus, dc: w.dc };
     if (w.corpse) { // despiece: siempre consume el cadáver; si falla, la mitad de la carne y nada de cuero
       const c = CREATURES[ITEMS[w.corpse.base].kind];
       events.push({

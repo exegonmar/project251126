@@ -8,7 +8,7 @@ import { addLog } from './ui/log.js';
 import { sheetView } from './ui/sheet.js';
 import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu, baitMenu, hours, quiverMenu, quiverable } from './ui/items.js';
 import { targetView } from './ui/target.js';
-import { menu } from './ui/menu.js';
+import { menu, letterFor } from './ui/menu.js';
 import { craftMenu } from './ui/craft.js';
 import { lookView } from './ui/look.js';
 import { chestView } from './ui/chest.js';
@@ -16,7 +16,7 @@ import { shopView } from './ui/shop.js';
 import { barterView } from './ui/barter.js';
 import { helpView } from './ui/help.js';
 import { petsView } from './ui/pets.js';
-import { tileRows, petRows, runAction, areaRows } from './ui/actions.js';
+import { tileRows, petRows, runAction, areaRows, TILE_KEYS } from './ui/actions.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -757,10 +757,10 @@ const ui = {
   // Todo lo que se puede hacer con la mascota p (de self.pets): la "ficha" de la mascota (Enter en m; mirar → Enter). Filas de
   // PET_ACTIONS (ui/actions.js): lo que pide estar a su lado va hasta ella.
   petActions: (p) => {
-    const acts = petRows(petCtx(p), send, () => ents.get(selfId));
+    const acts = lettered(petRows(petCtx(p), send, () => ents.get(selfId)));
     const m = menu({
       title: `${p.name}${p.young ? ' (cría)' : ''} ${p.sex === 'h' ? '♀' : '♂'}: qué hacer`,
-      items: () => acts.map((a, i) => ({ id: i, name: a.name, group: a.group })),
+      items: () => acts.map((a, i) => ({ id: i, name: a.name, group: a.group, letter: a.letter })),
       onPick: (it) => { acts[it.id].run(); return overlay === m ? 'close' : undefined; },
       help: 'letra o Enter: hacer · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
       pass: true,
@@ -785,11 +785,11 @@ const ui = {
   // Menú de acciones de la casilla (x, y) a cualquier distancia (TILE_ACTIONS de ui/actions.js): lo lejano, el servidor
   // va y lo hace (goto). Si una acción abre otra ventana, esa queda abierta.
   tileMenu: (x, y) => {
-    const c = tileCtx(x, y), acts = c ? tileRows(c, send, () => ents.get(selfId)) : [];
+    const c = tileCtx(x, y), acts = lettered(c ? tileRows(c, send, () => ents.get(selfId)) : []);
     if (!acts.length) return addLog('info', 'No conoces ese lugar: no hay nada que hacer ahí.');
     const m = menu({
       title: `Acciones en (${x},${y})`,
-      items: () => acts.map((a, i) => ({ id: i, name: a.name, group: a.group })),
+      items: () => acts.map((a, i) => ({ id: i, name: a.name, group: a.group, letter: a.letter })),
       onPick: (it) => {
         acts[it.id].run();
         return overlay === m ? 'close' : undefined;
@@ -904,7 +904,22 @@ function petCtx(p) {
   return { x: e.x, y: e.y, dx, dy, d: Math.max(Math.abs(dx), Math.abs(dy)), seen: true, who: e, pet: p, mine: true, myName: me.name, self, ui };
 }
 
+// Letras de un menú de acciones: cada fila con `key` usa la tecla del mapa para esa acción (o abrir, G agarrar, c trabajar…;
+// si dos filas la comparten, la primera); las demás, las letras libres en orden.
+function lettered(acts) {
+  const used = new Set();
+  for (const a of acts) if (a.key && !used.has(a.key)) used.add(a.letter = a.key);
+  let i = 0;
+  for (const a of acts) {
+    if (a.letter) continue;
+    while (used.has(letterFor(i))) i++;
+    used.add(a.letter = letterFor(i));
+  }
+  return acts;
+}
+
 // Lo que necesita mirar (ui/look.js): lo visible y la memoria del mapa.
+const RESOURCES_MAX = 30;
 const lookCtx = {
   me: () => ents.get(selfId),
   things: () => [...ents.values()].filter((p) => p.id !== selfId && visible.has(p.y * worldW + p.x)),
@@ -915,6 +930,32 @@ const lookCtx = {
   damage: (x, y) => damage.get(`${x},${y}`) ?? 0,
   crop: (x, y) => crops.get(`${x},${y}`)?.text ?? barrels.get(`${x},${y}`)?.text ?? lamps.get(`${x},${y}`)?.text, // agricultura; fase 7: lo que tiene el barril; día y noche: la luz colocada
   act: (x, y) => ui.tileMenu(x, y),
+  // Una tecla de acción en mirar (o, G, c, g, e, T…): hace ya la fila de TILE_ACTIONS con esa `key` en el cursor, sin pasar por el
+  // menú. true = mirar se cierra (no abrió otra ventana); false si no hay esa acción ahí (avisa si la tecla es de una acción).
+  hot: (key, x, y) => {
+    const c = tileCtx(x, y), r = c && tileRows(c, send, () => ents.get(selfId)).find((a) => a.key === key);
+    if (!r) return TILE_KEYS.has(key) && addLog('warn', `Ahí no hay nada que hacer con ${key}.`), false;
+    const before = overlay;
+    r.run();
+    return overlay === before;
+  },
+  // Vista «recursos» de mirar (tecla /): las casillas visibles donde se trabaja (salvo desmontar: lo construido no es un
+  // recurso); las RESOURCES_MAX más cercanas. El agua no: junto a un lago o el mar taparía todo lo demás.
+  resources: () => {
+    const me = ents.get(selfId), out = [];
+    for (const k of visible) {
+      const x = k % worldW, y = Math.floor(k / worldW), t = tileset[tileAt(x, y)];
+      if (t?.work && t.work.verb !== 'desmontar') out.push({ id: `t:${x},${y}`, x, y, glyph: t.glyph, color: t.color, tile: t });
+    }
+    const d = (p) => Math.max(Math.abs(p.x - me.x), Math.abs(p.y - me.y));
+    return out.sort((a, b) => d(a) - d(b)).slice(0, RESOURCES_MAX);
+  },
+  // x + x (o X + X): ir hasta el cursor con la fila «ir hasta…» de TILE_ACTIONS (el servidor camina, como desde Enter).
+  go: (x, y) => {
+    const c = tileCtx(x, y), r = c && tileRows(c, send, () => ents.get(selfId)).find((a) => a.group === 'Moverte');
+    if (r) r.run();
+    else addLog('info', 'No puedes ir hasta ahí.');
+  },
   areaAct: (x0, y0, x1, y1) => ui.areaMenu(x0, y0, x1, y1),
   pick: (id) => { const p = ents.get(id); if (p && isFoe(p, ents.get(selfId))) lastTarget.id = id; }, // issue #8: Tab elige el objetivo
   // Issue #8: a / p en mirar atacan o autodisparan a quien está bajo el cursor (sin Tab ni Enter). false si ahí no hay a quién.
@@ -1008,7 +1049,7 @@ function pickupAt(dx, dy) {
 // abierta marca su tecla (`barKey`). Una acción nueva del mapa con tecla propia = una fila aquí además de en MAP_KEYS.
 const BAR = [
   ['Personaje', [['@', 'hoja'], ['i', 'inventario'], ['w', 'empuñar'], ['W', 'ponerse'], ['m', 'mascotas']]],
-  ['Mundo', [['x', 'mirar'], ['X', 'mirar lejos'], ['E', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['O', 'autoexplorar'], ['G', 'agarrar / soltar'], ['z', 'descansar'], ['T', 'hablar']]],
+  ['Mundo', [['x', 'mirar'], ['X', 'mirar lejos'], ['E', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['O', 'autoexplorar'], ['G', 'agarrar / soltar'], ['D', 'soltar el lazo'], ['z', 'descansar'], ['T', 'hablar']]],
   ['Hacer', [['C', 'fabricar'], ['B', 'construir'], ['-', 'repetir fabricar'], ['_', 'repetir construir']]],
   ['Combate', [['!', 'modo combate'], ['a', 'auto-atacar'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['p', 'autodisparo'], ['Q', 'carcaj'], ['r', 'robar'], ['A', 'pedir auxilio']]],
   ['Otros', [['?', 'ayuda'], ['t', 'chat'], ['S', 'salir del juego']]],
@@ -1061,6 +1102,7 @@ const MAP_KEYS = {
   p: () => autoFire(), // issue #8: autodisparo con lo del carcaj (como DCSS)
   C: () => ui.craft(),
   B: () => ui.build(),   // industria, fase 4 (como CDDA)
+  D: () => send({ t: 'unlasso' }), // soltar al enlazado (el lazo queda en la mano)
   '-': () => ui.recraft(),
   _: () => ui.rebuild(),
   z: () => send({ t: 'rest' }),

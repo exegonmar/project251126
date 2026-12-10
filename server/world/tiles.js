@@ -29,7 +29,8 @@ const REEDS = { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 8,
 // vuelve a crecer en 2 días de juego (`regrow`).
 const MOW = { skill: 'supervivencia', tool: 'cuchillo', verb: 'segar', dc: 5, ms: 4000, item: 'forraje', qty: 2, into: 'y', regrow: 2 * DAY_MS };
 // Objetos sueltos a la vista (armas a distancia): ramas, piedras y plumas tiradas en el suelo (world/chunk.js, LOOSE). Se
-// recogen con c sobre la casilla (o la vecina), sin herramienta ni tirada (CD 0: no da XP), y queda el suelo de debajo.
+// recogen con c sobre la casilla (o la vecina), sin herramienta ni tirada (CD 0: no da XP; van a la mochila, workSystem →
+// harvest con `free`), y queda el suelo de debajo.
 // Rebrotan (`regrow`): ramas a los 2 días de juego, plumas a los 3, piedras a los 4.
 const LOOSE = (item, into, days) => ({ skill: 'supervivencia', verb: 'recoger', dc: 0, ms: 1500, item, qty: 1, into, regrow: days * DAY_MS });
 // Recursos por bioma (fibra, piedra y madera en cualquier bioma; world/chunk.js, LOOSE y la deriva de las orillas): un id por

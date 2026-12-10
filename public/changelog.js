@@ -3,6 +3,11 @@
 // Actualizar en cada merge a main (regla de CLAUDE.md).
 export const CHANGELOG = [
   {
+    date: '2026-12-10',
+    title: 'Pequeñas mejoras de juego',
+    text: 'El área que marcas al mirar (x y luego Shift + dirección) ahora se ve con los colores invertidos. Al mirar (x), pulsar x otra vez te lleva caminando hasta el cursor. Las ramas caídas, las piedras sueltas y las plumas se recogen sin tirada y van directo a tu inventario. Y la red ya no se queda atrás: si arrastras a alguien enredado, la red va con él y cae a sus pies cuando se suelta. Además, las redes y los lazos se apilan en el inventario y se pueden poner en el carcaj (Q) para arrojarlos con p, como las jabalinas y las piedras. Para soltar a quien tienes enlazado, ahora basta con la tecla D. Y al mirar, la tecla / cambia la lista entre todo, seres, lo que hay en el suelo, recursos (árboles, vetas, ramas, plumas…) y vehículos. Además, mientras miras, las teclas de acción (g recoger, c trabajar, o abrir, G agarrar, e inspeccionar, T hablar…) hacen esa acción donde está el cursor, sin abrir el menú, y en el menú de Enter cada acción usa su misma tecla.',
+  },
+  {
     date: '2026-12-09',
     title: 'Tareas en un área',
     text: 'Ya no hace falta ir árbol por árbol. Al mirar (x), mantén Shift y muévete para marcar un rectángulo; con Enter eliges qué hacer en todo él: talar, picar, arar, sembrar, regar, cosechar, construir una fila de muros, recoger lo que hay en el suelo y más. Tu personaje va de casilla en casilla hasta terminar, y se detiene si te mueves, te atacan, te agotas o le falta algo (la herramienta, las semillas, el agua).',

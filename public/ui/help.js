@@ -15,7 +15,8 @@ const TOPICS = (bar) => [
     'En los menús: letra o Enter elige; ↑↓, numpad o Ctrl+j/k mueven el cursor; Esc cierra.',
   ])],
   ['Mirar y hacer a distancia', () => li([
-    `${k('x')} mirar: lista de lo que ves a la derecha y un cursor que describe la casilla. ${k('Tab')} salta al siguiente; ${k('a')} lo ataca y ${k('p')} le dispara ya mismo.`,
+    `${k('x')} mirar: lista de lo que ves a la derecha y un cursor que describe la casilla. ${k('Tab')} salta al siguiente; ${k('a')} lo ataca y ${k('p')} le dispara ya mismo; ${k('x')} otra vez te lleva hasta el cursor; ${k('/')} cambia la vista (todo, seres, en el suelo, recursos, vehículos).`,
+    `En mirar, <b>la tecla de una acción la hace en el cursor</b> (${k('g')} recoger, ${k('c')} trabajar, ${k('o')} abrir, ${k('G')} agarrar, ${k('e')} inspeccionar, ${k('T')} hablar…), y en el menú de ${k('Enter')} cada acción lleva su tecla.`,
     `${k('X')} <b>mirar lejos</b>: lo mismo, pero el mapa sigue al cursor para recorrerlo. ${k('E')} <b>leer la zona</b>: te cuenta qué hay alrededor (lo que ves, lo oculto que descubres con Percepción, lo que oyes fuera de la vista) y, con Supervivencia, qué fauna y carnada hay.`,
     `${k('Enter')} sobre una casilla: <b>todo lo que puedes hacer ahí</b> (recoger, talar, construir, abrir, comerciar, atacar, trepar, ir hasta ahí…). Si está lejos, tu personaje camina solo y lo hace al llegar.`,
     'Moverte con una tecla o hacer otra cosa cancela el viaje. El destino parpadea en amarillo.',

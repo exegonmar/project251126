@@ -102,7 +102,7 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .anim-goal > span { background: #fd4; color: #000 !important; }    /* ir y hacer: destino o a quien sigues (parpadea) */
 .anim-target > span { background: #c33; color: #fff !important; }  /* objetivo recordado del ataque automático (Tab, issue #8) */
 .look-cur { background: #246; outline: 1px solid #8cf; }            /* mirar (x): casilla del cursor */
-.look-area { background: #123; }                                   /* mirar (x): área elegida con Shift + dirección */
+.look-area { background: #000; filter: invert(1); }                /* mirar (x): área elegida con Shift + dirección, en colores invertidos */
 .anim-area > span { background: #352; }                             /* tarea en un área: casillas que faltan (fases impares) */
 .st-drunk { color: #c8f !important; }                               /* ebrio o mareado: alterna con ¿ (supervivencia, fase 5) */
 .st-starving { color: #c63 !important; }                            /* famélico o deshidratado: alterna con % (supervivencia, fase 1) */

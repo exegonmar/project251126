@@ -53,7 +53,7 @@ export const ITEMS = {
   cuchillo_de_cazador: W('cuchillo de cazador', 'sencilla', 1, '1d4', [19, 2], 'cortante', '3 po', 1, true, { range: 10, thrown: true, tool: 'cuchillo', toolBonus: 2 }),
   maza_ligera:        W('maza ligera', 'sencilla', 1, '1d6', [20, 2], 'contundente', '5 po', 4, true, { tool: 'maza' }), // maza: demoler (rules/structures.js)
   lanza:              W('lanza', 'sencilla', 2, '1d8', [20, 3], 'perforante', '2 po', 6, false, { range: 20, thrown: true }),
-  jabalina:           W('jabalina', 'sencilla', 1, '1d6', [20, 2], 'perforante', '1 po', 2, false, { range: 30, thrown: true, stack: 1 }), // issue #8: se apilan (van al carcaj)
+  jabalina:           W('jabalina', 'sencilla', 1, '1d6', [20, 2], 'perforante', '1 po', 2, false, { range: 30, thrown: true, stack: 1, plural: 'jabalinas' }), // issue #8: se apilan (van al carcaj)
   honda:              W('honda', 'sencilla', 1, '1d4', [20, 2], 'contundente', '0 po', 0, false, { range: 50, ammo: 'bala' }),
   ballesta_ligera:    W('ballesta ligera', 'sencilla', 2, '1d8', [19, 2], 'perforante', '35 po', 4, false, { range: 80, ammo: 'virote', strDmg: 'none' }),
   espada_corta:       W('espada corta', 'marcial', 1, '1d6', [19, 2], 'perforante', '10 po', 2, true),
@@ -61,12 +61,12 @@ export const ITEMS = {
   hacha_de_batalla:   W('hacha de batalla', 'marcial', 1, '1d8', [20, 3], 'cortante', '10 po', 6, false, { tool: 'hacha' }),
   tridente:           W('tridente', 'marcial', 1, '1d8', [20, 2], 'perforante', '15 po', 4, false, { range: 10, thrown: true }),
   // Red (3.5: exótica; aquí marcial): ataque de toque arrojado, sin daño, enreda (NET en rules/fishing.js). También se tiende.
-  red:                W('red', 'marcial', 1, '0', [20, 1], '—', '20 po', 6, false, { range: 10, thrown: true, entangle: true, glyph: '#', color: '#9bd' }),
+  red:                W('red', 'marcial', 1, '0', [20, 1], '—', '20 po', 6, false, { range: 10, thrown: true, entangle: true, glyph: '#', color: '#9bd', stack: 1, plural: 'redes' }), // se apilan y van al carcaj
   // Lazo (mascotas): se arroja como la red (ataque de toque, sin daño, un incremento); al acertar el animal queda atado a tu mano
   // (Lassoed) y se lo arrastra con tiradas. Mejor material, más difícil de soltar (lasso: CD base, a la que se suma el agarre de
   // quien lo sostiene) y mejor agarre al arrastrar (grip: bono a la tirada de arrastre).
-  lazo_de_fibra:      W('lazo de fibra', 'sencilla', 1, '0', [20, 1], '—', '2 pp', 2, false, { range: 15, thrown: true, lasso: 14, grip: 0, glyph: '&', color: '#9b6' }),
-  lazo_de_cuero:      W('lazo de cuero', 'sencilla', 1, '0', [20, 1], '—', '1 po', 3, false, { range: 15, thrown: true, lasso: 18, grip: 2, glyph: '&', color: '#b84' }),
+  lazo_de_fibra:      W('lazo de fibra', 'sencilla', 1, '0', [20, 1], '—', '2 pp', 2, false, { range: 15, thrown: true, lasso: 14, grip: 0, glyph: '&', color: '#9b6', stack: 1, plural: 'lazos de fibra' }), // se apilan y van al carcaj
+  lazo_de_cuero:      W('lazo de cuero', 'sencilla', 1, '0', [20, 1], '—', '1 po', 3, false, { range: 15, thrown: true, lasso: 18, grip: 2, glyph: '&', color: '#b84', stack: 1, plural: 'lazos de cuero' }),
   hachuela:           W('hachuela', 'marcial', 1, '1d6', [20, 3], 'cortante', '6 po', 3, true, { tool: 'hacha' }),
   pico_ligero:        W('pico ligero', 'marcial', 1, '1d4', [20, 4], 'perforante', '4 po', 3, true, { tool: 'pico' }),
   // Agricultura (fase 3): arma improvisada como el garrote (contundente 1d6). Adaptado: la pala del Manual del Jugador (2 po, 8 lb).

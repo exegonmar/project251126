@@ -62,19 +62,19 @@ export const TILE_ACTIONS = [
     when: (c) => c.t.altar && c.self?.sheet?.ghost, reach: [0, 1], ghost: true, run: (c, go) => go({ t: 'pray' }),
   },
   {
-    name: (c) => (c.pile.items.some((i) => c.catalog[i.base]?.cat === 'restos') ? `registrar el cadáver (${c.pile.items.length - 1} cosas)`
+    key: 'g', name: (c) => (c.pile.items.some((i) => c.catalog[i.base]?.cat === 'restos') ? `registrar el cadáver (${c.pile.items.length - 1} cosas)`
       : `recoger (${c.pile.items.length === 1 ? c.catalog[c.pile.items[0].base].name : `${c.pile.items.length} cosas`})`),
     when: (c) => c.pile, reach: [0, 1], area: { name: 'recoger todo lo del suelo', msg: { t: 'pickup', all: true } },
     run: (c, go) => (c.pile.items.length === 1 ? go({ t: 'pickup', ids: [c.pile.items[0].id] })
       : c.ui.open(pickupMenu(c.ui, () => c.pile.items, 0, 0, (ids) => go({ t: 'pickup', ids })))),
   },
-  { name: () => 'despiezar (hace falta un cuchillo)', when: (c) => c.corpse, reach: [0, 1], area: true, run: (c, go) => go({ t: 'work' }) },
+  { key: 'c', name: () => 'despiezar (hace falta un cuchillo)', when: (c) => c.corpse, reach: [0, 1], area: true, run: (c, go) => go({ t: 'work' }) },
   {
-    name: (c) => (c.t.work.trap ? `revisar la ${c.t.name} (recoges lo atrapado y la trampa)` : `${c.t.work.verb}${c.t.work.tool ? ` (${c.t.work.tool})` : ''}`),
+    key: 'c', name: (c) => (c.t.work.trap ? `revisar la ${c.t.name} (recoges lo atrapado y la trampa)` : `${c.t.work.verb}${c.t.work.tool ? ` (${c.t.work.tool})` : ''}`),
     when: (c) => !c.corpse && c.t.work && !c.t.work.built, reach: [0, 1], area: true, run: (c, go) => go({ t: 'work' }),
   },
   {
-    name: () => 'desmontar o demoler (martillo; si no es tuyo, demolerlo: hacha, pico, maza o martillo)',
+    key: 'c', name: () => 'desmontar o demoler (martillo; si no es tuyo, demolerlo: hacha, pico, maza o martillo)',
     when: (c) => !c.corpse && c.t.work?.built, reach: [0, 1], area: true, run: (c, go) => go({ t: 'work' }),
   },
   // Estructuras, fase 2: lo construido con daño lo repara cualquiera (martillo + su material, repairPlan en el servidor).
@@ -94,17 +94,17 @@ export const TILE_ACTIONS = [
   },
   // Construir o colocar algo en esa casilla libre (fogata, trampa, muro, cofre…): el menú de construir (B) sin pedir dirección.
   {
-    name: () => 'construir o colocar aquí (fogata, muro, cofre…)',
+    key: 'B', name: () => 'construir o colocar aquí (fogata, muro, cofre…)',
     when: (c) => (c.t.walkable || c.id === 'e') && !c.pile && !c.who, reach: [1, 1], area: true,
     run: (c, go) => c.ui.build((r) => !r.on, (r) => go({ t: 'craft', key: r.key })),
   },
   {
-    name: (c) => (c.t.feeder ? 'abrir el comedero: pon forraje, semillas o carne para los animales (o)' : 'abrir el cofre (o)'),
+    key: 'o', name: (c) => (c.t.feeder ? 'abrir el comedero: pon forraje, semillas o carne para los animales' : 'abrir el cofre'),
     when: (c) => c.t.chest, reach: [1, 1], run: (c, go) => go({ t: 'chest' }),
   },
   // Vehículos (fase 1): agarrarlo para empujarlo o soltarlo (G, como en CDDA) y abrir su carga (o). Cualquiera usa cualquiera.
   {
-    name: (c) => (c.self?.grabbing?.id === c.who.id ? `soltar ${c.who.art} ${c.who.name} (G)` : `agarrar ${c.who.art} ${c.who.name} para empujarlo (G)`),
+    key: 'G', name: (c) => (c.self?.grabbing?.id === c.who.id ? `soltar ${c.who.art} ${c.who.name}` : `agarrar ${c.who.art} ${c.who.name} para empujarlo`),
     when: (c) => c.who?.kind === 'vehicle' && !c.who.furniture && !c.who.towed && !c.who.noPush && !c.self?.aboard, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'grab' }),
   },
   // Embarcaciones: subir a una pieza libre (en la proa remas; en las demás vas de pasajero) o bajar (mirando tu casilla).
@@ -112,17 +112,17 @@ export const TILE_ACTIONS = [
     name: (c) => `subir ${c.who.art === 'el' ? 'al' : 'a la'} ${c.who.name}${c.who.rear ? ' (de pasajero)' : ' (en la proa: remas)'}`, when: (c) => c.who?.boat && !c.who.seated && !c.self?.aboard,
     reach: [1, 1], follow: true, run: (c, go) => go({ t: 'board' }),
   },
-  { name: (c) => `bajar ${c.self.aboard.art === 'el' ? 'del' : 'de la'} ${c.self.aboard.name} (G)`, when: (c) => c.self?.aboard && c.d === 0, reach: null, run: (c) => c.ui.send({ t: 'board' }) },
+  { key: 'G', name: (c) => `bajar ${c.self.aboard.art === 'el' ? 'del' : 'de la'} ${c.self.aboard.name}`, when: (c) => c.self?.aboard && c.d === 0, reach: null, run: (c) => c.ui.send({ t: 'board' }) },
   // Fase 3: subir al pescante de la carreta (Montar; la pieza de adelante) o bajar.
   {
     name: (c) => `subir al pescante de la ${c.who.name} (Montar)`, when: (c) => c.who?.drive && !c.who.rear && !c.who.driven && !c.self?.driving,
     reach: [1, 1], follow: true, run: (c, go) => go({ t: 'drive' }),
   },
-  { name: (c) => `bajar de la ${c.self.driving.name} (G)`, when: (c) => c.self?.driving && c.d === 0, reach: null, run: (c) => c.ui.send({ t: 'drive' }) }, // mirando tu casilla
-  { name: (c) => `abrir la carga (o)`, when: (c) => c.who?.kind === 'vehicle' && !c.who.furniture, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'chest' }) },
+  { key: 'G', name: (c) => `bajar de la ${c.self.driving.name}`, when: (c) => c.self?.driving && c.d === 0, reach: null, run: (c) => c.ui.send({ t: 'drive' }) }, // mirando tu casilla
+  { key: 'o', name: (c) => `abrir la carga`, when: (c) => c.who?.kind === 'vehicle' && !c.who.furniture, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'chest' }) },
   // Fase 4: arrastrar (G) tu mascota, a alguien indefenso (moribundo o enredado), un montón o un mueble/estación (`drag`); soltarlo.
   {
-    name: (c) => (c.self?.grabbing?.id === (c.who ?? c.pile)?.id ? 'soltarlo (G)' : `arrastrar ${c.who ? c.who.name : c.pile ? 'el montón' : `la ${c.t.name}`} (G)`),
+    key: 'G', name: (c) => (c.self?.grabbing?.id === (c.who ?? c.pile)?.id ? 'soltarlo' : `arrastrar ${c.who ? c.who.name : c.pile ? 'el montón' : `la ${c.t.name}`}`),
     when: (c) => (c.who && c.who.kind !== 'vehicle' && !c.pet && (c.who.down || c.who.net)) || (!c.who && c.pile) || (!c.who && c.t.drag) || c.who?.furniture, // tu mascota: en PET_ACTIONS
     reach: [1, 1], follow: true, run: (c, go) => go({ t: 'grab' }),
   },
@@ -138,7 +138,7 @@ export const TILE_ACTIONS = [
       .map((p) => ({ name: `engancharle ${p.nick || p.name} (Trato con animales; se arrima si está a 3 casillas o menos)`, msg: { t: 'hitch', pet: p.id } })),
     when: (c) => c.who?.draft && !c.who.pushed && !c.who.rear, reach: [1, 1], follow: true,
   },
-  { name: (c) => `${c.t.walkable ? 'cerrar' : 'abrir'} la puerta (o)`, when: (c) => c.t.door, reach: [1, 1], run: (c, go) => go({ t: 'door' }) },
+  { key: 'o', name: (c) => `${c.t.walkable ? 'cerrar' : 'abrir'} la puerta`, when: (c) => c.t.door, reach: [1, 1], run: (c, go) => go({ t: 'door' }) },
   // Agricultura (supervivencia y agricultura, fase 3): en un surco vacío, sembrar (elige las semillas antes de ir); sobre lo
   // sembrado, regarlo (odre de agua) y, maduro, cosecharlo. El servidor valida dueño, bioma y madurez.
   {
@@ -200,8 +200,8 @@ export const TILE_ACTIONS = [
     reachOf: lampReach, run: (c, go) => go({ t: 'lamp', act: 'fuel' }),
   },
   { name: (c) => `descolgar la ${c.catalog[c.lamp.kind].name} (a tu inventario)`, when: (c) => !!c.lamp, reachOf: lampReach, run: (c, go) => go({ t: 'lamp', act: 'take' }) },
-  { name: () => 'inspeccionar (busca carnada y lo oculto)', when: () => true, reach: [0, 1], area: true, run: (c, go) => go({ t: 'search' }) },
-  { name: () => 'pescar aquí', when: (c) => c.t.fish && c.d, reach: null, run: (c) => c.ui.fish(c.x, c.y) },
+  { key: 'e', name: () => 'inspeccionar (busca carnada y lo oculto)', when: () => true, reach: [0, 1], area: true, run: (c, go) => go({ t: 'search' }) },
+  { key: 'f', name: () => 'pescar aquí', when: (c) => c.t.fish && c.d, reach: null, run: (c) => c.ui.fish(c.x, c.y) },
   {
     name: () => 'moverte contra él (atrapa un bicho; con modo combate, ataca; a tu mascota, cambias de lugar)',
     when: creature, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'move' }),
@@ -216,8 +216,8 @@ export const TILE_ACTIONS = [
   // (enciende el modo combate). Sigue hasta que cae, lo pierdes de vista o te mueves. Se para donde lo vea (sight).
   // Issue #8: la misma fila la usa el ataque automático (Tab, `runAction('attack', …)`); atacar fija el objetivo recordado.
   {
-    id: 'attack',
-    name: (c) => (quiverThrown(c) ? `atacar arrojándole ${c.catalog[quiverThrown(c).base].name}s del carcaj (lo persigues a tiro hasta que cae)`
+    id: 'attack', key: 'a',
+    name: (c) => (quiverThrown(c) ? `atacar arrojándole ${c.catalog[quiverThrown(c).base].plural ?? `${c.catalog[quiverThrown(c).base].name}s`} del carcaj (lo persigues a tiro hasta que cae${c.catalog[quiverThrown(c).base].entangle || c.catalog[quiverThrown(c).base].lasso ? ' o lo atrapas' : ''})`
       : shooter(c) ? `atacar con ${shooter(c).name} (disparas y lo persigues a tiro hasta que cae)` : 'atacar (lo persigues hasta que cae; enciende el modo combate)'),
     when: foe, reachOf: (c) => (quiverThrown(c) ? [1, c.catalog[quiverThrown(c).base].throwTiles] : shooter(c) ? [1, shooter(c).fireTiles] : [1, 1]),
     follow: true, chase: true, sight: true,
@@ -229,7 +229,7 @@ export const TILE_ACTIONS = [
   // Issue #8: autodisparo (p) con lo del carcaj (`c.quiver`, el objeto que elige client.js): munición con su arma empuñada o
   // jabalinas o piedras. Solo por `runAction('autofire', …)`: tileCtx no trae `quiver`, así que no sale en el menú de mirar.
   {
-    id: 'autofire',
+    id: 'autofire', key: 'p',
     name: (c) => `${c.catalog[c.quiver.base].cat === 'municion' ? 'dispararle' : 'arrojarle'} ${c.catalog[c.quiver.base].plural ?? c.catalog[c.quiver.base].name}`,
     when: (c) => !!c.quiver && foe(c),
     reachOf: (c) => [1, c.catalog[c.quiver.base].cat === 'municion' ? wielded(c)?.fireTiles ?? 1 : c.catalog[c.quiver.base].throwTiles],
@@ -238,12 +238,12 @@ export const TILE_ACTIONS = [
   },
   // Lazo y arrojar (fase 3): una vez, desde donde lo tengas a tiro y a la vista.
   {
-    name: (c) => `enlazarlo (${c.catalog[lassoOf(c).base].name})`,
+    key: 'F', name: (c) => `enlazarlo (${c.catalog[lassoOf(c).base].name})`,
     when: (c) => creature(c) && c.who.owner !== c.myName && !c.who.lassoed && lassoOf(c), reachOf: (c) => [1, c.catalog[lassoOf(c).base].throwTiles],
     follow: true, sight: true, run: (c, go) => go({ t: 'throw', id: lassoOf(c).id }),
   },
   {
-    name: () => 'arrojar algo (elige qué)', when: (c) => items(c).length && c.d > 0, reachOf: (c) => [1, throwMax(c)], follow: true, sight: true,
+    key: 'F', name: () => 'arrojar algo (elige qué)', when: (c) => items(c).length && c.d > 0, reachOf: (c) => [1, throwMax(c)], follow: true, sight: true,
     run: (c, go) => c.ui.open(throwMenu(c.ui, (id) => go({ t: 'throw', id }, [1, c.catalog[items(c).find((i) => i.id === id).base].throwTiles ?? 1]))),
   },
   // Traer (mascotas, fase 3): mandar a una mascota tuya que sepa traer a buscar lo de este montón.
@@ -252,15 +252,15 @@ export const TILE_ACTIONS = [
       .map((p) => ({ name: `mandar a ${p.name} a traerlo`, msg: { t: 'order', pet: p.id, order: 'traer', target: c.pile.id } })),
     when: (c) => c.pile, reach: null,
   },
-  { name: () => 'ver tus mascotas (m)', when: (c) => c.mine, reach: null, run: (c) => c.ui.pets() },
-  { name: () => 'soltarlo del lazo', when: (c) => c.who?.lassoed && c.self?.lassoing, reach: null, run: (c) => c.ui.send({ t: 'unlasso' }) },
+  { key: 'm', name: () => 'ver tus mascotas', when: (c) => c.mine, reach: null, run: (c) => c.ui.pets() },
+  { key: 'D', name: () => 'soltarlo del lazo', when: (c) => c.who?.lassoed && c.self?.lassoing, reach: null, run: (c) => c.ui.send({ t: 'unlasso' }) },
   // Vida de los NPC, fase 6: propina al bardo (va a su bolsa y te canta un rumor). La cantidad se pide antes de ir.
   {
     name: (c) => `dar una propina a ${c.who.name} (te canta un rumor)`, when: (c) => c.who?.bard, reach: [1, 1], follow: true,
     run: (c, go) => c.ui.ask('Propina en monedas de cobre (100 = 1 po) · Enter dar · Esc cancelar', '10', (v) => go({ t: 'tip', pc: Number(v) })),
   },
   // Vida de los NPC, fase 5: hablar con la gente de la ciudad (saluda sola; Hablar da un consejo de su oficio).
-  { name: (c) => `hablar con ${c.who.name} (un consejo de su oficio)`, when: (c) => c.who?.npc, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'talk' }) },
+  { key: 'T', name: (c) => `hablar con ${c.who.name} (un consejo de su oficio)`, when: (c) => c.who?.npc, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'talk' }) },
   // Ciudad, fase 3: los vendedores venden lo de su cofre (ventana de la tienda, ui/shop.js).
   // Fase 7: el tabernero sirve de sus barriles (cerveza, hidromiel): un trago en la barra o te llena los odres y baldes, por trago.
   {
@@ -275,18 +275,18 @@ export const TILE_ACTIONS = [
   { name: () => 'trepar el muro (Trepar, muy difícil; si fallas por mucho, caes)', when: (c) => c.id === 'M' && !c.who, reach: [1, 1], run: (c, go) => go({ t: 'climb' }) },
   // Granja silvestre: trepar una cerca o una tranquera cerrada (Trepar CD 10; arriba no se anda: se baja del otro lado).
   { name: (c) => `trepar la ${c.id === '9' ? 'tranquera' : 'cerca'} (Trepar, fácil; después bajas del otro lado)`, when: (c) => (c.id === '#' || c.id === '9') && !c.who, reach: [1, 1], run: (c, go) => go({ t: 'climb' }) },
-  { name: (c) => `robarle al ${c.who.name} (de su cofre; es delito)`, when: (c) => c.who?.vendor, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'steal' }) },
+  { key: 'r', name: (c) => `robarle al ${c.who.name} (de su cofre; es delito)`, when: (c) => c.who?.vendor, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'steal' }) },
   // Ciudad, fase 6: trueque con otro jugador (ventana compartida, ui/barter.js).
   { name: (c) => `comerciar con ${c.who.name} (trueque)`, when: (c) => c.who?.kind === 'player' && !c.who.ghost, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'barter' }) },
-  { name: () => 'robar', when: (c) => c.who?.kind === 'player', reach: [1, 1], follow: true, run: (c, go) => go({ t: 'steal' }) },
+  { key: 'r', name: () => 'robar', when: (c) => c.who?.kind === 'player', reach: [1, 1], follow: true, run: (c, go) => go({ t: 'steal' }) },
   // Soltar algo del inventario en esa casilla (se elige qué antes de ir).
   {
-    name: () => 'soltar algo aquí', when: (c) => c.t.walkable && !c.who, reach: [0, 0],
+    key: 'd', name: () => 'soltar algo aquí', when: (c) => c.t.walkable && !c.who, reach: [0, 0],
     run: (c, go) => c.ui.open(dropMenu(c.ui, (ids) => go({ t: 'drop', ids }))),
   },
   // Desplazarse también es una acción: ir hasta la casilla (o al lado, si no se pisa o hay alguien; a alguien, siguiéndolo).
   {
-    name: (c) => `${c.who ? `ir hasta ${c.who.name}` : 'ir hasta aquí'} (${c.d} m)`, when: (c) => c.d > 0, memory: true, follow: true,
+    key: 'x', name: (c) => `${c.who ? `ir hasta ${c.who.name}` : 'ir hasta aquí'} (${c.d} m)`, when: (c) => c.d > 0, memory: true, follow: true,
     reachOf: (c) => (c.who || !c.t.walkable ? [1, 1] : [0, 0]), group: 'Moverte', ghost: true, run: (c, go) => go(null),
   },
 ];
@@ -312,7 +312,7 @@ export const PET_ACTIONS = [
     name: (c) => `abrir las alforjas (${c.pet.bag} cosas, ${Math.round(c.pet.bagLb)}/${c.pet.packLb} lb)`, when: (c) => c.pet.gear.alforjas,
     reach: [0, 1], follow: true, run: (c, go) => go({ t: 'chest' }),
   },
-  { name: (c) => (c.self?.grabbing?.id === c.pet.id ? 'soltarla (G)' : 'llevarla del cabestro (G; Trato con animales)'), when: (c) => !c.pet.ridden && !c.pet.hitched && c.pet.order !== 'atar', reach: [1, 1], follow: true, run: (c, go) => go({ t: 'grab' }) }, // vehículos, fase 4
+  { name: (c) => (c.self?.grabbing?.id === c.pet.id ? 'soltarla' : 'llevarla del cabestro (G; Trato con animales)'), when: (c) => !c.pet.ridden && !c.pet.hitched && c.pet.order !== 'atar', reach: [1, 1], follow: true, run: (c, go) => go({ t: 'grab' }) }, // vehículos, fase 4
   { // vehículos, fase 2: enganchar al carro que tenga al lado (Trato con animales) o desengancharla
     name: (c) => (c.pet.hitched ? `desengancharla del ${c.pet.hitched}` : 'engancharla al carro que tenga al lado (Trato con animales)'),
     when: (c) => c.pet.mountable && !c.pet.young && !c.pet.ridden, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'hitch', pet: c.pet.id }),
@@ -338,6 +338,8 @@ export const PET_ACTIONS = [
 // Las filas que valen para la casilla c, ya listas para el menú: [{name, group, run}], primero lo que está al alcance.
 // send({t, …}) manda al servidor; me() = posición actual del jugador (se decide al elegir, no al abrir el menú).
 const GROUPS = ['Al alcance', 'far', 'Desde aquí', 'Moverte'];
+// Teclas de TILE_ACTIONS (mirar: la tecla hace la acción en el cursor; si no hay ninguna con esa tecla ahí, avisa).
+export const TILE_KEYS = new Set(TILE_ACTIONS.map((a) => a.key).filter(Boolean));
 export const tileRows = (c, send, me) => actionRows([...TILE_ACTIONS, ...(c.pet ? PET_ACTIONS : [])], c, send, me);
 export const petRows = (c, send, me) => actionRows(PET_ACTIONS, c, send, me);
 
@@ -384,7 +386,7 @@ function actionRows(table, c, send, me) {
     const far = reach && (c.d < reach[0] || c.d > reach[1]);
     const group = a.group ?? (!reach ? 'Desde aquí' : far ? 'far' : 'Al alcance');
     const rows = a.options ? a.options(c).map((o) => ({ name: o.name, run: () => go(o.msg) }))
-      : [{ name: a.name(c) + (a.key ? ` (${a.key})` : ''), key: a.key, run: () => a.run(c, go) }];
+      : [{ name: a.name(c), key: a.key, run: () => a.run(c, go) }]; // key: su letra en el menú y su tecla en mirar (la del mapa)
     for (const r of rows) out.push({ ...r, group });
   }
   const rank = (r) => GROUPS.indexOf(r.group);

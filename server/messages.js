@@ -207,6 +207,7 @@ const FORMAT = {
     const got = itemName(e.item, e.qty);
     const did = e.verb.slice(0, -1); // talar → tala, picar → pica, cortar → corta
     if (v !== e.a) return { kind: 'info', text: `${cap(e.aName)} ${did} (${e.tile}) y obtiene ${got}.` };
+    if (e.free) return { kind: 'hit', text: `${cap(did)}s ${got} (${e.tile}).` }; // lo suelto (CD 0): sin tirada, a la mochila
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
     const left = e.into ? '' : ' Todavía da más.';
     return { kind: 'hit', text: `${cap(did)}s (${e.tile}, ${tirada}): obtienes ${got}, a tus pies.${left}` };

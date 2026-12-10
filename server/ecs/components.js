@@ -59,7 +59,8 @@ export const Resting = {};                          // descansando junto a una f
 // Pesca (fase 2, tecla p): anzuelo en (x, y) con la carnada `bait` (clave de objeto) desde `since` (ms); `fish` = eid del
 // pez que viene al anzuelo o −1 (world.hooks: pez → pescador); `next` = próxima búsqueda de pez; `lured` = desde cuándo viene.
 // Enredado por una red (pesca, fase 3): no se mueve; al intentarlo, una vez por asalto (nextEscape), prueba soltarse.
-export const Entangled = { nextEscape: [] };
+// item = la red que lo envuelve ({id, base, qty} o null): viaja con él (si lo arrastran) y cae a sus pies al soltarse (freeNet, issue #29).
+export const Entangled = { nextEscape: [], item: [] };
 // Arreando (mascotas, fase 2): tus mascotas cercanas se alejan de ti. ok = la última tirada salió (el rebaño obedece);
 // next = próxima tirada (una por asalto).
 export const Herding = { ok: [], next: [] };

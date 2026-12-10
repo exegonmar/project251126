@@ -15,7 +15,7 @@ import {
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee, startExplore,
   spawnVehicle, grab, ungrab, grabbed, vehicleLb, hitchPet, drive, undrive, mainOf, vehicleIn, rawLb, spawnFurniture, isDragged, board, unboard, piecesOf, sit, freeSeatAt, seatDriver, seatRider, heldOar,
-  tire, reapCrop, farmCheck, isMine, inTownArea, cellEntrance, label, setNick, greetSystem, revive, REVIVE_WEAK, kill as slay,
+  tire, reapCrop, farmCheck, isMine, inTownArea, cellEntrance, label, setNick, greetSystem, revive, REVIVE_WEAK, kill as slay, freeNet,
 } from './ecs/systems.js';
 import { personFor, cleanName, dogFor } from './rules/names.js';
 import { tipFor, TALK_R } from './rules/dialogue.js';
@@ -388,6 +388,9 @@ function syncVisibility(changed, full = null) {
 
 // Borra una entidad avisando a quienes la tenían dibujada.
 function despawn(eid) {
+  const net = []; // la red que lo envolvía (issue #29) cae donde estaba
+  freeNet(world, eid, net);
+  for (const e of net) db.groundItems([e.itemId], e.x, e.y);
   for (const [r, v] of views) if (v.ents.delete(eid)) send(sockets.get(r), { t: 'gone', ids: [Net.id[eid]] });
   destroyEntity(world, eid);
 }
@@ -489,6 +492,7 @@ function harvest(ev) {
   }
   if (!ev.item) return;
   const { px: x, py: y, item: base, qty } = ev;
+  if (ev.free && entityExists(world, ev.a) && hasComponent(world, ev.a, Player)) return void giveOrDrop(ev.a, base, qty); // lo suelto (CD 0): a la mochila
   addToPile(world, x, y, [{ id: db.createItem(null, base, { x, y, qty }), base, qty }]);
 }
 
@@ -718,6 +722,7 @@ function handleEvents(events) {
       wantFor(ev.a, 'fuga');
     }
     else if (ev.type === 'harvest') harvest(ev);
+    else if (ev.type === 'netDrop') db.groundItems([ev.itemId], ev.x, ev.y); // issue #29: la red cae a los pies del que se soltó
     else if (ev.type === 'demolish') demolished(ev);
     else if (ev.type === 'repair') repaired(ev);
     else if (ev.type === 'butcher') butcher(ev);
@@ -1000,18 +1005,21 @@ function autoQuiver(eid, items) {
 
 // Saca 1 unidad de un objeto del inventario (disparar/arrojar) y la deja en (x, y), o la destruye si broke.
 // Una pila conserva el resto; el objeto suelto sale del inventario (y se desequipa).
-function launchOne(eid, it, { x, y }, broke) {
+// on = a quién envuelve (la red que enreda, issue #29: queda en Entangled.item y viaja con él; en la DB, en la casilla de caída
+// hasta que freeNet la suelte) o −1.
+function launchOne(eid, it, { x, y }, broke, on = -1) {
   const inv = Inventory.items[eid];
+  const put = (id) => (on >= 0 ? (Entangled.item[on] = { id, base: it.base, qty: 1 }) : addToPile(world, x, y, [{ id, base: it.base, qty: 1 }]));
   if (it.qty > 1) {
     it.qty--;
     db.setQty(it.id, it.qty);
-    if (!broke) addToPile(world, x, y, [{ id: db.createItem(null, it.base, { x, y }), base: it.base, qty: 1 }]);
+    if (!broke) put(db.createItem(null, it.base, { x, y }));
   } else {
     inv.splice(inv.indexOf(it), 1);
     if (broke) db.deleteItem(it.id);
     else {
       db.groundItems([it.id], x, y);
-      addToPile(world, x, y, [{ id: it.id, base: it.base, qty: 1 }]);
+      put(it.id);
     }
   }
   world.dirtySelf.add(eid);
@@ -2541,8 +2549,10 @@ function launch(eid, msg, mode, weapon, it) {
   // primero dio en alguien que sigue en pie y queda munición (o algo igual para arrojar). No con red ni lazo.
   const rapid = hasFeat(Actor.stats[eid], 'disparo_rapido') && !weapon.entangle && !weapon.lasso;
   const r = rangedAttack(world, eid, x, y, { mode, weapon, base: it.base, itemId: it.id, rapid }, now);
-  if (!r.held) launchOne(eid, it, r.land, r.broke); // un lazo que enlaza sigue en la mano
+  const wrap = r.tangled && hasComponent(world, r.b, Entangled) && !Entangled.item[r.b] ? r.b : -1; // la red va con el enredado (una sola)
+  if (!r.held) launchOne(eid, it, r.land, r.broke, wrap); // un lazo que enlaza sigue en la mano
   handleEvents(r.events);
+  if ((r.held || r.tangled) && hasComponent(world, eid, Travel) && Travel.chase[eid]) stopTravel(world, eid, []); // red o lazo del carcaj: con atraparlo basta
   const again = rapid && r.b >= 0 && entityExists(world, r.b) && !hasComponent(world, r.b, Dying) && !hasComponent(world, r.b, Ghost)
     && Inventory.items[eid]?.find((i) => i.base === it.base);
   if (!again || !entityExists(world, eid) || hasComponent(world, eid, Dying)) return;
@@ -2599,6 +2609,9 @@ function teleport(eid, x, y) {
   unboard(world, eid); // y la embarcación
   if (hasComponent(world, eid, Lassoed)) freeLasso(world, eid, []); // el lazo no viaja
   if (world.lassos.has(eid)) freeLasso(world, world.lassos.get(eid), []);
+  const net = []; // la red no viaja: cae donde estaba (issue #29)
+  freeNet(world, eid, net);
+  for (const e of net) db.groundItems([e.itemId], e.x, e.y);
   for (const C of [MoveIntent, Working, Resting, Running, Fishing, Entangled, Travel]) removeComponent(world, eid, C);
   if (hasComponent(world, eid, Jailed)) { // sacarlo de la celda lo libera (jail() lo vuelve a poner después)
     removeComponent(world, eid, Jailed);
@@ -3965,7 +3978,7 @@ const HANDLERS = {
   quiver(eid, msg) {
     if (!canHandle(eid)) return;
     const base = typeof msg.base === 'string' ? msg.base : '';
-    if (!quiverable(base) || !Inventory.items[eid].some((i) => i.base === base)) return log(eid, 'warn', 'En el carcaj solo va munición, jabalinas o piedras que lleves.');
+    if (!quiverable(base) || !Inventory.items[eid].some((i) => i.base === base)) return log(eid, 'warn', 'En el carcaj solo va munición o algo para arrojar que lleves (jabalinas, piedras, redes, lazos).');
     Actor.stats[eid].quiver = base;
     db.saveStats(Player.charId[eid], Actor.stats[eid]);
     log(eid, 'info', `Carcaj: ${itemName(base, 2)}.`);
