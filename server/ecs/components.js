@@ -16,6 +16,7 @@ export const Look = { glyph: [], color: [], name: [] };
 export const Actor = {
   stats: [], nextMove: [], nextAttack: [], lastFight: [], lastRegen: [], lastMove: [],
   breath: [], nextBreath: [], windedUntil: [],
+  comfort: [], // jugadores: {n, why} de donde están (descanso: comfort, lo actualiza fatigueSystem cada segundo)
 };
 export const Inventory = { items: [] }; // jugadores: [{id, base, equipped, qty}]
 export const CombatMode = {};           // tag: el jugador ataca al chocar (tecla !)
@@ -55,7 +56,7 @@ export const Working = { x: [], y: [], until: [], search: [], recipe: [], train:
 export const Prone = { until: [] };
 export const Grappled = { by: [], nextCrush: [], nextEscape: [] };
 export const Underwater = { air: [], extra: [], next: [] };
-export const Resting = {};                          // descansando junto a una fogata (tecla z): cura más rápido
+export const Resting = {};                          // descansando (tecla z): recupera y cura más rápido (×comodidad)
 // Pesca (fase 2, tecla p): anzuelo en (x, y) con la carnada `bait` (clave de objeto) desde `since` (ms); `fish` = eid del
 // pez que viene al anzuelo o −1 (world.hooks: pez → pescador); `next` = próxima búsqueda de pez; `lured` = desde cuándo viene.
 // Enredado por una red (pesca, fase 3): no se mueve; al intentarlo, una vez por asalto (nextEscape), prueba soltarse.

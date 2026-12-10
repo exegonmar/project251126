@@ -44,7 +44,7 @@ import { loadOf, FATIGUE, FATIGUED, fatigueState, conFactor, FATIGUE_PENALTY } f
 import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
 import { SNEAK_RANGE, STUDY_ROUNDS, HEAR_R, HEAR_EVERY, WINDED_ROUNDS, RUN_XP, SKILLS } from '../rules/progression.js';
-import { RECIPES, REST_R, REST_MULT, CRAFT_R } from '../rules/recipes.js';
+import { RECIPES, REST_R, REST_MULT, COMFORT, SHELTER_MAX, FIRE_LIGHT, CRAFT_R } from '../rules/recipes.js';
 import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, FENCES, FENCE_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, ACTIVE_R, SPAWN_MS, DESPAWN_MS, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
@@ -3166,24 +3166,16 @@ const inDanger = (world, eid, now) =>
 export const breathMax = (world, eid) =>
   (hasComponent(world, eid, Creature) ? CREATURES[Actor.stats[eid].kind].abilities.con : Actor.stats[eid].ab.con);
 
-// Curación natural de jugadores fuera de combate: +nivel PG cada REGEN_MS (no a quien se desangra);
-// descansando junto a una fogata (Resting), REST_MULT veces más seguido. Devuelve eventos (restStop).
+// Curación natural de jugadores fuera de combate: +nivel PG cada REGEN_MS (no a quien se desangra), ×(1 + comodidad) más
+// seguido (Actor.comfort, que calcula fatigueSystem) y, descansando (z, Resting), además ×REST_MULT. Devuelve eventos.
 export function regenSystem(world, now) {
   const events = [];
   for (const eid of query(world, [Player, Actor])) {
     if (hasComponent(world, eid, Ghost)) continue;
     const s = Actor.stats[eid], max = dnd.hpMax(s);
-    const resting = hasComponent(world, eid, Resting);
-    if (resting && !nearRest(Position.x[eid], Position.y[eid])) { // la fogata se apagó (o desmontaron la cama)
-      removeComponent(world, eid, Resting);
-      world.dirty.add(eid);
-      world.dirtySelf.add(eid);
-      events.push({ type: 'restStop', a: eid, fireOut: true, private: true });
-    }
-    // Supervivencia, fase 1: con hambre o sed no se cura (ni descansando); sin hambre ni sed, descansando junto al fuego o una
-    // cama (campamento: game.js camp come y bebe solo) cura REST_MULT veces más seguido.
+    // Supervivencia, fase 1: con hambre o sed no se cura (ni descansando; campamento: game.js camp come y bebe solo).
     if (needy(s)) continue;
-    const every = hasComponent(world, eid, Resting) ? dnd.REGEN_MS / REST_MULT : dnd.REGEN_MS;
+    const every = dnd.REGEN_MS / (1 + (Actor.comfort[eid]?.n ?? 0)) / (hasComponent(world, eid, Resting) ? REST_MULT : 1);
     if (s.hp >= max || now - Actor.lastFight[eid] < dnd.CALM_MS || now - Actor.lastRegen[eid] < every) continue;
     if (hasComponent(world, eid, Dying) && s.hp < 0 && !Dying.stable[eid]) continue;
     Actor.lastRegen[eid] = now;
@@ -3193,8 +3185,9 @@ export function regenSystem(world, now) {
   return events;
 }
 
-// Recuperación del agotamiento, una vez por segundo: rápida descansando junto a la fogata (Resting, que ya
-// exige fuego cerca) y muy lenta quieto, fuera de combate, sin trabajar y con carga ligera.
+// Recuperación del agotamiento, una vez por segundo: rápida descansando (z, Resting: FATIGUE.rest) y muy lenta quieto, fuera
+// de combate, sin trabajar y con carga ligera (FATIGUE.idle); las dos ×(1 + comodidad) (`comfort`: fuego, muebles, refugio).
+// La comodidad de cada jugador queda en Actor.comfort (la usan regenSystem y el panel: dirtySelf al cambiar).
 export function fatigueSystem(world, now) {
   const events = [];
   if (now < (world.fatigueAt ?? 0)) return events;
@@ -3210,13 +3203,17 @@ export function fatigueSystem(world, now) {
     }
   }
   for (const eid of query(world, [Player, Actor])) {
-    if (hasComponent(world, eid, Ghost) || !Actor.stats[eid].fatigue) continue;
+    if (hasComponent(world, eid, Ghost)) continue;
+    const c = comfort(world, eid), old = Actor.comfort[eid];
+    if (!old || old.n !== c.n || old.why.join() !== c.why.join()) world.dirtySelf.add(eid);
+    Actor.comfort[eid] = c;
+    if (!Actor.stats[eid].fatigue) continue;
     if (hasComponent(world, eid, Resting)) {
-      tire(world, eid, -FATIGUE.fire, events);
+      tire(world, eid, -FATIGUE.rest * (1 + c.n), events);
       continue;
     }
     const calm = now - Actor.lastFight[eid] >= dnd.CALM_MS && now - Actor.lastMove[eid] >= FATIGUE.idleMs;
-    if (calm && !hasComponent(world, eid, Working) && gear(world, eid).load === 0) tire(world, eid, -FATIGUE.idle, events);
+    if (calm && !hasComponent(world, eid, Working) && gear(world, eid).load === 0) tire(world, eid, -FATIGUE.idle * (1 + c.n), events);
   }
   return events;
 }
@@ -4674,10 +4671,64 @@ export function trapHaul(kind, under, x, y, minutes, pop) {
 }
 
 // ---------- Supervivencia: fabricar y descansar ----------
-// ¿Hay donde descansar (tile con `rest`: fogata encendida o cama) a ≤ REST_R casillas de (x, y)?
-export function nearRest(x, y) {
-  for (let dy = -REST_R; dy <= REST_R; dy++) {
-    for (let dx = -REST_R; dx <= REST_R; dx++) if (TILES[tileAt(x + dx, y + dy)]?.rest) return true;
+// Descanso: la comodidad de donde está eid, en puntos; cada punto acelera recuperar el cansancio y curarse (×(1 + puntos),
+// fatigueSystem y regenSystem). Dentro de la luz de un fuego (tile con `fire`, radio `light`) +COMFORT.fire; sobre un
+// mueble con `rest` (silla, saco, cama: tiles.js; los que tienen `lie` solo acostado, con z) sus puntos, y un asiento
+// junto al fuego +COMFORT.seatFire más; refugio (dentro de un espacio cerrado: `sheltered`) +COMFORT.shelter.
+// Devuelve {n, why} (why: lo que suma, para el panel).
+export function comfort(world, eid) {
+  const x = Position.x[eid], y = Position.y[eid], on = TILES[tileAt(x, y)], why = [];
+  let n = 0;
+  const fire = byFire(x, y);
+  if (fire) {
+    n += COMFORT.fire;
+    why.push('fuego');
+  }
+  if (on?.rest && (!on.lie || hasComponent(world, eid, Resting))) {
+    n += on.rest + (fire && !on.lie ? COMFORT.seatFire : 0);
+    why.push(on.name);
+  }
+  if (sheltered(x, y)) {
+    n += COMFORT.shelter;
+    why.push('refugio');
+  }
+  return { n, why };
+}
+
+// Pared de un refugio: lo que no se pisa y tapa la vista salvo los árboles (muros, columnas, montaña, vetas), las puertas
+// que cerradas tapan la vista (abiertas también cierran; la tranquera no) y las rejas (metal construido que no se pisa).
+const isWall = (t) => !!t && ((!t.walkable && t.opaque && t.work?.skill !== 'lenador') || (t.door && (t.opaque || TILES[t.door]?.opaque))
+  || (!t.walkable && t.work?.built === 'metal'));
+
+// ¿(x, y) está dentro de un espacio cerrado? Relleno por inundación (8 vecinas: se camina en diagonal) que no cruza paredes
+// (`isWall`); si recorre más de SHELTER_MAX casillas es aire libre. Como mucho SHELTER_MAX casillas por jugador y segundo.
+function sheltered(x, y) {
+  const W = gameMap.width, seen = new Set([y * W + x]), todo = [x, y];
+  let n = 1; // casillas de adentro (las paredes vistas no cuentan)
+  while (todo.length) {
+    const cy = todo.pop(), cx = todo.pop();
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = cx + dx, ny = cy + dy, k = ny * W + nx;
+        if (seen.has(k)) continue;
+        if (!inBounds(nx, ny)) return false;
+        seen.add(k);
+        if (isWall(TILES[tileAt(nx, ny)])) continue;
+        if (++n > SHELTER_MAX) return false;
+        todo.push(nx, ny);
+      }
+    }
+  }
+  return true;
+}
+
+// ¿(x, y) está dentro de la luz de un fuego encendido (fogata, hogar)?
+function byFire(x, y) {
+  for (let dy = -FIRE_LIGHT; dy <= FIRE_LIGHT; dy++) {
+    for (let dx = -FIRE_LIGHT; dx <= FIRE_LIGHT; dx++) {
+      const t = TILES[tileAt(x + dx, y + dy)];
+      if (t?.fire && dx * dx + dy * dy <= (t.light ?? 0) ** 2) return true;
+    }
   }
   return false;
 }
@@ -4690,8 +4741,8 @@ export function nearFire(x, y) {
   return false;
 }
 
-// Descansar junto a una fogata (tecla z): la curación natural va REST_MULT veces más rápido (regenSystem).
-// Devuelve el evento `restStart`/`restStop` o un texto de error.
+// Descansar (tecla z), en cualquier lado: recupera el cansancio a FATIGUE.rest y cura REST_MULT veces más seguido, todo
+// ×(1 + comodidad) (`comfort`: el fuego, la silla, el saco, la cama y el refugio). Devuelve `restStart`/`restStop` o un texto.
 export function toggleRest(world, eid) {
   if (hasComponent(world, eid, Resting)) {
     const events = [];
@@ -4699,7 +4750,6 @@ export function toggleRest(world, eid) {
     return events[0];
   }
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
-  if (!nearRest(Position.x[eid], Position.y[eid])) return `Necesitas una fogata encendida, una cama o un saco de dormir tendido a ${REST_R} casillas o menos para descansar.`;
   if (hasComponent(world, eid, MoveIntent)) removeComponent(world, eid, MoveIntent);
   removeComponent(world, eid, Working);
   addComponent(world, eid, Resting);

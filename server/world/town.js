@@ -27,7 +27,8 @@
 // herrería (noroeste), carpintería (norte), cantería y curtiembre (noreste); en el centro la plaza (robles, flores,
 // bancos, la fuente y el puesto del buhonero, cruzada por dos caminos) con el templo en su mitad este (muerte y resurrección,
 // fase 1: altar y bancos; los mundos ya generados lo reciben con repairTown, sin regenerar); al sur, junto a la calle del portón, la casa de
-// la guardia (celdas, garito, camas) y la taberna (hogar, mesas, barra, camas).
+// la guardia (celdas, garito, camas) y la taberna (hogar en el centro del salón con las sillas a su luz —descanso con
+// comodidad—, mesas, barra, camas).
 const PLAN = [
   '~~~~~~~~~~~~~~~~~~~~~~~~~~====~~~~~~~~~~~~~~~~~~~~~~~~~~',
   '~~~~~~~~~~~~~~~~~~~~~~~~~~====~~~~~~~~~~~~~~~~~~~~~~~~~~',
@@ -61,9 +62,9 @@ const PLAN = [
   '~~g#................................................#g~~',
   '~~g#..################............######L+########..#g~~',
   '~~g#..#kkk#kkk#______#.o........o.#,,,,,,,,,,,,,,#..#g~~',
-  '~~g#..#kkk#kkk#______#............L,mEm,,mEm,,,,,#..#g~~',
-  '~~g#..#kkk#kkk#______L............+,,,,,,,,,,,,,,#..#g~~',
-  '~~g#..#!(!#!(!#______+............#,mEm,,mEm,,,6&#..#g~~',
+  '~~g#..#kkk#kkk#______#............L,,mEm,m,mEm,,,#..#g~~',
+  '~~g#..#kkk#kkk#______L............+,,,,,m&6,,,,,,#..#g~~',
+  '~~g#..#!(!#!(!#______+............#,,mEm,m,mEm,,,#..#g~~',
   '~~gL..#_j___j________#..G..@....G.#,,,,,,,,,,,,,,#..Lg~~',
   '~~g#..#_________E9E__#............#EEE1a,nn,,,,,,#..#g~~',
   '~~g#..#__________x___#............#wwwww+wwwwwwww#..#g~~',

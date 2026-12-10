@@ -19,7 +19,7 @@ export const CORPSE_ROT_MIN = 20; // un cadáver se pudre a los 20 min
 export const CORPSE_FOOD = 70;    // hambre que quita a una criatura comerse un cadáver entero
 
 // Campamento: descansando junto a la fogata (o una cama), con hambre o con sed se come y se bebe solo lo que se lleve
-// (game.js, camp). Sin hambre ni sed (rules/needs.js) el descanso cura REST_MULT veces más rápido; con hambre o sed no cura.
+// (game.js, camp). Sin hambre ni sed (rules/needs.js) el descanso cura más rápido (REST_MULT × comodidad); con hambre o sed no cura.
 // Orden de preferencia: la primera que se lleve (lo asado antes que lo crudo, que puede contagiar la fiebre). Lo que
 // alimenta y lo que quita la sed es `food`/`water` de cada objeto (items.js). (Supervivencia, fase 1: antes era stats.fedUntil.)
 export const MEALS = ['carne_asada', 'pescado_asado', 'huevo_asado', 'pan', 'arroz_cocido', 'odre_de_leche', 'balde_de_leche', 'nabo', 'miel', 'carne', 'pescado', 'huevo'];

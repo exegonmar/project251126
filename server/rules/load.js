@@ -63,8 +63,8 @@ export const FATIGUE = {
   row: 0.05,         // embarcaciones: +0,05 por paso remando (o intentándolo) y por subir a bordo
   carry: [0, 0.05, 0.15, 0.5], // por paso, según la carga
   explore: 0.02,     // +0,02 por paso autoexplorando (tecla O), además de la carga
-  fire: 0.5,         // −0,5 por segundo descansando junto a la fogata
-  idle: 1 / 60,      // −1 por minuto quieto, fuera de combate y con carga ligera
+  rest: 0.25,        // −0,25 por segundo descansando (z); ×(1 + comodidad): junto al fuego −0,5 (comfort en systems.js)
+  idle: 1 / 60,      // −1 por minuto quieto, fuera de combate y con carga ligera; también ×(1 + comodidad)
   idleMs: 5000,      // "quieto" = sin moverse durante esto
   creatureRest: 1,   // criaturas: −1 por segundo descansando (¼ deambulando), fuera de combate
   npcWork: 50 / (DAY_MS / 1000), // vida de los NPC: por segundo atendiendo o patrullando (la jornada: fatigado en ~1 día de juego)

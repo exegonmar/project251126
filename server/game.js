@@ -213,6 +213,7 @@ function sendSelf(eid) {
     seenBy: world.spotted.get(eid)?.size ?? 0, // cuántos lo detectaron estando oculto
     running: hasComponent(world, eid, Running),
     resting: hasComponent(world, eid, Resting),
+    comfort: Actor.comfort[eid] ?? null, // descanso: {n, why} de donde está (fatigueSystem)
     wanted: world.wanted.get(Player.charId[eid]) ?? null, // ciudad, fase 4: {crime, death}
     jailed: hasComponent(world, eid, Jailed) ? Math.max(0, Jailed.until[eid] - Date.now()) : 0, // ms de cárcel que quedan
     swim: !hasComponent(world, eid, Aboard) && WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined, tree: inTree(world, eid),
@@ -1352,7 +1353,7 @@ function rot(now) {
 
 // Campamento (fauna, fase 5; supervivencia, fase 1): descansando junto a una fogata, una cama o un saco de dormir, con hambre o con sed el
 // personaje come y bebe solo lo que lleva (MEALS y DRINKS de hunting.js, en ese orden: lo asado antes que lo crudo, que
-// puede contagiar la fiebre). Sin hambre ni sed el descanso cura REST_MULT veces más rápido (regenSystem); con hambre o sed
+// puede contagiar la fiebre). Sin hambre ni sed el descanso cura más rápido (regenSystem: REST_MULT × comodidad); con hambre o sed
 // no cura. stats.campWarned: ya se le avisó que no lleva qué comer o beber (hasta que se le pase).
 let campAt = 0;
 function camp(now) {

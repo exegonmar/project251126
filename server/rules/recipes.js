@@ -271,5 +271,10 @@ export const TABS = { craft: ['Herramientas', 'Armas', 'Munición', 'Armaduras',
   build: ['Fuego y estaciones', 'Muebles', 'Muros y suelos', 'Puertas', 'Trampas', 'Corrales', 'Campo', 'Otros'] };
 
 export const FIRE_MS = 30 * 60_000; // lo que arde una fogata (avivarla la renueva)
-export const REST_R = 2;            // casillas hasta la fogata para poder descansar
-export const REST_MULT = 6;         // descansando junto al fuego, la curación natural es 6 veces más frecuente
+export const REST_R = 2;            // casillas hasta la fogata para cocinar (nearFire) y cuidarla de la lluvia
+// Descanso (comfort en systems.js): puntos de comodidad; cansancio y curación van ×(1 + puntos). Los muebles suman su `rest`
+// (tiles.js: silla 1, saco 2, cama 3). Ajustar aquí el balance.
+export const COMFORT = { fire: 1, seatFire: 1, shelter: 1 }; // dentro de la luz del fuego; asiento junto al fuego (extra); refugio
+export const SHELTER_MAX = 400;     // refugio = espacio cerrado (muros, puertas, rejas o roca) de hasta tantas casillas
+export const FIRE_LIGHT = 5;        // la luz más grande de un tile con `fire` (hasta dónde buscar el fuego)
+export const REST_MULT = 3;         // descansando (z), la curación natural es además 3 veces más frecuente (×6 junto al fuego, como antes)

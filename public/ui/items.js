@@ -55,7 +55,7 @@ export function stats(it) {
   if (it.cat === 'luz') return [`Luz: alumbra ${it.light} casillas. Se empuña en la mano del escudo (W o w) y se enciende con un pedernal (e; no se gasta). Encendida gasta combustible, también de día: apágala (e) o guárdala`,
     it.refuel ? `Combustible: ${hours(it.cap)} como mucho; se carga con carbón (4 h) o madera (2 h)` : `Arde ${hours(it.cap)} y se consume`, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'joya') return ['Joya: por ahora solo vale su coste (para comerciar)', `Peso ${it.lb} lb, coste ${it.cost}`];
-  if (it.rest) return ['Saco de dormir: tiéndelo en una casilla libre (B → tender, o desde aquí; fuera de la ciudad) y descansa a su lado (z) como junto a una cama. Cualquiera lo levanta sin herramienta (mirar → Enter o c)', `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.rest) return ['Saco de dormir: tiéndelo en una casilla libre (B → tender, o desde aquí; fuera de la ciudad) y acuéstate encima con z: descansas mejor que en el suelo (menos que en una cama). Cualquiera lo levanta sin herramienta (mirar → Enter o c)', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'mueble') return ['Mueble: colócalo en una casilla libre con B (colocar); se desmonta con martillo (c)', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'carnada') return ['Carnada para pescar (f con la caña empuñada, o desde aquí): se encuentra inspeccionando (e) o atrapando bichos (chocando contra ellos). No se pudre', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'comida') return [

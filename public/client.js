@@ -558,8 +558,11 @@ function render() {
   if (qv) acts.push(tag('log-sys', `CARCAJ · ${qv.qty} ${esc(qv.qty > 1 ? catalog[qv.base].plural ?? catalog[qv.base].name : catalog[qv.base].name)}`));
   // Supervivencia, fase 1: hambre y sed (sheet.needs, 0–100): 50 con hambre/sed, 80 famélico/deshidratado.
   const nd = s && !s.ghost ? s.needs : null;
+  // Descanso: comodidad de donde está (fuego, silla, saco, cama, refugio); acelera recuperarse y curarse, más con z.
+  const cf = self?.comfort?.n ? ` · COMODIDAD ${self.comfort.n} (${esc(self.comfort.why.join(', '))})` : '';
   if (self?.resting) acts.push(nd && (nd.hunger >= 50 || nd.thirst >= 50)
-    ? tag('log-warn', `DESCANSANDO · ${nd.hunger >= 50 ? 'CON HAMBRE' : 'CON SED'}: NO CURAS`) : tag('rest-on', 'CAMPAMENTO'));
+    ? tag('log-warn', `DESCANSANDO · ${nd.hunger >= 50 ? 'CON HAMBRE' : 'CON SED'}: NO CURAS`) : tag('rest-on', `DESCANSANDO${cf}`));
+  else if (cf) acts.push(tag('log-sys', cf.slice(3)));
   // Estado
   if (s?.ghost) conds.push(tag('log-death', 'FANTASMA'));
   else if (self?.down) conds.push(tag('log-death', 'EN EL SUELO'));

@@ -54,8 +54,8 @@ const BUILT = (skill, item, qty, built, into = built === 'piedra' ? 'S' : 'x') =
 // Lo construido por otro no se desmonta: se demuele por ciclos (Demolición; rules/structures.js, workOf en systems.js).
 // `hp` en un tile construido pisa la integridad de su material (STRUCT). Lo de piedra demolido deja escombros (`%`), que
 // se recogen con c y dan piedras.
-// door: tile en que se convierte al abrir/cerrar (chocar abre; la tecla o, cierra). rest: se descansa a su lado (z), como
-// junto a la fogata. chest: guarda objetos (Map `chests` de game.js). art: artículo indefinido en el log (por defecto "una").
+// door: tile en que se convierte al abrir/cerrar (chocar abre; la tecla o, cierra). rest: puntos de comodidad estando encima
+// (descanso: comfort en systems.js; con `lie`, solo acostado con z); el fuego (`fire` + `light`) y los muros suman aparte. chest: guarda objetos (Map `chests` de game.js). art: artículo indefinido en el log (por defecto "una").
 // fire: fuego encendido para cocinar (nearFire en systems.js): la fogata y el hogar de la ciudad.
 // feeder: comedero (mascotas, fase 2): un cofre del que los animales comen lo de su dieta (regla `comer` en systems.js).
 
@@ -137,7 +137,7 @@ export const TILES = {
   '/': { name: 'farol',           glyph: '†', color: '#fd6', walkable: false, tall: true, art: 'un', light: 6, anim: ['#fd6', '#fb4'] },
   C: { name: 'columna',         glyph: '#', color: '#fd8', walkable: false, opaque: true, hp: 200, work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
   // Supervivencia (rules/recipes.js): la fogata encendida se apaga a ceniza (tabla `fires` de la DB).
-  F: { name: 'fogata',          glyph: '&', color: '#f80', walkable: false, light: 5, rest: true, fire: true, scare: 8, anim: ['#f40', '#f80', '#fc0', '#f80'] },
+  F: { name: 'fogata',          glyph: '&', color: '#f80', walkable: false, light: 5, fire: true, scare: 8, anim: ['#f40', '#f80', '#fc0', '#f80'] },
   e: { name: 'ceniza',          glyph: ',', color: '#666', walkable: true },
   // Pesca, fase 3: trampas tendidas en el agua (tabla `traps`); solo con setTrap/takeTrap de game.js.
   N: { name: 'nasa',            glyph: '0', color: '#c96', walkable: false, trap: true, work: CHECK },
@@ -157,12 +157,12 @@ export const TILES = {
   W: { name: 'banco de sierra',   glyph: '\\', color: '#da6', walkable: false, art: 'un', drag: true, work: BUILT('carpintero', 'tronco', 2, 'madera') },
   T: { name: 'mesa de carpintero', glyph: 'n', color: '#da6', walkable: false, drag: true, work: BUILT('carpintero', 'tabla', 2, 'madera') },
   Q: { name: 'banco de cantero',  glyph: 'n', color: '#bbb', walkable: false, art: 'un', drag: true, work: BUILT('mampostero', 'piedra', 2, 'piedra', 'x') },
-  h: { name: 'silla',             glyph: 'h', color: '#a73', walkable: true, drag: true, work: BUILT('carpintero', 'silla', 1, 'madera') },
+  h: { name: 'silla',             glyph: 'h', color: '#a73', walkable: true, rest: 1, drag: true, work: BUILT('carpintero', 'silla', 1, 'madera') },
   E: { name: 'mesa',              glyph: 'n', color: '#a73', walkable: false, drag: true, work: BUILT('carpintero', 'mesa', 1, 'madera') },
-  R: { name: 'cama',              glyph: '8', color: '#c66', walkable: true, rest: true, drag: true, work: BUILT('carpintero', 'cama', 1, 'madera') },
-  // Kit común: el saco de dormir tendido. Se descansa a su lado como junto a la cama; no es construido (sin `built`): cualquiera
+  R: { name: 'cama',              glyph: '8', color: '#c66', walkable: true, rest: 3, lie: true, drag: true, work: BUILT('carpintero', 'cama', 1, 'madera') },
+  // Kit común: el saco de dormir tendido. Acostado encima (z) da comodidad, menos que la cama; no es construido (sin `built`): cualquiera
   // lo levanta sin herramienta (dc 0: no falla ni da XP) y el saco cae a sus pies.
-  _: { name: 'saco de dormir',    glyph: '=', color: '#a75', walkable: true, rest: true, art: 'un', work: { skill: 'supervivencia', verb: 'levantar', dc: 0, ms: 2000, item: 'saco_de_dormir', qty: 1, into: 'x' } },
+  _: { name: 'saco de dormir',    glyph: '=', color: '#a75', walkable: true, rest: 2, lie: true, art: 'un', work: { skill: 'supervivencia', verb: 'levantar', dc: 0, ms: 2000, item: 'saco_de_dormir', qty: 1, into: 'x' } },
   X: { name: 'cofre',             glyph: '=', color: '#b85', walkable: false, chest: true, art: 'un', drag: true, work: BUILT('carpintero', 'cofre', 1, 'madera') },
   V: { name: 'muro de madera',    glyph: '#', color: '#a73', walkable: false, opaque: true, art: 'un', work: BUILT('carpintero', 'tabla', 2, 'madera') },
   P: { name: 'suelo de madera',   glyph: '.', color: '#a73', walkable: true, art: 'un', work: BUILT('carpintero', 'tabla', 1, 'madera') },
@@ -189,7 +189,7 @@ export const TILES = {
   // se demuelen). El hogar de la taberna es una fogata que no se apaga (no va en la tabla `fires`). El foso se nada
   // (WATER de rules/traits.js) y no tiene peces; el puente lo cruza en el portón. En la ciudad tampoco se tala ni se siega
   // (workOf en systems.js): los robles, la hierba y las flores de la plaza son de adorno.
-  '&': { name: 'hogar',              glyph: '&', color: '#f80', walkable: false, light: 5, rest: true, fire: true, scare: 8, art: 'un', anim: ['#f40', '#f80', '#fc0', '#f80'] },
+  '&': { name: 'hogar',              glyph: '&', color: '#f80', walkable: false, light: 5, fire: true, scare: 8, art: 'un', anim: ['#f40', '#f80', '#fc0', '#f80'] },
   ':': { name: 'empedrado',          glyph: '.', color: '#bba', walkable: true, art: 'un' },
   '~': { name: 'foso',               glyph: '~', color: '#358', walkable: false, art: 'un', drink: true },
   '=': { name: 'puente',             glyph: '=', color: '#a73', walkable: true, art: 'un' },

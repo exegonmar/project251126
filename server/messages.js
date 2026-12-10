@@ -312,7 +312,7 @@ const FORMAT = {
   },
   craftStop: (e) => ({ kind: 'warn', text: `Dejas de fabricar: ${e.text}` }),
   restStart: (e, v) => (v === e.a
-    ? { kind: 'info', text: 'Te pones a descansar: te curas más rápido. Moverte o pelear lo interrumpe.' }
+    ? { kind: 'info', text: 'Te pones a descansar: recuperas el aliento y te curas más rápido. El fuego, una silla, un saco, una cama o un refugio entre paredes lo mejoran. Moverte o pelear lo interrumpe.' }
     : { kind: 'info', text: `${cap(e.aName)} se pone a descansar.` }),
   // Industria, fase 2: puertas (chocar abre, tecla o cierra) y cofres.
   door: (e) => ({ kind: 'info', text: e.into === 'O' ? 'Abres la puerta.' : 'Cierras la puerta.' }),
@@ -580,7 +580,7 @@ const FORMAT = {
     if (e.state === 1) return { kind: 'info', text: 'Ya no estás exhausto, pero sigues fatigado.' };
     return { kind: 'info', text: 'Ya no estás fatigado.' };
   },
-  restStop: (e) => ({ kind: 'warn', text: e.fireOut ? 'Ya no hay fuego ni cama cerca: dejas de descansar.' : 'Dejas de descansar.' }),
+  restStop: () => ({ kind: 'warn', text: 'Dejas de descansar.' }),
 };
 
 // Mensaje {kind, text} del evento para el jugador `viewer`, o null.
