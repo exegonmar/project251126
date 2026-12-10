@@ -46,7 +46,8 @@ export function stats(it) {
   const rot = it.rotMin ? [`Se pudre a los ${it.rotMin >= 60 ? `${it.rotMin / 60} h` : `${it.rotMin} min`} (también encima)`] : [];
   if (it.cat === 'moneda') return [`Moneda: vale ${it.cost}. Se acuñan 50 de una barra en la fragua y 50 se funden de vuelta en una barra en el horno`, `Peso ${it.lb} lb (50 = 1 lb)`];
   if (it.seed) return ['Semillas: se siembran (S) en un surco arado con una azada (B → Campo). Crece solo si se riega (2 tragos de agua de un odre o balde, R) o con agua dulce a 2 casillas; cada cultivo crece solo en ciertos biomas (mirar el surco lo dice al sembrar)', `Peso ${it.lb} lb, coste ${it.cost}`];
-  if (it.cat === 'material') return [`Material: se obtiene con los oficios (c) o fabricando (C)`, `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.cat === 'material') return [...(it.tool === 'pedernal' ? ['Herramienta: enciende fogatas (B), antorchas y lámparas; basta con llevarlo, no se gasta'] : []),
+    `Material: se obtiene con los oficios (c) o fabricando (C)`, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.trap) return ['Trampa: tiéndela en el agua vecina (C, tender) y vuelve a revisarla con c: cuanto más tiempo, más atrapa', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.vessel) return [`Recipiente: le caben ${it.vessel} tragos (se beben 4 al día). Se llena de agua en un río, lago, arroyo o fuente (L, o mirar → Enter) o de un barril (mirar el barril → Enter); un solo líquido a la vez`, `Peso ${it.lb} lb vacío (cada trago, 2 lb más), coste ${it.cost}`];
   if (it.cat === 'herramienta') return [`Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`,

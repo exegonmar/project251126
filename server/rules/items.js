@@ -111,7 +111,7 @@ export const ITEMS = {
   tronco_roble:       { ...R('tronco de roble', 'troncos de roble', '=', '#862', 12), is: 'tronco' }, // madera dura (árbol)
   tronco_acacia:      { ...R('tronco de acacia', 'troncos de acacia', '=', '#b94', 10), is: 'tronco' }, // madera dura (acacia)
   piedra:             { ...R('piedra', 'piedras', '*', '#aaa', 5), quiver: true }, // hotfix issue #8: va al carcaj (se arroja improvisada)
-  pedernal:           R('pedernal', 'pedernales', '*', '#ddc', 1),
+  pedernal:           { ...R('pedernal', 'pedernales', '*', '#ddc', 1), tool: 'pedernal' }, // herramienta de fuego: la fogata lo pide como `tool` y las luces se encienden con él; no se gasta
   carne:              { ...R('trozo de carne cruda', 'trozos de carne cruda', '%', '#c44', 1), cat: 'comida', rotMin: 30, feeds: MEAT_EATERS, food: 35, raw: true }, // del despiece; se asa en la fogata
   carne_asada:        { ...R('trozo de carne asada', 'trozos de carne asada', '%', '#c84', 1), cat: 'comida', rotMin: 180, feeds: MEAT_EATERS, food: 50 },
   piel:               R('piel', 'pieles', '"', '#a75', 3), // del despiece (la clave `cuero` es la armadura)

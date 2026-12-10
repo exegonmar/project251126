@@ -324,9 +324,9 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 
 | Receta | Materiales | Dificultad | Si sale | Si falla |
 |---|---|---|---|---|
-| Pedernal | 2 piedras | 10 | 1 pedernal al inventario | pierdes 1 piedra |
+| Pedernal | 2 piedras | 10 | 1 pedernal al inventario: es una **herramienta** para hacer fuego (fogatas, antorchas, lámparas) y no se gasta | pierdes 1 piedra |
 | Remedio de hierbas | 2 hierbas medicinales, junto a una fogata | 10 | 1 remedio (contra la fiebre) | pierdes 1 hierba |
-| Fogata | 3 troncos + 1 pedernal | 12 | enciendes una fogata en la casilla que elijas (libre y sin objetos, o sobre ceniza) | no pierdes nada |
+| Fogata | 3 troncos + 1 fibra (la yesca), con un pedernal encima (no se gasta) | 12 | enciendes una fogata en la casilla que elijas (libre y sin objetos, o sobre ceniza) | no pierdes nada |
 | Avivar | 1 tronco | 5 | la fogata (o la ceniza) vuelve a arder 30 minutos | no pierdes nada |
 | Asar carne | 1 carne cruda, junto a una fogata | 5 | 1 carne asada | se quema la carne |
 | Caña de pescar | 1 tronco + 2 fibras | 10 | 1 caña al inventario | pierdes 1 fibra |
@@ -539,7 +539,7 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 | Munición | Al ataque | La hace |
 |---|---|---|
 | Flechas / virotes de madera | −2 | Supervivencia (5 flechas: tronco + pluma) o Carpintero en la mesa de carpintero (10 flechas: tabla + 2 plumas; 10 virotes: tabla) |
-| Flechas de piedra | −1 | Supervivencia (5: tronco + pedernal + pluma) |
+| Flechas de piedra | −1 | Supervivencia (5: tronco + piedra + pluma) |
 | Flechas / virotes de hueso | −1 | Flechero (10: tabla + 2 huesos; las flechas, + 2 plumas) |
 | Flechas / virotes de hierro | 0 | Flechero 1 (10: tabla + 10 puntas de hierro; las flechas, + 2 plumas) |
 | Flechas / virotes de acero | +1 (obra maestra) | Flechero 4 (10: tabla + 10 puntas de acero; las flechas, + 2 plumas) |
@@ -665,7 +665,7 @@ Con `G` (y la dirección, o mirar → `Enter`) también se **arrastra** lo que n
 **Agotamiento** (0 a 100, en la hoja y en la barra): te cansa **trabajar** (más cuanto más tarda el trabajo: con más rangos te cansas menos), **pelear** (cada ataque que haces, y la mitad por cada ataque que recibes, te dé o no), **correr** y **caminar con carga media o pesada**. Con más Constitución te cansas menos.
 - **Fatigado** (desde 50): −2 a Fuerza y Destreza y **no puedes correr**.
 - **Exhausto** (desde 90): −6 a Fuerza y Destreza, **vas a media velocidad** y **no puedes correr ni trabajar**.
-- **Recuperarte**: **descansando junto a una fogata** (`z`) se pasa rápido. Sin fogata también baja, pero muy lento (1 punto por minuto), y solo si estás quieto, fuera de combate y con carga ligera. Antes de una jornada larga lejos de todo, lleva pedernal y troncos.
+- **Recuperarte**: **descansando junto a una fogata** (`z`) se pasa rápido. Sin fogata también baja, pero muy lento (1 punto por minuto), y solo si estás quieto, fuera de combate y con carga ligera. Antes de una jornada larga lejos de todo, lleva un pedernal (no se gasta), troncos y fibra.
 
 ### Tope total: especializarse
 - La suma de los rangos de todas tus habilidades no puede pasar de **60**. Cuando una habilidad sube y te pasarías, **baja un rango la habilidad que llevas más tiempo sin usar** (nunca la que estás entrenando). El registro te avisa.

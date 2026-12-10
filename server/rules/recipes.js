@@ -14,7 +14,7 @@
 //   verb    verbo del trabajo ('fabricar' por defecto): barra [CURTIENDO n s]
 //   rank    rango mínimo en `skill` para poder hacerla ("desbloquea")
 //   station tiles de la estación que hace falta a ≤ 1 casilla (la carbonera, la tina…); el foco parpadea en ella
-//   tool    herramienta que hay que llevar (`tool` de rules/items.js; suma su toolBonus y aplica su toolSlow)
+//   tool    herramienta que hay que llevar, no se gasta (`tool` de rules/items.js, también un material como el pedernal; suma su toolBonus y aplica su toolSlow)
 //   vehicle clave de VEHICLES (rules/vehicles.js): sale el vehículo en una casilla libre a tu lado (no va al inventario)
 // En `needs` vale un grupo: `tronco` acepta cualquier objeto con `is: 'tronco'` (matches en rules/items.js).
 import { TRAP_WATERS } from './fishing.js';
@@ -35,7 +35,7 @@ export const RECIPES = {
   // Supervivencia y agricultura, fase 3: arar un surco (tile `;`, rules/farming.js) donde se siembra. Es de quien lo ara (`field`: le llegan los avisos), pero cualquiera siembra y cosecha.
   arar: { name: 'Arar un surco', skill: 'agricultura', dc: 5, needs: {}, tool: 'azada', place: ';', on: ['g', 'p', 'f', 'y', 'j', 'b', 'e'], ms: 6000, verb: 'arar' },
   pedernal: { name: 'Pedernal', skill: 'supervivencia', dc: 10, needs: { piedra: 2 }, lose: { piedra: 1 }, item: 'pedernal' },
-  fogata:   { name: 'Fogata', skill: 'supervivencia', dc: 12, needs: { tronco: 3, pedernal: 1 }, place: 'F' },
+  fogata:   { name: 'Fogata', skill: 'supervivencia', dc: 12, needs: { tronco: 3, fibra: 1 }, tool: 'pedernal', place: 'F' }, // la fibra es la yesca; el pedernal no se gasta
   avivar:   { name: 'Avivar una fogata (o la ceniza)', skill: 'supervivencia', dc: 5, needs: { tronco: 1 }, place: 'F', on: ['F', 'e'] },
   asar:     { name: 'Asar carne', skill: 'cocina', dc: 5, needs: { carne: 1 }, lose: { carne: 1 }, item: 'carne_asada', fire: true },
   // Pesca (fase 2): la fibra sale de cortar juncos con cuchillo (tecla c).
@@ -211,7 +211,7 @@ const SMITH = { skill: 'herrero', station: ['Z'], tool: 'martillo', verb: 'forja
 Object.assign(RECIPES, {
   arco_rustico:      { ...SURV, name: 'Arco rústico', dc: 12, needs: { tronco: 1, fibra: 2 }, lose: { fibra: 1 }, item: 'arco_rustico', ms: 15000 },
   flechas_madera_s:  { ...SURV, name: 'Flechas de madera (rústicas)', dc: 8, needs: { tronco: 1, pluma: 1 }, item: 'flechas_madera', qty: 5, ms: 8000 },
-  flechas_piedra:    { ...SURV, name: 'Flechas de piedra', dc: 10, needs: { tronco: 1, pedernal: 1, pluma: 1 }, item: 'flechas_piedra', qty: 5, ms: 10000 },
+  flechas_piedra:    { ...SURV, name: 'Flechas de piedra', dc: 10, needs: { tronco: 1, piedra: 1, pluma: 1 }, item: 'flechas_piedra', qty: 5, ms: 10000 },
   antorcha:          { ...SURV, name: 'Antorchas', dc: 5, needs: { tronco: 1 }, item: 'antorcha', qty: 2, ms: 6000 }, // día y noche, fase 3: solo madera
   lampara_cobre:     { ...SMITH, name: 'Lámpara de cobre', dc: 10, needs: { barra_cobre: 1 }, item: 'lampara_cobre', ms: 15000 },
   lampara_hierro:    { ...SMITH, name: 'Lámpara de hierro', dc: 13, rank: 3, needs: { barra_hierro: 1 }, item: 'lampara_hierro', ms: 20000 },
