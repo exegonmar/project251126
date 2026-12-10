@@ -529,13 +529,16 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 | Bioma | Fibra | Piedra | Madera |
 |---|---|---|---|
 | Bosque, taiga | arbustos | piedras sueltas | árboles (hacha), ramas |
-| Pradera | arbustos | piedras sueltas | ramas (pocas) |
+| Pradera | arbustos | piedras sueltas | robles de los sotos (hacha), ramas |
 | Sabana | arbustos | piedras sueltas | acacias (hacha), ramas |
-| Desierto | cactus | piedras sueltas | ramas secas (pocas) |
-| Tundra | arbustos enanos | piedras sueltas, rocas (pico) | ramas (muy pocas) |
+| Desierto | cactus | piedras sueltas | acacias de los oasis (hacha), ramas secas |
+| Tundra | arbustos enanos | piedras sueltas, rocas (pico) | coníferas de los bosquecillos (hacha), ramas |
 | Glaciar | — | piedras sueltas | — |
-| Pantano | juncos | piedras (muy pocas) | ramas |
+| Pantano | juncos | piedras (muy pocas) | robles de las islas (hacha), ramas |
 | Orillas (cualquier bioma) | | | madera a la deriva |
+| Cerros (cualquier tierra) | | roca y vetas (pico), piedras sueltas al pie | |
+
+- **Rincones dentro de cada bioma**: los biomas son enormes, pero no son parejos. Dentro de cada uno hay manchas distintas: **sotos de robles** en la pradera, **bosquecillos** de acacias en la sabana y de coníferas en la tundra, **oasis** con acacias en el desierto, **islas de robles** en el pantano, manchones de tundra en el glaciar y **claros** de pasto o musgo en los bosques y taigas. Y en cualquier tierra (salvo los pasos de montaña) se levantan **cerros**: peñascos chicos y algunos cerros grandes de roca que se pican como la montaña y esconden las mismas **vetas** (carbón, cobre, hierro, plata, oro), con piedras sueltas al pie. Así siempre hay madera y mineral a mano para empezar.
 
 - **Plantas silvestres** (para sembrar sin comprar semillas): en su tierra natural crecen sueltos **trigo silvestre** (`Φ`, bosque, pradera y sabana), **cebada silvestre** (`π`, pradera y taiga), **alfalfa silvestre** (`√`, pradera y sabana), **nabo silvestre** (`σ`, bosque, taiga y tundra) y **arroz silvestre** (`⌡`, pantano). Se cortan con cuchillo (`c`, Supervivencia; dificultad 8 a 12): dan sobre todo **semillas** y a veces el grano, dos veces antes de agotarse, y vuelven a crecer en 3 días de juego. Las **flores** (`*` de la pradera) se cortan igual (dificultad 10) y dan **hierbas medicinales**.
 

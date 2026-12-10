@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-10',
+    title: 'Biomas más variados',
+    text: 'Los biomas ya no son parejos: dentro de cada uno aparecen rincones distintos, como sotos de robles en la pradera, oasis en el desierto, bosquecillos en la sabana y la tundra, islas de árboles en el pantano y claros en los bosques. Y en cualquier tierra se levantan cerros y peñascos de roca con vetas de mineral para picar. Así el leñador, el minero, el herrero y el carpintero tienen material cerca desde el primer día.',
+  },
+  {
+    date: '2026-12-10',
     title: 'Descansar con comodidad',
     text: 'Ahora puedes descansar (z) en cualquier lado, pero no todos los lugares rinden igual. Estar a la luz de una fogata, sentado en una silla (mejor si es junto al fuego), acostado en un saco de dormir o en una cama, o entre las paredes de una casa suma comodidad, y cada punto te hace recuperar el aliento y curarte más rápido. La comodidad ayuda incluso sin apretar z, con solo quedarte quieto junto al fuego. Arma tu campamento con la fogata en el medio y los sacos y las sillas a su luz; dentro de una casa o una cueva cerrada descansas todavía mejor. La taberna de la ciudad se reacomodó: el hogar está ahora en el centro, con las mesas y las sillas alrededor. En el panel ves cuánta comodidad tienes y de dónde sale.',
   },

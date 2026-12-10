@@ -63,9 +63,50 @@ function loose(t, x, y, seed) {
 // Madera a la deriva: en las orillas (a ≤ SHORE m de un río o arroyo, o del mar o un lago), una casilla de suelo de cada DRIFT_P.
 const SHORE = 2, DRIFT_P = 0.03;
 
+// Mini biomas (como los de Dwarf Fortress): manchas locales dentro del bioma macro, para que en todos lados haya algo de
+// madera cerca y para variar el paisaje. No cambian el bioma macro (fauna, agricultura y ciudad lo siguen leyendo igual).
+// Bioma → [[nombre, seed, escala (m), umbral de fbm, look con la forma de LOOK]]; la primera que cumple gana.
+const PATCHES = new Map([
+  [B.GRASS, [['soto de robles', 9200, 40, 0.68, ['g', 't', 0.35]]]],
+  [B.SAVANNA, [['bosquecillo de acacias', 9200, 35, 0.68, ['y', 'q', 0.25]]]],
+  [B.DESERT, [['oasis', 9200, 25, 0.75, ['y', 'q', 0.20]]]],
+  [B.TUNDRA, [['bosquecillo de coníferas', 9200, 35, 0.68, ['j', 'A', 0.30]]]],
+  [B.SWAMP, [['isla de robles', 9200, 30, 0.70, ['g', 't', 0.30]]]],
+  [B.GLACIER, [['manchón de tundra', 9200, 40, 0.70, ['n', 'o', 0.03]]]],
+  [B.FOREST, [['claro', 9200, 30, 0.70, ['p', 'f', 0.03]]]],
+  [B.TAIGA, [['claro de musgo', 9200, 30, 0.70, ['j', BUSH, 0.03]]]],
+]);
+// Look de (x, y): el del bioma macro (con warp) o el de su mancha. Lo usan generateChunk y baseOf (mismo suelo).
+function lookAt(ctx, x, y) {
+  const biome = biomeOf(ctx, x, y);
+  for (const [, s, scale, th, look] of PATCHES.get(biome) ?? []) {
+    if (fbm(x / scale, y / scale, ctx.seed + s, 2) > th) return { biome, look, patch: true };
+  }
+  return { biome, look: LOOK.get(biome), patch: false };
+}
+
+// Cerros: elevaciones de roca (montaña 'm', con las vetas de VEINS) en cualquier tierra. Dos capas: cerros grandes y raros
+// y peñascos chicos, estos solo donde la máscara (ruido de baja frecuencia) los deja, para que salgan dispersos.
+// [seed, escala (m), umbral, seed de la máscara, escala de la máscara, umbral de la máscara (null = sin máscara)].
+const HILLS = [
+  [9250, 60, 0.74, null, 0, 0],      // cerros grandes (40–80 m)
+  [9260, 8, 0.74, 9270, 90, 0.60],   // peñascos chicos (5–15 m)
+];
+const HILL_RIM = 0.02, RIM_P = 0.10; // al pie del cerro grande (umbral − HILL_RIM), piedras sueltas
+const HILL_GAP = 16;                 // m libres de cerros alrededor de la ciudad y las ermitas (no tapar las puertas)
+function hill(x, y, seed) {
+  for (const [s, scale, th, ms, mscale, mth] of HILLS) {
+    if (ms !== null && fbm(x / mscale, y / mscale, seed + ms, 2) <= mth) continue;
+    const v = fbm(x / scale, y / scale, seed + s, 2);
+    if (v > th) return 'm';
+    if (ms === null && v > th - HILL_RIM && hash2(x, y, seed + 9280) < RIM_P) return STONES;
+  }
+  return null;
+}
+
 // biomeOf (bioma macro con domain warp) vive en generate.js: placeTown mide la costa con el mismo.
-// Suelo base del bioma en (x, y): lo que queda al recoger un recurso con `into: 'suelo'` (groundAt de map.js).
-export const baseOf = (ctx, x, y) => LOOK.get(biomeOf(ctx, x, y))[0];
+// Suelo base en (x, y) (el de su mancha si la hay): lo que queda al recoger un recurso con `into: 'suelo'` (groundAt de map.js).
+export const baseOf = (ctx, x, y) => lookAt(ctx, x, y).look[0];
 const WET = new Set([B.OCEAN, B.LAKE]);
 const nearSea = (ctx, x, y) => [[SHORE, 0], [-SHORE, 0], [0, SHORE], [0, -SHORE]].some(([dx, dy]) => WET.has(biomeOf(ctx, x + dx, y + dy)));
 
@@ -112,17 +153,26 @@ export function generateChunk(ctx, cx, cy) {
   const t0 = ctx.town, ts = t0 && townSize(t0);
   const town = t0 && t0.x < x0 + CHUNK && t0.x + ts.w > x0 && t0.y < y0 + CHUNK && t0.y + ts.h > y0 ? t0 : null;
   const hermits = (ctx.hermits ?? []).filter((h) => h.x < x0 + CHUNK && h.x + HERMIT_W > x0 && h.y < y0 + CHUNK && h.y + HERMIT_H > y0);
+  // Rectángulos (con margen) donde no hay cerros: la ciudad y las ermitas que tocan el chunk o su margen.
+  const G = HILL_GAP, rects = [];
+  if (t0) rects.push([t0.x, t0.y, ts.w, ts.h]);
+  for (const h of ctx.hermits ?? []) rects.push([h.x, h.y, HERMIT_W, HERMIT_H]);
+  const clear = rects.filter(([rx, ry, w, h]) => rx - G < x0 + CHUNK && rx + w + G > x0 && ry - G < y0 + CHUNK && ry + h + G > y0);
 
   const out = new Uint8Array(CHUNK * CHUNK);
   for (let ly = 0; ly < CHUNK; ly++) {
     for (let lx = 0; lx < CHUNK; lx++) {
       const x = x0 + lx, y = y0 + ly, px = x + 0.5, py = y + 0.5;
 
-      const biome = biomeOf(ctx, x, y);
-      const [base, deco, prob] = LOOK.get(biome);
+      const { biome, look, patch } = lookAt(ctx, x, y);
+      const [base, deco, prob] = look;
       let t = deco && hash2(x, y, seed + 3000) < prob ? deco : base;
       if (t === base) t = loose(t, x, y, seed);
-      if (biome === B.SWAMP && fbm(x / 6, y / 6, seed + 9300, 2) > 0.68) t = 'z'; // charcos turbios
+      if (biome === B.SWAMP && !patch && fbm(x / 6, y / 6, seed + 9300, 2) > 0.68) t = 'z'; // charcos turbios
+      // Cerros en la tierra (no en el agua, la montaña ni los pasos, que no deben cerrarse), lejos de la ciudad y las ermitas; el río los atraviesa.
+      if (!WET.has(biome) && !isPeak(biome) && biome !== B.PASS && !clear.some(([rx, ry, w, h]) => x >= rx - G && x < rx + w + G && y >= ry - G && y < ry + h + G)) {
+        t = hill(x, y, seed) ?? t;
+      }
 
       // Ríos: distancia al segmento más cercano menos su medio ancho.
       let gap = Infinity, width = 0;
