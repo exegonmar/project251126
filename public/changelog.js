@@ -3,6 +3,11 @@
 // Actualizar en cada merge a main (regla de CLAUDE.md).
 export const CHANGELOG = [
   {
+    date: '2026-12-11',
+    title: 'Nadar y trepar, a tu elección',
+    text: 'Ya no te metes al agua ni subes a un árbol por un descuido: nadar y trepar árboles vienen desactivados. Con la tecla " los activas cuando quieras cruzar un río o subirte a un árbol, y los vuelves a apagar al terminar. Si ya estás en el agua, siempre puedes salir.',
+  },
+  {
     date: '2026-12-10',
     title: 'Biomas más variados',
     text: 'Los biomas ya no son parejos: dentro de cada uno aparecen rincones distintos, como sotos de robles en la pradera, oasis en el desierto, bosquecillos en la sabana y la tundra, islas de árboles en el pantano y claros en los bosques. Y en cualquier tierra se levantan cerros y peñascos de roca con vetas de mineral para picar. Así el leñador, el minero, el herrero y el carpintero tienen material cerca desde el primer día.',

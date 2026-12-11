@@ -228,6 +228,23 @@ export function quiverMenu(ctx) {
   });
 }
 
+// Nadar y trepar árboles (tecla "): interruptores del personaje (desactivados por defecto, para no meterse al agua ni subir a un
+// árbol sin querer). Elegir uno lo cambia y el menú queda abierto para cambiar el otro.
+const MOVES = [
+  { id: 'swim', label: 'Nadar', info: 'Caminar hacia el agua honda tira Nadar (CD según el agua): cansa mucho y, si fallas por mucho, te hundes. Desactivado, no entras al agua (si ya estás en ella, puedes salir).' },
+  { id: 'climb', label: 'Trepar árboles', info: 'Caminar hacia un árbol tira Trepar (CD 15): fallar por mucho es caer (1d6). Desactivado, no subes a los árboles. Los muros y las cercas se trepan aparte, pidiéndolo (mirar → Enter).' },
+];
+export function movesMenu(ctx) {
+  return menu({
+    title: 'Moverse: nadar y trepar',
+    items: () => MOVES.map((m) => ({ ...m, name: `${m.label}: ${ctx.self()?.moves?.[m.id] ? 'SÍ' : 'NO'}` })),
+    info: (r) => `<div>${esc(r.info)}</div>`,
+    help: 'letra o Enter: activar / desactivar · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
+    pass: true,
+    onPick: (row) => void ctx.send({ t: 'moves', what: row.id }),
+  });
+}
+
 // Arrojar (F): cualquier objeto, con su letra del inventario. Elegirlo pasa al apuntado.
 // pick(id): qué hacer con lo elegido (por defecto apuntar; mirar → arrojar algo lo lanza a esa casilla, yendo si hace falta).
 export function throwMenu(ctx, pick) {

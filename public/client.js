@@ -6,7 +6,7 @@ import { shade, quant, lightMap, sunShadow, MAX_LIGHT } from './light.js';
 import { dirOf, esc } from './ui/keys.js';
 import { addLog } from './ui/log.js';
 import { sheetView } from './ui/sheet.js';
-import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu, baitMenu, hours, quiverMenu, quiverable } from './ui/items.js';
+import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu, baitMenu, hours, quiverMenu, quiverable, movesMenu } from './ui/items.js';
 import { targetView } from './ui/target.js';
 import { menu, letterFor } from './ui/menu.js';
 import { craftMenu } from './ui/craft.js';
@@ -537,6 +537,8 @@ function render() {
   if (self?.hidden) acts.push(self.seenBy ? tag('log-warn', `OCULTO · te ven ${self.seenBy}`) : tag('sneak-on', 'OCULTO'));
   else if (self?.sneak) acts.push(tag('sneak-on', 'SIGILO'));
   if (self?.combat) acts.push(tag('combat-on', 'COMBATE'));
+  if (self?.moves?.swim) acts.push(tag('log-sys', 'NADAR')); // tecla ": nadar y trepar árboles activados
+  if (self?.moves?.climb) acts.push(tag('log-sys', 'TREPAR'));
   const left = self ? Math.max(0, self.breath.max - self.breath.used) : 0;
   if (self?.running) acts.push(tag('run-on', `CORRIENDO · aliento ${left}/${self.breath.max}${left ? '' : ', tirando Con'}`));
   if (self?.chase) acts.push(tag('combat-on', `PERSIGUIENDO · ${esc(self.chase)}`));
@@ -1051,7 +1053,7 @@ function pickupAt(dx, dy) {
 // Las teclas principales del mapa, siempre a la vista a la derecha del chat (también se pueden pulsar con el ratón). La ventana
 // abierta marca su tecla (`barKey`). Una acción nueva del mapa con tecla propia = una fila aquí además de en MAP_KEYS.
 const BAR = [
-  ['Personaje', [['@', 'hoja'], ['i', 'inventario'], ['w', 'empuñar'], ['W', 'ponerse'], ['m', 'mascotas']]],
+  ['Personaje', [['@', 'hoja'], ['i', 'inventario'], ['w', 'empuñar'], ['W', 'ponerse'], ['m', 'mascotas'], ['"', 'nadar / trepar']]],
   ['Mundo', [['x', 'mirar'], ['X', 'mirar lejos'], ['E', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['O', 'autoexplorar'], ['G', 'agarrar / soltar'], ['D', 'soltar el lazo'], ['z', 'descansar'], ['T', 'hablar']]],
   ['Hacer', [['C', 'fabricar'], ['B', 'construir'], ['-', 'repetir fabricar'], ['_', 'repetir construir']]],
   ['Combate', [['!', 'modo combate'], ['a', 'auto-atacar'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['p', 'autodisparo'], ['Q', 'carcaj'], ['r', 'robar'], ['A', 'pedir auxilio']]],
@@ -1126,6 +1128,7 @@ const MAP_KEYS = {
   m: () => ui.pets(), // mascotas: lista y órdenes
   T: () => ui.open(directionPrompt('¿Hablar con quién? (la gente de la ciudad te da consejos de su oficio)', (dx, dy) => send({ t: 'talk', dx, dy }))), // vida de los NPC, fase 5
   Q: () => ui.open(quiverMenu(ui)), // issue #8: elegir lo del carcaj
+  '"': () => ui.open(Object.assign(movesMenu(ui), { col: true, barKey: '"' })), // activar o desactivar nadar y trepar árboles
   S: () => ui.open(quitPrompt()), // salir del juego (pide confirmar; antes Q)
   '?': () => ui.open(helpView(BAR)), // ayuda rápida (como la de DCSS: ?? = teclas)
 };

@@ -926,6 +926,14 @@ const refOf = (world, e) => (hasComponent(world, e, Creature) ? traitsOf(world, 
 
 // ¿Puede eid pisar (x, y)? Los peces (acuatico), solo el agua de su `waters`. Lo transitable, todos. El agua: las criaturas que nadan y los jugadores (con tirada).
 // Los árboles: las criaturas que trepan y los jugadores (con tirada). Los fantasmas, solo lo transitable.
+// Nadar y trepar (tecla "): el jugador los activa en `stats.swim` / `stats.climb` (desactivados por defecto, para no meterse al
+// agua ni subir a un árbol sin querer). Quien ya está en el agua (o en un árbol) siempre puede moverse por ahí y salir.
+export function moveOn(world, eid, what) {
+  if (Actor.stats[eid]?.[what]) return true;
+  const here = tileAt(Position.x[eid], Position.y[eid]);
+  return what === 'swim' ? WATER[here] !== undefined || hasComponent(world, eid, Underwater) : TREES.has(here);
+}
+
 export function canEnter(world, eid, x, y) {
   // Preso (ciudad, fase 4): solo dentro de las celdas.
   if (hasComponent(world, eid, Jailed) && !cellSet(world).has(key(x, y))) return false;
@@ -943,8 +951,8 @@ export function canEnter(world, eid, x, y) {
   if (townFolk(world, eid) && TILES[tileAt(x, y)]?.door) return true; // la gente de la ciudad (y el perro del cazador) abre puertas (tryStep)
   if (hasComponent(world, eid, Ghost)) return inBounds(x, y); // muerte y resurrección, fase 1: incorpóreo, atraviesa todo (muros, puertas, agua)
   const t = tileAt(x, y), c = traitsOf(world, eid);
-  if (WATER[t] !== undefined) return c ? hasTrait(c, 'nadar') : isPlayer(world, eid);
-  if (TREES.has(t)) return c ? hasTrait(c, 'trepar') : isPlayer(world, eid);
+  if (WATER[t] !== undefined) return c ? hasTrait(c, 'nadar') : isPlayer(world, eid) && moveOn(world, eid, 'swim');
+  if (TREES.has(t)) return c ? hasTrait(c, 'trepar') : isPlayer(world, eid) && moveOn(world, eid, 'climb');
   // Muro de piedra (ciudad, fase 4): las criaturas que trepan; un jugador ya subido a un muro anda por encima, y para subir
   // tiene que pedirlo (handler `climb`: world.climbs guarda la casilla a la que quiere subir).
   if (WALLS.has(t)) return c ? hasTrait(c, 'trepar') : isPlayer(world, eid) && (WALLS.has(tileAt(Position.x[eid], Position.y[eid])) || world.climbs?.get(eid) === key(x, y));
@@ -1595,6 +1603,10 @@ function tryStep(world, eid, dx, dy, now, events) {
   }
   if (hasComponent(world, eid, Driving)) return driveStep(world, eid, dx, dy, now, events); // fase 3: mueve al animal
   const mount = hasComponent(world, eid, Mounted) ? Mounted.mount[eid] : -1; // montado: decide por dónde puede ir la montura
+  // Nadar o trepar desactivado (tecla "): avisa y no gasta el paso.
+  const off = mount < 0 && isPlayer(world, eid) && !hasComponent(world, eid, Ghost) && !hasComponent(world, eid, Grabbing)
+    ? (WATER[tileAt(nx, ny)] !== undefined && !moveOn(world, eid, 'swim') ? 'nadar' : TREES.has(tileAt(nx, ny)) && !moveOn(world, eid, 'climb') ? 'trepar' : null) : null;
+  if (off) return events.push({ type: 'moveOff', a: eid, what: off, private: true }), false;
   if (hasComponent(world, eid, Dying) || hasComponent(world, eid, Prone) || !canEnter(world, mount >= 0 ? mount : eid, nx, ny)) return false;
   if (hasComponent(world, eid, Grappled)) return escape(world, eid, now, events), false; // moverse = intentar soltarse
   if (hasComponent(world, eid, Entangled)) return escapeNet(world, eid, now, events), false; // enredado: intentar soltarse de la red

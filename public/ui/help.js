@@ -10,6 +10,7 @@ const k = (s) => `<span class="bar-key">${esc(s)}</span>`;
 const TOPICS = (bar) => [
   ['Teclas', () => li([
     `<b>Moverse</b>: ${k('h j k l y u b n')} · flechas · numpad (mantener = seguir andando). Chocar con alguien con ${k('!')} activo lo ataca; chocar con una puerta la abre.`,
+    `${k('"')} <b>nadar / trepar</b>: vienen desactivados para que no te metas al agua ni subas a un árbol sin querer; actívalos ahí cuando quieras nadar o trepar (los muros y cercas se trepan aparte, pidiéndolo).`,
     `${k(',')} recoger lo de tus pies sin preguntar · ${k('?')} esta ayuda`,
     ...bar.map(([group, keys]) => `<b>${esc(group)}</b>: ${keys.map(([key, name]) => `${k(key)} ${esc(name)}`).join(' · ')}`),
     'En los menús: letra o Enter elige; ↑↓, numpad o Ctrl+j/k mueven el cursor; Esc cierra.',

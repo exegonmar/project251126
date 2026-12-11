@@ -32,6 +32,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 ### Acciones
 | Tecla | Acción |
 |---|---|
+| `"` | **nadar / trepar**: activa o desactiva nadar y trepar árboles. **Vienen desactivados**: así no te metes al agua ni subes a un árbol sin querer (chocar con el agua o un árbol te avisa). Mientras están activados, el panel muestra `[NADAR]` o `[TREPAR]`. Los muros y cercas se trepan aparte (mirar → `Enter`). |
 | `!` | activar o desactivar el **modo combate**. Con él activo, moverte contra alguien lo ataca. Sin él, moverte contra un bicho (rana, cangrejo, mariposa, mosca) **intenta atraparlo** para carnada. |
 | `a` | **atacar automáticamente** (como el `Tab` de DCSS): a tu objetivo, o si no tienes, a la criatura hostil más cercana; lo persigues hasta que cae (§6) |
 | `f` | disparar el arco, la ballesta o la honda que empuñas; con la **caña** empuñada, **pescar** (eliges la carnada y apuntas el anzuelo al agua, §5 Pesca) |
@@ -769,6 +770,7 @@ Míralo (`x`) y `Enter` → **comerciar (trueque)** (si está lejos, vas hasta �
   - Si te descubre o lo pierdes de vista, el estudio vuelve a empezar.
 
 ### Nadar y trepar
+- **Primero actívalos con `"`**: nadar y trepar árboles vienen desactivados para que un descuido no te ahogue ni te tire de un árbol. Desactivados, no entras al agua ni subes a un árbol (te avisa); si ya estás en el agua o en un árbol, puedes seguir moviéndote ahí y salir. Tu elección se guarda con el personaje.
 - **El agua se puede cruzar nadando**: camina hacia un lago, un charco, un río o el mar. Cada paso tira Nadar + Fuerza contra una dificultad: **10** en lagos y charcos, **15** en ríos y **20** en el mar. La lava no.
   - Si sale, avanzas, pero a un cuarto de tu velocidad. Si falla, no avanzas.
   - Si **fallas por 5 o más estando en el agua, te hundes**: aguantas la respiración el doble de tu Constitución en asaltos. Después, cada asalto tiras Constitución y, si fallas, **te ahogas** (pierdes PG). Para salir, muévete: un paso con éxito te devuelve a la superficie.

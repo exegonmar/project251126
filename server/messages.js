@@ -323,6 +323,7 @@ const FORMAT = {
   surface: (e, v) => (v === e.a ? { kind: 'hit', text: `Sales a la superficie (Nadar ${tirada(e)}).` } : { kind: 'info', text: `${cap(e.aName)} sale a la superficie.` }),
   swimFail: (e) => ({ kind: 'miss', text: `No consigues avanzar nadando (${tirada(e)}).` }),
   climbFail: (e) => ({ kind: 'miss', text: `No consigues trepar (${tirada(e)}).` }),
+  moveOff: (e) => ({ kind: 'warn', text: `${e.what === 'nadar' ? 'Nadar' : 'Trepar árboles'} está desactivado: " para activarlo.` }),
   fall: (e, v) => (v === e.a
     ? { kind: 'hurt', text: `Te caes al trepar (${tirada(e)}): ${e.dmg} de daño.` }
     : { kind: 'info', text: `${cap(e.aName)} se cae de un árbol.` }),

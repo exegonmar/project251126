@@ -217,6 +217,7 @@ function sendSelf(eid) {
     wanted: world.wanted.get(Player.charId[eid]) ?? null, // ciudad, fase 4: {crime, death}
     jailed: hasComponent(world, eid, Jailed) ? Math.max(0, Jailed.until[eid] - Date.now()) : 0, // ms de cárcel que quedan
     swim: !hasComponent(world, eid, Aboard) && WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined, tree: inTree(world, eid),
+    moves: { swim: !!s.swim, climb: !!s.climb }, // nadar y trepar árboles activados (tecla ")
     quiver: s.quiver ?? null, // issue #8: la clave de lo que va en el carcaj (autodisparo p)
     weather: s.sky ?? 'despejado', // clima, fase 4: lo que hace donde está (barra y lluvia o nieve en el mapa)
     place: zoneSet(eid), // panel del personaje: ciudad, ermita o bioma
@@ -3018,6 +3019,17 @@ const HANDLERS = {
     log(eid, 'combat', on
       ? 'SIGILO ACTIVADO: vas a media velocidad e intentas ocultarte (quien ya te mira te sigue viendo).'
       : 'Sigilo desactivado.');
+    world.dirtySelf.add(eid);
+  },
+
+  // Nadar y trepar árboles (tecla "): interruptores guardados en stats (desactivados por defecto). Es una preferencia: no cansa.
+  moves(eid, msg) {
+    const what = msg.what === 'swim' || msg.what === 'climb' ? msg.what : null;
+    if (!what) return;
+    const s = Actor.stats[eid], on = !s[what];
+    if (on) s[what] = true; else delete s[what];
+    db.saveStats(Player.charId[eid], s);
+    log(eid, 'sys', `${what === 'swim' ? 'Nadar' : 'Trepar árboles'}: ${on ? 'ACTIVADO (caminar hacia el agua o un árbol tira la habilidad)' : 'desactivado'}.`);
     world.dirtySelf.add(eid);
   },
 
