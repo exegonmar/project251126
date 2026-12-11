@@ -43,6 +43,11 @@ const TOPICS = (bar) => [
     'Las estaciones (fragua, horno, mesa de carpintero, tina…) hacen falta al lado. Trabajar lleva un rato y moverte lo corta.',
     `${k('e')} inspeccionar una casilla (carnada; lo oculto ahí y alrededor, más fácil que con ${k('E')}) · ${k('E')} leer la zona · pescar: empuña la caña (${k('w')}) y ${k('f')}, o mirar el agua → Enter.`,
   ])],
+  ['Cerraduras y llaves', () => li([
+    `Los cofres y las puertas se colocan sin cerradura. Mirar → ${k('Enter')}: <b>ponerle una cerradura</b> (la mejor que lleves); la <b>llave</b> es del dueño: en lo de otro, solo con el dueño cerca (el cerrajero trabaja para él). Cerrados, solo los abre quien lleva su llave (${k('o')} o chocando).`,
+    'Cerrajería: el <b>torno de cerrajero</b> (B → Fuego y estaciones) hace cerraduras simple, media, buena y excelente (C → pestaña Cerrajería) y <b>duplica llaves</b> (ficha de la llave → D) para compartirlas.',
+    `Con la llave, mirar → ${k('Enter')}: <b>cambiar la cerradura</b> (código nuevo: las llaves viejas ya no abren). Al desmontarlo la cerradura vuelve.`,
+  ])],
   ['Vehículos', () => li([
     `Carretilla (Carpintero 3, en la mesa de carpintero): sale a tu lado. ${k('G')} la agarra y ${k('G')} otra vez la suelta; mientras la agarras se mueve contigo (adelante la empujas, atrás tiras de ella, de costado la corres).`,
     `${k('o')} abre su carga (hasta 250 lb). Empujarla pesa la décima parte de lo que lleva: <b>cansa mucho menos que cargarlo</b>. No entra al agua ni a los árboles; si algo la tapa, se acomoda detrás de ti (de frente contra un muro, no avanzas).`,

@@ -5,7 +5,7 @@
 //           Nadie actúa sobre alguien de su mismo rol o superior (salvo sobre sí mismo; en la arena no hay límite).
 //
 // ctx (lo arma game.js): { world, eid (autor), role, arena, target, reply(kind, text), tell(eid, kind, text),
-//   emit(events), despawn(eid), giveItem(base, eid), teleport(eid, x, y), findPlayer(nombre), kick(eid, motivo),
+//   emit(events), despawn(eid), giveItem(base, eid), setLock(x, y, nivel), giveKey(código), teleport(eid, x, y), findPlayer(nombre), kick(eid, motivo),
 //   mute(eid, ms), setRole(personaje o usuario, rol), ban(personaje o usuario, ms | -1 | 0, motivo), account(personaje o usuario), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
 //   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown(), townDay(), jail(eid, ms), freeJail(eid), wantFor(eid, crimen|null),
 //   auxilio(), slay(eid), rotNear(x, y, r), newVehicle(kind, x, y, charId) }
@@ -474,7 +474,7 @@ export const COMMANDS = {
     },
   },
   colocar: {
-    role: 'admin', args: '<tile> [n|s|e|o|ne|no|se|so]', help: 'pone un tile en la casilla vecina (por defecto al este): fogata, roble, roca, veta_de_hierro, carbonera, muro… (sin argumentos, la lista)',
+    role: 'admin', args: '<tile> [n|s|e|o|ne|no|se|so]', help: 'pone un tile en la casilla vecina (por defecto al este; lo construido queda a tu nombre): fogata, roble, roca, veta_de_hierro, carbonera, muro… (sin argumentos, la lista)',
     run: (ctx, [name, dir]) => {
       const id = tileId(name);
       if (!id) return ctx.reply('warn', `Uso: /colocar <tile> [dirección]. Tiles: ${Object.entries(TILES).map(([k, t]) => `${slug(t.name)} (${k})`).join(', ')}.`);
@@ -508,6 +508,29 @@ export const COMMANDS = {
       if (!maxHp(t)) return ctx.reply('warn', 'Ahí no hay nada construido.');
       ctx.world.builds.set(`${x},${y}`, 0); // cuenta 0: no existe (solo en memoria, la arena se borra al arrancar)
       ctx.reply('sys', `${t.name} en (${x}, ${y}) ahora es de otro: demuélelo con c.`);
+    },
+  },
+  // Cerrajería (arena): poner o quitar la cerradura de la casilla vecina sin fabricarla, y llevarse una llave de la que ya está.
+  cerradura: {
+    role: 'admin', args: '<0-4> [n|s|e|o|ne|no|se|so]', help: 'pone una cerradura de ese nivel (0 la quita) en el cofre o la puerta vecina (por defecto al este) y te da su llave',
+    run: (ctx, [v, dir]) => {
+      const lvl = int(v, undefined, 0, 4), d = DIRS[dir ?? 'e'];
+      if (lvl === null || !d) return ctx.reply('warn', `Uso: /cerradura <0-4> [${Object.keys(DIRS).join('|')}] (1 simple, 2 media, 3 buena, 4 excelente).`);
+      const x = Position.x[ctx.eid] + d[0], y = Position.y[ctx.eid] + d[1], t = TILES[tileAt(x, y)];
+      if (!t?.lock) return ctx.reply('warn', 'Ahí no hay un cofre ni una puerta.');
+      ctx.setLock(x, y, lvl);
+      ctx.reply('sys', lvl ? `${t.name} en (${x}, ${y}): cerradura de nivel ${lvl}; tienes su llave.` : `${t.name} en (${x}, ${y}): sin cerradura.`);
+    },
+  },
+  llave: {
+    role: 'admin', args: '[n|s|e|o|ne|no|se|so]', help: 'te da una llave de la cerradura de la casilla vecina (por defecto al este)',
+    run: (ctx, [dir]) => {
+      const d = DIRS[dir ?? 'e'];
+      if (!d) return ctx.reply('warn', `Dirección: ${Object.keys(DIRS).join(', ')}.`);
+      const x = Position.x[ctx.eid] + d[0], y = Position.y[ctx.eid] + d[1], l = ctx.world.locks.get(`${x},${y}`);
+      if (!l) return ctx.reply('warn', 'Ahí no hay ninguna cerradura.');
+      ctx.giveKey(l.code);
+      ctx.reply('sys', `Tienes una llave nº ${l.code}.`);
     },
   },
   // Ciudad de arranque (hoja de ruta de la ciudad).

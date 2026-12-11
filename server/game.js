@@ -15,7 +15,7 @@ import {
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee, startExplore,
   spawnVehicle, grab, ungrab, grabbed, vehicleLb, hitchPet, drive, undrive, mainOf, vehicleIn, rawLb, spawnFurniture, isDragged, board, unboard, piecesOf, sit, freeSeatAt, seatDriver, seatRider, heldOar,
-  tire, reapCrop, farmCheck, isMine, inTownArea, cellEntrance, label, setNick, greetSystem, revive, REVIVE_WEAK, kill as slay, freeNet,
+  tire, reapCrop, farmCheck, isMine, opensLock, inTownArea, cellEntrance, label, setNick, greetSystem, revive, REVIVE_WEAK, kill as slay, freeNet,
 } from './ecs/systems.js';
 import { personFor, cleanName, dogFor } from './rules/names.js';
 import { tipFor, TALK_R } from './rules/dialogue.js';
@@ -27,6 +27,7 @@ import { townTile, townSpots, townSize } from './world/town.js';
 import { hermitTile, HERMIT_W, HERMIT_H } from './world/hermitage.js';
 import { SHOPS, dailyOf, salePrice, buyPrice, tragoSale, tragoBuy, buys, PURSE_PC, salary, MAKER, PRODUCER, TARGETS, STARTING, NEEDS, HUNT_WANT, HUNT_SELL } from './rules/shops.js';
 import { maxHp, stage } from './rules/structures.js';
+import { LOCKS, lockName, newCode } from './rules/locks.js';
 import { ITEMS, equipped, toggleEquip, itemName, slotOf, quiverable, weightOf, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE, LIQUIDS, BARREL_CAP, TRAGO_LB, filled, FUELS } from './rules/items.js';
 import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks, hasFeat } from './rules/dnd.js';
 import { petLimit, hdOf, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
@@ -56,7 +57,7 @@ const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 // Ir y hacer (handler goto): acciones que se pueden pedir a distancia (el personaje va y al llegar se pasan a su handler)
 // y hasta dónde. Una acción nueva sobre una casilla o entidad = su `t` aquí y su fila en TILE_ACTIONS (public/ui/actions.js).
-const GOTO_THEN = new Set(['hang', 'lamp', 'grab', 'hitch', 'drive', 'board', 'pour', 'draw', 'brew', 'tavern', 'sow', 'water', 'reap', 'treat', 'cure', 'drink', 'fill', 'tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray']);
+const GOTO_THEN = new Set(['hang', 'lamp', 'grab', 'hitch', 'drive', 'board', 'pour', 'draw', 'brew', 'tavern', 'sow', 'water', 'reap', 'treat', 'cure', 'drink', 'fill', 'tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray', 'fitLock']);
 const GOTO_MAX = FOV_RADIUS * 2;
 const CHASE = new Set(['attack', 'fire', 'throw']); // acciones que se repiten persiguiendo (goto con chase; throw: autodisparo de jabalinas, issue #8)
 // Lo que corta el viaje si el jugador lo hace a mano mientras va (dar órdenes a una mascota no).
@@ -419,7 +420,7 @@ function syncChunks(eid, force = false) {
       const k = `${x},${y}`;
       if (v.sent.has(k)) continue;
       v.sent.add(k);
-      list.push({ cx: x, cy: y, data: Buffer.from(getChunk(x, y)).toString('latin1'), dmg: damageIn(x, y), crops: cropsIn(x, y, Date.now()), barrels: barrelsIn(x, y), lights: lightsIn(x, y) });
+      list.push({ cx: x, cy: y, data: Buffer.from(getChunk(x, y)).toString('latin1'), dmg: damageIn(x, y), crops: cropsIn(x, y, Date.now()), barrels: barrelsIn(x, y), lights: lightsIn(x, y), locks: locksIn(x, y) });
     }
   }
   if (list.length) send(sockets.get(eid), { t: 'chunks', list });
@@ -483,6 +484,11 @@ function butcher(ev) {
 function harvest(ev) {
   if (ev.into) {
     spillChest(ev.x, ev.y, ev.px, ev.py); // desmontar un cofre vuelca lo que tenía a los pies
+    const lock = locks.get(`${ev.x},${ev.y}`);
+    if (lock) { // cerrajería: la cerradura vuelve (sin código: sus llaves ya no abren nada)
+      setLock(ev.x, ev.y, null);
+      addToPile(world, ev.px, ev.py, [{ id: db.createItem(null, LOCKS[lock.lvl].item, { x: ev.px, y: ev.py }), base: LOCKS[lock.lvl].item, qty: 1 }]);
+    }
     if (!TILES[tileAt(ev.x, ev.y)]?.field) setOwner(ev.x, ev.y, null); // lo desmontado ya no es de nadie (el barril vaciado sigue siendo suyo)
     setIntegrity(ev.x, ev.y, null);
     changeTile(ev.x, ev.y, ev.into);
@@ -505,6 +511,7 @@ function demolished(ev) {
   spillChest(ev.x, ev.y, ev.px, ev.py);
   setOwner(ev.x, ev.y, null);
   setIntegrity(ev.x, ev.y, null);
+  setLock(ev.x, ev.y, null); // cerrajería: demoler la rompe
   changeTile(ev.x, ev.y, ev.into);
 }
 
@@ -553,6 +560,9 @@ function witnesses(ev) {
 
 // Destello en la casilla de `b` (animación del cliente: golpe, fallo, caída, muerte). null = sin destello.
 const FLASH = {
+  locked: () => 'miss', // cerrajería: cerrado con llave (ev.at: la puerta o el cofre)
+  lockSet: () => 'found', // cerrajería: le pusiste una cerradura
+  lockGot: () => 'found', // cerrajería: te pusieron una cerradura (al dueño)
   lightOn: () => 'found', // día y noche, fase 3: enciendes la luz
   lightOut: () => 'miss', // día y noche, fase 3: se te apagó la luz
   cartGrab: () => 'found', // vehículos: el que agarras (ev.at)
@@ -923,6 +933,7 @@ export function leavePlayer(eid, ws, silent = false) {
   if (hasComponent(world, eid, Mounted)) dismount(world, eid, []); // la montura baja a su lado (y se va con él si lo seguía)
   endBarter(eid, 'se fue'); // ciudad, fase 6: el trueque en curso se cancela
   areas.delete(eid); // la tarea en un área se pierde
+  copyFrom.delete(eid); // cerrajería: la llave que iba a copiar
   for (const c of petsOf(world, charId)) { // se guardan; las que lo seguían se van con él, las que se quedaron siguen
     // La enganchada a un vehículo se queda con él (si no, al volver la carreta no tendría animal): pasa a «quedarse».
     if (grabbed(world, c) >= 0 && hasComponent(world, grabbed(world, c), Vehicle)) Creature.order[c] = 'quedarse';
@@ -1100,22 +1111,33 @@ function consumeNear(eid, needs) {
 // Fabricación terminada (finishCraft en systems.js): gasta lo que toca y da el objeto o coloca el tile.
 function crafted(ev) {
   if (!entityExists(world, ev.a) || !hasComponent(world, ev.a, Player)) return;
+  const copy = ev.type === 'craft' && RECIPES[ev.key]?.copyKey && keyToCopy(ev.a); // cerrajería: el código, antes de gastar
   consumeNear(ev.a, ev.spend);
   if (ev.type !== 'craft') return;
   for (const [l, n] of Object.entries(ev.liquid ?? {})) spendLiquid(ev.a, l, n); // fase 7: el agua del pan (de los odres y baldes)
-  if (ev.item) giveOrDrop(ev.a, ev.item, ev.qty);
+  if (RECIPES[ev.key]?.copyKey) { if (copy) giveKey(ev.a, copy); } // la copia lleva el código de la original
+  else if (ev.item) giveOrDrop(ev.a, ev.item, ev.qty);
   if (ev.vehicle && !newVehicle(ev.vehicle, ...here(ev.a), Player.charId[ev.a])) log(ev.a, 'warn', 'No hay sitio libre a tu lado para dejarlo: no se hizo.');
   if (ev.place) place(ev.place.x, ev.place.y, ev.place.id, Player.userId[ev.a]);
+}
+// Cerrajería: el código de la llave que eid va a copiar (la que eligió en su ficha, si aún la lleva; si no, la primera).
+const copyFrom = new Map(); // eid → id del objeto llave (se borra al terminar y en leavePlayer)
+function keyToCopy(eid) {
+  const want = copyFrom.get(eid), keys = Inventory.items[eid].filter((i) => ITEMS[i.base].key);
+  copyFrom.delete(eid);
+  const k = keys.find((i) => i.id === want) ?? keys[0];
+  return k ? fills.get(k.id) : null;
 }
 
 // Coloca el tile `id` en (x, y) por la vía que le toca: la fogata se enciende (tabla fires), una trampa se tiende (tabla
 // traps, recuerda el agua de debajo) y el resto cambia sin más. La usan fabricar (place) y el comando /colocar.
-// owner = id de usuario de quien lo construye (fabricar); /colocar no le pone dueño.
+// owner = id de usuario de quien lo construye (fabricar, y /colocar: quien lo usa).
 function place(x, y, id, owner = null) {
   if (!TILES[id].chest) spillChest(x, y, x, y); // /colocar encima de un cofre: lo que tenía queda en el suelo
   else chestAt(x, y);
   setOwner(x, y, TILES[id].work?.built || TILES[id].field ? owner : null); // el surco (agricultura) también es de quien lo ara
   setIntegrity(x, y, null); // lo recién colocado está entero
+  setLock(x, y, null); // y sin cerradura (fabricar la pone después: crafted)
   if (id === 'F') lightFire(x, y);
   else if (TILES[id].trap) setTrap(x, y, id);
   else changeTile(x, y, id);
@@ -1144,6 +1166,53 @@ function setIntegrity(x, y, hp) {
   // Etapa de daño a quien tiene el chunk (el cliente la dibuja en el mapa y la muestra al mirar). 0 = intacto.
   const ck = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`, st = hp === null ? 0 : stage(hp, maxHp(TILES[tileAt(x, y)]));
   for (const [eid, v] of views) if (v.sent.has(ck)) send(sockets.get(eid), { t: 'dmg', x, y, stage: st });
+}
+
+// Cerrajería: la cerradura de cada casilla (world.locks: "x,y" → {lvl, code}; tabla `locks`); v null = sin cerradura. Solo la
+// cambia setLock (lo borran desmontar, demoler y colocar encima; arrastrar la lleva con el mueble). El cliente la ve (mirar):
+// mensaje `lockAt` a quien tiene el chunk y `locks` en cada chunk. El código no es secreto: abrir exige el objeto llave.
+const locks = (world.locks = new Map());
+function setLock(x, y, v) {
+  const k = `${x},${y}`;
+  if (!v) {
+    if (!locks.delete(k)) return;
+    db.deleteLock(x, y);
+  } else {
+    locks.set(k, v);
+    db.setLock(x, y, v.lvl, v.code);
+  }
+  const ck = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`;
+  for (const [eid, v2] of views) if (v2.sent.has(ck)) send(sockets.get(eid), { t: 'lockAt', x, y, v: v ?? null });
+}
+function locksIn(cx, cy) {
+  const out = [];
+  for (const [k, l] of locks) {
+    const [x, y] = k.split(',').map(Number);
+    if (Math.floor(x / CHUNK) === cx && Math.floor(y / CHUNK) === cy) out.push([x, y, l.lvl, l.code]);
+  }
+  return out;
+}
+// Pone una cerradura de nivel lvl en (x, y) con un código nuevo y le da a eid su llave (las llaves viejas dejan de servir).
+function lockUp(eid, x, y, lvl) {
+  const code = newCode();
+  setLock(x, y, { lvl, code });
+  giveKey(eid, code);
+}
+// Cerrajería: el jugador conectado dueño de lo construido en (x, y) (su cuenta) a ≤ OWNER_R casillas, o −1.
+const OWNER_R = 5;
+function ownerNear(x, y) {
+  const owner = world.builds.get(`${x},${y}`);
+  if (owner === undefined) return -1;
+  for (const p of query(world, [Player])) {
+    if (Player.userId[p] === owner && !hasComponent(world, p, Ghost) && Math.max(Math.abs(Position.x[p] - x), Math.abs(Position.y[p] - y)) <= OWNER_R) return p;
+  }
+  return -1;
+}
+// Da a eid una llave con el código `code` (o la deja a sus pies).
+function giveKey(eid, code) {
+  const id = giveOrDrop(eid, 'llave', 1);
+  setFill({ id }, code);
+  world.dirtySelf.add(eid);
 }
 
 // Contenido del cofre de (x, y) (lo crea vacío si no existía).
@@ -1183,6 +1252,7 @@ function chestDir(eid, msg) {
     return { dx, dy, name: k.name, art: k.art, list: Vehicle.items[v], maxLb: k.maxLb, store: (ids) => db.cartItems(ids, Vehicle.id[v]), vehicle: v };
   }
   if (!TILES[tileAt(x, y)]?.chest) return log(eid, 'warn', 'Ahí no hay ningún cofre (ni una mascota tuya con alforjas, ni un vehículo).'), null;
+  if (!opensLock(world, eid, x, y)) return handleEvents([{ type: 'locked', a: eid, x, y, what: TILES[tileAt(x, y)].name, at: [x, y], private: true }]), null; // cerrajería
   return { dx, dy, x, y, name: TILES[tileAt(x, y)].name, list: chestAt(x, y), store: (ids) => db.groundItems(ids, x, y) };
 }
 
@@ -1229,19 +1299,23 @@ const afloat = (kind, x, y) => isWalkable(x, y) || (!!VEHICLES[kind].boat && WAT
 function liftFurniture(x, y) {
   const k = `${x},${y}`, tile = tileAt(x, y), items = chests.get(k) ?? [];
   chests.delete(k);
-  const owner = world.builds.get(k) ?? null, hp = world.integrity.get(k) ?? null;
+  const owner = world.builds.get(k) ?? null, hp = world.integrity.get(k) ?? null, lock = locks.get(k) ?? null;
   setOwner(x, y, null);
   setIntegrity(x, y, null);
+  setLock(x, y, null);
   changeTile(x, y, TILES[tile].work.into);
-  return spawnFurniture(world, x, y, tile, owner, hp, items);
+  const f = spawnFurniture(world, x, y, tile, owner, hp, items);
+  Furniture.lock[f] = lock; // cerrajería: el cofre arrastrado sigue cerrado con llave
+  return f;
 }
 // Cada tick: el mueble que nadie arrastra vuelve a ser tile donde quedó, con su dueño, su integridad y su contenido.
 function settleFurniture() {
   for (const f of [...query(world, [Furniture])]) {
     if (isDragged(world, f)) continue;
-    const x = Position.x[f], y = Position.y[f], tile = Furniture.tile[f], items = Furniture.items[f], owner = Furniture.owner[f], hp = Furniture.hp[f];
+    const x = Position.x[f], y = Position.y[f], tile = Furniture.tile[f], items = Furniture.items[f], owner = Furniture.owner[f], hp = Furniture.hp[f], lock = Furniture.lock[f];
     despawn(f);
     place(x, y, tile, owner);
+    if (lock) setLock(x, y, lock);
     if (TILES[tile].chest && items.length) {
       chestAt(x, y).push(...items);
       db.groundItems(items.map((i) => i.id), x, y);
@@ -1400,7 +1474,7 @@ const fills = (world.fills = new Map());
 function noteFill(r) {
   if (r.fill !== null && r.fill !== undefined) fills.set(r.id, r.fill);
 }
-const withFill = (i) => (ITEMS[i.base]?.holds ? { ...i, fill: fillOf(world, i) } : ITEMS[i.base]?.cat === 'luz' ? { ...i, fill: fillOf(world, i), lit: litItems.has(i.id) } : i); // para el cliente (luces: minutos de combustible y si está encendida)
+const withFill = (i) => (ITEMS[i.base]?.holds ? { ...i, fill: fillOf(world, i) } : ITEMS[i.base]?.key ? { ...i, fill: fills.get(i.id) ?? null } : ITEMS[i.base]?.cat === 'luz' ? { ...i, fill: fillOf(world, i), lit: litItems.has(i.id) } : i); // para el cliente (luces: minutos de combustible y si está encendida)
 function setFill(it, n) {
   fills.set(it.id, n);
   db.setFill(it.id, n);
@@ -2641,6 +2715,9 @@ function commandCtx(eid) {
     tell: (to, kind, t) => log(to, kind, t),
     // Rendimiento (issue #19): /perf y /lag (ms de demora artificial en lo que le llega a `who`; 0 la quita).
     perf: perfReport,
+    // Cerrajería (/cerradura, /llave): pone (nivel 1-4, con llave para eid) o quita (0) la cerradura de (x, y); da una llave.
+    setLock: (x, y, lvl) => (lvl ? lockUp(eid, x, y, lvl) : setLock(x, y, null)),
+    giveKey: (code) => giveKey(eid, code),
     setLag: (who, ms) => { const ws = sockets.get(who); if (ws) ms ? lagged.set(ws, ms) : lagged.delete(ws); },
     // Día y noche, fase 3 (comando /combustible): fija los minutos de combustible de la luz que empuña eid. Devuelve su nombre o null.
     setLightFuel: (who, min) => {
@@ -2725,7 +2802,7 @@ function commandCtx(eid) {
     placeTile: (x, y, id) => {
       if (!inBounds(x, y)) return 'Fuera del mundo.';
       if (isOccupied(world, x, y) && !TILES[id].walkable) return 'Hay alguien en esa casilla.';
-      place(x, y, id);
+      place(x, y, id, Player.userId[eid]); // lo construido es de quien lo coloca, como al fabricarlo (cerrajería: su llave es suya)
       return null;
     },
     // Integridad de lo construido en (x, y) (comando /integridad; null = intacto).
@@ -3857,6 +3934,7 @@ const HANDLERS = {
     if (RECIPES[msg.key].place && !dx && !dy) return;
     const x = Position.x[eid] + dx, y = Position.y[eid] + dy;
     if (RECIPES[msg.key].place && !inBounds(x, y)) return;
+    if (RECIPES[msg.key].copyKey && Number.isInteger(msg.id)) copyFrom.set(eid, msg.id); // cerrajería: duplicar la llave de su ficha
     const r = craft(world, eid, msg.key, x, y, Date.now()); // empieza el trabajo; al terminar, crafted()
     if (typeof r === 'string') return log(eid, 'warn', r);
     handleEvents([r]);
@@ -3870,7 +3948,35 @@ const HANDLERS = {
     const t = TILES[tileAt(x, y)];
     if ((!dx && !dy) || !t?.door) return log(eid, 'warn', 'Ahí no hay ninguna puerta.');
     if (t.walkable && (isOccupied(world, x, y) || pileAt(world, x, y) !== undefined)) return log(eid, 'warn', 'Algo bloquea la puerta: no se puede cerrar.');
+    if (!t.walkable && !opensLock(world, eid, x, y)) return handleEvents([{ type: 'locked', a: eid, x, y, what: t.name, at: [x, y], private: true }]); // cerrajería
     handleEvents([{ type: 'door', a: eid, x, y, into: t.door, private: true }]); // handleEvents cambia el tile
+  },
+
+  // Cerrajería, fase 1: poner o cambiar la cerradura de la casilla vecina {dx, dy} con la mejor cerradura que lleves. Lo que se
+  // coloca no trae cerradura: se le pone después. Sin cerradura: en lo tuyo (o de nadie, fuera de la ciudad: isMine) la llave es
+  // tuya; en lo de otro, solo con su dueño a ≤ OWNER_R (el cerrajero que trabaja para él) y la llave le llega al dueño. Con una
+  // cerradura, si llevas su llave (te llevas la nueva). Código nuevo: las llaves viejas ya no abren; la cerradura vieja vuelve a
+  // tu mochila. Mirar → Enter (a distancia: GOTO_THEN).
+  // (`lock` ya es bloquear una habilidad en la hoja.)
+  fitLock(eid, msg) {
+    if (!canHandle(eid)) return;
+    const x = Position.x[eid] + Math.sign(Number(msg.dx) || 0), y = Position.y[eid] + Math.sign(Number(msg.dy) || 0), t = TILES[tileAt(x, y)];
+    if (!t?.lock) return log(eid, 'warn', 'Eso no lleva cerradura (solo los cofres y las puertas).');
+    const old = locks.get(`${x},${y}`);
+    if (old && !opensLock(world, eid, x, y)) return handleEvents([{ type: 'locked', a: eid, x, y, what: t.name, at: [x, y], private: true }]);
+    const owner = old || isMine(world, eid, x, y) ? eid : ownerNear(x, y);
+    if (owner < 0) return log(eid, 'warn', 'Eso no es tuyo: para ponerle cerradura, su dueño tiene que estar cerca (la llave es para él).');
+    const inv = Inventory.items[eid], it = inv.filter((i) => ITEMS[i.base].lock).sort((a, b) => ITEMS[b.base].lock - ITEMS[a.base].lock)[0];
+    if (!it) return log(eid, 'warn', 'Necesitas una cerradura en la mochila (se hacen en el torno de cerrajero).');
+    if (!spendRound(eid)) return;
+    if (it.qty > 1) { it.qty--; db.setQty(it.id, it.qty); }
+    else { inv.splice(inv.indexOf(it), 1); db.deleteItem(it.id); }
+    if (old) giveOrDrop(eid, LOCKS[old.lvl].item, 1);
+    lockUp(owner, x, y, ITEMS[it.base].lock);
+    const lock = lockName(ITEMS[it.base].lock), events = [{ type: 'lockSet', a: eid, bName: owner === eid ? null : Look.name[owner], what: t.name, lock, old: old ? lockName(old.lvl) : null, at: [x, y], private: true }];
+    if (owner !== eid) events.push({ type: 'lockGot', a: owner, aName: Look.name[eid], what: t.name, lock, at: [x, y], private: true }); // al dueño, con su llave
+    tire(world, eid, FATIGUE.lock, events);
+    handleEvents(events);
   },
 
   // Lo que hay cerca para fabricar (industria, fase 4): {base: cantidad} de los montones y cofres a la vista a ≤ CRAFT_R
@@ -4133,6 +4239,7 @@ export function startLoop() {
   for (const t of db.loadTraps()) traps.set(`${t.x},${t.y}`, { kind: t.kind, under: t.under, since: t.since });
   for (const b of db.loadBuilds()) world.builds.set(`${b.x},${b.y}`, b.owner); // dueños de lo construido
   for (const r of db.loadIntegrity()) world.integrity.set(`${r.x},${r.y}`, r.hp); // lo construido con daño
+  for (const r of db.loadLocks()) locks.set(`${r.x},${r.y}`, { lvl: r.lvl, code: r.code }); // cerrajería
   for (const row of db.loosePets()) { // mascotas que quedaron en el mundo (orden quedarse)
     const at = CREATURES[row.kind] && row.x !== null && spawnSpot(world, row.kind, row.x, row.y, 6);
     if (at) spawnPet(row, at.x, at.y);

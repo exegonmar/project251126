@@ -33,6 +33,9 @@ export const STYLES = {
     titles: ['Andariego', 'Corredor', 'Mensajero veloz', 'Pies alados', 'Viento del camino'] },
   lenador: { name: 'leñador', skills: { lenador: 2 },
     titles: ['Hachero', 'Leñador', 'Talador', 'Señor del bosque', 'Gigante de los bosques'] },
+  // Cerrajería, fase 1.
+  cerrajero: { name: 'cerrajero', skills: { cerrajeria: 2, herrero: 0.5 },
+    titles: ['Aprendiz de cerrajero', 'Cerrajero', 'Maestro de llaves', 'Guardián de secretos', 'Señor de las cerraduras'] },
   minero: { name: 'minero', skills: { minero: 2 },
     titles: ['Picapedrero', 'Minero', 'Cantero', 'Maestro minero', 'Corazón de la montaña'] },
   superviviente: { name: 'superviviente', skills: { supervivencia: 2, lenador: 0.5 },

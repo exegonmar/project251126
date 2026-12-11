@@ -167,6 +167,16 @@ export const ITEMS = {
   // Estructuras, fase 3: puertas de defensa (las forja el herrero; las coloca el mampostero, como la de madera).
   puerta_reforzada:   { name: 'puerta reforzada', plural: 'puertas reforzadas', cat: 'mueble', glyph: '+', color: '#b86', place: '[', placeSkill: 'mampostero', cost: '20 po', lb: 45 },
   puerta_hierro:      { name: 'puerta de hierro', plural: 'puertas de hierro', cat: 'mueble', glyph: '+', color: '#9ab', place: '(', placeSkill: 'mampostero', cost: '60 po', lb: 80 },
+  // Cerrajería, fase 1: la puerta de reja (barrotes: deja ver; la de las celdas de la ciudad). La forja el herrero.
+  puerta_reja:        { name: 'puerta de reja', plural: 'puertas de reja', cat: 'mueble', glyph: '#', color: '#9ab', place: '\u00ec', placeSkill: 'mampostero', lb: 60 },
+  // Cerraduras (rules/locks.js: `lock` = nivel). `cerradura` es la simple y nombra al grupo (`is`). Se ponen en un cofre o una
+  // puerta ya colocados (mirar → Enter; se usa la mejor que lleves). Precios del Manual del Jugador.
+  cerradura:          { name: 'cerradura simple', plural: 'cerraduras simples', cat: 'herramienta', glyph: '*', color: '#b96', lock: 1, group: ['cerradura', 'cerraduras'], cost: '20 po', lb: 1 },
+  cerradura_media:    { name: 'cerradura media', plural: 'cerraduras medias', cat: 'herramienta', glyph: '*', color: '#bbb', lock: 2, is: 'cerradura', cost: '40 po', lb: 1 },
+  cerradura_buena:    { name: 'cerradura buena', plural: 'cerraduras buenas', cat: 'herramienta', glyph: '*', color: '#ddd', lock: 3, is: 'cerradura', cost: '80 po', lb: 1 },
+  cerradura_excelente: { name: 'cerradura excelente', plural: 'cerraduras excelentes', cat: 'herramienta', glyph: '*', color: '#eff', lock: 4, is: 'cerradura', cost: '150 po', lb: 1 },
+  // La llave abre la cerradura con su código (world.fills, como los tragos: se ve "llave nº 48213"). No se apila.
+  llave:              { name: 'llave', plural: 'llaves', cat: 'herramienta', glyph: '-', color: '#db5', key: true, lb: 0.1 },
   // Pesca (fase 2)
   fibra:              R('fibra', 'fibras', '~', '#9b6', 0.5),  // cortando juncos con cuchillo
   // Mascotas (fase 1): pasto segado con cuchillo (world/tiles.js); para domesticar y alimentar herbívoros.
@@ -317,6 +327,8 @@ const COSTS = {
   // Vehículos, fase 2: la rueda y el arnés no están en el Manual del Jugador; los valores salen del carro (15 po) y del bocado y
   // brida (2 po) más el cuero y las hebillas.
   rueda: '2 po', arnes: '3 po',
+  // Cerrajería: la llave como un trozo de cobre trabajado; la puerta de reja como la de hierro con menos hierro.
+  llave: '1 pp', puerta_reja: '40 po',
   piedra: '1 pc', bloque_piedra: '5 pc', pedernal: '1 pc', carbon: '1 pc',
   piel: '2 pp', hueso: '1 pc', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc', hierbas: '2 pc', remedio_de_hierbas: '5 pp',
   // Agricultura: el trigo a 1 pc la libra (bienes de comercio del Manual del Jugador); la cebada y el arroz como el trigo, el nabo

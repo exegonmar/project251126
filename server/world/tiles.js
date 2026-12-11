@@ -57,6 +57,7 @@ const BUILT = (skill, item, qty, built, into = built === 'piedra' ? 'S' : 'x') =
 // door: tile en que se convierte al abrir/cerrar (chocar abre; la tecla o, cierra). rest: puntos de comodidad estando encima
 // (descanso: comfort en systems.js; con `lie`, solo acostado con z); el fuego (`fire` + `light`) y los muros suman aparte. chest: guarda objetos (Map `chests` de game.js). art: artículo indefinido en el log (por defecto "una").
 // fire: fuego encendido para cocinar (nearFire en systems.js): la fogata y el hogar de la ciudad.
+// lock: lleva cerradura (cerrajería: world.locks en game.js; cerrada, solo la abre su llave). Las dos caras de una puerta lo llevan.
 // feeder: comedero (mascotas, fase 2): un cofre del que los animales comen lo de su dieta (regla `comer` en systems.js).
 
 export const TILES = {
@@ -122,6 +123,11 @@ export const TILES = {
   // Granja silvestre, fase 3 (issue #27): el espantapájaros (Ω, la estatua de DF) asusta a los animales que vienen a comer
   // (`scare`, rules/farming.js). Se construye con Agricultura y se desmonta con martillo (devuelve un tronco).
   '\u00ea': { name: 'espantapájaros',     glyph: 'Ω', color: '#cb7', walkable: false, art: 'un', scare: 5, work: BUILT('agricultura', 'tronco', 1, 'madera') }, // 234
+  // Cerrajería, fase 1: el torno de cerrajero (estación de las cerraduras y de duplicar llaves) y la puerta de reja (barrotes: deja
+  // ver cerrada y abierta; la de las celdas de la ciudad, fase 3). Ninguno va en `LOOK`.
+  '\u00e9': { name: 'torno de cerrajero', glyph: 'Θ', color: '#bcd', walkable: false, art: 'un', drag: true, work: BUILT('cerrajeria', 'barra_hierro', 1, 'metal', 'x') }, // 233
+  '\u00ec': { name: 'puerta de reja',     glyph: '#', color: '#9ab', walkable: false, hp: 140, door: '\u00ed', lock: true, work: BUILT('mampostero', 'puerta_reja', 1, 'metal') }, // 236
+  '\u00ed': { name: 'puerta de reja abierta', glyph: "'", color: '#9ab', walkable: true, hp: 140, door: '\u00ec', lock: true, work: BUILT('mampostero', 'puerta_reja', 1, 'metal') }, // 237
   // Granja silvestre, fase 2: cultivos silvestres (DF no tiene glifo de cultivo silvestre: los más parecidos de CP437 a espiga, tallo y raíz).
   '\u00e8': { name: 'trigo silvestre',    glyph: 'Φ', color: '#ec5', walkable: true, art: 'un', work: WILD('semillas_de_trigo', 'trigo', 10) },     // 232
   '\u00e3': { name: 'cebada silvestre',   glyph: 'π', color: '#cb7', walkable: true, work: WILD('semillas_de_cebada', 'cebada', 10) },             // 227
@@ -163,14 +169,14 @@ export const TILES = {
   // Kit común: el saco de dormir tendido. Acostado encima (z) da comodidad, menos que la cama; no es construido (sin `built`): cualquiera
   // lo levanta sin herramienta (dc 0: no falla ni da XP) y el saco cae a sus pies.
   _: { name: 'saco de dormir',    glyph: '=', color: '#a75', walkable: true, rest: 2, lie: true, art: 'un', work: { skill: 'supervivencia', verb: 'levantar', dc: 0, ms: 2000, item: 'saco_de_dormir', qty: 1, into: 'x' } },
-  X: { name: 'cofre',             glyph: '=', color: '#b85', walkable: false, chest: true, art: 'un', drag: true, work: BUILT('carpintero', 'cofre', 1, 'madera') },
+  X: { name: 'cofre',             glyph: '=', color: '#b85', walkable: false, chest: true, lock: true, art: 'un', drag: true, work: BUILT('carpintero', 'cofre', 1, 'madera') },
   V: { name: 'muro de madera',    glyph: '#', color: '#a73', walkable: false, opaque: true, art: 'un', work: BUILT('carpintero', 'tabla', 2, 'madera') },
   P: { name: 'suelo de madera',   glyph: '.', color: '#a73', walkable: true, art: 'un', work: BUILT('carpintero', 'tabla', 1, 'madera') },
-  D: { name: 'puerta',            glyph: '+', color: '#a73', walkable: false, opaque: true, door: 'O', work: BUILT('mampostero', 'puerta', 1, 'puerta') },
+  D: { name: 'puerta',            glyph: '+', color: '#a73', walkable: false, opaque: true, door: 'O', lock: true, work: BUILT('mampostero', 'puerta', 1, 'puerta') },
   // Industria, fase 3: herrería (titilan como brasas).
   Y: { name: 'horno de fundición', glyph: '0', color: '#c42', walkable: false, light: 2, tall: true, art: 'un', anim: ['#c42', '#e63', '#f94', '#e63'], drag: true, work: BUILT('herrero', 'bloque_piedra', 3, 'piedra', 'x') },
   Z: { name: 'fragua',            glyph: '&', color: '#e43', walkable: false, light: 3, tall: true, anim: ['#e43', '#f73', '#fb5', '#f73'], drag: true, work: BUILT('herrero', 'bloque_piedra', 2, 'piedra', 'x') },
-  O: { name: 'puerta abierta',    glyph: "'", color: '#a73', walkable: true, door: 'D', work: BUILT('mampostero', 'puerta', 1, 'puerta') },
+  O: { name: 'puerta abierta',    glyph: "'", color: '#a73', walkable: true, door: 'D', lock: true, work: BUILT('mampostero', 'puerta', 1, 'puerta') },
   // Mascotas, fase 2: corrales. Las letras ya están todas ocupadas: ids con signos y dígitos libres. La cerca no se pisa pero
   // deja ver; la tranquera es una puerta (solo la abren las personas: encierra a los animales); el comedero es un cofre.
   // Estructuras: lo que queda al demoler algo de piedra. Se camina y se recoge (c) para sacar piedras.
@@ -178,10 +184,10 @@ export const TILES = {
   // Estructuras, fase 3: defensas de metal (Herrero). La reja deja ver pero no pasar; las puertas de hierro y reforzada
   // son puertas (`door`) como la de madera, más duras de demoler (material `metal` y `reforzada` en rules/structures.js).
   '!': { name: 'reja de hierro',            glyph: '#', color: '#9ab', walkable: false, hp: 100, work: BUILT('herrero', 'barra_hierro', 2, 'metal') },
-  '(': { name: 'puerta de hierro',          glyph: '+', color: '#9ab', walkable: false, opaque: true, hp: 180, door: ')', work: BUILT('mampostero', 'puerta_hierro', 1, 'metal') },
-  ')': { name: 'puerta de hierro abierta',  glyph: "'", color: '#9ab', walkable: true, hp: 180, door: '(', work: BUILT('mampostero', 'puerta_hierro', 1, 'metal') },
-  '[': { name: 'puerta reforzada',          glyph: '+', color: '#b86', walkable: false, opaque: true, door: ']', work: BUILT('mampostero', 'puerta_reforzada', 1, 'reforzada') },
-  ']': { name: 'puerta reforzada abierta',  glyph: "'", color: '#b86', walkable: true, door: '[', work: BUILT('mampostero', 'puerta_reforzada', 1, 'reforzada') },
+  '(': { name: 'puerta de hierro',          glyph: '+', color: '#9ab', walkable: false, opaque: true, hp: 180, door: ')', lock: true, work: BUILT('mampostero', 'puerta_hierro', 1, 'metal') },
+  ')': { name: 'puerta de hierro abierta',  glyph: "'", color: '#9ab', walkable: true, hp: 180, door: '(', lock: true, work: BUILT('mampostero', 'puerta_hierro', 1, 'metal') },
+  '[': { name: 'puerta reforzada',          glyph: '+', color: '#b86', walkable: false, opaque: true, door: ']', lock: true, work: BUILT('mampostero', 'puerta_reforzada', 1, 'reforzada') },
+  ']': { name: 'puerta reforzada abierta',  glyph: "'", color: '#b86', walkable: true, door: '[', lock: true, work: BUILT('mampostero', 'puerta_reforzada', 1, 'reforzada') },
   '#': { name: 'cerca',              glyph: '#', color: '#c95', walkable: false, work: BUILT('carpintero', 'tabla', 1, 'madera') },
   9: { name: 'tranquera',           glyph: '-', color: '#c95', walkable: false, door: '0', work: BUILT('carpintero', 'tabla', 2, 'madera') },
   0: { name: 'tranquera abierta',   glyph: "'", color: '#c95', walkable: true, door: '9', work: BUILT('carpintero', 'tabla', 2, 'madera') },

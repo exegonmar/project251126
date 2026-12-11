@@ -139,6 +139,12 @@ export const TILE_ACTIONS = [
     when: (c) => c.who?.draft && !c.who.pushed && !c.who.rear, reach: [1, 1], follow: true,
   },
   { key: 'o', name: (c) => `${c.t.walkable ? 'cerrar' : 'abrir'} la puerta`, when: (c) => c.t.door, reach: [1, 1], run: (c, go) => go({ t: 'door' }) },
+  // Cerrajería: poner una cerradura (lo colocado no la trae) o cambiarla (si llevas su llave) con la mejor que lleves. La llave es
+  // del dueño: en lo de otro, solo con él cerca (el servidor valida dueño, llave y cerradura).
+  {
+    name: (c) => (c.lock ? 'cambiar la cerradura (código nuevo: te llevas la llave nueva)' : 'ponerle una cerradura (la llave es para su dueño, que tiene que estar cerca)'),
+    when: (c) => c.t.lock && (!c.lock || c.key) && (c.self?.items ?? []).some((i) => c.catalog[i.base]?.lock), reach: [1, 1], run: (c, go) => go({ t: 'fitLock' }),
+  },
   // Agricultura (supervivencia y agricultura, fase 3): en un surco vacío, sembrar (elige las semillas antes de ir); sobre lo
   // sembrado, regarlo (odre de agua) y, maduro, cosecharlo. El servidor valida dueño, bioma y madurez.
   {

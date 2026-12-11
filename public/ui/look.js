@@ -99,6 +99,8 @@ export function lookView(ctx, { camera = false } = {}) {
     const parts = [t ? tileText(t, ctx.seen(x, y) ? ctx.damage?.(x, y) : 0) : '¿?'];
     const crop = ctx.crop?.(x, y); // agricultura: lo sembrado en el surco
     if (crop) parts.push(crop);
+    const lock = ctx.lock?.(x, y); // cerrajería
+    if (lock) parts.push(lock);
     if (!ctx.seen(x, y)) return `${parts[0]} (de memoria)`;
     const me = ctx.me();
     if (x === me.x && y === me.y) parts.unshift('tú');

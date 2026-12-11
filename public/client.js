@@ -44,6 +44,11 @@ const chunks = new Map();
 // Estructuras, fase 2: etapa de daño de lo construido ("x,y" → 1 dañada, 2 muy dañada, 3 crítica; sin entrada = intacto).
 // Llega con cada chunk (`dmg`) y con el mensaje `dmg` al cambiar.
 const damage = new Map();
+// Cerrajería: la cerradura de cada casilla ("x,y" → {lvl, code}); llega con cada chunk (`locks`) y con el mensaje `lockAt`.
+const locks = new Map();
+const LOCK_NAMES = ['', 'simple', 'media', 'buena', 'excelente'];
+// ¿Llevas la llave de la cerradura `l`? (el código de cada llave viene en su `fill`)
+const hasKey = (l) => (self?.items ?? []).some((i) => catalog[i.base]?.key && i.fill === l.code);
 // Agricultura (supervivencia y agricultura, fase 3): lo sembrado, "x,y" → {g, c, text, ripe, dry} (cropView del servidor).
 // Se dibuja encima del surco; con sed parpadea en ocre (estado visible, estilo DF).
 const crops = new Map();
@@ -204,6 +209,11 @@ const ON = {
         if (Math.floor(x / chunkSize) === c.cx && Math.floor(y / chunkSize) === c.cy) damage.delete(k);
       }
       for (const [x, y, st] of c.dmg ?? []) if (st) damage.set(`${x},${y}`, st);
+      for (const k of locks.keys()) { // cerrajería: igual con las cerraduras
+        const [x, y] = k.split(',').map(Number);
+        if (Math.floor(x / chunkSize) === c.cx && Math.floor(y / chunkSize) === c.cy) locks.delete(k);
+      }
+      for (const [x, y, lvl, code] of c.locks ?? []) locks.set(`${x},${y}`, { lvl, code });
       for (const k of crops.keys()) { // agricultura: igual con los cultivos
         const [x, y] = k.split(',').map(Number);
         if (Math.floor(x / chunkSize) === c.cx && Math.floor(y / chunkSize) === c.cy) crops.delete(k);
@@ -235,6 +245,11 @@ const ON = {
   barrel(msg) {
     if (msg.v) setBarrel(msg.v);
     else barrels.delete(`${msg.x},${msg.y}`);
+  },
+  // Cerrajería: cambió la cerradura de una casilla (v null = ya no tiene).
+  lockAt(msg) {
+    if (msg.v) locks.set(`${msg.x},${msg.y}`, msg.v);
+    else locks.delete(`${msg.x},${msg.y}`);
   },
   // Cambió el daño de algo construido (demoler, reparar): 0 = intacto.
   dmg(msg) {
@@ -898,6 +913,7 @@ function tileCtx(x, y) {
   return {
     x, y, dx, dy, d: Math.max(Math.abs(dx), Math.abs(dy)), id, t, seen, pile, who,
     corpse: pile?.items?.some((i) => catalog[i.base]?.cat === 'cadaver'), damaged: damage.has(`${x},${y}`), crop: crops.get(`${x},${y}`), barrel: barrels.get(`${x},${y}`), lamp: lamps.get(`${x},${y}`),
+    lock: locks.get(`${x},${y}`), key: locks.has(`${x},${y}`) && hasKey(locks.get(`${x},${y}`)), // cerrajería
     mine: who?.kind === 'creature' && who.owner === me.name, myName: me.name, self, recipes, catalog, ui,
     pet: who && (self?.pets ?? []).find((p) => p.id === who.id),
   };
@@ -933,6 +949,7 @@ const lookCtx = {
   known: (x, y) => x >= 0 && y >= 0 && x < worldW && y < worldH && (visible.has(y * worldW + x) || memory.has(y * worldW + x)),
   catalog: () => catalog,
   damage: (x, y) => damage.get(`${x},${y}`) ?? 0,
+  lock: (x, y) => { const l = locks.get(`${x},${y}`); return l && `cerradura ${LOCK_NAMES[l.lvl]}${hasKey(l) ? ' (tienes su llave)' : ''}`; }, // cerrajería
   crop: (x, y) => crops.get(`${x},${y}`)?.text ?? barrels.get(`${x},${y}`)?.text ?? lamps.get(`${x},${y}`)?.text, // agricultura; fase 7: lo que tiene el barril; día y noche: la luz colocada
   act: (x, y) => ui.tileMenu(x, y),
   // Una tecla de acción en mirar (o, G, c, g, e, T…): hace ya la fila de TILE_ACTIONS con esa `key` en el cursor, sin pasar por el

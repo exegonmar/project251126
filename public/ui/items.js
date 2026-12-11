@@ -19,7 +19,7 @@ const named = (c, qty) => (qty > 1 ? `${qty} ${c.plural ?? c.name}` : c.name);
 export function rows(items, catalog) {
   const rank = (c) => (ORDER.includes(c) ? ORDER.indexOf(c) : ORDER.length);
   return items
-    .map((i) => ({ id: i.id, equipped: !!i.equipped, name: named(catalog[i.base], i.qty) + (catalog[i.base].holds ? ` (${i.fill ?? catalog[i.base].cap}/${catalog[i.base].cap})` : '') + (catalog[i.base].cat === 'luz' ? ` (${(i.fill ?? catalog[i.base].cap) > 0 ? hours(i.fill ?? catalog[i.base].cap) : 'vacía'}${i.lit ? ', encendida' : ''})` : ''), cat: catalog[i.base].cat, base: i.base }))
+    .map((i) => ({ id: i.id, equipped: !!i.equipped, name: named(catalog[i.base], i.qty) + (catalog[i.base].holds ? ` (${i.fill ?? catalog[i.base].cap}/${catalog[i.base].cap})` : '') + (catalog[i.base].cat === 'luz' ? ` (${(i.fill ?? catalog[i.base].cap) > 0 ? hours(i.fill ?? catalog[i.base].cap) : 'vacía'}${i.lit ? ', encendida' : ''})` : '') + (catalog[i.base].key && i.fill ? ` nº ${i.fill}` : ''), cat: catalog[i.base].cat, base: i.base }))
     .map((r) => ({ ...r, group: GROUPS[r.cat] ?? 'Otros' }))
     .sort((a, b) => rank(a.cat) - rank(b.cat) || a.name.localeCompare(b.name) || a.id - b.id);
 }
@@ -139,6 +139,9 @@ const ACTIONS = [
     when: (c, it, ctx) => made(ctx, it).length > 0, run: (ctx, it) => ctx.craft((r) => made(ctx, it).includes(r)) },
   { key: 'B', label: (c, it, ctx) => `construir / colocar: ${few(built(ctx, it))}`,
     when: (c, it, ctx) => built(ctx, it).length > 0, run: (ctx, it) => ctx.build((r) => built(ctx, it).includes(r)) },
+  // Cerrajería: duplicar esta llave en el torno de cerrajero de al lado (Cerrajería; gasta una barra de cobre).
+  { key: 'D', label: () => 'duplicarla (junto a un torno de cerrajero; 1 barra de cobre)', when: (c) => !!c.key,
+    run: (ctx, it) => (ctx.send({ t: 'craft', key: 'duplicar_llave', id: it.id }), 'close') },
   { key: 'f', label: () => 'pescar con esta carnada', when: (c) => c.cat === 'carnada', run: (ctx, it) => ctx.cast(it.id) },
   { key: 'f', label: () => 'pescar (elige la carnada)', when: (c) => c.tool === 'cana', run: (ctx) => ctx.fish() },
   // Disparar: el arma a distancia empuñada, o su munición (dispara esa munición).

@@ -233,6 +233,8 @@ Permitirá proteger elementos como:
 
 Es la mecánica de **privacidad de objetos y lugares**: los jugadores fabrican **cerraduras y llaves** (un oficio) y las colocan en lo que quieren proteger; quien no tiene la llave puede intentar **forzarlas** con una habilidad de ganzúa que se entrena con el uso, como las demás.
 
+*Estado*: en curso (hoja de ruta de cerrajería). Hechas las cerraduras de 4 niveles, las llaves y el torno de cerrajero; faltan las ganzúas (Juego de manos) y la ciudad con llave.
+
 ### Trampas
 
 Los jugadores especializados podrán fabricar y utilizar trampas para proteger:

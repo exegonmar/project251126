@@ -132,6 +132,16 @@ export const RECIPES = {
   reja:       { name: 'Reja de hierro', skill: 'herrero', rank: 3, dc: 14, needs: { barra_hierro: 4 }, tool: 'martillo', place: '!', ms: 15000, verb: 'construir' },
   puerta_reforzada: { name: 'Puerta reforzada', skill: 'herrero', rank: 2, dc: 13, needs: { puerta: 1, barra_hierro: 2 }, item: 'puerta_reforzada', station: ['Z'], tool: 'martillo', ms: 20000, verb: 'remachar' },
   puerta_hierro: { name: 'Puerta de hierro', skill: 'herrero', rank: 4, dc: 16, needs: { barra_hierro: 6 }, item: 'puerta_hierro', station: ['Z'], tool: 'martillo', ms: 30000, verb: 'forjar' },
+  // Cerrajería, fase 1: la puerta de reja (barrotes que dejan ver; la de las celdas) y el torno de cerrajero, donde se hacen las
+  // cerraduras (rules/locks.js: cobre → hierro → más hierro → acero) y se duplican las llaves (la llave a copiar va en la mochila).
+  // Pestaña propia en fabricar (`tab`). Las cerraduras se ponen después de colocar (mirar → Enter: handler fitLock de game.js).
+  puerta_reja: { name: 'Puerta de reja', skill: 'herrero', rank: 3, dc: 14, needs: { barra_hierro: 4 }, item: 'puerta_reja', station: ['Z'], tool: 'martillo', ms: 20000, verb: 'forjar' },
+  torno_cerrajero: { name: 'Torno de cerrajero', skill: 'cerrajeria', dc: 10, needs: { tabla: 4, barra_hierro: 2 }, tool: 'martillo', place: '\u00e9', ms: 15000, verb: 'construir' },
+  cerradura: { name: 'Cerradura simple', skill: 'cerrajeria', dc: 10, needs: { barra_cobre: 1 }, item: 'cerradura', station: ['\u00e9'], tool: 'martillo', ms: 10000, tab: 'Cerrajería' },
+  cerradura_media: { name: 'Cerradura media', skill: 'cerrajeria', rank: 2, dc: 13, needs: { barra_hierro: 1 }, item: 'cerradura_media', station: ['\u00e9'], tool: 'martillo', ms: 15000, tab: 'Cerrajería' },
+  cerradura_buena: { name: 'Cerradura buena', skill: 'cerrajeria', rank: 4, dc: 16, needs: { barra_hierro: 2 }, item: 'cerradura_buena', station: ['\u00e9'], tool: 'martillo', ms: 20000, tab: 'Cerrajería' },
+  cerradura_excelente: { name: 'Cerradura excelente', skill: 'cerrajeria', rank: 6, dc: 20, needs: { barra_acero: 1, barra_hierro: 1 }, item: 'cerradura_excelente', station: ['\u00e9'], tool: 'martillo', ms: 30000, tab: 'Cerrajería' },
+  duplicar_llave: { name: 'Duplicar una llave', skill: 'cerrajeria', dc: 10, needs: { barra_cobre: 1 }, item: 'llave', copyKey: true, station: ['\u00e9'], tool: 'cincel', ms: 8000, verb: 'copiar', tab: 'Cerrajería' },
   barra_cobre: { name: 'Barra de cobre', skill: 'herrero', dc: 10, needs: { mineral_cobre: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_cobre', station: ['Y'], ms: 15000, verb: 'fundir' },
   barra_hierro: { name: 'Barra de hierro', skill: 'herrero', dc: 13, needs: { mineral_hierro: 2, carbon: 2 }, lose: { carbon: 1 }, item: 'barra_hierro', station: ['Y'], ms: 20000, verb: 'fundir' },
   barra_plata: { name: 'Barra de plata', skill: 'herrero', rank: 1, dc: 12, needs: { mineral_plata: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_plata', station: ['Y'], ms: 20000, verb: 'fundir' },
@@ -260,14 +270,14 @@ export const CRAFT_R = 6;
 const CRAFT_TABS = { herramienta: 'Herramientas', arma: 'Armas', municion: 'Munición', armadura: 'Armaduras', escudo: 'Armaduras',
   comida: 'Comida', remedio: 'Comida', material: 'Materiales', carnada: 'Materiales', mueble: 'Muebles', joya: 'Joyas', moneda: 'Monedas', luz: 'Herramientas' };
 const BUILD_TABS = { '}': 'Fuego y estaciones', '>': 'Fuego y estaciones', F: 'Fuego y estaciones', B: 'Fuego y estaciones', U: 'Fuego y estaciones', W: 'Fuego y estaciones', T: 'Fuego y estaciones',
-  Q: 'Fuego y estaciones', Y: 'Fuego y estaciones', Z: 'Fuego y estaciones', h: 'Muebles', E: 'Muebles', R: 'Muebles', X: 'Muebles',
+  Q: 'Fuego y estaciones', Y: 'Fuego y estaciones', Z: 'Fuego y estaciones', '\u00e9': 'Fuego y estaciones', '\u00ec': 'Puertas', h: 'Muebles', E: 'Muebles', R: 'Muebles', X: 'Muebles',
   V: 'Muros y suelos', P: 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', '!': 'Muros y suelos',
   D: 'Puertas', '(': 'Puertas', '[': 'Puertas', N: 'Trampas', H: 'Trampas',
   '#': 'Corrales', 9: 'Corrales', $: 'Corrales', ';': 'Campo', '\u00ea': 'Campo' };
 // `tab` en la receta la pisa (fundir: todas juntas en su pestaña).
 export const recipeTab = (r) => r.tab ?? (r.place ? BUILD_TABS[r.place] ?? 'Otros' : CRAFT_TABS[ITEMS[r.item]?.cat] ?? 'Otros');
 // Orden de las pestañas en el cliente.
-export const TABS = { craft: ['Herramientas', 'Armas', 'Munición', 'Armaduras', 'Comida', 'Materiales', 'Muebles', 'Vehículos', 'Joyas', 'Monedas', 'Fundir', 'Otros'],
+export const TABS = { craft: ['Herramientas', 'Armas', 'Munición', 'Armaduras', 'Comida', 'Materiales', 'Muebles', 'Vehículos', 'Cerrajería', 'Joyas', 'Monedas', 'Fundir', 'Otros'],
   build: ['Fuego y estaciones', 'Muebles', 'Muros y suelos', 'Puertas', 'Trampas', 'Corrales', 'Campo', 'Otros'] };
 
 export const FIRE_MS = 30 * 60_000; // lo que arde una fogata (avivarla la renueva)

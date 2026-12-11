@@ -56,6 +56,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - **Comida o bebida nueva** (hambre y sed del jugador, `rules/needs.js`): `food`/`water` en su fila de `ITEMS` (y `raw`, `drink`); una bebida es un **líquido** (fila en `LIQUIDS` de items.js: se generan sus odres y baldes) y se bebe de a un trago; su lugar en `MEALS`/`DRINKS` (hunting.js) si el campamento debe usarla. Toda curación o recuperación nueva respeta `needy` (con hambre o sed no se cura).
 - **Líquidos** (odre, balde, barril) y **combustible de las luces** (antorcha, lámparas: minutos de juego): lo que le queda a un recipiente o a una luz va en `world.fills` (id → n, columna `items.fill`; sin entrada = lleno), no en `qty`: leer con `fillOf`/`tragosIn` (systems.js), gastar con `spendLiquid`/`sip` y llenar con `fillVessels` (game.js). Los llenos no se apilan (`giveOrDrop` los da sueltos). Una receta que pide líquido usa `liquid` (no `needs`).
 - **Luz nueva**: fija = `light` (radio) en su tile de `tiles.js` (fogata, hogar, faroles de la ciudad); colocada = una entrada en la capa `lights` de game.js (`saveLight`); llevada = `lightOf` (systems.js). En el servidor la única fuente de verdad de "¿está iluminada?" es `litAt` (que lee las tres); el cliente las dibuja con `lightMap`.
+- **Cerradura** (cerrajería): la de cada casilla solo por `setLock` de game.js (`world.locks`, tabla `locks`); se borra donde se borra el dueño (desmontar devuelve el objeto, demoler, `place` encima) y viaja con el mueble arrastrado (`Furniture.lock`). Quién abre: solo `opensLock(world, eid, x, y)` (systems.js; un acceso nuevo a una puerta o a un cofre tiene que preguntarle). El código de una llave va en `world.fills` (como los tragos): dar llaves con `giveKey`/`lockUp`. Un tile nuevo con cerradura = `lock` en tiles.js. Lo colocado no trae cerradura (decisión del usuario): se pone con `fitLock` y la llave es del dueño (`ownerNear`).
 - **Columna nueva en la DB**: migración con `ALTER TABLE` en db.js (nada de comillas invertidas en el SQL del esquema) y su línea en la sección "Base de datos" del README.
 
 ## Trampas que cruzan áreas
@@ -74,7 +75,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 
 ## Ideas pendientes (no implementadas)
 - Caducidad de sesiones, límite de frecuencia de chat (el de login ya está, en `server/index.js`).
-- Cerrajería (cerraduras de puertas y cofres, llaves) y durabilidad de herramientas.
+- Durabilidad de herramientas. Cerraduras en vehículos y alforjas (decisión del usuario: por ahora sin cerradura).
 - Guardar el ganado sin dueño (hoy se pierde al reiniciar); sed y bebederos.
 - Animal enganchado al salir del juego: hoy pasa a «quedarse» y queda con el vehículo (pierde lealtad sin comedero; el enganche no sobrevive a reiniciar). Alternativa: que se vaya con el dueño y se reenganche al volver (guardar el enganche). Decisión del usuario: así por ahora (issue #16).
 - Guardar la bolsa del cazador y del bardo y las alforjas del perro (hoy en memoria: reiniciar borra lo ganado y les da 10 po nuevas, una excepción no decidida a "las monedas solo nacen al acuñar").

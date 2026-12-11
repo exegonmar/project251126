@@ -87,7 +87,7 @@ export const Grabbing = { vehicle: [] };
 export const Dragged = { by: [] };
 // Mueble o estación levantada para arrastrarla (fase 4): tile = id del tile que vuelve a ser al soltarla; owner = id de cuenta
 // (tabla builds) o null; hp = integridad o null; items = contenido del cofre o comedero [{id, base, qty}].
-export const Furniture = { tile: [], owner: [], hp: [], items: [] };
+export const Furniture = { tile: [], owner: [], hp: [], items: [], lock: [] }; // lock: su cerradura {lvl, code} o null (cerrajería)
 // Conduciendo una carreta (vehículos, fase 3): va sentado en el pescante (vehicle = su pieza principal, que deja de ocupar casilla);
 // sus direcciones mueven al animal enganchado y la carreta lo sigue.
 export const Driving = { vehicle: [] };

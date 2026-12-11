@@ -37,6 +37,7 @@ export const FATIGUE = {
   talk: 0.05,        // vida de los NPC, fase 5: por hablar con la gente de la ciudad (Hablar)       // +0,2 por leer la zona (tecla X)
   fuel: 0.2,         // día y noche, fase 3: cargar una lámpara
   kindle: 0.1,       // encender una luz con el pedernal
+  lock: 0.3,         // cerrajería, fase 1: poner o cambiar una cerradura (duplicar una llave cansa por su duración, como fabricar)
   hang: 0.2,         // fase 4: colocar o descolgar una luz
   tame: 0.5,         // +0,5 por intento de alimentar/domesticar un animal (mascotas)
   order: 0.1,        // +0,1 por orden dada a una mascota

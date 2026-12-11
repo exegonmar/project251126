@@ -64,6 +64,9 @@ export const SKILLS = {
   // Embarcaciones, fase 1: Profesión (marinero) de D&D 3.5: subir a bordo y manejar la embarcación con oleaje o corriente (remar es
   // una prueba de Fuerza, no de habilidad). Servirá también para los barcos grandes.
   marinero:        { name: 'Marinero', ab: 'sab', group: 'Oficios' },
+  // Cerrajería, fase 1 (Artesanía (cerrajería) de D&D 3.5): cerraduras en el torno de cerrajero y duplicar llaves (rules/locks.js).
+  // Forzar una cerradura es Juego de manos (robar), no esta.
+  cerrajeria:      { name: 'Cerrajería', ab: 'int', group: 'Oficios' },
 };
 // Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
 // lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).

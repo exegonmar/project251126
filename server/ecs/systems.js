@@ -1597,7 +1597,9 @@ function tryStep(world, eid, dx, dy, now, events) {
   const door = TILES[tileAt(nx, ny)];
   if (door?.door && !door.walkable && (isPlayer(world, eid) || townFolk(world, eid)) && canAct(world, eid) && !hasComponent(world, eid, Prone)
     && !hasComponent(world, eid, Grappled) && !hasComponent(world, eid, Entangled)) {
-    events.push({ type: 'door', a: eid, x: nx, y: ny, into: door.door, private: true }); // sin cerradura: cualquiera la abre
+    // Cerrajería: con cerradura, solo la abre quien lleva su llave (la gente de la ciudad abre las suyas).
+    if (isPlayer(world, eid) && !opensLock(world, eid, nx, ny)) events.push({ type: 'locked', a: eid, x: nx, y: ny, what: door.name, at: [nx, ny], private: true });
+    else events.push({ type: 'door', a: eid, x: nx, y: ny, into: door.door, private: true });
     Actor.nextMove[eid] = now + msPerStep(world, eid);
     return false;
   }
@@ -1760,6 +1762,7 @@ function travelPassable(world, eid, x, y) {
   if (hasComponent(world, eid, Ghost)) return inBounds(x, y); // el fantasma va en línea recta: atraviesa todo y a todos
   const who = hasComponent(world, eid, Mounted) ? Mounted.mount[eid] : eid;
   const t = TILES[tileAt(x, y)];
+  if (t?.door && !t.walkable && isPlayer(world, eid) && !opensLock(world, eid, x, y)) return false; // cerrajería: cerrada con llave
   if (!(t?.door && !t.walkable) && !(isWalkable(x, y) && canEnter(world, who, x, y))) return false;
   const o = world.occupancy.get(key(x, y));
   return o === undefined || o === eid || (hasComponent(world, o, Creature) && Creature.owner[o] === Player.charId[eid]);
@@ -3677,6 +3680,13 @@ export function steal(world, a, b, now, from = Inventory.items[b]) {
 // ¿Lo construido en (x, y) es de los suyos para eid? Sí si no tiene dueño o si es de su cuenta. Única puerta de la
 // pertenencia: cuando haya facciones o ciudades, se suman acá (estructuras, fase 2).
 // Lo de la ciudad de arranque (inTown) no es de nadie: no se desmonta, solo se asedia (hoja de ruta de la ciudad).
+// Cerrajería: ¿eid abre la cerradura de (x, y)? Sin cerradura (world.locks, de game.js), sí; con una, si lleva una llave con
+// su código (el código de cada llave va en world.fills, como los tragos de un odre).
+export function opensLock(world, eid, x, y) {
+  const l = world.locks?.get(key(x, y));
+  return !l || (Inventory.items[eid] ?? []).some((i) => ITEMS[i.base]?.key && world.fills.get(i.id) === l.code);
+}
+
 export function isMine(world, eid, x, y) {
   if (inTown(x, y)) return false;
   const owner = world.builds.get(key(x, y));
@@ -4790,7 +4800,7 @@ export function craftSources(world, eid) {
       if (!inBounds(x, y) || !vis?.has(y * gameMap.width + x)) continue;
       const pile = world.piles.get(key(x, y)), chest = world.chests.get(key(x, y));
       if (pile !== undefined) out.push({ items: Pile.items[pile], pile, x, y });
-      if (chest?.length) out.push({ items: chest, chest: key(x, y), x, y });
+      if (chest?.length && opensLock(world, eid, x, y)) out.push({ items: chest, chest: key(x, y), x, y }); // cerrajería: no el cerrado con llave
     }
   }
   return out;
@@ -4819,6 +4829,7 @@ function craftCheck(world, eid, r, x, y) {
   if (dry.length) return `Te falta: ${dry.map(([l, n]) => `${tragos(n)} de ${LIQUIDS[l].name}`).join(', ')} (en un odre o un balde que lleves).`;
   if (r.fire && !nearFire(px, py)) return `Necesitas una fogata encendida a ${REST_R} casillas o menos para ${r.name.toLowerCase()}.`;
   if (r.station && !stationNear(px, py, r.station)) return `Necesitas estar junto a: ${r.station.map((id) => TILES[id].name).join(' o ')}.`;
+  if (r.copyKey && !Inventory.items[eid].some((i) => ITEMS[i.base].key)) return 'Necesitas llevar la llave que quieres copiar.'; // cerrajería
   if (r.place) {
     if (inTown(x, y)) return 'Dentro de la ciudad o de una ermita no se construye.';
     const t = tileAt(x, y);

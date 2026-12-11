@@ -442,6 +442,10 @@ const FORMAT = {
   lightOn: (e) => ({ kind: 'info', text: `Enciendes la ${e.name} con el pedernal.` }),
   lightOff: (e) => ({ kind: 'info', text: `Apagas la ${e.name}.` }),
   // Fase 4: luces colocadas.
+  // Cerrajería, fase 1.
+  locked: (e) => ({ kind: 'warn', text: `${e.what[0].toUpperCase()}${e.what.slice(1)} está cerrad${/^(cofre|torno)/.test(e.what) ? 'o' : 'a'} con llave.` }),
+  lockSet: (e) => ({ kind: 'info', text: `${e.old ? `Cambias la ${e.old} por` : 'Pones'} una ${e.lock} en ${/^cofre/.test(e.what) ? 'el' : 'la'} ${e.what}: ${e.bName ? `la llave es para ${e.bName}` : 'te quedas con su llave'}${e.old ? ' (las viejas ya no abren; la cerradura vieja va a tu mochila)' : ''}.` }),
+  lockGot: (e) => ({ kind: 'info', text: `${e.aName} pone una ${e.lock} en tu ${e.what}: te llega su llave.` }), // al dueño
   hang: (e) => ({ kind: 'info', text: `${e.wall ? 'Cuelgas' : 'Pones'} la ${e.name} ${e.wall ? 'del muro' : 'en el suelo'}${e.lit ? ': sigue encendida' : ' (enciéndela con un pedernal: mirar → Enter)'}.` }),
   lampTake: (e) => ({ kind: 'info', text: `Descuelgas la ${e.name}.` }),
   lampTaken: (e) => ({ kind: 'warn', text: `${e.who} se llevó tu ${e.name} (${e.at[0]}, ${e.at[1]}).` }),
