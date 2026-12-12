@@ -442,6 +442,19 @@ const FORMAT = {
   lightOn: (e) => ({ kind: 'info', text: `Enciendes la ${e.name} con el pedernal.` }),
   lightOff: (e) => ({ kind: 'info', text: `Apagas la ${e.name}.` }),
   // Fase 4: luces colocadas.
+  // Cerrajería, fase 1.
+  locked: (e) => ({ kind: 'warn', text: `${e.what[0].toUpperCase()}${e.what.slice(1)} está cerrad${/^(cofre|torno)/.test(e.what) ? 'o' : 'a'} con llave.` }),
+  lockSet: (e) => ({ kind: 'info', text: `${e.old ? `Cambias la ${e.old} por` : 'Pones'} una ${e.lock} en ${/^cofre/.test(e.what) ? 'el' : 'la'} ${e.what}: ${e.bName ? `la llave es para ${e.bName}` : 'te quedas con su llave'}${e.old ? ' (las viejas ya no abren; la cerradura vieja va a tu mochila)' : ''}.` }),
+  lockGot: (e) => ({ kind: 'info', text: `${e.aName} pone una ${e.lock} en tu ${e.what}: te llega su llave.` }), // al dueño
+  relock: (e, v) => (v === e.a ? { kind: 'info', text: `Trancas la ${e.lock} ${/^cofre/.test(e.what) ? 'del' : 'de la'} ${e.what} con tu llave.` }
+    : { kind: 'info', text: `${cap(e.aName)} ve que forzaron ${/^cofre/.test(e.what) ? 'su' : 'la'} ${e.what} y la tranca con su llave.` }), // fase 3: el NPC dueño
+  // Fase 2: forzar con ganzúa (los testigos lo ven: en la ciudad es robo).
+  pick: (e, v) => (v === e.a
+    ? { kind: 'hit', text: `Fuerzas la ${e.lock}: ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}. ${/^cofre/.test(e.what) ? 'El cofre se abre' : 'La puerta se abre'}: la cerradura queda destrancada (cualquiera abre hasta que la tranquen con su llave).` }
+    : { kind: 'warn', text: `${cap(e.aName)} fuerza la cerradura de ${/^cofre/.test(e.what) ? 'un' : 'una'} ${e.what}.` }),
+  pickFail: (e, v) => (v === e.a
+    ? { kind: 'miss', text: `La ${e.lock} no cede: ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}.${!e.item ? '' : e.left > 0 ? ` A tu ${e.item} le ${e.left === 1 ? 'queda 1 uso' : `quedan ${e.left} usos`}.` : ` ¡Tu ${e.item} se rompe!`}` }
+    : { kind: 'warn', text: `${cap(e.aName)} intenta forzar la cerradura de ${/^cofre/.test(e.what) ? 'un' : 'una'} ${e.what}.` }),
   hang: (e) => ({ kind: 'info', text: `${e.wall ? 'Cuelgas' : 'Pones'} la ${e.name} ${e.wall ? 'del muro' : 'en el suelo'}${e.lit ? ': sigue encendida' : ' (enciéndela con un pedernal: mirar → Enter)'}.` }),
   lampTake: (e) => ({ kind: 'info', text: `Descuelgas la ${e.name}.` }),
   lampTaken: (e) => ({ kind: 'warn', text: `${e.who} se llevó tu ${e.name} (${e.at[0]}, ${e.at[1]}).` }),

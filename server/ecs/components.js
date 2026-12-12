@@ -50,7 +50,7 @@ export const Hidden = {};                           // oculto: solo lo ven quien
 // Trabajando el tile (x, y) (tecla c) hasta `until` (ms); search: inspeccionándolo (tecla e); recipe: fabricando esa receta
 // (tecla C; x, y = la estación, la casilla donde se coloca o la propia).
 // train: entrenando a una mascota ({pet, trick}, mascotas fase 3; x, y = donde estaba la mascota).
-export const Working = { x: [], y: [], until: [], search: [], recipe: [], train: [], repair: [] }; // repair: reparar (estructuras, fase 2)
+export const Working = { x: [], y: [], until: [], search: [], recipe: [], train: [], repair: [], pick: [] }; // repair: reparar (estructuras, fase 2); pick: forzar una cerradura (cerrajería, fase 2)
 // Fauna, fase 4 (rasgos): derribado hasta `until`; agarrado por `by` (próximo daño y escape, ms); bajo el agua
 // con `air` asaltos de aire, `extra` asaltos ahogándose y el próximo asalto en `next`.
 export const Prone = { until: [] };
@@ -87,7 +87,7 @@ export const Grabbing = { vehicle: [] };
 export const Dragged = { by: [] };
 // Mueble o estación levantada para arrastrarla (fase 4): tile = id del tile que vuelve a ser al soltarla; owner = id de cuenta
 // (tabla builds) o null; hp = integridad o null; items = contenido del cofre o comedero [{id, base, qty}].
-export const Furniture = { tile: [], owner: [], hp: [], items: [] };
+export const Furniture = { tile: [], owner: [], hp: [], items: [], lock: [] }; // lock: su cerradura {lvl, code} o null (cerrajería)
 // Conduciendo una carreta (vehículos, fase 3): va sentado en el pescante (vehicle = su pieza principal, que deja de ocupar casilla);
 // sus direcciones mueven al animal enganchado y la carreta lo sigue.
 export const Driving = { vehicle: [] };

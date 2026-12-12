@@ -59,8 +59,9 @@ export function xpForKill(lvl, cr) {
 
 // XP de una tirada (antigrind): need = lo que necesitaba el d20 (CD o CA − bono). Lo que no podía fallar
 // (need ≤ 1) no enseña nada; cuanto más difícil, más XP (hasta 20); un fallo da la mitad.
+// Lo imposible (need > 20: ni un 20 alcanza) tampoco: fallarlo a propósito no entrena (sin rango mínimo, issue #34).
 export function rollXp(need, ok) {
-  if (need <= 1) return 0;
+  if (need <= 1 || (!ok && need > 20)) return 0;
   const x = Math.min(20, need);
   return ok ? x : Math.ceil(x / 2);
 }
@@ -75,6 +76,12 @@ export function rankOf(xp) {
   return r;
 }
 export const ranks = (s, key) => rankOf(s.skillXp[key] ?? 0);
+// Grados del rango (decisión del usuario, cerrajería fase 2; las demás habilidades en el issue #34): novato 0–4, aprendiz
+// 5–9, experto 10–14, maestro 15–20. No se exige un grado: lo que «es de» un grado lleva CD ≈ su inicio + 12 (GRADE_DC), así
+// que por debajo es casi imposible (o imposible) y con más rango, más fácil.
+export const GRADES = [{ name: 'novato', from: 0 }, { name: 'aprendiz', from: 5 }, { name: 'experto', from: 10 }, { name: 'maestro', from: 15 }];
+export const gradeOf = (rank) => GRADES.findLast((g) => rank >= g.from).name;
+export const GRADE_DC = { novato: 10, aprendiz: 17, experto: 22, maestro: 27 };
 export const totalRanks = (s) => Object.keys(SKILLS).reduce((t, k) => t + ranks(s, k), 0);
 const rankFn = (s) => (key) => ranks(s, key);
 
@@ -455,7 +462,7 @@ export function sheet(s, eq) {
       const xp = s.skillXp[key] ?? 0, r = rankOf(xp);
       const from = rankXp(r), to = r < MAX_LEVEL ? rankXp(r + 1) : null;
       return {
-        key, name: k.name, group: k.group, ranks: r, total: skillBonus(s, eq, key), xp,
+        key, name: k.name, group: k.group, ranks: r, grade: gradeOf(r), total: skillBonus(s, eq, key), xp,
         progress: to ? Math.floor((100 * (xp - from)) / (to - from)) : null,
         locked: s.skillLock.includes(key), waiting: to !== null && xp > 0 && xp >= to - 1, // tope total: espera llena
       };

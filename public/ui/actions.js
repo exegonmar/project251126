@@ -139,6 +139,20 @@ export const TILE_ACTIONS = [
     when: (c) => c.who?.draft && !c.who.pushed && !c.who.rear, reach: [1, 1], follow: true,
   },
   { key: 'o', name: (c) => `${c.t.walkable ? 'cerrar' : 'abrir'} la puerta`, when: (c) => c.t.door, reach: [1, 1], run: (c, go) => go({ t: 'door' }) },
+  // Cerrajería: poner una cerradura (lo colocado no la trae) o cambiarla (si llevas su llave) con la mejor que lleves. La llave es
+  // del dueño: en lo de otro, solo con él cerca (el servidor valida dueño, llave y cerradura).
+  {
+    name: (c) => (c.lock ? 'cambiar la cerradura (código nuevo: te llevas la llave nueva)' : 'ponerle una cerradura (la llave es para su dueño, que tiene que estar cerca)'),
+    when: (c) => c.t.lock && (!c.lock || c.key) && (c.self?.items ?? []).some((i) => c.catalog[i.base]?.lock), reach: [1, 1], run: (c, go) => go({ t: 'fitLock' }),
+  },
+  // Cerrajería, fase 2: trancar con su llave una cerradura que forzaron (quedó destrancada).
+  { name: () => 'trancar la cerradura (estaba forzada; con su llave)', when: (c) => c.lock?.loose && c.key, reach: [1, 1], run: (c, go) => go({ t: 'relock' }) },
+  // Cerrajería, fase 2: forzar con ganzúa una cerradura cerrada sin su llave (Juego de manos; en la ciudad, lo ajeno es robo).
+  {
+    name: () => 'forzar la cerradura (ganzúa, Juego de manos)',
+    when: (c) => c.t.lock && !c.t.walkable && c.lock && !c.lock.loose && !c.key && (c.self?.items ?? []).some((i) => c.catalog[i.base]?.tool === 'ganzua'),
+    reach: [1, 1], run: (c, go) => go({ t: 'pick' }),
+  },
   // Agricultura (supervivencia y agricultura, fase 3): en un surco vacío, sembrar (elige las semillas antes de ir); sobre lo
   // sembrado, regarlo (odre de agua) y, maduro, cosecharlo. El servidor valida dueño, bioma y madurez.
   {

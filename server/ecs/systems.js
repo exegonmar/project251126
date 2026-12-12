@@ -34,6 +34,8 @@ import { ITEMS, equipped, itemName, bestTool, weightOf, matches, needName, LIQUI
 // Líquidos (supervivencia y agricultura, fase 7): tragos que le quedan al odre o balde lleno `it` (world.fills, lo lleva game.js:
 // id → n; sin entrada = lleno) y cuántos tragos de `liquid` hay en una lista de objetos.
 export const fillOf = (world, it) => world.fills.get(it.id) ?? ITEMS[it.base].cap;
+// De los objetos con usos que cumplen `test`, el más gastado (se gasta antes; los enteros van apilados). Genérico (`uses` en ITEMS).
+export const wornest = (world, items, test) => items.filter(test).sort((a, b) => fillOf(world, a) - fillOf(world, b))[0];
 export const tragosIn = (world, items, liquid) => items.reduce((t, i) => t + (ITEMS[i.base]?.holds === liquid ? fillOf(world, i) * i.qty : 0), 0);
 const tragos = (n) => `${n} trago${n === 1 ? '' : 's'}`;
 import { BUTCHER, CORPSE_FOOD, butcherYields } from '../rules/hunting.js';
@@ -42,8 +44,9 @@ import { weatherOf, periodOf, regionCenter, FIRE_DC, COLD_BIOMES, HOT_BIOMES, EX
 import { NEEDS, RATE, CHECK_MS, NEED_TICK, NEED_MAX, NEED_FATIGUE, BEER_DC, BEER_STEP, BEER_WINDOW, DRUNK_MS, BREWS, needState, needy } from '../rules/needs.js';
 import { loadOf, FATIGUE, FATIGUED, fatigueState, conFactor, FATIGUE_PENALTY } from '../rules/load.js';
 import { CREATURES } from '../rules/creatures.js';
+import { LOCKS, lockName, PICK_MS } from '../rules/locks.js';
 import * as dnd from '../rules/dnd.js';
-import { SNEAK_RANGE, STUDY_ROUNDS, HEAR_R, HEAR_EVERY, WINDED_ROUNDS, RUN_XP, SKILLS } from '../rules/progression.js';
+import { SNEAK_HAND, SNEAK_NOTICE, BUSY_NOTICE, SNEAK_RANGE, STUDY_ROUNDS, HEAR_R, HEAR_EVERY, WINDED_ROUNDS, RUN_XP, SKILLS } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT, COMFORT, SHELTER_MAX, FIRE_LIGHT, CRAFT_R } from '../rules/recipes.js';
 import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, FENCES, FENCE_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, ACTIVE_R, SPAWN_MS, DESPAWN_MS, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
@@ -133,6 +136,8 @@ export function destroyEntity(world, eid) {
   world.dogs?.delete(eid);
   world.bards?.delete(eid); // fase 6: cuándo canta el bardo y su bolsa
   world.purses?.delete(eid);
+  world.busy?.delete(eid); // cerrajería, fase 3: NPC ocupado
+  world.keysTaken?.delete(eid); // y las llaves que le robaron
   world.releases?.delete(eid);
   for (const s of world.spotted.values()) s.delete(eid); // el eid se recicla: que no quede "detectando"
   for (const s of world.study.values()) s.delete(eid);
@@ -1597,7 +1602,9 @@ function tryStep(world, eid, dx, dy, now, events) {
   const door = TILES[tileAt(nx, ny)];
   if (door?.door && !door.walkable && (isPlayer(world, eid) || townFolk(world, eid)) && canAct(world, eid) && !hasComponent(world, eid, Prone)
     && !hasComponent(world, eid, Grappled) && !hasComponent(world, eid, Entangled)) {
-    events.push({ type: 'door', a: eid, x: nx, y: ny, into: door.door, private: true }); // sin cerradura: cualquiera la abre
+    // Cerrajería: con cerradura, solo la abre quien lleva su llave (la gente de la ciudad abre las suyas).
+    if (isPlayer(world, eid) && !opensLock(world, eid, nx, ny)) events.push({ type: 'locked', a: eid, x: nx, y: ny, what: door.name, at: [nx, ny], private: true });
+    else events.push({ type: 'door', a: eid, x: nx, y: ny, into: door.door, private: true });
     Actor.nextMove[eid] = now + msPerStep(world, eid);
     return false;
   }
@@ -1760,6 +1767,7 @@ function travelPassable(world, eid, x, y) {
   if (hasComponent(world, eid, Ghost)) return inBounds(x, y); // el fantasma va en línea recta: atraviesa todo y a todos
   const who = hasComponent(world, eid, Mounted) ? Mounted.mount[eid] : eid;
   const t = TILES[tileAt(x, y)];
+  if (t?.door && !t.walkable && isPlayer(world, eid) && !opensLock(world, eid, x, y)) return false; // cerrajería: cerrada con llave
   if (!(t?.door && !t.walkable) && !(isWalkable(x, y) && canEnter(world, who, x, y))) return false;
   const o = world.occupancy.get(key(x, y));
   return o === undefined || o === eid || (hasComponent(world, o, Creature) && Creature.owner[o] === Player.charId[eid]);
@@ -2967,7 +2975,12 @@ function npcStep(world, c, tx, ty, near) {
 // por fuga (game.js, evento jailBreak).
 // Si la puerta de la celda está abierta (el guardia sacó a otro preso), sale sin tirada: también es fuga.
 function breakOut(world, eid, now, events, nx, ny) {
-  const open = TILES[tileAt(nx, ny)]?.door && TILES[tileAt(nx, ny)].walkable;
+  const t = TILES[tileAt(nx, ny)], open = t?.door && t.walkable;
+  // Cerrajería, fase 3: la reja de su celda con la llave (robada o que le pasaron) o forzada: la abre; el paso siguiente es fuga.
+  if (t?.door && !open && t.lock && opensLock(world, eid, nx, ny)) {
+    events.push({ type: 'door', a: eid, x: nx, y: ny, into: t.door, private: true });
+    return;
+  }
   if (open) {
     removeComponent(world, eid, Jailed);
     delete Actor.stats[eid].jailUntil;
@@ -3646,21 +3659,28 @@ export function stealthSystem(world, now) {
   return events;
 }
 
+// Sigilo: lo que suma estar oculto a la mano de a, y lo que resta a o para notarlo (si o no lo descubrió).
+const sneakHand = (world, a) => (hasComponent(world, a, Hidden) ? SNEAK_HAND : 0);
+const unseen = (world, o, a) => (hasComponent(world, a, Hidden) && !world.spotted.get(a)?.has(o) ? SNEAK_NOTICE : 0)
+  + (isBusy(world, o) ? BUSY_NOTICE : 0); // fase 3: o está hablando o comerciando con alguien
+// ¿El NPC e está ocupado hablando o comerciando con un jugador? (world.busy: eid → hasta cuándo; lo pone game.js.)
+export const isBusy = (world, e) => (world.busy?.get(e) ?? 0) > Date.now();
+
 // Robo de a a b (jugadores adyacentes): Robar contra CD 20 se lleva un objeto no equipado al azar.
-// La víctima tira Avistar contra la tirada del ladrón: si la iguala, se da cuenta y el ladrón queda a la
-// vista. Gasta el asalto. No mueve el objeto: devuelve { events, item } y game.js lo pasa de inventario.
+// La víctima tira Avistar contra la tirada del ladrón: si la iguala, se da cuenta, el robo falla (decisión del usuario: le
+// retiene la mano) y el ladrón queda a la vista. Oculto: +2 a la mano y −5 a notarlo (sneakHand, unseen). Gasta el asalto. No mueve el objeto: devuelve { events, item } y game.js lo pasa de inventario.
 // from = de dónde se roba: el inventario de b o, si b es un vendedor de la ciudad (fase 4), lo de su cofre.
 export function steal(world, a, b, now, from = Inventory.items[b]) {
   const events = [];
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
-  const bonus = skill(world, a, 'juego_de_manos'), roll = dnd.d20() + bonus;
+  const bonus = skill(world, a, 'juego_de_manos') + sneakHand(world, a), roll = dnd.d20() + bonus;
   const loot = from.filter((i) => !i.equipped);
-  const ok = roll >= 20;
-  const item = ok && loot.length ? loot[Math.floor(Math.random() * loot.length)] : null;
   // Día y noche, fase 2: a oscuras la víctima tiene −5 a Avistar (−2 al amanecer o atardecer); si es jugador, entrena Percepción.
-  const look = skill(world, b, 'avistar') + darkSpot(world, b, a);
+  const look = skill(world, b, 'avistar') + darkSpot(world, b, a) + unseen(world, b, a);
   const noticed = dnd.d20() + look >= roll;
-  trainSkill(world, a, 'robar', dnd.rollXp(20 - bonus, ok && !noticed), events);
+  const ok = roll >= 20 && !noticed;
+  const item = ok && loot.length ? loot[Math.floor(Math.random() * loot.length)] : null;
+  trainSkill(world, a, 'robar', dnd.rollXp(20 - bonus, ok), events);
   if (isPlayer(world, b)) trainSkill(world, b, 'percepcion', dnd.rollXp(roll - look, noticed), events);
   events.push({
     type: 'steal', a, b, aName: label(world, a), bName: label(world, b), ok, noticed,
@@ -3677,6 +3697,15 @@ export function steal(world, a, b, now, from = Inventory.items[b]) {
 // ¿Lo construido en (x, y) es de los suyos para eid? Sí si no tiene dueño o si es de su cuenta. Única puerta de la
 // pertenencia: cuando haya facciones o ciudades, se suman acá (estructuras, fase 2).
 // Lo de la ciudad de arranque (inTown) no es de nadie: no se desmonta, solo se asedia (hoja de ruta de la ciudad).
+// Cerrajería: ¿eid abre la cerradura de (x, y)? Sin cerradura (world.locks, de game.js), sí; con una, si lleva una llave con
+// su código (el código de cada llave va en world.fills, como los tragos de un odre).
+// Fase 2: forzada queda destrancada (`loose`) y la abre cualquiera hasta que la tranquen con la llave (handler relock).
+export function opensLock(world, eid, x, y) {
+  const l = world.locks?.get(key(x, y));
+  if (!l || l.loose) return true;
+  return (Inventory.items[eid] ?? []).some((i) => ITEMS[i.base]?.key && world.fills.get(i.id) === l.code);
+}
+
 export function isMine(world, eid, x, y) {
   if (inTown(x, y)) return false;
   const owner = world.builds.get(key(x, y));
@@ -3711,8 +3740,14 @@ const repairOf = (x, y) => {
 };
 // Entrenar a una mascota (fase 3): un trabajo de Trato con animales con la CD del truco.
 const trainWork = (train) => ({ skill: 'trato_con_animales', verb: 'entrenar', ms: TRAIN_MS, dc: TRICKS[train.trick].dc, train, name: TRICKS[train.trick].name });
+// Forzar la cerradura de (x, y) con ganzúa (cerrajería, fase 2): Juego de manos contra la CD de la cerradura; la ganzúa es la
+// herramienta (`tool: 'ganzua'`, su toolBonus suma). undefined si ya no hay cerradura ahí.
+const pickOf = (world, x, y) => {
+  const l = world.locks?.get(key(x, y));
+  return l && { skill: 'robar', tool: 'ganzua', verb: 'forzar', dc: LOCKS[l.lvl].dc, ms: PICK_MS, pick: true, name: `${lockName(l.lvl)} (${TILES[tileAt(x, y)].name})` };
+};
 // El trabajo en curso de eid (entrenar, fabricar, inspeccionar o el oficio de la casilla), o undefined.
-const currentWork = (world, eid) => (Working.repair[eid] ? repairOf(Working.x[eid], Working.y[eid])
+const currentWork = (world, eid) => (Working.pick[eid] ? pickOf(world, Working.x[eid], Working.y[eid]) : Working.repair[eid] ? repairOf(Working.x[eid], Working.y[eid])
   : Working.train[eid] ? trainWork(Working.train[eid]) : Working.recipe[eid] ? recipeWork(Working.recipe[eid])
   : Working.search[eid] ? searchOf() : workOf(world, Working.x[eid], Working.y[eid], eid));
 // Verbo del trabajo en curso (barra de estado del cliente: TALANDO, INSPECCIONANDO…).
@@ -3747,6 +3782,7 @@ function beginWork(world, eid, x, y, w, now) {
   Working.recipe[eid] = w.recipe ?? null;
   Working.train[eid] = w.train ?? null;
   Working.repair[eid] = !!w.repair;
+  Working.pick[eid] = !!w.pick;
   world.dirty.add(eid); // los que lo ven reciben `work` (el tile trabajado parpadea)
   world.dirtySelf.add(eid);
   // Demoler lo de otro no es privado: lo ven los testigos (y destella la casilla); cada golpe además se oye (demolish).
@@ -3793,6 +3829,10 @@ export function workSystem(world, now) {
       events.push(...repairHit(world, eid, x, y, w, tool, now));
       continue;
     }
+    if (w.pick) { // forzar una cerradura (cerrajería, fase 2)
+      events.push(...finishPick(world, eid, x, y, w, tool, now));
+      continue;
+    }
     if (w.recipe) { // fabricar (industria): game.js aplica lo que devuelve (crafted)
       events.push(...finishCraft(world, eid, w.recipe, x, y, tool));
       continue;
@@ -3827,6 +3867,47 @@ export function workSystem(world, now) {
       ...(spent && w.regrow ? { regrow: { from: tileAt(x, y), ms: w.regrow } } : {}), // rebrote (game.js, regrowth)
     });
   }
+  return events;
+}
+
+// Cerrajería, fase 2: empieza a forzar la cerradura de (x, y) (vecina) con la mejor ganzúa que lleve. Sin grado mínimo: la
+// dificultad la pone la CD (LOCKS). Devuelve `workStart` o un texto de error.
+export function startPick(world, eid, x, y, now) {
+  const t = TILES[tileAt(x, y)];
+  if (!t?.lock || !world.locks?.get(key(x, y))) return 'Ahí no hay ninguna cerradura que forzar.';
+  if (t.walkable) return 'La puerta está abierta.';
+  if (world.locks.get(key(x, y)).loose) return 'Está destrancada: ya se abre.';
+  if (opensLock(world, eid, x, y)) return 'Tienes su llave: no hace falta forzarla.';
+  if (!bestTool(Inventory.items[eid], 'ganzua')) return 'Necesitas una ganzúa (de madera o de hueso se improvisan con un cuchillo; C → Cerrajería).';
+  return beginWork(world, eid, x, y, pickOf(world, x, y), now);
+}
+// Termina un intento de forzar: d20 + Juego de manos + ganzúa (+2 oculto) contra la CD. Sale: evento `pick` (game.js abre la
+// puerta o el cofre; la cerradura queda). Falla: `pickFail` con la ganzúa usada (de las de mejor bono, la más gastada) y los usos
+// que le quedan; game.js los baja y, en 0, la rompe. Entrena (antigrind) y cansa (FATIGUE.pick). Los jugadores y NPC que lo
+// tienen a la vista tiran Avistar (−1 cada 2 casillas, noche, −5 si está oculto y no lo descubrieron) contra su tirada: los
+// que lo notan van en `seen` (ven el texto; si hay un guardia, es robo) y, si estaba oculto, queda a la vista.
+function finishPick(world, eid, x, y, w, tool) {
+  const events = [], s = Actor.stats[eid];
+  const bonus = dnd.skillBonus(s, gear(world, eid), w.skill) + (tool.toolBonus ?? 0) + sneakHand(world, eid), roll = dnd.d20(), ok = roll + bonus >= w.dc;
+  trainSkill(world, eid, w.skill, dnd.rollXp(w.dc - bonus, ok), events);
+  tire(world, eid, FATIGUE.pick, events);
+  const seen = [];
+  for (const o of observers(world, eid)) {
+    if (!isPlayer(world, o) && !(hasComponent(world, o, Creature) && CREATURES[Creature.kind[o]]?.npc)) continue;
+    const look = skill(world, o, 'avistar') - Math.floor(dist(o, eid) / 2) + darkSpot(world, o, eid) + unseen(world, o, eid);
+    const noticed = dnd.d20() + look >= roll + bonus;
+    if (isPlayer(world, o)) trainSkill(world, o, 'percepcion', dnd.rollXp(roll + bonus - look, noticed), events);
+    if (noticed) seen.push(o);
+  }
+  if (seen.length) reveal(world, eid);
+  const t = TILES[tileAt(x, y)], base = { a: eid, aName: label(world, eid), x, y, at: [x, y], what: t.name, lock: w.name, roll, bonus, dc: w.dc, seen, private: true };
+  if (ok) {
+    events.unshift({ type: 'pick', ...base, door: t.door ?? null, chest: !!t.chest });
+    return events;
+  }
+  const it = wornest(world, Inventory.items[eid], (i) => ITEMS[i.base].tool === 'ganzua' && (ITEMS[i.base].toolBonus ?? 0) === (tool.toolBonus ?? 0));
+  const left = it ? fillOf(world, it) - 1 : 0;
+  events.unshift({ type: 'pickFail', ...base, id: it?.id ?? null, item: it ? ITEMS[it.base].name : null, left });
   return events;
 }
 
@@ -4790,7 +4871,7 @@ export function craftSources(world, eid) {
       if (!inBounds(x, y) || !vis?.has(y * gameMap.width + x)) continue;
       const pile = world.piles.get(key(x, y)), chest = world.chests.get(key(x, y));
       if (pile !== undefined) out.push({ items: Pile.items[pile], pile, x, y });
-      if (chest?.length) out.push({ items: chest, chest: key(x, y), x, y });
+      if (chest?.length && opensLock(world, eid, x, y)) out.push({ items: chest, chest: key(x, y), x, y }); // cerrajería: no el cerrado con llave
     }
   }
   return out;
@@ -4819,6 +4900,7 @@ function craftCheck(world, eid, r, x, y) {
   if (dry.length) return `Te falta: ${dry.map(([l, n]) => `${tragos(n)} de ${LIQUIDS[l].name}`).join(', ')} (en un odre o un balde que lleves).`;
   if (r.fire && !nearFire(px, py)) return `Necesitas una fogata encendida a ${REST_R} casillas o menos para ${r.name.toLowerCase()}.`;
   if (r.station && !stationNear(px, py, r.station)) return `Necesitas estar junto a: ${r.station.map((id) => TILES[id].name).join(' o ')}.`;
+  if (r.copyKey && !Inventory.items[eid].some((i) => ITEMS[i.base].key)) return 'Necesitas llevar la llave que quieres copiar.'; // cerrajería
   if (r.place) {
     if (inTown(x, y)) return 'Dentro de la ciudad o de una ermita no se construye.';
     const t = tileAt(x, y);

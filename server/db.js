@@ -152,6 +152,17 @@ db.exec(`
     owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     PRIMARY KEY (x, y)
   ) WITHOUT ROWID;
+  -- Cerrajería: la cerradura de cada casilla (cofre o puerta). lvl = nivel (1-4, rules/locks.js); code = el de sus llaves
+  -- (items.fill de cada objeto llave); loose = 1 si quedo destrancada (forzada, fase 2) hasta que la tranque quien tiene la llave.
+  -- Sin fila = sin cerradura. La borra npm run generate.
+  CREATE TABLE IF NOT EXISTS locks (
+    x    INTEGER NOT NULL,
+    y    INTEGER NOT NULL,
+    lvl  INTEGER NOT NULL,
+    code INTEGER NOT NULL,
+    loose INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (x, y)
+  ) WITHOUT ROWID;
   -- Estructuras: integridad de lo construido que tiene daño (sin fila = intacto). La borra npm run generate.
   CREATE TABLE IF NOT EXISTS integrity (
     x  INTEGER NOT NULL,
@@ -287,6 +298,10 @@ if (!db.prepare('PRAGMA table_info(vehicles)').all().some((c) => c.name === 'tra
 if (!db.prepare('PRAGMA table_info(crops)').all().some((c) => c.name === 'care')) {
   db.exec('ALTER TABLE crops ADD COLUMN care INTEGER NOT NULL DEFAULT 0');
 }
+// Migración (cerrajería, fase 2): la cerradura forzada queda destrancada.
+if (!db.prepare('PRAGMA table_info(locks)').all().some((c) => c.name === 'loose')) {
+  db.exec('ALTER TABLE locks ADD COLUMN loose INTEGER NOT NULL DEFAULT 0');
+}
 
 const q = {
   insertUser: db.prepare('INSERT INTO users (username, pass_hash, salt) VALUES (?, ?, ?)'),
@@ -347,6 +362,9 @@ const q = {
   setIntegrity: db.prepare('INSERT OR REPLACE INTO integrity (x, y, hp) VALUES (?, ?, ?)'),
   deleteIntegrity: db.prepare('DELETE FROM integrity WHERE x = ? AND y = ?'),
   integrity: db.prepare('SELECT x, y, hp FROM integrity'),
+  setLock: db.prepare('INSERT OR REPLACE INTO locks (x, y, lvl, code, loose) VALUES (?, ?, ?, ?, ?)'),
+  deleteLock: db.prepare('DELETE FROM locks WHERE x = ? AND y = ?'),
+  locks: db.prepare('SELECT x, y, lvl, code, loose FROM locks'),
   setRegrow: db.prepare('INSERT OR REPLACE INTO regrow (x, y, tile, spent, at) VALUES (?, ?, ?, ?, ?)'),
   deleteRegrow: db.prepare('DELETE FROM regrow WHERE x = ? AND y = ?'),
   regrow: db.prepare('SELECT x, y, tile, spent, at FROM regrow'),
@@ -391,6 +409,7 @@ export function saveWorld(w) {
     db.exec('DELETE FROM traps');
     db.exec('DELETE FROM builds');
     db.exec('DELETE FROM integrity');
+    db.exec('DELETE FROM locks'); // cerrajería
     db.exec('DELETE FROM regrow');
     db.exec('DELETE FROM crops');
     db.exec('DELETE FROM barrels');
@@ -512,6 +531,11 @@ export const loadBuilds = () => q.builds.all();
 export const setIntegrity = (x, y, hp) => q.setIntegrity.run(x, y, hp);
 export const deleteIntegrity = (x, y) => q.deleteIntegrity.run(x, y);
 export const loadIntegrity = () => q.integrity.all();
+
+// ---------- Cerrajería: la cerradura de cada casilla ----------
+export const setLock = (x, y, lvl, code, loose = 0) => q.setLock.run(x, y, lvl, code, loose);
+export const deleteLock = (x, y) => q.deleteLock.run(x, y);
+export const loadLocks = () => q.locks.all();
 
 // ---------- Rebrote (tiles agotados que vuelven) ----------
 export const setRegrow = (x, y, tile, spent, at) => q.setRegrow.run(x, y, tile, spent, at);

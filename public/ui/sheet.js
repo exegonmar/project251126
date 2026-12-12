@@ -56,10 +56,10 @@ export function sheetView(ui, name) {
         `Salvaciones: Fortaleza ${sg(s.saves.fort)}  Reflejos ${sg(s.saves.ref)}  Voluntad ${sg(s.saves.vol)}`,
         `<div class="menu-group">Características</div>${s.abilityPoints ? `<span class="log-level">Tienes ${s.abilityPoints} punto${s.abilityPoints > 1 ? 's' : ''} para repartir: pulsa +</span>` : 'Se ganan puntos en los niveles 4, 8, 12, 16 y 20'}`,
         ...s.abilities.map((a) => `${pad(a.name, 13)} ${pad(a.score, 3)} (${sg(a.mod)})${a.eff !== a.score ? `  <span class="log-warn">${a.eff} efectiva${a.damage ? ` (−${a.damage} de daño: veneno, enfermedad, hambre o sed; se recupera descansando sin hambre ni sed)` : ' (agotamiento)'}</span>` : ''}`),
-        `<div class="menu-group">Habilidades</div>Rangos ${s.totalRanks} / ${s.skillCap} en total (al pasarlo baja la menos usada que no esté bloqueada)`,
+        `<div class="menu-group">Habilidades</div>Rangos ${s.totalRanks} / ${s.skillCap} en total (al pasarlo baja la menos usada que no esté bloqueada) · grados: novato 0–4, aprendiz 5–9, experto 10–14, maestro 15–20`,
         ...s.skills.map((k, i) => {
           const bar = k.progress === null ? 'máximo' : k.waiting ? 'esperando: tope total' : `${k.progress} %`;
-          const row = `${pad(k.name, 16)} ${pad(k.ranks, 3)} (${pad(sg(k.total), 3)})   ${bar}${k.locked ? '   <span class="eq">bloqueada</span>' : ''}`;
+          const row = `${pad(k.name, 16)} ${pad(k.ranks, 3)} ${pad(k.grade ?? '', 8)} (${pad(sg(k.total), 3)})   ${bar}${k.locked ? '   <span class="eq">bloqueada</span>' : ''}`;
           return `<div class="${i === cursor ? 'cur' : ''}">${row}</div>`;
         }),
         `<div class="menu-group">Dotes</div>Ataque furtivo ${s.sneak ? `+${s.sneak}d6` : '—'} (½ de Apuñalar)`,

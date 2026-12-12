@@ -27,7 +27,8 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - Extender por tablas: `CREATURES`, `ITEMS`, `SKILLS`, `FEATS`, `ARCHETYPES`, `STYLES`, `RECIPES`, `TRAITS`, `TRICKS`, `PRODUCTS`, `FORMAT`, `COMMANDS`, `HANDLERS`, `FLASH`, `BEHAVIOR` (servidor); `ON`, `MAP_KEYS`, `BAR`, `STATUS`, `ACTIONS` (cliente).
 - El servidor es autoritativo: validar todo lo que llega por WebSocket. Los tiles se definen solo en `server/world/tiles.js`; el cliente los recibe en `init`.
 - **Sin clases de personaje** (diseño del usuario, `sprints/ROADMAP - SistemaDePersonajesProgresionYHabilitdades.md`): atributos (tirada, +1 manual en niveles 4/8/12/16/20) → habilidades (`SKILLS`, XP por uso) → nivel. La identidad es el título (`titles.js`); el arquetipo es solo el comienzo.
-- **Toda progresión** entra por `trainSkill(world, eid, key, xp, events)` con XP antigrind (`rollXp(need, ok)`: 0 si no podía fallar). **Todo agotamiento** entra por `tire(world, eid, n, events)` con su tasa en `FATIGUE` (`rules/load.js`). Equipo para las reglas: `gear(world, eid)`, no `equipped`.
+- **Grados de habilidad** (decisión del usuario): novato 0–4, aprendiz 5–9, experto 10–14, maestro 15–20 (`gradeOf`). Nada exige un grado: la dificultad la pone la CD (`GRADE_DC` ≈ inicio del grado + 12) y fallar gasta el material (`lose`). Recetas viejas con `rank` mínimo: pendientes en el issue #34.
+- **Toda progresión** entra por `trainSkill(world, eid, key, xp, events)` con XP antigrind (`rollXp(need, ok)`: 0 si no podía fallar o si falló lo imposible). **Todo agotamiento** entra por `tire(world, eid, n, events)` con su tasa en `FATIGUE` (`rules/load.js`). Equipo para las reglas: `gear(world, eid)`, no `equipped`.
 
 ## Reglas del usuario (MÁXIMAS)
 - **Toda acción nueva cansa**: tasa en `FATIGUE` + `tire`. Correr cansa siempre (a propósito).
@@ -56,6 +57,8 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - **Comida o bebida nueva** (hambre y sed del jugador, `rules/needs.js`): `food`/`water` en su fila de `ITEMS` (y `raw`, `drink`); una bebida es un **líquido** (fila en `LIQUIDS` de items.js: se generan sus odres y baldes) y se bebe de a un trago; su lugar en `MEALS`/`DRINKS` (hunting.js) si el campamento debe usarla. Toda curación o recuperación nueva respeta `needy` (con hambre o sed no se cura).
 - **Líquidos** (odre, balde, barril) y **combustible de las luces** (antorcha, lámparas: minutos de juego): lo que le queda a un recipiente o a una luz va en `world.fills` (id → n, columna `items.fill`; sin entrada = lleno), no en `qty`: leer con `fillOf`/`tragosIn` (systems.js), gastar con `spendLiquid`/`sip` y llenar con `fillVessels` (game.js). Los llenos no se apilan (`giveOrDrop` los da sueltos). Una receta que pide líquido usa `liquid` (no `needs`).
 - **Luz nueva**: fija = `light` (radio) en su tile de `tiles.js` (fogata, hogar, faroles de la ciudad); colocada = una entrada en la capa `lights` de game.js (`saveLight`); llevada = `lightOf` (systems.js). En el servidor la única fuente de verdad de "¿está iluminada?" es `litAt` (que lee las tres); el cliente las dibuja con `lightMap`.
+- **Cerradura** (cerrajería): la de cada casilla solo por `setLock` de game.js (`world.locks`, tabla `locks`); se borra donde se borra el dueño (desmontar devuelve el objeto, demoler, `place` encima) y viaja con el mueble arrastrado (`Furniture.lock`). Quién abre: solo `opensLock(world, eid, x, y)` (systems.js; un acceso nuevo a una puerta o a un cofre tiene que preguntarle). El código de una llave va en `world.fills` (como los tragos): dar llaves con `giveKey`/`lockUp`. Un tile nuevo con cerradura = `lock` en tiles.js. Lo colocado no trae cerradura (decisión del usuario): se pone con `fitLock` y la llave es del dueño (`ownerNear`).
+- **Objeto con usos** (ganzúas; la durabilidad de herramientas cuando llegue): `uses: true` + `cap` en `ITEMS`, los usos en `world.fills`; gastar solo con `wearItem` (game.js: separa de la pila y rompe en 0), elegir con `wornest` (systems.js). Solo lo entero se apila: toda comprobación nueva de «se junta con» usa `plain(i)`.
 - **Columna nueva en la DB**: migración con `ALTER TABLE` en db.js (nada de comillas invertidas en el SQL del esquema) y su línea en la sección "Base de datos" del README.
 
 ## Trampas que cruzan áreas
@@ -74,7 +77,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 
 ## Ideas pendientes (no implementadas)
 - Caducidad de sesiones, límite de frecuencia de chat (el de login ya está, en `server/index.js`).
-- Cerrajería (cerraduras de puertas y cofres, llaves) y durabilidad de herramientas.
+- Durabilidad de herramientas. Cerraduras en vehículos y alforjas (decisión del usuario: por ahora sin cerradura).
 - Guardar el ganado sin dueño (hoy se pierde al reiniciar); sed y bebederos.
 - Animal enganchado al salir del juego: hoy pasa a «quedarse» y queda con el vehículo (pierde lealtad sin comedero; el enganche no sobrevive a reiniciar). Alternativa: que se vaya con el dueño y se reenganche al volver (guardar el enganche). Decisión del usuario: así por ahora (issue #16).
 - Guardar la bolsa del cazador y del bardo y las alforjas del perro (hoy en memoria: reiniciar borra lo ganado y les da 10 po nuevas, una excepción no decidida a "las monedas solo nacen al acuñar").

@@ -64,6 +64,9 @@ export const SKILLS = {
   // Embarcaciones, fase 1: Profesión (marinero) de D&D 3.5: subir a bordo y manejar la embarcación con oleaje o corriente (remar es
   // una prueba de Fuerza, no de habilidad). Servirá también para los barcos grandes.
   marinero:        { name: 'Marinero', ab: 'sab', group: 'Oficios' },
+  // Cerrajería, fase 1 (Artesanía (cerrajería) de D&D 3.5): cerraduras en el torno de cerrajero y duplicar llaves (rules/locks.js).
+  // Forzar una cerradura es Juego de manos (robar), no esta.
+  cerrajeria:      { name: 'Cerrajería', ab: 'int', group: 'Oficios' },
 };
 // Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
 // lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).
@@ -83,6 +86,11 @@ export const FEATS = {
   disparo_rapido:  { name: 'Disparo rápido', requires: { skills: { tiro_con_arco: 6 }, ab: { des: 13 } }, text: 'dos disparos seguidos por asalto al mismo blanco, los dos a −2. No con red ni lazo.' },
   empatia:      { name: 'Empatía salvaje', requires: { skills: { trato_con_animales: 8 }, ab: { car: 13 } }, text: 'los animales salvajes confían antes en ti: −4 a la dificultad de domesticarlos.' },
 };
+// Sigilo (decisión del usuario, cerrajería fase 2): oculto (Hidden), +2 a Juego de manos al robar y al forzar, y quien no te
+// descubrió tiene −5 para notarte (se suma a la noche: DARK_SPOT).
+export const SNEAK_HAND = 2, SNEAK_NOTICE = -5;
+// Fase 3 (decisión del usuario): un NPC que habla o comercia con un jugador casi no se da cuenta de nada (world.busy de game.js).
+export const BUSY_NOTICE = -15;
 export const SNEAK_RANGE = 6;   // casillas (30 pies): ataque furtivo a distancia
 export const STUDY_ROUNDS = 3;  // asaltos de estudio para el golpe mortal
 export const HEAR_R = 8;        // oído automático: casillas a las que un jugador puede oír moverse a alguien en sigilo que no ve

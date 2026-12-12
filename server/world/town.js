@@ -17,9 +17,9 @@
 //   ^ roca (la escollera del puerto)   | cerca (barandas del embarcadero)   p barquero (punta del embarcadero, sin NPC por
 //   ahora)   l llegada (donde aparecen los personajes nuevos: bajan del barco)
 //   F fogata (la del buhonero)   L muro de piedra con farol   o farol (día y noche, fase 4: el alumbrado; no gastan combustible)
-//   ( puerta de hierro (la de cada celda: punto puerta_celda)   j delante de la puerta de una celda (ahí el guardia deja
+//   ( puerta de reja (cerrajería, fase 3: la de cada celda, punto puerta_celda; cerradura excelente, la llave la lleva el alguacil)   j delante de la puerta de una celda (ahí el guardia deja
 //   al preso; su puerta es la puerta_celda más cercana)   y cofre de depósito (armas y herramientas de los presos, se devuelven al salir)
-//   @ aparición   G puesto de un guardia (en la calle del portón)   k celda   x cofre del garito (lo vende el alguacil, 9)   1-5 y 9 puestos de vendedores   6 el bardo (junto al hogar)   7 el sacerdote (junto al altar)   n los barriles del tabernero (cerveza, hidromiel)   a-e el cofre de cada vendedor
+//   @ aparición   G puesto de un guardia (en la calle del portón)   k celda   x cofre del garito (lo vende el alguacil, 9)   1-5 y 9 puestos de vendedores   6 el bardo (junto al hogar)   7 el sacerdote (junto al altar)   n los barriles del tabernero (cerveza, hidromiel)   a-d el cofre de cada vendedor (cerradura buena; su llave la lleva él) y e la bolsa de cuero del buhonero (sin cerradura)
 //   (vende lo que hay en él: fase 3, rules/shops.js)   m silla y r cama de la taberna (ahí comen y duermen los vendedores)
 // Sin rotar, de afuera hacia adentro: foso de 2 m (se cruza nadando o por los puentes del portón, al sur, y de la puerta del
 // mar, al norte), un borde de hierba, la
@@ -89,8 +89,8 @@ const LEGEND = {
 // Marca → [tile, nombre del punto].
 const MARKS = {
   '@': [':', 'aparicion'], G: [':', 'guardia'], k: ['S', 'celda'], x: ['X', 'cofre_alguacil'], j: ['S', 'entrada_celda'], y: ['X', 'deposito'],
-  a: ['X', 'cofre_tabernero'], b: ['X', 'cofre_herrero'], c: ['X', 'cofre_carpintero'], d: ['X', 'cofre_curtidor'], e: ['X', 'cofre_buhonero'],
-  '(': ['(', 'puerta_celda'], // ciudad costera: la puerta de cada celda (la ciudad rota: no es "la casilla de arriba")
+  a: ['X', 'cofre_tabernero'], b: ['X', 'cofre_herrero'], c: ['X', 'cofre_carpintero'], d: ['X', 'cofre_curtidor'], e: ['\u00eb', 'cofre_buhonero'], // cerrajería, fase 3: la bolsa del buhonero (el punto conserva su nombre: es su stock)
+  '(': ['\u00ec', 'puerta_celda'], // cerrajería, fase 3: puerta de reja // ciudad costera: la puerta de cada celda (la ciudad rota: no es "la casilla de arriba")
   p: ['P', 'barquero'], l: ['P', 'llegada'], // ciudad costera: punta del embarcadero (sin NPC por ahora) y donde se aparece
   m: ['h', 'silla_taberna'], r: ['R', 'cama_taberna'], // vida de los NPC, fase 1: donde comen y duermen los vendedores
   6: ['P', 'bardo'], // vida de los NPC, fase 6: junto al hogar de la taberna
