@@ -3,6 +3,11 @@
 // Actualizar en cada merge a main (regla de CLAUDE.md).
 export const CHANGELOG = [
   {
+    date: '2026-12-12',
+    title: 'Cerraduras, llaves y ganzúas',
+    text: 'Llega la Cerrajería. En el torno de cerrajero se hacen cerraduras simples, medias, buenas y excelentes para tus cofres y puertas, y llaves numeradas que puedes duplicar para compartir la casa. Sin la llave queda la ganzúa: de madera o de hueso se improvisan con un cuchillo, y las de hierro y acero son mejores y duran más. Con Juego de manos fuerzas la cerradura, y la puerta o el cofre quedan destrancados hasta que el dueño los vuelva a trancar con su llave. En sigilo y de noche es más fácil que nadie lo note. Las habilidades ahora tienen grados (novato, aprendiz, experto y maestro): nada te impide intentar algo difícil, pero por debajo de tu grado casi nunca sale, y fallar gasta el material. La ciudad también cierra con llave: los cofres de los vendedores, el del alguacil, el depósito y las celdas, que ahora tienen puerta de reja. Cada uno lleva su llave encima y se la puedes robar, mejor si un compañero lo entretiene hablando o comerciando, aunque al día siguiente cambian la cerradura. Si te encierran, solo te fugas con la llave o con una ganzúa que alguien te pase. El buhonero guarda ahora su mercancía en una bolsa de cuero.',
+  },
+  {
     date: '2026-12-11',
     title: 'Nadar y trepar, a tu elección',
     text: 'Ya no te metes al agua ni subes a un árbol por un descuido: nadar y trepar árboles vienen desactivados. Con la tecla " los activas cuando quieras cruzar un río o subirte a un árbol, y los vuelves a apagar al terminar. Si ya estás en el agua, siempre puedes salir.',
