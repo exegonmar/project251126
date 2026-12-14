@@ -219,19 +219,21 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 ### Oficios: talar y picar
 - Pulsa **`c`** y una dirección junto a un árbol (`T`, `A`), una roca (`O`), la montaña (`^`) o una veta (`%`, `$`, `*`). Necesitas **llevar** la herramienta (no hace falta empuñarla): un **hacha** (hachuela o hacha de batalla) para talar y un **pico** (ligero o pesado) para picar.
 - El trabajo lleva un tiempo que se ve en la barra (`[TALANDO 12 s]`). **Moverte o pelear lo interrumpe.** Cuantos más rangos tengas en el oficio, más rápido: con rango 5 tardas la mitad, con rango 20 la quinta parte.
-- Al terminar tiras d20 + rango + Fuerza contra la dificultad. Si sale, lo obtenido **cae a tus pies** (recógelo con `g`); si falla, puedes volver a intentarlo.
+- Al terminar tiras d20 + rango + Fuerza contra la dificultad. Si sale, lo obtenido **cae a tus pies** (recógelo con `g`); si falla, puedes volver a intentarlo (no pierdes nada, solo el tiempo y el cansancio).
+- Cada recurso es de un **grado** (su dificultad, como al fabricar): de novato lo fácil (pino, acacia, piedra, carbón, cobre), de aprendiz el roble, el hierro y la cumbre, de experto la plata y el oro, de maestro las gemas. Lo de un grado más alto que el tuyo casi nunca sale.
 
 | Qué | Oficio | Dificultad | Tiempo (sin rangos) | Obtienes | Queda |
 |---|---|---|---|---|---|
-| Conífera (`A`, verde) | Leñador | 10 | 12 s | 3 troncos de pino (madera blanda) | musgo |
-| Roble (`T`, verde oscuro) | Leñador | 14 | 15 s | 3 troncos de roble (madera dura) | hierba |
-| Acacia (`T`, verde amarillento) | Leñador | 13 | 12 s | 2 troncos de acacia (madera dura) | pasto seco |
-| Roca | Minero | 12 | 8 s | 1 piedra | la roca aguanta unas 3 extracciones |
-| Montaña / cumbre nevada | Minero | 15 / 18 | 15 s | 2 piedras | suelo de piedra: **abres un túnel** |
-| Veta de carbón (`%` gris) | Minero | 14 | 18 s | 2 trozos de carbón | aguanta unas 6 extracciones |
-| Veta de cobre (`%` verde) / de hierro (`%` óxido) | Minero | 15 / 17 | 18 s | 1 mineral | unas 5 extracciones |
-| Veta de oro (`$` amarillo) | Minero | 20 | 18 s | 1 mineral de oro | unas 3 extracciones |
-| Vena de gemas (`*` rosa) | Minero | 22 | 18 s | 1 gema en bruto (granate, esmeralda o, rara vez, diamante) | unas 2 extracciones |
+| Conífera (`A`, verde) | Leñador | 10 (novato) | 12 s | 3 troncos de pino (madera blanda) | musgo |
+| Roble (`T`, verde oscuro) | Leñador | 17 (aprendiz) | 15 s | 3 troncos de roble (madera dura) | hierba |
+| Acacia (`T`, verde amarillento) | Leñador | 10 (novato) | 12 s | 2 troncos de acacia (madera dura) | pasto seco |
+| Roca | Minero | 10 (novato) | 8 s | 1 piedra | la roca aguanta unas 3 extracciones |
+| Montaña / cumbre nevada | Minero | 10 / 17 (novato / aprendiz) | 15 s | 2 piedras | suelo de piedra: **abres un túnel** |
+| Veta de carbón (`%` gris) | Minero | 10 (novato) | 18 s | 2 trozos de carbón | aguanta unas 6 extracciones |
+| Veta de cobre (`%` verde) / de hierro (`%` óxido) | Minero | 10 / 17 (novato / aprendiz) | 18 s | 1 mineral | unas 5 extracciones |
+| Veta de plata (`%` blanco) | Minero | 22 (experto) | 18 s | 1 mineral de plata | unas 4 extracciones |
+| Veta de oro (`$` amarillo) | Minero | 22 (experto) | 18 s | 1 mineral de oro | unas 3 extracciones |
+| Vena de gemas (`*` rosa) | Minero | 27 (maestro) | 18 s | 1 gema en bruto (granate, esmeralda o, rara vez, diamante) | unas 2 extracciones |
 
 - **Vetas**: están **dentro de las montañas**, así que para encontrarlas hay que abrir túneles. El carbón es lo más común; el oro abunda más en las cumbres nevadas y las gemas solo están ahí.
 - **Madera**: cualquier tronco sirve donde una receta pide "troncos" (fogata, caña, carbón…). El roble y la acacia son **madera dura**, más difícil de talar: más adelante algunas recetas la pedirán.

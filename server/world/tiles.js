@@ -18,8 +18,10 @@
 // drink: agua dulce (supervivencia, fase 1): se bebe y se llenan odres (handlers drink/fill de game.js). El mar y el charco turbio no.
 // Madera por especie (industria, fase 1): la conífera da pino (blanda, fácil), el árbol roble y la acacia madera dura (más CD).
 import { DAY_MS } from '../rules/time.js';
+// Grados, fase 4.1 (#52): la CD de cada recurso es la de su grado (GRADE_DC de rules/dnd.js: novato 10, aprendiz 17, experto 22,
+// maestro 27): pino, acacia, piedra, carbón y cobre novato; roble, hierro y la cumbre aprendiz; plata y oro experto; gemas maestro.
 const TREE = { skill: 'lenador', tool: 'hacha', verb: 'talar', dc: 10, ms: 12000, item: 'tronco', qty: 3 };
-const ROCK = { skill: 'minero', tool: 'pico', verb: 'picar', dc: 15, ms: 15000, item: 'piedra', qty: 2, into: 'S' };
+const ROCK = { skill: 'minero', tool: 'pico', verb: 'picar', dc: 10, ms: 15000, item: 'piedra', qty: 2, into: 'S' };
 // Vetas (industria, fase 1): manchas dentro de las montañas (world/chunk.js, VEINS). Dan varias extracciones (left) y al
 // agotarse quedan como suelo de piedra. Se ven al abrir túnel picando la montaña.
 const VEIN = (dc, item, left, qty = 1) => ({ ...ROCK, dc, ms: 18000, item, qty, left, vein: true }); // vein: el autoexplorar se detiene al verla
@@ -68,7 +70,7 @@ export const TILES = {
   v: { name: 'vado',           glyph: ':', color: '#9df', walkable: true, fish: true, drink: true },
   x: { name: 'paso',           glyph: '.', color: '#a74', walkable: true },
   m: { name: 'montaña',        glyph: '^', color: '#888', walkable: false, opaque: true, work: ROCK },
-  K: { name: 'cumbre nevada',  glyph: '^', color: '#fff', walkable: false, opaque: true, work: { ...ROCK, dc: 18 } },
+  K: { name: 'cumbre nevada',  glyph: '^', color: '#fff', walkable: false, opaque: true, work: { ...ROCK, dc: 17 } },
   L: { name: 'lava',           glyph: '~', color: '#f40', walkable: false },
   s: { name: 'arena',          glyph: '.', color: '#cb4', walkable: true },
   // Recursos por bioma: el cactus se corta con cuchillo (fibra del desierto) y vuelve a crecer.
@@ -76,16 +78,16 @@ export const TILES = {
        work: { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 10, ms: 5000, item: 'fibra', qty: 2, into: 's', regrow: 3 * DAY_MS } },
   n: { name: 'nieve',          glyph: '.', color: '#eee', walkable: true },
   o: { name: 'roca',           glyph: 'O', color: '#aaa', walkable: false, opaque: true,
-       work: { ...ROCK, dc: 12, ms: 8000, qty: 1, into: 'n', left: 3 } },
+       work: { ...ROCK, ms: 8000, qty: 1, into: 'n', left: 3 } },
   i: { name: 'hielo',          glyph: '_', color: '#aef', walkable: true },
   j: { name: 'musgo',          glyph: '.', color: '#596', walkable: true },
   A: { name: 'conífera',       glyph: 'A', color: '#2a6', walkable: false, opaque: true, work: { ...TREE, into: 'j' } },
   g: { name: 'hierba',         glyph: '"', color: '#2a2', walkable: true, work: MOW },
-  t: { name: 'roble',          glyph: 'T', color: '#161', walkable: false, opaque: true, work: { ...TREE, dc: 14, ms: 15000, item: 'tronco_roble', into: 'g' } },
+  t: { name: 'roble',          glyph: 'T', color: '#161', walkable: false, opaque: true, work: { ...TREE, dc: 17, ms: 15000, item: 'tronco_roble', into: 'g' } },
   p: { name: 'pasto',          glyph: ',', color: '#7d4', walkable: true, work: MOW },
   f: { name: 'flores',         glyph: '*', color: '#d4d', walkable: true, work: FLOWERS },
   y: { name: 'pasto seco',     glyph: ',', color: '#cc6', walkable: true },
-  q: { name: 'acacia',         glyph: 'T', color: '#9a3', walkable: false, tall: true, work: { ...TREE, dc: 13, item: 'tronco_acacia', qty: 2, into: 'y' } },
+  q: { name: 'acacia',         glyph: 'T', color: '#9a3', walkable: false, tall: true, work: { ...TREE, item: 'tronco_acacia', qty: 2, into: 'y' } },
   b: { name: 'barro',          glyph: '.', color: '#864', walkable: true },
   // Supervivencia y agricultura, fases 5 y 7: el barril (`}`, se coloca y desmonta como un mueble) guarda hasta BARREL_CAP tragos
   // de un líquido (Map `barrels` de game.js, tabla `barrels`): se le echa lo de los odres y baldes y se llenan de él (mirar →
@@ -152,13 +154,13 @@ export const TILES = {
   N: { name: 'nasa',            glyph: '0', color: '#c96', walkable: false, trap: true, work: CHECK },
   H: { name: 'red tendida',     glyph: '#', color: '#9bd', walkable: false, trap: true, work: CHECK },
   // Industria, fase 1: vetas (chunk.js) y estaciones de trabajo (se colocan fabricando: `station` de rules/recipes.js).
-  k: { name: 'veta de carbón',  glyph: '%', color: '#777', walkable: false, opaque: true, work: VEIN(14, 'carbon', 6, 2) },
-  d: { name: 'veta de cobre',   glyph: '%', color: '#4b9', walkable: false, opaque: true, work: VEIN(15, 'mineral_cobre', 5) },
+  k: { name: 'veta de carbón',  glyph: '%', color: '#777', walkable: false, opaque: true, work: VEIN(10, 'carbon', 6, 2) },
+  d: { name: 'veta de cobre',   glyph: '%', color: '#4b9', walkable: false, opaque: true, work: VEIN(10, 'mineral_cobre', 5) },
   I: { name: 'veta de hierro',  glyph: '%', color: '#c64', walkable: false, opaque: true, work: VEIN(17, 'mineral_hierro', 5) },
-  '^': { name: 'veta de plata',  glyph: '%', color: '#ccd', walkable: false, opaque: true, work: VEIN(18, 'mineral_plata', 4) }, // ciudad, fase 2
-  G: { name: 'veta de oro',     glyph: '$', color: '#fd0', walkable: false, opaque: true, work: VEIN(20, 'mineral_oro', 3) },
+  '^': { name: 'veta de plata',  glyph: '%', color: '#ccd', walkable: false, opaque: true, work: VEIN(22, 'mineral_plata', 4) }, // ciudad, fase 2
+  G: { name: 'veta de oro',     glyph: '$', color: '#fd0', walkable: false, opaque: true, work: VEIN(22, 'mineral_oro', 3) },
   J: { name: 'vena de gemas',   glyph: '*', color: '#f6f', walkable: false, opaque: true,
-       work: VEIN(22, [['granate', 6], ['esmeralda', 3], ['diamante', 1]], 2) },
+       work: VEIN(27, [['granate', 6], ['esmeralda', 3], ['diamante', 1]], 2) },
   B: { name: 'carbonera',       glyph: 'O', color: '#a52', walkable: false, light: 2, tall: true, anim: ['#a52', '#c63', '#e84', '#c63'], work: BUILT('lenador', 'piedra', 3, 'piedra', 'x') },
   U: { name: 'tina de curtido', glyph: 'u', color: '#a86', walkable: false, drag: true, work: BUILT('curtidor', 'tronco', 2, 'madera') },
   // Industria, fase 2: estaciones, muebles y construcción (carpintería y mampostería). Todo se desmonta con martillo.
