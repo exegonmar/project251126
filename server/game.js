@@ -14,7 +14,7 @@ import {
 } from './ecs/town.js';
 import {
   movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove, stepQueued,
-  isOccupied, updateVision, raiseAbility, toggleLock,
+  isOccupied, updateVision, raiseAbility, toggleLock, toggleTrainMode, toggleTrain,
   perceives, darkness, lightOf, heldLight, resetLight, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
   startWork, startRepair, startPick, isBusy, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
   conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, senseAltar, startFishing, fishingSystem, trapHaul,
@@ -1466,6 +1466,19 @@ const HANDLERS = {
     if (typeof msg.skill !== 'string' || !Object.hasOwn(SKILLS, msg.skill)) return;
     const locked = toggleLock(world, eid, msg.skill);
     log(eid, 'info', `${SKILLS[msg.skill].name}: ${locked ? 'bloqueada (no perderá rangos)' : 'desbloqueada'}.`);
+    db.saveStats(Player.charId[eid], Actor.stats[eid]);
+  },
+
+  // Entrenamiento automático (todo lo que haces) o manual (solo las habilitadas con `trainSkill`).
+  trainMode(eid) {
+    const mode = toggleTrainMode(world, eid);
+    log(eid, 'info', mode === 'manual' ? 'Entrenamiento manual: solo suben las habilidades habilitadas (T en la hoja).' : 'Entrenamiento automático: sube todo lo que haces.');
+    db.saveStats(Player.charId[eid], Actor.stats[eid]);
+  },
+  trainSkill(eid, msg) { // (`train` es entrenar a una mascota)
+    if (typeof msg.skill !== 'string' || !Object.hasOwn(SKILLS, msg.skill)) return;
+    const on = toggleTrain(world, eid, msg.skill);
+    log(eid, 'info', `${SKILLS[msg.skill].name}: ${on ? 'habilitada para entrenar' : 'no entrena (en modo manual)'}.`);
     db.saveStats(Player.charId[eid], Actor.stats[eid]);
   },
 

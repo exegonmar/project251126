@@ -3,10 +3,12 @@
 // Personaje (se guarda como JSON en users.stats):
 // { v: 2, race, ab: {fue,des,con,int,sab,car}, level, hdHp, hp, xp,
 //   skillXp: {habilidad: XP}, skillUsed: {habilidad: ms del último uso}, skillLock: [habilidades bloqueadas],
+//   trainMode ('auto': entrena todo lo que hace | 'manual': solo skillTrain), skillTrain: [habilidades habilitadas en manual],
 //   abilityPoints (puntos de característica sin gastar), ghost, fatigue (agotamiento 0–100, rules/load.js),
 //   abDamage: {car: puntos} (daño temporal de característica: veneno, enfermedad), poison: {at, dc, ab, dmg} | null
 //   (salvación secundaria pendiente), disease: {key, next, streak} | null, abHealAt (ms de la próxima curación) }
-// xp = toda la XP ganada (no baja aunque una habilidad pierda rangos): da el nivel.
+// xp = bolsa de experiencia: la XP ganada en habilidades hasta su rango máximo (no baja aunque una habilidad
+// pierda rangos), más la de /xp; da el nivel (xpForLevel, ~4 habilidades al máximo = nivel 20).
 // hdHp = suma de los dados de golpe tirados (sin Con): los PG máximos se recalculan si cambia la Con.
 // Personajes sin `v: 2` (formato anterior) se vuelven a crear (needsCharacter).
 //
@@ -46,7 +48,11 @@ const roll4d6 = () => [die(6), die(6), die(6), die(6)].sort((a, b) => a - b).sli
 
 // ---------- Experiencia y nivel ----------
 export const level = (s) => s.level;
-export const xpForLevel = (n) => 500 * n * (n - 1); // XP total para llegar al nivel n (1000, 3000, 6000…)
+// Bolsa de experiencia (decisión del usuario): el nivel 20 pide ~LEVEL_SKILLS habilidades al máximo. La curva del
+// nivel es LEVEL_SKILLS × la del rango (rankXp), y cada habilidad aporta a la bolsa solo hasta su rango MAX_LEVEL
+// (gainSkill): una sola habilidad al 20 deja en nivel ~10.
+export const LEVEL_SKILLS = 4;
+export const xpForLevel = (n) => LEVEL_SKILLS * 500 * n * (n - 1); // XP total para llegar al nivel n (4000, 12000, 24000…)
 
 // XP por derrotar algo de VD `cr` siendo de nivel `lvl` (aproximación de la tabla del DMG). Se suma a la
 // habilidad con la que se dio el golpe final.
@@ -67,9 +73,10 @@ export function rollXp(need, ok) {
 }
 
 // ---------- Habilidades ----------
-// Rango de habilidad: la misma curva que el nivel (un especialista puro tiene rango = nivel). La primera XP
-// da el rango 1. Tope MAX_LEVEL; la XP sigue sumando por encima.
-export const rankXp = (r) => (r <= 0 ? 0 : Math.max(1, xpForLevel(r)));
+// Rango de habilidad: curva 500·r·(r−1) (la del nivel ÷ LEVEL_SKILLS). La primera XP da el rango 1. Tope
+// MAX_LEVEL; la XP de la habilidad sigue sumando por encima, pero ya no va a la bolsa del nivel (RANK_CAP_XP).
+export const rankXp = (r) => (r <= 0 ? 0 : Math.max(1, 500 * r * (r - 1)));
+const RANK_CAP_XP = 500 * MAX_LEVEL * (MAX_LEVEL - 1);
 export function rankOf(xp) {
   let r = 0;
   while (r < MAX_LEVEL && xp >= rankXp(r + 1)) r++;
@@ -100,9 +107,10 @@ function victim(s, key) {
 // pasaría quita uno a victim(); si no hay a quién, la barra se queda llena sin subir.
 // Devuelve { up: rango nuevo o null, down: [{key, value}], capped: true si acaba de quedarse esperando,
 //            levels: subidas de nivel }.
-export function gainSkill(s, key, xp, now) {
+// En modo manual, una habilidad no habilitada no gana nada (ni suma a la bolsa); `force` lo saltea (/hab de la arena).
+export function gainSkill(s, key, xp, now, force = false) {
   const out = { up: null, down: [], capped: false, levels: [] };
-  if (xp <= 0) return out;
+  if (xp <= 0 || (!force && !trains(s, key))) return out;
   s.skillUsed[key] = now;
   const old = s.skillXp[key] ?? 0, before = rankOf(old);
   let next = old + xp, r = before;
@@ -123,8 +131,26 @@ export function gainSkill(s, key, xp, now) {
   }
   s.skillXp[key] = next;
   if (r > before) out.up = r;
-  out.levels = gainXp(s, next - old);
+  out.levels = gainXp(s, Math.min(next, RANK_CAP_XP) - Math.min(old, RANK_CAP_XP)); // pasado el rango máximo, no suma al nivel
   return out;
+}
+
+// Entrenamiento (decisión del usuario): automático = entrena todo lo que hace; manual = solo las habilitadas
+// (skillTrain). Independiente del bloqueo: una no habilitada y sin bloquear puede bajar por el tope total.
+export const trains = (s, key) => s.trainMode !== 'manual' || s.skillTrain.includes(key);
+// Cambia de modo. Al pasar a manual sin ninguna habilitada, habilita las que ya tienen rangos (no cortar todo de
+// golpe). Devuelve el modo nuevo.
+export function toggleTrainMode(s) {
+  s.trainMode = s.trainMode === 'manual' ? 'auto' : 'manual';
+  if (s.trainMode === 'manual' && !s.skillTrain.length) s.skillTrain = Object.keys(SKILLS).filter((k) => ranks(s, k) > 0);
+  return s.trainMode;
+}
+// Habilita o deshabilita una habilidad para el modo manual. Devuelve si quedó habilitada.
+export function toggleTrain(s, key) {
+  const i = s.skillTrain.indexOf(key);
+  if (i >= 0) s.skillTrain.splice(i, 1);
+  else s.skillTrain.push(key);
+  return i < 0;
 }
 
 // Bloquea o desbloquea una habilidad (una bloqueada nunca pierde rangos). Devuelve si quedó bloqueada.
@@ -184,7 +210,7 @@ export function newCharacter(key) {
   const rolls = ABILITIES.map(roll4d6).sort((x, y) => y - x);
   const s = {
     v: VERSION, race: 'humano', ab: Object.fromEntries(a.order.map((ab, i) => [ab, rolls[i]])), level: 1,
-    hdHp: CLASS.hd, hp: 0, xp: 0, skillXp: {}, skillUsed: {}, skillLock: [], abilityPoints: 0, ghost: false,
+    hdHp: CLASS.hd, hp: 0, xp: 0, skillXp: {}, skillUsed: {}, skillLock: [], trainMode: 'auto', skillTrain: [], abilityPoints: 0, ghost: false,
   };
   for (const k of new Set([...a.skills, 'armadura'])) {
     s.skillXp[k] = rankXp(1);
@@ -209,6 +235,8 @@ export function migrateCharacter(s) {
   s.skillXp ??= {};
   s.skillUsed ??= {};
   s.skillLock ??= [];
+  s.trainMode ??= 'auto';
+  s.skillTrain ??= [];
   s.abilityPoints ??= 0;
   // Competencias viejas (stats.prof) → rangos de Armadura y Escudo; la XP suma al nivel (rango ≤ nivel).
   if (s.prof) {
@@ -464,10 +492,10 @@ export function sheet(s, eq) {
       return {
         key, name: k.name, group: k.group, ranks: r, grade: gradeOf(r), total: skillBonus(s, eq, key), xp,
         progress: to ? Math.floor((100 * (xp - from)) / (to - from)) : null,
-        locked: s.skillLock.includes(key), waiting: to !== null && xp > 0 && xp >= to - 1, // tope total: espera llena
+        locked: s.skillLock.includes(key), train: trains(s, key), waiting: to !== null && xp > 0 && xp >= to - 1, // tope total: espera llena
       };
     }),
-    totalRanks: totalRanks(s), skillCap: SKILL_CAP,
+    totalRanks: totalRanks(s), skillCap: SKILL_CAP, trainMode: s.trainMode,
     sneak: sneakDice(s), deathDC: deathAttackDC(s),
     feats: Object.entries(FEATS).map(([key, f]) => ({ key, name: f.name, has: hasFeat(s, key), requires: featRequires(key) })),
     // Competencias que dan los rangos de Armadura y Escudo, y el entrenamiento actual de cada una.

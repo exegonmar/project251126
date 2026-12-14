@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-14',
+    title: 'El nivel sale de varias habilidades',
+    text: 'Ya no llegas a nivel 20 subiendo una sola habilidad: tu experiencia se junta en una bolsa y cada habilidad aporta como mucho hasta su rango 20, así que el nivel máximo pide unas cuatro habilidades al máximo (con una sola llegas a nivel 10). Además, en la hoja (@) puedes elegir cómo entrenas: en automático sube todo lo que haces, y en manual (M) solo las habilidades que habilitas con T. Junto con el bloqueo (L), así armas el personaje que quieres. Y la hoja ya no corta las líneas largas.',
+  },
+  {
+    date: '2026-12-14',
     title: 'La guardia te cuida',
     text: 'Los guardias ya no miran para otro lado cuando un monstruo anda suelto: en la ciudad y sus alrededores van por los kobolds y por cualquier animal salvaje que esté atacando a alguien, sea una persona, la gente de la ciudad o una mascota, aunque lo hayas provocado tú. Eso va antes que perseguir a un buscado. Y tus mascotas que guardan un sitio ahora también lo defienden de los monstruos y de los animales que ataquen cerca, sin gruñir primero.',
   },

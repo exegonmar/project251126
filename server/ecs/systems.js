@@ -575,10 +575,10 @@ function watch(eid, events, fn) {
 
 // XP para una habilidad de un jugador (la única fuente de progreso). Avisa de los rangos que suben o bajan
 // (tope total), de las subidas de nivel, dotes y título.
-export function trainSkill(world, eid, key, xp, events) {
+export function trainSkill(world, eid, key, xp, events, force = false) {
   if (!isPlayer(world, eid) || xp <= 0) return;
   watch(eid, events, () => {
-    const r = dnd.gainSkill(Actor.stats[eid], key, xp, Date.now());
+    const r = dnd.gainSkill(Actor.stats[eid], key, xp, Date.now(), force); // force: /hab aunque no esté habilitada
     if (r.up) events.push({ type: 'skill', a: eid, key, value: r.up, private: true });
     for (const d of r.down) events.push({ type: 'skillDown', a: eid, key: d.key, value: d.value, private: true });
     if (r.capped) events.push({ type: 'skillCap', a: eid, key, private: true });
@@ -626,7 +626,7 @@ export function grantXp(world, eid, xp, events) {
 // Fija el rango de una habilidad (arena). Subir pasa por gainSkill (respeta el tope total); bajar es directo.
 export function setSkillRank(world, eid, key, rank, events) {
   const s = Actor.stats[eid], xp = dnd.rankXp(rank) - (s.skillXp[key] ?? 0);
-  if (xp > 0) return trainSkill(world, eid, key, xp, events);
+  if (xp > 0) return trainSkill(world, eid, key, xp, events, true);
   watch(eid, events, () => { s.skillXp[key] = dnd.rankXp(rank); });
   world.dirtySelf.add(eid);
 }
@@ -637,6 +637,16 @@ export function raiseAbility(world, eid, ab, events) {
   watch(eid, events, () => { v = dnd.raiseAbility(Actor.stats[eid], ab); });
   world.dirtySelf.add(eid);
   return v;
+}
+
+// Entrenamiento automático/manual y qué habilidades entrena en manual (dnd.js). Devuelven el modo / si quedó habilitada.
+export function toggleTrainMode(world, eid) {
+  world.dirtySelf.add(eid);
+  return dnd.toggleTrainMode(Actor.stats[eid]);
+}
+export function toggleTrain(world, eid, key) {
+  world.dirtySelf.add(eid);
+  return dnd.toggleTrain(Actor.stats[eid], key);
 }
 
 // Bloquea/desbloquea una habilidad. Devuelve si quedó bloqueada.

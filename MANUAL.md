@@ -167,11 +167,12 @@ Tu título dice **quién eres según tus habilidades**, y sube a medida que te v
 ### Hoja de personaje (`@`)
 Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa, velocidad, percepción, salvaciones, características, habilidades (rango, bono y avance) y dotes. Las competencias de armadura y escudo no se muestran: salen solas de tus rangos de Armadura y Escudo (ver §5).
 - Flechas, numpad `8`/`2` o `Ctrl+j`/`Ctrl+k`: elegir una habilidad. **`L`**: bloquearla o desbloquearla (ver §5).
+- **`M`**: entrenamiento automático o manual; **`T`**: en manual, habilitar o no la habilidad elegida (ver §5).
 - **`+`**: gastar un punto de característica, si tienes.
 
 ## 4. Experiencia y niveles
-- **Toda la experiencia viene de tus habilidades**: cada vez que una habilidad gana XP, también suma a tu XP total, y esa da el nivel.
-- **Niveles**: nivel 2 con 1000 XP, 3 con 3000, 4 con 6000, 5 con 10 000… hasta el **nivel 20**. Pasado el 20 tus habilidades siguen mejorando.
+- **Toda la experiencia viene de tus habilidades**: cada vez que una habilidad gana XP, también suma a tu **bolsa de experiencia**, y esa da el nivel. Cada habilidad aporta como mucho hasta su rango 20: lo que la sigas entrenando después la mejora a ella, pero ya no te sube de nivel. Para llegar al **nivel 20** hacen falta unas **cuatro habilidades al máximo**; con una sola llegas a nivel 10.
+- **Niveles**: nivel 2 con 4000 XP, 3 con 12 000, 4 con 24 000, 5 con 40 000… hasta el **nivel 20** (760 000). Pasado el 20 tus habilidades siguen mejorando.
 - **Cada nivel** da PG (1d8 + modificador de Constitución) y mejores salvaciones. En los niveles 4, 8, 12, 16 y 20, además, **1 punto de característica** para repartir.
 - **Matar** da XP a la habilidad con la que diste el golpe final (Apuñalar si fue un ataque furtivo), según lo peligroso que era frente a tu nivel: el perro salvaje da 100 a un personaje de nivel 1–3, el lobo 300. Lo que es muy débil para tu nivel no da nada. Un jugador vale como una criatura de VD igual a su nivel. Si algo muere desangrado, nadie gana esa XP.
 
@@ -210,7 +211,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Trato con animales | Carisma | domesticar animales, mantener tus mascotas y que te obedezcan | dándoles de comer y dándoles órdenes |
 | Demolición | Fuerza | demoler lo que construyó otro (muros, puertas, muebles): más daño por golpe y golpes más seguidos | demoliendo (`c` hacia algo que no es tuyo) |
 
-- **El rango** sube con la XP de la habilidad, con la misma tabla que el nivel: si entrenas una sola cosa, su rango es igual a tu nivel. Repartirte entre muchas cuesta más.
+- **El rango** sube con la XP de la habilidad: rango 2 con 1000 XP, 3 con 3000, 4 con 6000, 5 con 10 000… hasta el 20 (190 000). Subir los primeros rangos es rápido; los últimos cuestan mucho más.
 - **La tirada**: d20 + rango + modificador de la característica. En Esconderse y Juego de manos, la armadura y el escudo restan su penalizador.
 - **Lo fácil no enseña**: cada intento da XP según lo difícil que era (lo que necesitabas sacar en el d20, hasta 20). Si no podías fallar, no aprendes nada; si fallas, aprendes la mitad. Pegarle a algo indefenso o correr por el campo sin peligro no sirve para entrenar.
 - **Percepción** hace de Avistar y Escuchar: es tu rango de Percepción + tu modificador de Sabiduría. Quien ya jugaba antes de que existiera la recibió con la mitad de su nivel como rangos (su percepción no bajó).
@@ -721,6 +722,7 @@ Con `G` (y la dirección, o mirar → `Enter`) también se **arrastra** lo que n
 ### Tope total: especializarse
 - La suma de los rangos de todas tus habilidades no puede pasar de **60**. Cuando una habilidad sube y te pasarías, **baja un rango la habilidad que llevas más tiempo sin usar** (nunca la que estás entrenando). El registro te avisa.
 - **Bloquear** (`L` en la hoja): una habilidad bloqueada nunca baja. Si todas las demás están bloqueadas, la que entrenas no sube: su barra queda llena (“esperando: tope total”) hasta que desbloquees alguna.
+- **Entrenamiento automático o manual** (`M` en la hoja): en **automático** (al empezar) sube todo lo que haces. En **manual** solo suben las habilidades que habilitas con `T` (al pasar a manual quedan habilitadas las que ya tienen rangos); las demás no ganan experiencia ni te suben de nivel aunque las uses. Habilitar y bloquear son cosas distintas: una habilidad que no entrena y no está bloqueada puede bajar por el tope.
 - Así puedes cambiar de camino: un guerrero que empieza a entrenar sigilo va perdiendo lo que no usa, salvo lo que bloquee.
 
 ### Dotes
