@@ -68,9 +68,10 @@ export const SKILLS = {
   // Forzar una cerradura es Juego de manos (robar), no esta.
   cerrajeria:      { name: 'Cerrajería', ab: 'int', group: 'Oficios' },
 };
-// Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
-// lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).
-export const SKILL_CAP = 60;
+// Tope total: la suma de rangos de todas las habilidades. Al llegar no se aprende nada más (grados, fase 0: sin olvido);
+// la barra de la que iba a subir espera llena. = LEVEL_SKILLS (dnd.js) × MAX_LEVEL: 4 habilidades al máximo, lo que pide
+// el nivel 20 (con 60 el nivel máximo alcanzable era 17).
+export const SKILL_CAP = 80;
 export const RUN_XP = 5; // XP de Correr por asalto corriendo en peligro
 
 // Dotes: se tienen mientras se cumplen los requisitos (no se guardan). Una dote nueva = una fila.

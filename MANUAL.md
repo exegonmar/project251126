@@ -166,7 +166,7 @@ Tu título dice **quién eres según tus habilidades**, y sube a medida que te v
 
 ### Hoja de personaje (`@`)
 Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa, velocidad, percepción, salvaciones, características, habilidades (rango, bono y avance) y dotes. Las competencias de armadura y escudo no se muestran: salen solas de tus rangos de Armadura y Escudo (ver §5).
-- Flechas, numpad `8`/`2` o `Ctrl+j`/`Ctrl+k`: elegir una habilidad. **`L`**: bloquearla o desbloquearla (ver §5).
+- Flechas, numpad `8`/`2` o `Ctrl+j`/`Ctrl+k`: elegir una habilidad. **`L`**: bloquear o desbloquear su aprendizaje (ver §5). **`M`**: entrenamiento automático o manual; **`T`**: en manual, habilitar o no la elegida.
 - **`M`**: entrenamiento automático o manual; **`T`**: en manual, habilitar o no la habilidad elegida (ver §5).
 - **`+`**: gastar un punto de característica, si tienes.
 
@@ -720,10 +720,10 @@ Con `G` (y la dirección, o mirar → `Enter`) también se **arrastra** lo que n
 - **Recuperarte**: **descansando** (`z`) se pasa rápido, y más con **comodidad** (fuego, silla, saco, cama, paredes: ver *Descansar*). Sin descansar también baja, pero muy lento (1 punto por minuto, multiplicado por la comodidad), y solo si estás quieto, fuera de combate y con carga ligera. Antes de una jornada larga lejos de todo, lleva un pedernal (no se gasta), troncos y fibra.
 
 ### Tope total: especializarse
-- La suma de los rangos de todas tus habilidades no puede pasar de **60**. Cuando una habilidad sube y te pasarías, **baja un rango la habilidad que llevas más tiempo sin usar** (nunca la que estás entrenando). El registro te avisa.
-- **Bloquear** (`L` en la hoja): una habilidad bloqueada nunca baja. Si todas las demás están bloqueadas, la que entrenas no sube: su barra queda llena (“esperando: tope total”) hasta que desbloquees alguna.
-- **Entrenamiento automático o manual** (`M` en la hoja): en **automático** (al empezar) sube todo lo que haces. En **manual** solo suben las habilidades que habilitas con `T` (al pasar a manual quedan habilitadas las que ya tienen rangos); las demás no ganan experiencia ni te suben de nivel aunque las uses. Habilitar y bloquear son cosas distintas: una habilidad que no entrena y no está bloqueada puede bajar por el tope.
-- Así puedes cambiar de camino: un guerrero que empieza a entrenar sigilo va perdiendo lo que no usa, salvo lo que bloquee.
+- La suma de los rangos de todas tus habilidades no puede pasar de **80** (cuatro habilidades al máximo: lo que pide el nivel 20). Al llegar, **no aprendes nada más**: la habilidad que ibas a subir queda con la barra llena (“esperando: tope total”) y el registro te avisa. Nada se olvida y **no se puede desaprender**: elige bien en qué gastas tus 60 rangos.
+- **Bloquear** (`L` en la hoja): una habilidad bloqueada **no aprende** (dice “no aprende”), aunque la uses. Sirve para guardar el tope para las que te importan. `L` otra vez la desbloquea.
+- **Entrenamiento automático o manual** (`M` en la hoja): en **automático** (al empezar) sube todo lo que haces. En **manual** solo suben las habilidades que habilitas con `T` (al pasar a manual quedan habilitadas las que ya tienen rangos); las demás no ganan experiencia ni te suben de nivel aunque las uses. Bloquear vale en los dos modos: una habilidad aprende solo si no está bloqueada y, en manual, además está habilitada.
+- El tope define a tu personaje: un guerrero que llena sus 80 rangos con combate ya no aprende sigilo.
 
 ### Dotes
 Capacidades especiales que tienes mientras cumplas sus requisitos (si pierdes rangos por debajo, la pierdes; el registro te avisa).
@@ -1080,7 +1080,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/cadaver <especie> [n]` | mod | deja cadáveres (1–5) junto a ti, para despiezarlos con `c` |
 | `/xp <n> [@j]` | mod | experiencia general sin habilidad (sube de nivel) |
 | `/set <car> <valor> [@j]` | mod | cambia una característica (`fue des con int sab car`) |
-| `/hab <habilidad> <rango> [@j]` | mod | fija el rango de una habilidad (`cuerpo_a_cuerpo tiro_con_arco lanzar apunalar correr esconderse robar lenador minero supervivencia nadar trepar armadura escudo`, 0 a 20); al subir respeta el tope total. Las competencias de armadura salen de `armadura` (1, 4, 8) y `escudo` (1) |
+| `/hab <habilidad> <rango> [@j]` | mod | fija el rango de una habilidad (`cuerpo_a_cuerpo tiro_con_arco lanzar apunalar correr esconderse robar lenador minero supervivencia nadar trepar armadura escudo`, 0 a 20); al subir respeta el tope total (no baja otras); bajar libera tope (solo para probar). Las competencias de armadura salen de `armadura` (1, 4, 8) y `escudo` (1) |
 | `/ecologia [@j]` | mod | cuántos animales de cada especie quedan en la zona y cuántos caben |
 | `/ecologia avanzar <horas> [@j]` | admin | adelanta el tiempo de esa zona (1–72 h) para ver cómo se recupera |
 | `/maniqui [grado] [n]` | mod | **maniquí de práctica** junto a ti (máx. 10): no se mueve, no ataca ni huye y siempre está hostil (el ataque automático lo elige); grados `principiante`, `novato`, `experto`, `maestro`, `gran_maestro`, para los niveles 1, 5, 10, 15 y 20 (más vida y más CA). No deja cadáver |
@@ -1145,7 +1145,7 @@ Si te expulsan, el juego te muestra el motivo; puedes volver a entrar.
 - **Modificador**: lo que aporta una característica: (valor − 10) / 2, redondeado hacia abajo. Con 14, +2; con 8, −1.
 - **Competencia**: saber llevar un tipo de armadura o escudo.
 - **Rango**: lo que sabes de una habilidad; se suma a su tirada. Sube con la XP de la habilidad.
-- **Tope total**: la suma de todos tus rangos (60 como mucho).
+- **Tope total**: la suma de todos tus rangos (80 como mucho).
 - **Desprevenido**: no te ve venir: no suma su Destreza a la CA.
 - **Flanquear**: atacar a alguien que tiene a otro enemigo suyo justo del lado opuesto.
 - **Dote**: una capacidad especial que tienes mientras cumplas sus requisitos (Correr, Aguante, Golpe mortal).

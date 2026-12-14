@@ -698,7 +698,7 @@ export function handleEvents(events) {
     else if (ev.type === 'pick') picked(ev);
     else if (ev.type === 'pickFail') pickWorn(ev);
     else if (['tame', 'tameSet', 'obey', 'wild', 'release', 'train', 'fetchTake', 'fetchDrop', 'petGear', 'produce', 'lay', 'birth', 'grown'].includes(ev.type)) petEvent(ev, now);
-    if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'revive', 'harvest', 'demolish', 'repair', 'butcher', 'meal', 'need', 'starve', 'drink', 'treat', 'cure', 'sow', 'water', 'reap', 'beer', 'sober', 'tavern', 'expose', 'brew', 'pour', 'draw', 'fill', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
+    if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'competence', 'feat', 'steal', 'raise', 'revive', 'harvest', 'demolish', 'repair', 'butcher', 'meal', 'need', 'starve', 'drink', 'treat', 'cure', 'sow', 'water', 'reap', 'beer', 'sober', 'tavern', 'expose', 'brew', 'pour', 'draw', 'fill', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
       for (const e of [ev.a, ev.b]) {
         if (e >= 0 && entityExists(world, e) && hasComponent(world, e, Player)) db.saveStats(Player.charId[e], Actor.stats[e]);
       }
@@ -1461,11 +1461,11 @@ const HANDLERS = {
     handleEvents([{ type: 'raise', a: eid, ab: msg.ab, value, private: true }, ...events]);
   },
 
-  // Bloquear/desbloquear una habilidad (una bloqueada no pierde rangos por el tope total).
+  // Bloquear/desbloquear el aprendizaje de una habilidad (una bloqueada no sube, en ningún modo).
   lock(eid, msg) {
     if (typeof msg.skill !== 'string' || !Object.hasOwn(SKILLS, msg.skill)) return;
     const locked = toggleLock(world, eid, msg.skill);
-    log(eid, 'info', `${SKILLS[msg.skill].name}: ${locked ? 'bloqueada (no perderá rangos)' : 'desbloqueada'}.`);
+    log(eid, 'info', `${SKILLS[msg.skill].name}: ${locked ? 'bloqueada (no aprende)' : 'desbloqueada (aprende)'}.`);
     db.saveStats(Player.charId[eid], Actor.stats[eid]);
   },
 

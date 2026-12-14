@@ -366,7 +366,7 @@ export const COMMANDS = {
     },
   },
   hab: {
-    role: 'mod', target: true, args: '<habilidad> <rango>', help: `fija el rango de una habilidad (${Object.keys(SKILLS).join(', ')}; 0 a ${MAX_LEVEL}). Subir respeta el tope total`,
+    role: 'mod', target: true, args: '<habilidad> <rango>', help: `fija el rango de una habilidad (${Object.keys(SKILLS).join(', ')}; 0 a ${MAX_LEVEL}). Subir respeta el tope total (no baja otras)`,
     run: (ctx, [key, n]) => {
       const rank = int(n, undefined, 0, MAX_LEVEL);
       if (!Object.hasOwn(SKILLS, key ?? '') || rank === null) return ctx.reply('warn', `Uso: /hab <${Object.keys(SKILLS).join('|')}> <0-${MAX_LEVEL}> [@jugador].`);

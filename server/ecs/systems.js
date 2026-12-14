@@ -573,14 +573,13 @@ function watch(eid, events, fn) {
   if (dnd.title(s) !== title) events.push({ type: 'title', a: eid, title: dnd.title(s), private: true });
 }
 
-// XP para una habilidad de un jugador (la única fuente de progreso). Avisa de los rangos que suben o bajan
-// (tope total), de las subidas de nivel, dotes y título.
+// XP para una habilidad de un jugador (la única fuente de progreso). Avisa de los rangos que suben, del tope total
+// lleno, de las subidas de nivel, dotes y título.
 export function trainSkill(world, eid, key, xp, events, force = false) {
   if (!isPlayer(world, eid) || xp <= 0) return;
   watch(eid, events, () => {
-    const r = dnd.gainSkill(Actor.stats[eid], key, xp, Date.now(), force); // force: /hab aunque no esté habilitada
+    const r = dnd.gainSkill(Actor.stats[eid], key, xp, force); // force: /hab aunque no aprenda (bloqueada o no habilitada)
     if (r.up) events.push({ type: 'skill', a: eid, key, value: r.up, private: true });
-    for (const d of r.down) events.push({ type: 'skillDown', a: eid, key: d.key, value: d.value, private: true });
     if (r.capped) events.push({ type: 'skillCap', a: eid, key, private: true });
     for (const up of r.levels) events.push({ type: 'level', a: eid, ...up, private: true });
   });
@@ -649,7 +648,7 @@ export function toggleTrain(world, eid, key) {
   return dnd.toggleTrain(Actor.stats[eid], key);
 }
 
-// Bloquea/desbloquea una habilidad. Devuelve si quedó bloqueada.
+// Bloquea/desbloquea el aprendizaje de una habilidad (L en la hoja). Devuelve si quedó bloqueada.
 export function toggleLock(world, eid, key) {
   world.dirtySelf.add(eid);
   return dnd.toggleLock(Actor.stats[eid], key);

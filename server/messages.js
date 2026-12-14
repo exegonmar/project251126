@@ -120,8 +120,7 @@ const FORMAT = {
     ? { kind: 'warn', text: `Ya no eres competente con ${COMPETENCE_NAMES[e.key]}: su penalizador vuelve a restar a tu ataque.` }
     : { kind: 'level', text: `Ahora eres competente con ${COMPETENCE_NAMES[e.key]}: su penalizador ya no resta a tu ataque.` }),
   skill: (e) => ({ kind: 'level', text: `Tu habilidad ${SKILLS[e.key].name} sube a ${e.value} ${e.value === 1 ? 'rango' : 'rangos'}.` }),
-  skillDown: (e) => ({ kind: 'warn', text: `Tu habilidad ${SKILLS[e.key].name} baja a ${e.value} ${e.value === 1 ? 'rango' : 'rangos'} (tope total de ${SKILL_CAP} rangos; bloquéala en la hoja con L para conservarla).` }),
-  skillCap: (e) => ({ kind: 'warn', text: `${SKILLS[e.key].name} no puede subir: llegaste al tope total de ${SKILL_CAP} rangos y las demás están bloqueadas. Desbloquea alguna en la hoja (@, L).` }),
+  skillCap: (e) => ({ kind: 'warn', text: `${SKILLS[e.key].name} no puede subir: llegaste al tope total de ${SKILL_CAP} rangos y ya no aprendes nada nuevo.` }),
   spotted: (e, v) => (v === e.b
     ? { kind: 'warn', text: `${cap(e.aName)} te descubre.` }
     : e.quiet ? null // leer la zona (E) ya lo cuenta

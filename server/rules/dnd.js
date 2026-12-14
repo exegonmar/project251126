@@ -2,13 +2,12 @@
 //
 // Personaje (se guarda como JSON en users.stats):
 // { v: 2, race, ab: {fue,des,con,int,sab,car}, level, hdHp, hp, xp,
-//   skillXp: {habilidad: XP}, skillUsed: {habilidad: ms del último uso}, skillLock: [habilidades bloqueadas],
+//   skillXp: {habilidad: XP}, skillLock: [habilidades que no aprenden (L en la hoja)],
 //   trainMode ('auto': entrena todo lo que hace | 'manual': solo skillTrain), skillTrain: [habilidades habilitadas en manual],
 //   abilityPoints (puntos de característica sin gastar), ghost, fatigue (agotamiento 0–100, rules/load.js),
 //   abDamage: {car: puntos} (daño temporal de característica: veneno, enfermedad), poison: {at, dc, ab, dmg} | null
 //   (salvación secundaria pendiente), disease: {key, next, streak} | null, abHealAt (ms de la próxima curación) }
-// xp = bolsa de experiencia: la XP ganada en habilidades hasta su rango máximo (no baja aunque una habilidad
-// pierda rangos), más la de /xp; da el nivel (xpForLevel, ~4 habilidades al máximo = nivel 20).
+// xp = bolsa de experiencia: la XP ganada en habilidades hasta su rango máximo, más la de /xp; da el nivel (xpForLevel, ~4 habilidades al máximo = nivel 20).
 // hdHp = suma de los dados de golpe tirados (sin Con): los PG máximos se recalculan si cambia la Con.
 // Personajes sin `v: 2` (formato anterior) se vuelven a crear (needsCharacter).
 //
@@ -92,40 +91,22 @@ export const GRADE_DC = { novato: 10, aprendiz: 17, experto: 22, maestro: 27 };
 export const totalRanks = (s) => Object.keys(SKILLS).reduce((t, k) => t + ranks(s, k), 0);
 const rankFn = (s) => (key) => ranks(s, key);
 
-// Habilidad que pierde un rango para dejar sitio a `key`: no bloqueada, con rangos y la que lleva más
-// tiempo sin usarse. null si no hay ninguna.
-function victim(s, key) {
-  let best = null;
-  for (const k of Object.keys(SKILLS)) {
-    if (k === key || s.skillLock.includes(k) || !ranks(s, k)) continue;
-    if (best === null || (s.skillUsed[k] ?? 0) < (s.skillUsed[best] ?? 0)) best = k;
-  }
-  return best;
-}
-
-// Suma XP a una habilidad (now = ms del uso). Respeta el tope total (SKILL_CAP): cada rango nuevo que lo
-// pasaría quita uno a victim(); si no hay a quién, la barra se queda llena sin subir.
-// Devuelve { up: rango nuevo o null, down: [{key, value}], capped: true si acaba de quedarse esperando,
-//            levels: subidas de nivel }.
-// En modo manual, una habilidad no habilitada no gana nada (ni suma a la bolsa); `force` lo saltea (/hab de la arena).
-export function gainSkill(s, key, xp, now, force = false) {
-  const out = { up: null, down: [], capped: false, levels: [] };
-  if (xp <= 0 || (!force && !trains(s, key))) return out;
-  s.skillUsed[key] = now;
+// Suma XP a una habilidad. Respeta el tope total (SKILL_CAP, grados fase 0: sin olvido): un rango nuevo que lo
+// pasaría no sube y la barra se queda llena esperando; la XP de más se pierde (no se desaprende).
+// Devuelve { up: rango nuevo o null, capped: true si acaba de quedarse esperando, levels: subidas de nivel }.
+// Una habilidad que no aprende (bloqueada con L, o no habilitada en modo manual) no gana nada (ni suma a la bolsa);
+// `force` lo saltea (/hab de la arena).
+export function gainSkill(s, key, xp, force = false) {
+  const out = { up: null, capped: false, levels: [] };
+  if (xp <= 0 || (!force && !learns(s, key))) return out;
   const old = s.skillXp[key] ?? 0, before = rankOf(old);
   let next = old + xp, r = before;
   while (r < rankOf(next)) {
     s.skillXp[key] = rankXp(r);   // para que totalRanks cuente el rango actual
     if (totalRanks(s) + 1 > SKILL_CAP) {
-      const v = victim(s, key);
-      if (!v) {
-        next = rankXp(r + 1) - 1;
-        out.capped = old < next;
-        break;
-      }
-      const value = ranks(s, v) - 1;
-      s.skillXp[v] = rankXp(value);
-      out.down.push({ key: v, value });
+      next = rankXp(r + 1) - 1;
+      out.capped = old < next;
+      break;
     }
     r++;
   }
@@ -136,8 +117,9 @@ export function gainSkill(s, key, xp, now, force = false) {
 }
 
 // Entrenamiento (decisión del usuario): automático = entrena todo lo que hace; manual = solo las habilitadas
-// (skillTrain). Independiente del bloqueo: una no habilitada y sin bloquear puede bajar por el tope total.
+// (skillTrain). Además, una bloqueada (L) no aprende en ningún modo: learns = las dos cosas.
 export const trains = (s, key) => s.trainMode !== 'manual' || s.skillTrain.includes(key);
+export const learns = (s, key) => !s.skillLock.includes(key) && trains(s, key);
 // Cambia de modo. Al pasar a manual sin ninguna habilitada, habilita las que ya tienen rangos (no cortar todo de
 // golpe). Devuelve el modo nuevo.
 export function toggleTrainMode(s) {
@@ -153,7 +135,7 @@ export function toggleTrain(s, key) {
   return i < 0;
 }
 
-// Bloquea o desbloquea una habilidad (una bloqueada nunca pierde rangos). Devuelve si quedó bloqueada.
+// Bloquea o desbloquea el aprendizaje de una habilidad (una bloqueada no sube, en ningún modo). Devuelve si quedó bloqueada.
 export function toggleLock(s, key) {
   const i = s.skillLock.indexOf(key);
   if (i >= 0) s.skillLock.splice(i, 1);
@@ -210,7 +192,7 @@ export function newCharacter(key) {
   const rolls = ABILITIES.map(roll4d6).sort((x, y) => y - x);
   const s = {
     v: VERSION, race: 'humano', ab: Object.fromEntries(a.order.map((ab, i) => [ab, rolls[i]])), level: 1,
-    hdHp: CLASS.hd, hp: 0, xp: 0, skillXp: {}, skillUsed: {}, skillLock: [], trainMode: 'auto', skillTrain: [], abilityPoints: 0, ghost: false,
+    hdHp: CLASS.hd, hp: 0, xp: 0, skillXp: {}, skillLock: [], trainMode: 'auto', skillTrain: [], abilityPoints: 0, ghost: false,
   };
   for (const k of new Set([...a.skills, 'armadura'])) {
     s.skillXp[k] = rankXp(1);
@@ -233,7 +215,7 @@ export function needsCharacter(json) {
 // Campos agregados después de VERSION 2 (para personajes ya guardados).
 export function migrateCharacter(s) {
   s.skillXp ??= {};
-  s.skillUsed ??= {};
+  delete s.skillUsed; // grados, fase 0: ya no hay olvido (era para elegir la menos usada)
   s.skillLock ??= [];
   s.trainMode ??= 'auto';
   s.skillTrain ??= [];

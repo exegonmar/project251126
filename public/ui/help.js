@@ -26,7 +26,7 @@ const TOPICS = (bar) => [
   ])],
   ['Tu personaje', () => li([
     `${k('@')} hoja: características, habilidades, dotes. No hay clases: <b>las habilidades suben usándolas</b> y tu título sale de lo que más haces.`,
-    'Hay un tope total de rangos: al pasarlo baja la habilidad menos usada. En la hoja, L bloquea una para que no baje.',
+    'Hay un tope total de rangos: al llegar no aprendes nada más (no se olvida ni se desaprende). En la hoja, L bloquea el aprendizaje de una habilidad para guardar el tope para otras.',
     'Entrenamiento (M en la hoja): automático sube todo lo que haces; manual, solo las habilidades que habilitas con T.',
     'En los niveles 4, 8, 12, 16 y 20 ganas un punto de característica (+ en la hoja).',
   ])],

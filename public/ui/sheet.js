@@ -1,6 +1,5 @@
 // Hoja de personaje (tecla @). Muestra lo que calcula el servidor (`self.sheet`, ver sheet() en dnd.js).
-// Flechas / numpad / Ctrl+j/k eligen una habilidad; L la bloquea o desbloquea (no pierde rangos por el tope
-// total); M cambia el entrenamiento (automático / manual) y T habilita o no la elegida en manual; + gasta un punto de
+// Flechas / numpad / Ctrl+j/k eligen una habilidad; L bloquea o desbloquea su aprendizaje (bloqueada no sube); M cambia el entrenamiento (automático / manual) y T habilita o no la elegida en manual; + gasta un punto de
 // característica (si hay).
 import { esc, menuDir } from './keys.js';
 import { menu } from './menu.js';
@@ -59,20 +58,20 @@ export function sheetView(ui, name) {
         `Salvaciones: Fortaleza ${sg(s.saves.fort)}  Reflejos ${sg(s.saves.ref)}  Voluntad ${sg(s.saves.vol)}`,
         `<div class="menu-group">Características</div>${s.abilityPoints ? `<span class="log-level">Tienes ${s.abilityPoints} punto${s.abilityPoints > 1 ? 's' : ''} para repartir: pulsa +</span>` : 'Se ganan puntos en los niveles 4, 8, 12, 16 y 20'}`,
         ...s.abilities.map((a) => `${pad(a.name, 13)} ${pad(a.score, 3)} (${sg(a.mod)})${a.eff !== a.score ? `  <span class="log-warn">${a.eff} efectiva${a.damage ? ` (−${a.damage} de daño: veneno, enfermedad, hambre o sed; se recupera descansando sin hambre ni sed)` : ' (agotamiento)'}</span>` : ''}`),
-        `<div class="menu-group">Habilidades</div>Rangos ${s.totalRanks} / ${s.skillCap} en total (al pasarlo baja la menos usada que no esté bloqueada) · grados: novato 0–4, aprendiz 5–9, experto 10–14, maestro 15–20`,
+        `<div class="menu-group">Habilidades</div>Rangos ${s.totalRanks} / ${s.skillCap} en total (al llegar, no aprendes nada más) · grados: novato 0–4, aprendiz 5–9, experto 10–14, maestro 15–20`,
         s.trainMode === 'manual'
           ? 'Entrenamiento: <span class="eq">manual</span> (solo suben las habilitadas; T habilita o no la elegida · M: automático)'
           : 'Entrenamiento: automático (sube todo lo que haces · M: manual, para elegir cuáles)',
         ...s.skills.map((k, i) => {
           const bar = k.progress === null ? 'máximo' : k.waiting ? 'esperando: tope total' : `${k.progress} %`;
-          const row = `${pad(k.name, 16)} ${pad(k.ranks, 3)} ${pad(k.grade ?? '', 8)} (${pad(sg(k.total), 3)})   ${bar}${s.trainMode === 'manual' ? (k.train ? '   <span class="eq">entrena</span>' : '   no entrena') : ''}${k.locked ? '   <span class="eq">bloqueada</span>' : ''}`;
+          const row = `${pad(k.name, 16)} ${pad(k.ranks, 3)} ${pad(k.grade ?? '', 8)} (${pad(sg(k.total), 3)})   ${bar}${s.trainMode === 'manual' ? (k.train ? '   <span class="eq">entrena</span>' : '   no entrena') : ''}${k.locked ? '   <span class="log-warn">no aprende</span>' : ''}`;
           return `<div class="${i === cursor ? 'cur' : ''}">${row}</div>`;
         }),
         `<div class="menu-group">Dotes</div>Ataque furtivo ${s.sneak ? `+${s.sneak}d6` : '—'} (½ de Apuñalar)`,
         ...s.feats.map((f) => (f.has
           ? `${pad(f.name, 14)} <span class="eq">sí</span>${f.key === 'golpe_mortal' ? ` (CD ${s.deathDC})` : ''}`
           : `${pad(f.name, 14)} requiere: ${esc(f.requires)}`)),
-        '<div class="menu-help">Flechas / numpad / Ctrl+j/k: elegir habilidad · L: bloquear/desbloquear · M: entrenamiento automático/manual · T: entrenar o no (manual) · +: subir característica · Esc o @: cerrar</div>',
+        '<div class="menu-help">Flechas / numpad / Ctrl+j/k: elegir habilidad · L: bloquear/desbloquear el aprendizaje · M: entrenamiento automático/manual · T: entrenar o no (manual) · +: subir característica · Esc o @: cerrar</div>',
       ];
       return lines.map((l) => (l.startsWith('<div') ? l : `<div>${l}</div>`)).join('');
     },
