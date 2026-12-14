@@ -26,6 +26,9 @@ const VEINS = [
   ['I', 9500, 7, 0.76, 0.78],  // hierro
   ['d', 9400, 7, 0.77, 0.80],  // cobre
   ['k', 9800, 9, 0.72, 0.78],  // carbón: el más común, menos en la cumbre
+  // Grados, fase 4.4 (#55): piedras de experto y de maestro en manchas grandes (después de los minerales, que ganan).
+  ['\u00f7', 9830, 14, 0.80, 0.76], // mármol: raro, más en las cumbres
+  ['\u00f6', 9820, 16, 0.74, 0.74], // granito
 ];
 function vein(t, x, y, seed) {
   for (const [id, s, scale, inM, inK] of VEINS) {

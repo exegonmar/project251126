@@ -236,6 +236,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Veta de mithral (`%` celeste) / de adamantina (`%` verde azulado) | Minero | 27 (maestro) | 18 s | 1 mineral | solo en las cumbres nevadas, muy raras; unas 3 y 2 extracciones |
 | Tejo (`♠` verde, entre las coníferas de la taiga) / fresno (`T` verde claro, entre los robles del bosque) | Leñador | 22 (experto) | 15 s | 2 troncos de tejo / 3 de fresno | sus suelos |
 | Madera oscura (`♣` morado, rara, en los bosques viejos) | Leñador | 27 (maestro) | 18 s | 2 troncos de madera oscura | hierba |
+| Granito (`^` rosado) / mármol (`^` crema), en manchas grandes dentro de montañas y cumbres | Minero | 22 / 27 (experto / maestro) | 18 / 20 s | 2 trozos | suelo de piedra |
 | Vena de gemas (`*` rosa) | Minero | 27 (maestro) | 18 s | 1 gema en bruto (granate, esmeralda o, rara vez, diamante) | unas 2 extracciones |
 
 - **Vetas**: están **dentro de las montañas**, así que para encontrarlas hay que abrir túneles. El carbón es lo más común; el oro abunda más en las cumbres nevadas y las gemas solo están ahí.
@@ -458,13 +459,17 @@ Con **Agricultura** (Sabiduría, un oficio) cultivas tu propia comida y la de tu
 
 | Material | Integridad | Dificultad por golpe |
 |---|---|---|
-| Puerta | 30 | 10 |
-| Madera (muros, cercas, muebles, estaciones de madera) | 50 | 12 |
-| Piedra (muros, estaciones de piedra) | 150 | 18 |
-| Columna | 200 | 18 |
-| Puerta reforzada | 60 | 14 |
-| Reja de hierro | 100 | 20 |
-| Puerta de hierro | 180 | 20 |
+| Puerta | 30 | 10 (novato) |
+| Madera (muros, cercas, muebles, estaciones de madera) | 50 | 10 (novato) |
+| Piedra (muros, estaciones de piedra) | 150 | 17 (aprendiz) |
+| Columna | 200 | 17 (aprendiz) |
+| Puerta reforzada | 60 | 17 (aprendiz) |
+| Reja de hierro | 100 | 22 (experto) |
+| Puerta de hierro | 180 | 22 (experto) |
+| Muro de granito | 250 | 22 (experto) |
+| Muro de mármol | 350 | 27 (maestro) |
+
+La dificultad es la del grado del material: un demoledor novato tira abajo madera, uno aprendiz piedra, uno experto metal y granito, y el mármol pide un maestro (o mucha paciencia). El pico y la maza son lo mejor contra la piedra fina; un arma de adamantina demuele el doble.
 
 | Herramienta | Contra madera y puertas | Contra piedra | Contra puerta reforzada | Contra metal (reja, puerta de hierro) |
 |---|---|---|---|---|
@@ -514,6 +519,7 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 - **Monedas** (ver §7): en la fragua con martillo, **1 barra se acuña en 50 monedas** de su metal (cobre novato, CD 10; plata y oro aprendiz, CD 17; si falla no pierdes la barra). En el horno, **50 monedas + 1 carbón se funden** de vuelta en una barra (CD 8). Pestañas *Monedas* y *Fundir* de `C`.
 - **Fundir lo forjado** (horno + 1 carbón, CD 8, pestaña *Fundir*): toda arma, herramienta, armadura, escudo o puerta de metal hecha en la fragua, y las joyas sin gema, se funden y **devuelven las barras de su receta** (una espada larga, 3 barras de hierro; la de acero, 3 de acero). Los mangos, correas y cuero se queman. Se funde primero lo que no tienes equipado.
 - **Forjar** (junto a la fragua): herramientas (martillo, cincel, serrucho, cuchillo de cazador, hachuela, picos, azada), armas sencillas (daga, maza ligera y pesada, lucero del alba, hoz, lanza, lanza corta, jabalina, 10 dardos por barra), marciales (espadas, estoque, cimitarra, hachas, martillos, manguales, alabarda, tridente, espadón) y exóticas (espada bastarda, hacha de guerra enana, cadena armada; de experto), escudos de hierro y armaduras de metal (camisote, cota de mallas, armadura de bandas). Cada cosa pide **barras** y, según qué, **mangos de roble** (del carpintero), **tablas de roble**, **correas** o **cuero curtido** (del curtidor). El menú `C` te dice qué pide cada una, su **grado** y su dificultad.
+- **Piedras por grado** (Mampostero, en el banco de cantero): piedra (novato), **granito** (experto) y **mármol** (maestro). Sus bloques sirven donde sirve cualquier bloque de piedra y levantan sus propios muros: el **muro de granito** (experto) aguanta 250 de integridad y el **de mármol** (maestro) 350, contra 150 del de piedra. Repararlos cuesta 2 de sus bloques.
 - **Maderas por grado**: pino y acacia (novato), roble (aprendiz), tejo y fresno (experto), madera oscura (maestro). Se aserran en el banco de sierra con el grado de la madera. Lo de experto pide la suya: los **arcos compuestos**, tejo; la **carreta**, el **bote** y el **escudo torre**, fresno. Con **madera oscura** (maestro) se hacen escudos, arcos, bastón y gran clava que **pesan la mitad** y son obra maestra (armas +1 al ataque, escudos 2 menos de penalizador).
 - **Mithral y adamantina** (maestro): sus barras se funden en el horno (2 minerales + carbón) y con ellas se forja de maestro casi todo lo de metal (armas, armaduras; escudos solo de mithral). **Mithral**: pesa la mitad, la armadura cuenta como una categoría más ligera (una cota de mallas se usa como ligera), 3 menos de penalizador y +2 a la Des máxima; armas +1 al ataque. **Adamantina**: armas +1 al ataque y el doble de eficaces para demoler; armaduras con **reducción de daño** (ligera 1, media 2, pesada 3: se resta a cada golpe que recibes; la hoja la muestra).
 - **Por grados, según el metal**: lo **sencillo es de cobre** y es de **novato** (dificultad 10): las herramientas y las armas sencillas (daga, cuchillo de cazador, maza ligera, lanza, jabalina) se llaman como siempre y se forjan con **barras de cobre**; son un poco peores (**−1 al ataque y al daño**, **−1 como herramienta**) y cuestan la mitad. **De hierro** son de **aprendiz** (dificultad 17): las mismas herramientas y armas sencillas «de hierro» (la ficha normal), y todo lo marcial (espadas, hacha de batalla, tridente), los escudos y las armaduras de metal; la armadura de bandas es de **experto** (22). **De acero** todo es de **experto** (22).

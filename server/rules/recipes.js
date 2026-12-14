@@ -119,6 +119,11 @@ export const RECIPES = {
   // Supervivencia y agricultura, fase 7: el molino de piedra (dos piedras y una palanca; estación de moler, tile `>`).
   molino:     { name: 'Molino de piedra', skill: 'mampostero', dc: 12, needs: { bloque_piedra: 2, mango: 1 }, tool: 'cincel', place: '>', ms: 12000, verb: 'construir' },
   bloque:     { name: 'Bloque de piedra', skill: 'mampostero', dc: 10, needs: { piedra: 2 }, lose: { piedra: 1 }, item: 'bloque_piedra', station: ['Q'], tool: 'cincel', ms: 8000, verb: 'labrar' },
+  // Grados, fase 4.4 (#55): granito (experto) y mármol (maestro): labrar y levantar muros más fuertes.
+  bloque_granito: { name: 'Bloque de granito', skill: 'mampostero', grade: 'experto', needs: { granito: 2 }, lose: { granito: 1 }, item: 'bloque_granito', station: ['Q'], tool: 'cincel', ms: 12000, verb: 'labrar' },
+  bloque_marmol: { name: 'Bloque de mármol', skill: 'mampostero', grade: 'maestro', needs: { marmol: 2 }, lose: { marmol: 1 }, item: 'bloque_marmol', station: ['Q'], tool: 'cincel', ms: 15000, verb: 'labrar' },
+  muro_granito: { name: 'Muro de granito', skill: 'mampostero', grade: 'experto', needs: { bloque_granito: 3 }, lose: { bloque_granito: 1 }, tool: 'martillo', place: '\u00f8', ms: 14000, verb: 'construir' },
+  muro_marmol: { name: 'Muro de mármol', skill: 'mampostero', grade: 'maestro', needs: { bloque_marmol: 3 }, lose: { bloque_marmol: 1 }, tool: 'martillo', place: '\u00fa', ms: 16000, verb: 'construir' },
   muro_piedra: { name: 'Muro de piedra', skill: 'mampostero', dc: 10, needs: { bloque_piedra: 3 }, tool: 'martillo', place: 'M', ms: 10000, verb: 'construir' },
   suelo_piedra: { name: 'Suelo de piedra', skill: 'mampostero', dc: 5, needs: { bloque_piedra: 1 }, tool: 'martillo', place: 'S', ms: 5000, verb: 'construir' },
   columna:    { name: 'Columna', skill: 'mampostero', grade: 'novato', needs: { bloque_piedra: 4 }, tool: 'martillo', place: 'C', ms: 12000, verb: 'construir' },

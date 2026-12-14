@@ -147,6 +147,12 @@ export const TILES = {
   z: { name: 'charco turbio',  glyph: '~', color: '#574', walkable: false, fish: true },
   // Construidos (la arena, server/world/arena.js) o excavados (S: montaña picada)
   S: { name: 'suelo de piedra', glyph: '.', color: '#999', walkable: true },
+  // Grados, fase 4.4 (#55): piedras de experto y de maestro. Las rocas salen en manchas grandes dentro de la montaña y la
+  // cumbre (VEINS de chunk.js, después de los minerales); sus muros aguantan más (STRUCT de rules/structures.js). Ids 246–250.
+  '\u00f6': { name: 'granito',           glyph: '^', color: '#b98', walkable: false, opaque: true, work: { ...ROCK, dc: 22, ms: 18000, item: 'granito' } }, // 246
+  '\u00f7': { name: 'mármol',            glyph: '^', color: '#edc', walkable: false, opaque: true, work: { ...ROCK, dc: 27, ms: 20000, item: 'marmol' } }, // 247
+  '\u00f8': { name: 'muro de granito',   glyph: '#', color: '#b98', walkable: false, opaque: true, art: 'un', work: BUILT('mampostero', 'bloque_granito', 2, 'granito', 'S') }, // 248
+  '\u00fa': { name: 'muro de mármol',    glyph: '#', color: '#edc', walkable: false, opaque: true, art: 'un', work: BUILT('mampostero', 'bloque_marmol', 2, 'marmol', 'S') }, // 250
   M: { name: 'muro de piedra',  glyph: '#', color: '#ccc', walkable: false, opaque: true, art: 'un', work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
   // Día y noche, fase 4: alumbrado de la ciudad (solo en su plano, town.js): no gastan combustible y arden toda la noche.
   '?': { name: 'muro de piedra con farol', glyph: '¤', color: '#fd6', walkable: false, opaque: true, art: 'un', light: 5, anim: ['#fd6', '#fb4'], work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },

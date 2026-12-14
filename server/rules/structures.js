@@ -11,20 +11,24 @@ import { ITEMS } from './items.js';
 // Por material (`built` de BUILT en world/tiles.js). hp: integridad máxima (un tile puede pisarla con su propio `hp`,
 // como la columna); dc: CD de cada golpe. Valores iniciales: balancear jugando.
 export const STRUCT = {
+// Grados, fase 4.4: la CD de Demolición es la del grado del material (GRADE_DC): madera y puerta novato, piedra y reforzada
+// aprendiz, metal y granito experto, mármol maestro.
   puerta: { hp: 30, dc: 10 },
-  madera: { hp: 50, dc: 12 },
-  piedra: { hp: 150, dc: 18 },
-  reforzada: { hp: 60, dc: 14 },  // fase 3: puerta de madera con remaches de hierro
-  metal: { hp: 150, dc: 20 },      // fase 3: reja (hp 100) y puerta de hierro (hp 180)
+  madera: { hp: 50, dc: 10 },
+  piedra: { hp: 150, dc: 17 },
+  reforzada: { hp: 60, dc: 17 },  // fase 3: puerta de madera con remaches de hierro
+  metal: { hp: 150, dc: 22 },      // fase 3: reja (hp 100) y puerta de hierro (hp 180)
+  granito: { hp: 250, dc: 22 },    // grados, fase 4.4: la CD es la del grado de la piedra (experto / maestro) para Demolición
+  marmol: { hp: 350, dc: 27 },
 };
 
 // Herramienta (`tool` del objeto) × material: multiplicador del daño de cada golpe. Lo que no está acá no sirve para
 // demoler (una espada, por ejemplo): hay que prepararse con la herramienta adecuada.
 export const DEMOLISH = {
-  hacha:    { madera: 1,    puerta: 1,    piedra: 0.25, reforzada: 0.75, metal: 0.1 },
-  pico:     { madera: 0.5,  puerta: 0.5,  piedra: 1,    reforzada: 0.5,  metal: 0.75 },
-  maza:     { madera: 0.75, puerta: 0.75, piedra: 0.75, reforzada: 0.75, metal: 1 },
-  martillo: { madera: 0.5,  puerta: 0.5,  piedra: 0.5,  reforzada: 0.5,  metal: 0.25 },
+  hacha:    { madera: 1,    puerta: 1,    piedra: 0.25, reforzada: 0.75, metal: 0.1,  granito: 0.1,  marmol: 0.1 },
+  pico:     { madera: 0.5,  puerta: 0.5,  piedra: 1,    reforzada: 0.5,  metal: 0.75, granito: 0.75, marmol: 0.6 },
+  maza:     { madera: 0.75, puerta: 0.75, piedra: 0.75, reforzada: 0.75, metal: 1,    granito: 0.6,  marmol: 0.5 },
+  martillo: { madera: 0.5,  puerta: 0.5,  piedra: 0.5,  reforzada: 0.5,  metal: 0.25, granito: 0.25, marmol: 0.2 },
 };
 export const DEMOLISH_TOOLS = Object.keys(DEMOLISH);
 export const DEMOLISH_MS = 6000; // un ciclo (lo acorta el rango de Demolición, dnd.workMs)
@@ -55,7 +59,7 @@ export function demolishTool(catalog, items, material) {
 // de lo construido y devuelve su parte de integridad. Reparar de cero nunca cuesta más que construirlo: cuesta la mitad
 // (redondeando hacia arriba) del material principal de su receta, y sin los secundarios (correas, pieles…). No vivimos
 // en una economía de consumo (decisión del usuario): reparar tiene que salir más barato que tirar y volver a hacer.
-export const REPAIR_ITEM = { puerta: 'tabla', madera: 'tabla', piedra: 'bloque_piedra', reforzada: 'barra_hierro', metal: 'barra_hierro' }; // si no hay receta (por material)
+export const REPAIR_ITEM = { puerta: 'tabla', madera: 'tabla', piedra: 'bloque_piedra', granito: 'bloque_granito', marmol: 'bloque_marmol', reforzada: 'barra_hierro', metal: 'barra_hierro' }; // si no hay receta (por material)
 export const REPAIR_DC = 10;
 export const REPAIR_MS = 6000;
 

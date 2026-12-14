@@ -183,7 +183,13 @@ export const ITEMS = {
   // Vehículos, fase 2: piezas del carro (la rueda la hace el herrero con madera dura y un aro de hierro; el arnés, el curtidor).
   rueda:              R('rueda de roble', 'ruedas de roble', 'o', '#a74', 30),
   arnes:              R('arnés con riendas', 'arneses con riendas', '&', '#a63', 10),
-  bloque_piedra:      R('bloque de piedra', 'bloques de piedra', '=', '#ccc', 15),
+  bloque_piedra:      { ...R('bloque de piedra', 'bloques de piedra', '=', '#ccc', 15), group: ['bloque de piedra', 'bloques de piedra'] },
+  // Grados, fase 4.4: piedras de experto (granito) y de maestro (mármol), de las rocas de la montaña; sus bloques sirven
+  // donde sirve cualquier bloque y levantan sus propios muros, más fuertes.
+  granito:            R('granito', 'granitos', '*', '#b98', 6),
+  marmol:             R('mármol', 'mármoles', '*', '#edc', 6),
+  bloque_granito:     { ...R('bloque de granito', 'bloques de granito', '=', '#b98', 16), is: 'bloque_piedra' },
+  bloque_marmol:      { ...R('bloque de mármol', 'bloques de mármol', '=', '#edc', 16), is: 'bloque_piedra' },
   // Industria, fase 3: barras (horno de fundición) y joyas (fragua; por ahora solo valen su coste).
   barra_cobre:        R('barra de cobre', 'barras de cobre', '-', '#d84', 2),
   barra_hierro:       R('barra de hierro', 'barras de hierro', '-', '#aaa', 2),
@@ -463,7 +469,9 @@ const COSTS = {
   rueda: '2 po', arnes: '3 po',
   // Cerrajería: la llave como un trozo de cobre trabajado; la puerta de reja como la de hierro con menos hierro.
   llave: '1 pp', puerta_reja: '40 po',
-  piedra: '1 pc', bloque_piedra: '5 pc', pedernal: '1 pc', carbon: '1 pc',
+  piedra: '1 pc', bloque_piedra: '5 pc',
+  // Grados, fase 4.4 (adaptado: piedra fina, lo más parecido de la tabla de bienes de comercio).
+  granito: '1 pp', marmol: '5 pp', bloque_granito: '5 pp', bloque_marmol: '3 po', pedernal: '1 pc', carbon: '1 pc',
   piel: '2 pp', hueso: '1 pc', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc', hierbas: '2 pc', remedio_de_hierbas: '5 pp',
   // Agricultura: el trigo a 1 pc la libra (bienes de comercio del Manual del Jugador); la cebada y el arroz como el trigo, el nabo
   // como el huevo; las semillas, como el puñado genérico. La azada como la pala del Manual (2 po).
