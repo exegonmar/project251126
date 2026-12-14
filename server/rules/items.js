@@ -156,7 +156,10 @@ export const ITEMS = {
   pedernal:           { ...R('pedernal', 'pedernales', '*', '#ddc', 1), tool: 'pedernal' }, // herramienta de fuego: la fogata lo pide como `tool` y las luces se encienden con él; no se gasta
   carne:              { ...R('trozo de carne cruda', 'trozos de carne cruda', '%', '#c44', 1), cat: 'comida', rotMin: 30, feeds: MEAT_EATERS, food: 35, raw: true }, // del despiece; se asa en la fogata
   carne_asada:        { ...R('trozo de carne asada', 'trozos de carne asada', '%', '#c84', 1), cat: 'comida', rotMin: 180, feeds: MEAT_EATERS, food: 50 },
-  piel:               R('piel', 'pieles', '"', '#a75', 3), // del despiece (la clave `cuero` es la armadura)
+  piel:               { ...R('piel', 'pieles', '"', '#a75', 3), group: ['piel', 'pieles'] }, // del despiece (la clave `cuero` es la armadura)
+  // Grados, fase 4.5 (#56): pieles por especie (HIDES de rules/hunting.js) y sus cueros. Sirven donde sirve cualquier piel o cuero.
+  piel_gruesa:        { ...R('piel gruesa', 'pieles gruesas', '"', '#865', 5), is: 'piel' },
+  piel_depredador:    { ...R('piel de depredador', 'pieles de depredador', '"', '#c96', 4), is: 'piel' },
   hueso:              R('hueso', 'huesos', '/', '#eed', 1),
   pluma:              R('pluma', 'plumas', '\'', '#eee', 0.01), // del despiece de las aves (`feathers`): emplumar flechas
   // Industria, fase 1: vetas de las montañas (world/tiles.js), carbonera y curtido (rules/recipes.js)
@@ -171,7 +174,9 @@ export const ITEMS = {
   granate:            R('granate en bruto', 'granates en bruto', '*', '#c23', 0.1),
   esmeralda:          R('esmeralda en bruto', 'esmeraldas en bruto', '*', '#2c6', 0.1),
   diamante:           R('diamante en bruto', 'diamantes en bruto', '*', '#eff', 0.1),
-  cuero_curtido:      R('cuero curtido', 'cueros curtidos', '"', '#b84', 2),
+  cuero_curtido:      { ...R('cuero curtido', 'cueros curtidos', '"', '#b84', 2), group: ['cuero curtido', 'cueros curtidos'] },
+  cuero_grueso:       { ...R('cuero grueso', 'cueros gruesos', '"', '#964', 3), is: 'cuero_curtido' },
+  cuero_depredador:   { ...R('cuero de depredador', 'cueros de depredador', '"', '#da7', 2), is: 'cuero_curtido' },
   correa:             R('correa', 'correas', '~', '#a63', 0.5),
   // Industria, fase 2: carpintería y mampostería
   tabla:              { ...R('tabla de pino', 'tablas de pino', '=', '#da6', 4), group: ['tabla', 'tablas'] },
@@ -399,6 +404,17 @@ for (const key of DARKWOOD) {
   };
 }
 
+// Grados, fase 4.5 (#56): armaduras de cuero de depredador (experto): obra maestra, 1 menos de penalizador y, por ser un
+// cuero más flexible (decisión del usuario), +1 a la Des máxima.
+export const PREDATOR_LEATHER = ['cuero', 'cuero_tachonado', 'armadura_de_pieles'];
+for (const key of PREDATOR_LEATHER) {
+  const it = ITEMS[key];
+  ITEMS[`${key}_de_depredador`] = { // `_de_`: `cuero_depredador` ya es el material
+    ...it, name: `${it.name} de depredador`, color: '#da7', mw: true, material: 'depredador', cost: `${it.cost} + 150 po`,
+    penalty: Math.min(0, it.penalty + 1), maxDex: it.maxDex + 1,
+  };
+}
+
 // Grados, fase 1 (épica #44, decisión del usuario): lo sencillo es de cobre. Las armas sencillas y las herramientas de COPPER
 // se forjan con cobre en grado novato y conservan su clave y su nombre (el pico ligero es el de cobre), un escalón peor que
 // el hierro de D&D: armas −1 al ataque y al daño (`mwAtk`, `mwDmg`), herramientas −1 a la tirada del oficio, la mitad de
@@ -472,7 +488,8 @@ const COSTS = {
   piedra: '1 pc', bloque_piedra: '5 pc',
   // Grados, fase 4.4 (adaptado: piedra fina, lo más parecido de la tabla de bienes de comercio).
   granito: '1 pp', marmol: '5 pp', bloque_granito: '5 pp', bloque_marmol: '3 po', pedernal: '1 pc', carbon: '1 pc',
-  piel: '2 pp', hueso: '1 pc', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc', hierbas: '2 pc', remedio_de_hierbas: '5 pp',
+  piel: '2 pp', piel_gruesa: '5 pp', piel_depredador: '2 po', cuero_grueso: '1 po', cuero_depredador: '4 po', // grados, fase 4.5 (adaptado)
+  hueso: '1 pc', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc', hierbas: '2 pc', remedio_de_hierbas: '5 pp',
   // Agricultura: el trigo a 1 pc la libra (bienes de comercio del Manual del Jugador); la cebada y el arroz como el trigo, el nabo
   // como el huevo; las semillas, como el puñado genérico. La azada como la pala del Manual (2 po).
   trigo: '1 pc', cebada: '1 pc', arroz: '1 pc', nabo: '1 pc', semillas_de_trigo: '1 pc', semillas_de_cebada: '1 pc', semillas_de_nabo: '1 pc',

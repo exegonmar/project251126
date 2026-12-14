@@ -19,7 +19,7 @@
 //   vehicle clave de VEHICLES (rules/vehicles.js): sale el vehículo en una casilla libre a tu lado (no va al inventario)
 // En `needs` vale un grupo: `tronco` acepta cualquier objeto con `is: 'tronco'` (matches en rules/items.js).
 import { TRAP_WATERS } from './fishing.js';
-import { ITEMS, COPPER, SPECIALS, DARKWOOD } from './items.js';
+import { ITEMS, COPPER, SPECIALS, DARKWOOD, PREDATOR_LEATHER } from './items.js';
 import { GRADES, GRADE_DC } from './dnd.js';
 
 export const RECIPES = {
@@ -57,10 +57,13 @@ export const RECIPES = {
   carbon:     { name: 'Carbón vegetal', skill: 'lenador', grade: 'novato', needs: { tronco: 3 }, lose: { tronco: 1 }, item: 'carbon', qty: 2,
     station: ['B'], ms: 20000, verb: 'carbonear' },
   tina:       { name: 'Tina de curtido', skill: 'curtidor', dc: 10, needs: { tronco: 3, piedra: 2 }, place: 'U', ms: 8000, verb: 'construir' },
+  // Grados, fase 4.5 (#56): curtir cada piel con su grado.
+  cuero_grueso: { name: 'Cuero grueso', skill: 'curtidor', grade: 'aprendiz', needs: { piel_gruesa: 2 }, lose: { piel_gruesa: 1 }, item: 'cuero_grueso', station: ['U'], ms: 25000, verb: 'curtir' },
+  cuero_depredador: { name: 'Cuero de depredador', skill: 'curtidor', grade: 'experto', needs: { piel_depredador: 2 }, lose: { piel_depredador: 1 }, item: 'cuero_depredador', station: ['U'], ms: 30000, verb: 'curtir' },
   cuero_curtido: { name: 'Cuero curtido', skill: 'curtidor', dc: 10, needs: { piel: 2 }, lose: { piel: 1 }, item: 'cuero_curtido',
     station: ['U'], ms: 30000, verb: 'curtir' },
   // Mascotas, fase 4: equipo de cuero para las mascotas y el odre para ordeñar.
-  silla_de_montar: { name: 'Silla de montar', skill: 'curtidor', grade: 'aprendiz', needs: { cuero_curtido: 3, correa: 2 }, lose: { correa: 1 }, item: 'silla_de_montar', tool: 'cuchillo', ms: 20000, verb: 'coser' },
+  silla_de_montar: { name: 'Silla de montar', skill: 'curtidor', grade: 'aprendiz', needs: { cuero_grueso: 3, correa: 2 }, lose: { correa: 1 }, item: 'silla_de_montar', tool: 'cuchillo', ms: 20000, verb: 'coser' },
   alforjas:   { name: 'Alforjas', skill: 'curtidor', dc: 10, needs: { cuero_curtido: 2, correa: 2 }, item: 'alforjas', tool: 'cuchillo', ms: 12000, verb: 'coser' },
   lazo_de_cuero: { name: 'Lazo de cuero', skill: 'curtidor', dc: 12, needs: { cuero_curtido: 1, correa: 2 }, item: 'lazo_de_cuero', tool: 'cuchillo', ms: 10000, verb: 'trenzar' },
   odre:       { name: 'Odre', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 1, correa: 1 }, item: 'odre', tool: 'cuchillo', ms: 8000, verb: 'coser' },
@@ -96,7 +99,7 @@ export const RECIPES = {
   // riendas y hebillas, y el carpintero arma el carro (el chasis de roble con sus piezas). Rangos medio-altos.
   rueda:      { name: 'Rueda de roble', skill: 'herrero', grade: 'aprendiz', needs: { tabla_roble: 2, barra_hierro: 1 }, lose: { tabla_roble: 1 }, item: 'rueda',
     station: ['Z'], tool: 'martillo', ms: 20000, verb: 'forjar', tab: 'Vehículos' },
-  arnes:      { name: 'Arnés con riendas', skill: 'curtidor', grade: 'aprendiz', needs: { cuero_curtido: 2, correa: 4, barra_hierro: 1 }, lose: { correa: 1 }, item: 'arnes',
+  arnes:      { name: 'Arnés con riendas', skill: 'curtidor', grade: 'aprendiz', needs: { cuero_grueso: 2, correa: 4, barra_hierro: 1 }, lose: { correa: 1 }, item: 'arnes',
     tool: 'cuchillo', ms: 20000, verb: 'coser', tab: 'Vehículos' },
   carro:      { name: 'Carro', skill: 'carpintero', grade: 'aprendiz', needs: { tabla_roble: 8, rueda: 2, arnes: 1 }, lose: { tabla_roble: 2 }, vehicle: 'carro',
     station: ['T'], tool: 'martillo', ms: 40000, tab: 'Vehículos' },
@@ -302,7 +305,7 @@ Object.assign(RECIPES, {
   escudo_ligero_de_madera: { ...CARP, name: 'Escudo ligero de madera', grade: 'novato', needs: { tabla: 2, correa: 1 }, item: 'escudo_ligero_de_madera', ms: 15000 },
   escudo_pesado_de_madera: { ...CARP, name: 'Escudo pesado de madera', grade: 'aprendiz', needs: { tabla_roble: 3, correa: 2 }, item: 'escudo_pesado_de_madera', ms: 25000 },
   escudo_torre:      { ...CARP, name: 'Escudo torre', grade: 'experto', needs: { tabla_fresno: 6, correa: 3 }, item: 'escudo_torre', ms: 40000 },
-  armadura_de_pieles: { name: 'Armadura de pieles', skill: 'curtidor', grade: 'aprendiz', needs: { piel: 3, correa: 2 }, item: 'armadura_de_pieles',
+  armadura_de_pieles: { name: 'Armadura de pieles', skill: 'curtidor', grade: 'aprendiz', needs: { piel_gruesa: 3, correa: 2 }, item: 'armadura_de_pieles',
     tool: 'cuchillo', ms: 30000, verb: 'coser' },
   baston:            { ...CARP, name: 'Bastón', grade: 'novato', needs: { tabla_roble: 1 }, item: 'baston', ms: 10000 },
   gran_clava:        { ...CARP, name: 'Gran clava', grade: 'aprendiz', needs: { tabla_roble: 2 }, item: 'gran_clava', ms: 15000 },
@@ -330,6 +333,14 @@ const WOODS = new Set(['tabla', 'tabla_roble', 'tabla_tejo', 'tabla_fresno']);
 for (const key of DARKWOOD) {
   const r = RECIPES[key], swap = (o) => o && Object.fromEntries(Object.entries(o).map(([b, n]) => [WOODS.has(b) ? 'tabla_oscura' : b, n]));
   RECIPES[`${key}_oscuro`] = { ...r, name: title(`${key}_oscuro`), grade: 'maestro', needs: swap(r.needs), lose: swap(r.lose), item: `${key}_oscuro` };
+}
+// Grados, fase 4.5: las armaduras de cuero de depredador (experto): la receta de siempre con cuero o piel de depredador.
+const HIDE_SWAP = { cuero: 'cuero_depredador', cuero_curtido: 'cuero_depredador', piel_gruesa: 'piel_depredador', piel: 'piel_depredador' };
+for (const key of PREDATOR_LEATHER) {
+  const r = Object.values(RECIPES).find((x) => x.item === key), swap = (o) => o && Object.fromEntries(Object.entries(o).map(([b, n]) => [HIDE_SWAP[b] ?? b, n]));
+  // Todas del Curtidor (también el tachonado, que de hierro es del Herrero): en la tina, con martillo para los remaches.
+  RECIPES[`${key}_de_depredador`] = { ...r, name: title(`${key}_de_depredador`), skill: 'curtidor', grade: 'experto', needs: swap(r.needs), lose: swap(r.lose),
+    item: `${key}_de_depredador`, ...(r.skill === 'curtidor' ? {} : { station: ['U'], tool: 'martillo' }) };
 }
 // La jabalina, la lanza corta y los dardos se forjan como el resto (FORGE, más arriba): cobre, hierro y acero.
 

@@ -39,7 +39,7 @@ export const fillOf = (world, it) => world.fills.get(it.id) ?? ITEMS[it.base].ca
 export const wornest = (world, items, test) => items.filter(test).sort((a, b) => fillOf(world, a) - fillOf(world, b))[0];
 export const tragosIn = (world, items, liquid) => items.reduce((t, i) => t + (ITEMS[i.base]?.holds === liquid ? fillOf(world, i) * i.qty : 0), 0);
 const tragos = (n) => `${n} trago${n === 1 ? '' : 's'}`;
-import { BUTCHER, CORPSE_FOOD, butcherYields, MEALS, DRINKS } from '../rules/hunting.js';
+import { BUTCHER, CORPSE_FOOD, butcherYields, MEALS, DRINKS, HIDE_DC, hideOf } from '../rules/hunting.js';
 import { CROPS, OFF_BIOME_DC, careBonus, GRAINS, SCARE_R, SCARE_MS, SCARE_IMMUNE_MS, SCARE_FLEE_R, SCARE_SIZE } from '../rules/farming.js';
 import { weatherOf, periodOf, regionCenter, FIRE_DC, COLD_BIOMES, HOT_BIOMES, EXPOSE_MS, EXPOSE_DC, SURVIVAL_RANKS, COLD_FATIGUE, HEAT_THIRST } from '../rules/weather.js';
 import { NEEDS, RATE, CHECK_MS, NEED_TICK, NEED_MAX, NEED_FATIGUE, BEER_DC, BEER_STEP, BEER_WINDOW, DRUNK_MS, BREWS, needState, needy } from '../rules/needs.js';
@@ -3949,7 +3949,7 @@ export function workSystem(world, now) {
       events.push({
         type: 'butcher', a: eid, aName: label(world, eid), tile, ok, ...check, pile: pileAt(world, x, y), corpseId: w.corpse.id,
         px: Position.x[eid], py: Position.y[eid],
-        yields: butcherYields(c, ok),
+        yields: butcherYields(c, ok, roll + bonus, ITEMS[w.corpse.base].kind), hideDc: HIDE_DC[hideOf(ITEMS[w.corpse.base].kind)] || undefined,
       });
       continue;
     }

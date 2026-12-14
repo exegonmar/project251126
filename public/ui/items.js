@@ -83,6 +83,7 @@ export function stats(it) {
     `Bono a la CA ${sg(it.ac)}, Des máx. ${it.maxDex ?? '—'}, penalizador ${it.penalty}, fallo arcano ${it.arcane} %`,
     ...(it.speed ? [`Velocidad ${it.speed} pies`] : []),
     ...(it.material === 'mithral' ? [`Mithral: ${it.heavy ? `cuenta como armadura ${it.weight} (era ${it.heavy}) para la competencia y la velocidad, ` : ''}3 menos de penalizador${it.heavy ? ', Des máx. +2' : ''} y la mitad de peso`]
+      : it.material === 'depredador' ? ['Cuero de depredador: obra maestra, 1 menos de penalizador y +1 a la Des máx.']
       : it.material === 'madera oscura' ? ['Madera oscura: 2 menos de penalizador y la mitad de peso']
       : it.material === 'adamantina' ? [`Adamantina: reducción de daño ${it.dr} (resta a cada golpe) y 1 menos de penalizador`]
       : it.mw ? ['Acero, obra maestra: 1 menos de penalizador'] : []),
