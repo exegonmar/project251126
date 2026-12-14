@@ -136,3 +136,8 @@ export const Scared = { mem: [] };
 // grita y llama a la guardia (judge de town.js). Lo pone spawnCreature a las criaturas con `witness` en CREATURES (hoy la gente de la
 // ciudad menos los guardias, que actúan ellos mismos); sirve para cualquier criatura (un perro guardián, una aldea, una facción).
 export const Witness = {};
+// Guardián (pedido del usuario): protege una zona (rectángulo x0..x1, y0..y1) de las amenazas (`threat` de systems.js: criaturas
+// hostiles o que atacan a una persona, un NPC o una mascota) con la regla `proteger` (y el truco `guardar` de las mascotas). Rol
+// reutilizable: lo pone spawnCreature con `guardian` en CREATURES (los guardias: 'town') o, a una mascota, la orden «guardar»
+// (`pet` = 1: la sincroniza `petGuardian` y la quita al cambiar de orden).
+export const Guardian = { x0: [], y0: [], x1: [], y1: [], pet: [] };

@@ -17,7 +17,7 @@ import { query, addEntity, removeEntity, addComponent, removeComponent, hasCompo
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
-  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness,
+  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian,
 } from './components.js';
 import {
   VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC, ROW_DC, HELM_DC, BAD_WEATHER, BOARD_DC, CAPSIZE_BY, HELM_SPEED,
@@ -199,6 +199,10 @@ export function spawnCreature(world, kind, x, y) {
   Creature.mealAt[eid] = 0;
   Creature.nick[eid] = '';
   if (c.witness) addComponent(world, eid, Witness); // da la voz si nota un crimen (judge de town.js)
+  if (c.guardian) { // protege una zona de las amenazas (regla `proteger`): 'town' = la ciudad y GUARD_ZONE alrededor; true = su territorio
+    const z = c.guardian === 'town' ? townArea() : { x0: x - c.territory, y0: y - c.territory, x1: x + c.territory, y1: y + c.territory };
+    if (z) setGuardian(world, eid, z, 0);
+  }
   occupy(world, eid);
   return eid;
 }
@@ -2076,6 +2080,45 @@ function isPrey(k, o) {
 // ¿o es de los suyos? Para una mascota: su dueño y las otras mascotas del mismo dueño (no los ataca ni los caza).
 const friend = (world, c, o) => world.dogs?.get(c) === o || world.dogs?.get(o) === c || Creature.owner[c] > 0 && (hasComponent(world, o, Player)
   ? Player.charId[o] === Creature.owner[c] : hasComponent(world, o, Creature) && Creature.owner[o] === Creature.owner[c]);
+// ---------- Guardianes (componente Guardian: la guardia, el truco «guardar» de las mascotas) ----------
+// Quien inicializa el componente pone todos sus campos (eids reciclados).
+function setGuardian(world, eid, z, pet) {
+  addComponent(world, eid, Guardian);
+  Guardian.x0[eid] = z.x0; Guardian.y0[eid] = z.y0; Guardian.x1[eid] = z.x1; Guardian.y1[eid] = z.y1;
+  Guardian.pet[eid] = pet;
+}
+// Mascota con la orden «guardar»: Guardian en su sitio ± GUARD_R; con otra orden (o sin dueño), se lo quita. Un solo lugar
+// (aiSystem, al pensar) cubre todas las formas de cambiar Creature.order y la mascota que vuelve a cargarse.
+function petGuardian(world, c) {
+  const want = Creature.owner[c] > 0 && Creature.order[c] === 'guardar', has = hasComponent(world, c, Guardian);
+  if (want && (!has || Guardian.x0[c] !== Creature.homeX[c] - GUARD_R || Guardian.y0[c] !== Creature.homeY[c] - GUARD_R)) {
+    const x = Creature.homeX[c], y = Creature.homeY[c];
+    setGuardian(world, c, { x0: x - GUARD_R, y0: y - GUARD_R, x1: x + GUARD_R, y1: y + GUARD_R }, 1);
+  } else if (!want && has && Guardian.pet[c]) removeComponent(world, c, Guardian);
+}
+// Estados de una criatura que va contra alguien (también `defender`: decisión del usuario, el guardián protege a la persona
+// aunque ella haya provocado).
+const ASSAULT = new Set(['cazar', 'acechar', 'territorio', 'rematar', 'defender']);
+// ¿o es una amenaza para el guardián g? Una criatura salvaje (no de la ciudad, ni maniquí, ni otro guardián) dentro de su zona
+// que es hostil o está atacando a una persona, a alguien de la ciudad o a una mascota.
+function threat(world, g, o) {
+  if (!hasComponent(world, o, Creature) || !targetable(world, o) || hasComponent(world, o, Dying) || Creature.owner[o]) return false;
+  const info = CREATURES[Creature.kind[o]];
+  if (info.npc || info.dummy || hasComponent(world, o, Guardian) || friend(world, g, o)) return false;
+  if (Position.x[o] < Guardian.x0[g] || Position.x[o] > Guardian.x1[g] || Position.y[o] < Guardian.y0[g] || Position.y[o] > Guardian.y1[g]) return false;
+  if (info.temper === 'hostil') return true;
+  const t = Creature.target[o];
+  if (!ASSAULT.has(Creature.state[o]) || t < 0 || !entityExists(world, t)) return false;
+  return isPlayer(world, t) || !!traitsOf(world, t)?.npc || (hasComponent(world, t, Creature) && Creature.owner[t] > 0);
+}
+// La decisión del guardián: la amenaza que ya perseguía (si sigue siéndolo y la ve) o la más cercana; null si no hay.
+function protect(k) {
+  const { world, c } = k;
+  if (!hasComponent(world, c, Guardian)) return null;
+  const cur = Creature.target[c];
+  const t = Creature.state[c] === 'proteger' && k.seen.includes(cur) && threat(world, c, cur) ? cur : nearest(world, c, k.seen.filter((o) => threat(world, c, o)));
+  return t < 0 ? null : { state: 'proteger', target: t, mood: 'hostil', act: 'attack' };
+}
 // ¿o caza a c? (o es una criatura que tiene a la especie de c entre sus presas)
 const huntsMe = (world, o, c) => !!kindOf(world, o) && CREATURES[kindOf(world, o)].prey.includes(Creature.kind[c]);
 
@@ -2098,6 +2141,10 @@ const BEHAVIOR = [
       return Position.x[c] === x && Position.y[c] === y ? { state: 'anzuelo', mood: '', act: 'stay' } : { state: 'anzuelo', x, y, mood: '', act: 'go' };
     },
   },
+  // Proteger (componente Guardian): ataca a la amenaza de su zona (`threat`). Va antes que `justicia` (decisión del usuario:
+  // primero las vidas; el buscado sigue buscado). Las mascotas no pasan por aquí: lo hacen en el truco `guardar` (petTrick),
+  // después del instinto (huir, defenderse, hambre).
+  { name: 'proteger', decide: (k) => (Creature.owner[k.c] ? null : protect(k)) },
   { // Justicia (ciudad, fase 4): un guardia va por el buscado (world.wanted, por personaje) más cercano dentro de la zona de la
     // ciudad (inTownArea): lo ejecuta (ataca hasta matarlo, también en el suelo) o lo apresa (act `arrest` al lado). Lo sabe
     // aunque no lo vea (dieron la voz). Fuera de la zona lo deja ir: sigue buscado y si vuelve, lo persiguen.
@@ -2528,6 +2575,8 @@ function petTrick(k) {
     return dist(c, t) <= TRACK_STOP ? { state: 'rastrear', mood: 'alerta', act: 'stay' } : { state: 'rastrear', x: Position.x[t], y: Position.y[t], mood: '', act: 'go' };
   }
   if (order === 'guardar') {
+    const p = protect(k); // Guardian (petGuardian): primero las amenazas de su sitio
+    if (p) return p;
     const cur = Creature.target[c];
     const intruder = (e) => !friend(world, c, e) && homeDist(c, e) <= GUARD_R && (isPlayer(world, e) || Creature.mood[e] === 'hostil');
     const tt = ['avisar', 'guardar'].includes(Creature.state[c]) && k.seen.includes(cur) && intruder(cur) ? cur : nearest(world, c, k.seen.filter(intruder));
@@ -2858,6 +2907,7 @@ export function aiSystem(world, now) {
     Creature.lastThink[c] = now;
     const owner = Creature.owner[c] ? owners.get(Creature.owner[c]) ?? -1 : -1;
     if (Creature.owner[c]) petNeeds(world, c, owner, before, dt, events);
+    if (Creature.owner[c] || Guardian.pet[c]) petGuardian(world, c); // truco «guardar»: Guardian en su sitio
     if (Creature.rider[c] >= 0) continue; // montura con jinete (fase 4): va donde la lleven
     if (grabbed(world, c) >= 0 && Vehicle.driver[grabbed(world, c)] >= 0) { // tira de una carreta con conductor (vehículos, fase 3): va donde la lleven
       if (hasComponent(world, c, MoveIntent)) MoveIntent.queue[c].length = 0;
@@ -3013,9 +3063,14 @@ export function cellEntrance(x, y) {
 }
 // Zona donde la guardia persigue: la ciudad y GUARD_ZONE casillas alrededor.
 export const GUARD_ZONE = 20;
-export const inTownArea = (x, y) => {
+// Esa zona como rectángulo {x0, y0, x1, y1} (inclusive), o null sin ciudad. La usan inTownArea y los guardianes de la ciudad.
+export function townArea() {
   const t = gameMap.town, ts = t && townSize(t);
-  return !!t && x >= t.x - GUARD_ZONE && y >= t.y - GUARD_ZONE && x < t.x + ts.w + GUARD_ZONE && y < t.y + ts.h + GUARD_ZONE;
+  return t ? { x0: t.x - GUARD_ZONE, y0: t.y - GUARD_ZONE, x1: t.x + ts.w + GUARD_ZONE - 1, y1: t.y + ts.h + GUARD_ZONE - 1 } : null;
+}
+export const inTownArea = (x, y) => {
+  const z = townArea();
+  return !!z && x >= z.x0 && y >= z.y0 && x <= z.x1 && y <= z.y1;
 };
 
 function step(world, eid, dx, dy) {

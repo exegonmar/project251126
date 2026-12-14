@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-14',
+    title: 'La guardia te cuida',
+    text: 'Los guardias ya no miran para otro lado cuando un monstruo anda suelto: en la ciudad y sus alrededores van por los kobolds y por cualquier animal salvaje que esté atacando a alguien, sea una persona, la gente de la ciudad o una mascota, aunque lo hayas provocado tú. Eso va antes que perseguir a un buscado. Y tus mascotas que guardan un sitio ahora también lo defienden de los monstruos y de los animales que ataquen cerca, sin gruñir primero.',
+  },
+  {
+    date: '2026-12-14',
     title: 'El plano etéreo',
     text: 'Morir ya no se ve igual: como fantasma el mundo se tiñe de azules, cianes y verdes azulados, sin ningún tono cálido, y queda en penumbra a toda hora. En ese plano los altares brillan como un farol. Y si no sabes adónde ir, pulsa E: sientes hacia dónde queda el altar más cercano, el del templo o el de una ermita. Depende de tu Percepción: a veces solo notas un tirón difuso y hay que volver a intentarlo, y si te sale muy bien también sabes cuán lejos está.',
   },

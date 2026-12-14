@@ -563,12 +563,13 @@ const vendor = (name, color, fem) => ({
 // completa, escudo pesado de acero y espada larga de gran calidad; velocidad 30 (no 20 por la armadura) para que puedan
 // perseguir. Épicos: casi nadie puede con ellos, pero no son invulnerables (decisión del usuario); si mueren, reaparecen al día
 // siguiente. guard: persigue a los buscados (regla `justicia` en BEHAVIOR, world.wanted) y los apresa o los ejecuta; si no,
-// patrulla (deambula a `territory` de su puesto). Defensivo: si lo atacan, pelea. Vida de los NPC, fase 1: como los vendedores,
+// patrulla (deambula a `territory` de su puesto). Defensivo: si lo atacan, pelea. guardian: 'town' (componente Guardian, regla
+// `proteger`): ataca a las criaturas hostiles o que atacan a la gente (personas, NPC, mascotas) en la ciudad y GUARD_ZONE alrededor. Vida de los NPC, fase 1: como los vendedores,
 // tienen hambre y se cansan patrullando; comen y duermen en la taberna por turnos (regla `taberna`) y la comida la paga el garito.
 //   alguacil: el guardia del garito, un vendedor más (vende lo confiscado, de su cofre).
 Object.assign(CREATURES, {
   guardia: {
-    name: 'guardia', fem: 'guardia', article: 'el', glyph: '@', color: '#68f', perception: 20, traits: [], npc: true, guard: true,
+    name: 'guardia', fem: 'guardia', article: 'el', glyph: '@', color: '#68f', perception: 20, traits: [], npc: true, guard: true, guardian: 'town',
     diet: 'insectivoro', temper: 'defensivo', prey: [], pack: false, courage: 0, hungerMin: DAY_MS / 2 / 60_000, meat: 0, territory: 22,
     size: 'mediano', type: 'humanoide (humano)', hd: '15d8+60', hpAvg: 127, init: 5,
     speed: { land: 30 },
