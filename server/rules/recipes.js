@@ -186,14 +186,32 @@ const FORGE = {
   camisote_de_mallas:  [{ barra_hierro: 4, correa: 1 }, 'novato', 40],
   cota_de_mallas:      [{ barra_hierro: 6, correa: 2 }, 'aprendiz', 50],
   armadura_de_bandas:  [{ barra_hierro: 8, correa: 4, cuero_curtido: 2 }, 'experto', 60],
+  // Grados, fase 2: armas nuevas del Manual del Jugador (sencillas con cobre, marciales y exóticas de hierro y acero).
+  maza_pesada:         [{ barra_hierro: 2, mango: 1 }, 'novato', 20],
+  lucero_del_alba:     [{ barra_hierro: 2, mango: 1 }, 'novato', 20],
+  hoz:                 [{ barra_hierro: 1, mango: 1 }, 'novato', 15],
+  lanza_corta:         [{ barra_hierro: 1, tabla_roble: 1 }, 'novato', 15],
+  dardos:              [{ barra_hierro: 1 }, 'novato', 15, 10], // 10 dardos por barra
+  estoque:             [{ barra_hierro: 2, correa: 1 }, 'aprendiz', 25],
+  cimitarra:           [{ barra_hierro: 2, correa: 1 }, 'aprendiz', 25],
+  martillo_de_guerra:  [{ barra_hierro: 2, mango: 1 }, 'aprendiz', 25],
+  mangual_ligero:      [{ barra_hierro: 2, mango: 1 }, 'aprendiz', 25],
+  mangual_pesado:      [{ barra_hierro: 3, mango: 1 }, 'aprendiz', 30],
+  gran_hacha:          [{ barra_hierro: 3, mango: 1 }, 'aprendiz', 30],
+  alabarda:            [{ barra_hierro: 3, tabla_roble: 1 }, 'aprendiz', 30],
+  hacha_arrojadiza:    [{ barra_hierro: 1, mango: 1 }, 'aprendiz', 20],
+  martillo_ligero:     [{ barra_hierro: 1, mango: 1 }, 'aprendiz', 20],
+  espada_bastarda:     [{ barra_hierro: 4, correa: 1 }, 'experto', 40],
+  hacha_de_guerra_enana: [{ barra_hierro: 3, mango: 1 }, 'experto', 40],
+  cadena_armada:       [{ barra_hierro: 4 }, 'experto', 40],
 };
 const GRADE_ORDER = GRADES.map((g) => g.name);
 const atLeast = (a, b) => GRADE_ORDER[Math.max(GRADE_ORDER.indexOf(a), GRADE_ORDER.indexOf(b))];
 const metal = (needs, bar) => Object.fromEntries(Object.entries(needs).map(([b, n]) => [b === 'barra_hierro' ? bar : b, n]));
 const title = (item) => ITEMS[item].name[0].toUpperCase() + ITEMS[item].name.slice(1);
-for (const [key, [needs, grade, secs]] of Object.entries(FORGE)) {
+for (const [key, [needs, grade, secs, qty]] of Object.entries(FORGE)) {
   const base = { skill: 'herrero', station: ['Z'], tool: 'martillo', ms: secs * 1000, verb: 'forjar' };
-  const forge = (item, bar, g) => ({ ...base, name: title(item), grade: atLeast(g, grade), needs: metal(needs, bar), item });
+  const forge = (item, bar, g) => ({ ...base, name: title(item), grade: atLeast(g, grade), needs: metal(needs, bar), item, ...(qty ? { qty } : {}) });
   const iron = COPPER.includes(key) ? `${key}_hierro` : key;
   if (iron !== key) RECIPES[key] = forge(key, 'barra_cobre', 'novato');
   RECIPES[iron] = forge(iron, 'barra_hierro', 'aprendiz');
@@ -249,16 +267,36 @@ Object.assign(RECIPES, {
   balas_de_honda:    { ...SMITH, name: 'Balas de honda', grade: 'aprendiz', needs: { barra_hierro: 1 }, item: 'balas_de_honda', qty: 10, ms: 10000, verb: 'fundir' },
   arco_corto:        { ...FLETCH, name: 'Arco corto', dc: 12, needs: { tabla_roble: 1, fibra: 2 }, lose: { fibra: 1 }, item: 'arco_corto', ms: 20000 },
   arco_largo:        { ...FLETCH, name: 'Arco largo', grade: 'aprendiz', needs: { tabla_roble: 2, fibra: 3 }, lose: { fibra: 1 }, item: 'arco_largo', ms: 30000 },
-  ballesta_ligera:   { ...FLETCH, name: 'Ballesta ligera', grade: 'aprendiz', needs: { tabla_roble: 1, barra_hierro: 1, fibra: 2 }, lose: { fibra: 1 },
-    item: 'ballesta_ligera', tool: 'martillo', ms: 30000, verb: 'montar' },
   flechas_hueso:     { ...FLETCH, name: 'Flechas de hueso', dc: 10, needs: { tabla: 1, hueso: 2, pluma: 2 }, item: 'flechas_hueso', qty: 10, ms: 10000 },
   virotes_hueso:     { ...FLETCH, name: 'Virotes de hueso', dc: 10, needs: { tabla: 1, hueso: 2 }, item: 'virotes_hueso', qty: 10, ms: 10000 },
   flechas:           { ...FLETCH, name: 'Flechas de hierro', grade: 'aprendiz', needs: { tabla: 1, puntas_hierro: 10, pluma: 2 }, item: 'flechas', qty: 10, ms: 12000 },
   virotes:           { ...FLETCH, name: 'Virotes de hierro', grade: 'aprendiz', needs: { tabla: 1, puntas_hierro: 10 }, item: 'virotes', qty: 10, ms: 12000 },
   flechas_acero:     { ...FLETCH, name: 'Flechas de acero', grade: 'experto', needs: { tabla: 1, puntas_acero: 10, pluma: 2 }, item: 'flechas_acero', qty: 10, ms: 15000 },
   virotes_acero:     { ...FLETCH, name: 'Virotes de acero', grade: 'experto', needs: { tabla: 1, puntas_acero: 10 }, item: 'virotes_acero', qty: 10, ms: 15000 },
+  // Grados, fase 2: armas nuevas. El grado es el mayor entre el del material y el de la categoría del arma (la ballesta pesada
+  // es sencilla pero lleva hierro: aprendiz; los arcos compuestos, marciales de roble, hueso y cuero: experto por su hechura).
+  baston:            { ...CARP, name: 'Bastón', grade: 'novato', needs: { tabla_roble: 1 }, item: 'baston', ms: 10000 },
+  gran_clava:        { ...CARP, name: 'Gran clava', grade: 'aprendiz', needs: { tabla_roble: 2 }, item: 'gran_clava', ms: 15000 },
+  ballesta_de_mano:  { ...FLETCH, name: 'Ballesta de mano', grade: 'experto', needs: { tabla_roble: 1, barra_hierro: 1, fibra: 1 }, lose: { fibra: 1 },
+    item: 'ballesta_de_mano', tool: 'martillo', ms: 40000, verb: 'montar' },
+  arco_corto_compuesto: { ...FLETCH, name: 'Arco corto compuesto', grade: 'experto', needs: { tabla_roble: 1, hueso: 2, correa: 1, fibra: 2 },
+    item: 'arco_corto_compuesto', ms: 40000 },
+  arco_largo_compuesto: { ...FLETCH, name: 'Arco largo compuesto', grade: 'experto', needs: { tabla_roble: 2, hueso: 3, correa: 1, fibra: 3 },
+    item: 'arco_largo_compuesto', ms: 50000 },
+  // Las boleadoras: tres piedras atadas con correas (Curtidor; exóticas, de experto).
+  boleadoras:        { name: 'Boleadoras', skill: 'curtidor', grade: 'experto', needs: { piedra: 3, correa: 3 }, item: 'boleadoras', qty: 1,
+    tool: 'cuchillo', ms: 15000, verb: 'trenzar' },
 });
-// La jabalina se forja como el resto (FORGE, más arriba): hierro y acero.
+// Las ballestas (sencillas) siguen la escalera del metal de sus herrajes, como lo forjado: de cobre novato (la clave de
+// siempre), de hierro aprendiz y de acero experto. Al fallar se pierde parte de la fibra (la madera y el metal se recuperan).
+const CROSSBOWS = { ballesta_ligera: [{ tabla_roble: 1, fibra: 2 }, { fibra: 1 }, 30], ballesta_pesada: [{ tabla_roble: 2, fibra: 3 }, { fibra: 2 }, 40] };
+for (const [key, [needs, lose, secs]] of Object.entries(CROSSBOWS)) {
+  for (const [suffix, bar, grade] of [['', 'barra_cobre', 'novato'], ['_hierro', 'barra_hierro', 'aprendiz'], ['_acero', 'barra_acero', 'experto']]) {
+    const item = key + suffix;
+    RECIPES[item] = { ...FLETCH, name: title(item), grade, needs: { ...needs, [bar]: 1 }, lose, item, tool: 'martillo', ms: secs * 1000, verb: 'montar' };
+  }
+}
+// La jabalina, la lanza corta y los dardos se forjan como el resto (FORGE, más arriba): cobre, hierro y acero.
 
 // Colocar un mueble (silla, mesa, cama, cofre): una receta por objeto con `place` que no tenga la suya (colocar_<clave>).
 for (const [key, it] of Object.entries(ITEMS)) {

@@ -36,7 +36,8 @@ export function stats(it) {
   if (it.cat === 'arma') {
     const reach = it.ammo ? [`A distancia: incremento ${it.range} pies, alcance ${it.fireTiles} casillas; dispara ${it.ammo}s`]
       : it.thrown ? [`Arrojadiza: incremento ${it.range} pies, alcance ${it.throwTiles} casillas`] : [];
-    return [`Arma ${it.prof}, ${it.hands === 2 ? 'a dos manos' : it.light ? 'ligera' : 'a una mano'}`,
+    const prof = { sencilla: 'sencilla', marcial: 'marcial (−4 al ataque hasta el rango 5 de su habilidad)', exotica: 'exótica (−4 al ataque hasta el rango 10 de su habilidad)' }[it.prof] ?? it.prof;
+    return [`Arma ${prof}, ${it.hands === 2 ? 'a dos manos' : it.light ? 'ligera' : 'a una mano'}`,
       `Daño ${it.dmg} (${it.dmgType}), crítico ${crit(it.crit)}`, ...reach,
       ...(it.mwAtk ? [it.mwAtk > 0 ? `Acero, obra maestra: ${sg(it.mwAtk)} al ataque` : it.copper ? `Cobre: ${sg(it.mwAtk)} al ataque y ${sg(it.mwDmg ?? 0)} al daño${it.tool ? `, ${sg(it.toolBonus ?? 0)} como herramienta` : ''}` : `Mala calidad: ${sg(it.mwAtk)} al ataque`] : []),
       ...(it.tool ? [`Herramienta (${it.tool}): sirve para ${TOOLS[it.tool]} con c, basta con llevarla`] : []),

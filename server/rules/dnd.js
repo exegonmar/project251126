@@ -13,7 +13,7 @@
 //
 // Criatura (no se guarda): { kind, hp, hpMax } + su entrada de CREATURES.
 import {
-  CLASS, ARMOR_RANKS, SHIELD_RANKS, TRAINING_EVERY, SKILLS, SKILL_CAP, FEATS, ARCHETYPES, MARTIAL_RANKS,
+  CLASS, ARMOR_RANKS, SHIELD_RANKS, TRAINING_EVERY, SKILLS, SKILL_CAP, FEATS, ARCHETYPES, MARTIAL_RANKS, EXOTIC_RANKS,
 } from './progression.js';
 import { UNARMED, rangeIncrement, isImprovised } from './items.js';
 import { titleOf, styleOf, STYLES, TIER_AT } from './titles.js';
@@ -362,7 +362,8 @@ export const creatureSkill = (c, key) => c.skills?.[key] ?? 0;
 // sin mode = cuerpo a cuerpo.
 export const weaponSkill = (mode) => (mode === 'fire' ? 'tiro_con_arco' : mode === 'throw' ? 'lanzar' : 'cuerpo_a_cuerpo');
 // −4 con un arma marcial sin rangos suficientes en su habilidad.
-const untrained = (s, w, skill) => w.prof === 'marcial' && ranks(s, skill) < MARTIAL_RANKS;
+const PROF_RANKS = { marcial: MARTIAL_RANKS, exotica: EXOTIC_RANKS }; // grados, fase 2: marciales aprendiz, exóticas experto
+const untrained = (s, w, skill) => ranks(s, skill) < (PROF_RANKS[w.prof] ?? 0);
 
 // Perfil de combate de un personaje con su equipo ({weapon, armor, shield} del catálogo o null, y load: índice
 // de LOADS). La carga limita la Des a la CA y la velocidad como una armadura; el agotamiento baja Fue y Des

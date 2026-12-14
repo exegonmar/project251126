@@ -32,6 +32,7 @@ const TOPICS = (bar) => [
     'En los niveles 4, 8, 12, 16 y 20 ganas un punto de característica (+ en la hoja).',
   ])],
   ['Combate', () => li([
+    'Armas por grado: las sencillas las usa cualquiera; las marciales dan −4 al ataque hasta el rango 5 de su habilidad y las exóticas hasta el 10. Las sencillas de metal son de cobre (−1); de hierro y de acero son mejores.',
     `${k('!')} modo combate: chocar ataca. Mirar → Enter → <b>atacar</b> lo persigue hasta que cae (con arco empuñado, dispara).`,
     `${k('a')} <b>ataque automático</b>: a tu objetivo (el último que atacaste o elegiste con mirar + Tab; parpadea en rojo) o, si no hay, al hostil más cercano. Lo persigue hasta que cae.`,
     `${k('p')} <b>autodisparo</b>: igual, con lo del carcaj (munición con su arma empuñada, jabalinas o piedras). ${k('Q')} elige qué va en el carcaj; se llena solo con lo primero que recoges.`,

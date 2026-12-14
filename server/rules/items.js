@@ -2,7 +2,7 @@
 // La clave es el id del objeto base (se guarda en la tabla `items`). Se envía al cliente en `init`.
 // Se guardan todas las estadísticas aunque todavía no se usen todas (coste, peso, fallo arcano...).
 //
-// Armas:     prof (sencilla/marcial), hands (1/2), light, dmg, crit [desde, ×], dmgType
+// Armas:     prof (sencilla/marcial/exotica: rangos para no llevar −4, MARTIAL_RANKS/EXOTIC_RANKS), hands (1/2), light, dmg, crit [desde, ×], dmgType
 //            A distancia: range (incremento en pies; 1 casilla = 5 pies), ammo (munición que dispara) o
 //            thrown (arrojadiza), strDmg ('penalty' = solo resta la Fue negativa, 'none' = no la suma; por defecto suma)
 // Munición:  ammo (tipo), stack (cantidad de una pila nueva), plural
@@ -77,6 +77,33 @@ export const ITEMS = {
   // Arco rústico (Supervivencia): un arco corto de mala calidad, −1 al ataque (adaptación).
   arco_rustico:       W('arco rústico', 'marcial', 2, '1d6', [20, 3], 'perforante', '5 po', 2, false, { range: 60, ammo: 'flecha', strDmg: 'penalty', mwAtk: -1, color: '#a73' }),
   arco_largo:         W('arco largo', 'marcial', 2, '1d8', [20, 3], 'perforante', '75 po', 3, false, { range: 100, ammo: 'flecha', strDmg: 'penalty' }),
+  // Grados, fase 2 (épica #44): armas del Manual del Jugador 3.5 para cada grado de uso (sencillas novato, marciales desde el
+  // rango 5, exóticas desde el 10). Sin las de alcance ni las dobles (no hay mecánica: el bastón pega como arma a dos manos).
+  maza_pesada:        W('maza pesada', 'sencilla', 1, '1d8', [20, 2], 'contundente', '12 po', 8, false, { tool: 'maza' }),
+  lucero_del_alba:    W('lucero del alba', 'sencilla', 1, '1d8', [20, 2], 'contundente y perforante', '8 po', 6),
+  hoz:                W('hoz', 'sencilla', 1, '1d6', [20, 2], 'cortante', '6 po', 2, true),
+  baston:             W('bastón', 'sencilla', 2, '1d6', [20, 2], 'contundente', '0 po', 4, false, { color: '#a73' }),
+  lanza_corta:        W('lanza corta', 'sencilla', 1, '1d6', [20, 2], 'perforante', '1 po', 3, false, { range: 20, thrown: true }),
+  dardos:             W('dardo', 'sencilla', 1, '1d4', [20, 2], 'perforante', '5 pp', 0.5, false, { range: 20, thrown: true, stack: 1, plural: 'dardos' }),
+  ballesta_pesada:    W('ballesta pesada', 'sencilla', 2, '1d10', [19, 2], 'perforante', '50 po', 8, false, { range: 120, ammo: 'virote', strDmg: 'none' }),
+  estoque:            W('estoque', 'marcial', 1, '1d6', [18, 2], 'perforante', '20 po', 2),
+  cimitarra:          W('cimitarra', 'marcial', 1, '1d6', [18, 2], 'cortante', '15 po', 4),
+  martillo_de_guerra: W('martillo de guerra', 'marcial', 1, '1d8', [20, 3], 'contundente', '12 po', 5, false, { tool: 'maza' }),
+  mangual_ligero:     W('mangual ligero', 'marcial', 1, '1d8', [20, 2], 'contundente', '8 po', 5),
+  mangual_pesado:     W('mangual pesado', 'marcial', 2, '1d10', [19, 2], 'contundente', '15 po', 10),
+  gran_hacha:         W('gran hacha', 'marcial', 2, '1d12', [20, 3], 'cortante', '20 po', 12, false, { tool: 'hacha' }),
+  alabarda:           W('alabarda', 'marcial', 2, '1d10', [20, 3], 'perforante o cortante', '10 po', 12),
+  gran_clava:         W('gran clava', 'marcial', 2, '1d10', [20, 2], 'contundente', '5 po', 8, false, { color: '#a73' }),
+  hacha_arrojadiza:   W('hacha arrojadiza', 'marcial', 1, '1d6', [20, 2], 'cortante', '8 po', 2, true, { range: 10, thrown: true }),
+  martillo_ligero:    W('martillo ligero', 'marcial', 1, '1d4', [20, 2], 'contundente', '1 po', 2, true, { range: 20, thrown: true }),
+  // Compuestos: suman la Fuerza al daño (3.5 pide un arco a la medida de tu Fuerza; aquí siempre lo es).
+  arco_corto_compuesto: W('arco corto compuesto', 'marcial', 2, '1d6', [20, 3], 'perforante', '75 po', 2, false, { range: 70, ammo: 'flecha' }),
+  arco_largo_compuesto: W('arco largo compuesto', 'marcial', 2, '1d8', [20, 3], 'perforante', '100 po', 3, false, { range: 110, ammo: 'flecha' }),
+  espada_bastarda:    W('espada bastarda', 'exotica', 1, '1d10', [19, 2], 'cortante', '35 po', 6),
+  hacha_de_guerra_enana: W('hacha de guerra enana', 'exotica', 1, '1d10', [20, 3], 'cortante', '30 po', 8, false, { tool: 'hacha' }),
+  cadena_armada:      W('cadena armada', 'exotica', 2, '2d4', [20, 2], 'perforante', '25 po', 10),
+  boleadoras:         W('boleadoras', 'exotica', 1, '1d4', [20, 2], 'contundente', '5 po', 2, false, { range: 10, thrown: true, stack: 1, plural: 'boleadoras', glyph: '&', color: '#b84' }),
+  ballesta_de_mano:   W('ballesta de mano', 'exotica', 1, '1d4', [19, 2], 'perforante', '100 po', 2, false, { range: 30, ammo: 'virote', strDmg: 'none' }),
 
   // Munición por material (armas a distancia): ammoAtk suma al ataque y ammoDmg reemplaza el dado del arma (rangedProfile).
   // 3.5 solo tiene la obra maestra (+1, el acero); madera −2 y piedra/hueso −1 son adaptación. Las claves `flechas`,
@@ -287,11 +314,16 @@ export const STEEL = [
   'daga', 'cuchillo_de_cazador', 'maza_ligera', 'lanza', 'jabalina', 'espada_corta', 'espada_larga', 'hacha_de_batalla', 'tridente', 'hachuela',
   'pico_ligero', 'pico_pesado', 'espadon', 'camisote_de_mallas', 'cota_de_mallas', 'armadura_de_bandas',
   'escudo_ligero_de_hierro', 'escudo_pesado_de_hierro', 'serrucho', 'martillo', 'cincel', 'azada',
+  // Grados, fase 2: las armas nuevas de metal.
+  'maza_pesada', 'lucero_del_alba', 'hoz', 'lanza_corta', 'dardos', 'estoque', 'cimitarra', 'martillo_de_guerra', 'mangual_ligero',
+  'mangual_pesado', 'gran_hacha', 'alabarda', 'hacha_arrojadiza', 'martillo_ligero', 'espada_bastarda', 'hacha_de_guerra_enana', 'cadena_armada',
+  'ballesta_ligera', 'ballesta_pesada', // sencillas con herrajes: cobre, hierro y acero (Flechero)
 ];
 for (const key of STEEL) {
   const it = ITEMS[key], name = `${it.name.replace(' de hierro', '')} de acero`;
   ITEMS[`${key}_acero`] = {
-    ...it, name, plural: undefined, color: '#dde', mw: true, cost: `${it.cost} + 300 po`,
+    // Lo que se apila (dardos, jabalinas) suma lo de la munición de obra maestra (6 po por unidad), no los 300 po de un arma.
+    ...it, name, plural: it.plural && `${it.plural} de acero`, color: '#dde', mw: true, cost: `${it.cost} + ${it.stack ? 6 : 300} po`,
     ...(it.cat === 'arma' ? { mwAtk: 1 } : {}),
     ...(it.penalty !== undefined ? { penalty: Math.min(0, it.penalty + 1) } : {}),
     ...(it.tool ? { toolBonus: (it.toolBonus ?? 0) + 2 } : {}),
@@ -305,7 +337,8 @@ for (const key of STEEL) {
 // (experto; STEEL ya la generó desde la de hierro). Lo marcial no tiene cobre: de hierro ya es de aprendiz.
 export const COPPER = [
   'daga', 'cuchillo_de_cazador', 'maza_ligera', 'lanza', 'jabalina', 'hachuela', 'pico_ligero', 'pico_pesado', 'azada',
-  'serrucho', 'martillo', 'cincel',
+  'serrucho', 'martillo', 'cincel', 'maza_pesada', 'lucero_del_alba', 'hoz', 'lanza_corta', 'dardos', // fase 2: sencillas nuevas
+  'ballesta_ligera', 'ballesta_pesada', // la ballesta de novato (decisión del usuario: el flechero novato fabrica un arma que usa bien)
 ];
 const UNIT_PC = { pc: 1, pp: 10, po: 100 };
 // La mitad de un coste de D&D ('2 po' → '1 po', '3 po' → '15 pp'), en la unidad más grande que dé un número entero.

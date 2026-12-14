@@ -116,18 +116,18 @@ Al crear el personaje eliges un punto de partida. Se tiran 6 veces 4 dados de 6 
 | Comienzo | Características, de la más alta a la más baja | Equipo | Empiezas con rango 1 en |
 |---|---|---|---|
 | Guerrero | Fuerza, Constitución, Destreza, Sabiduría, Inteligencia, Carisma | maza ligera, escudo ligero de madera, armadura de cuero | Cuerpo a cuerpo |
-| Arquero | Destreza, Sabiduría, Constitución, Fuerza, Inteligencia, Carisma | arco corto, 20 flechas, daga, armadura de cuero | Tiro con arco |
+| Arquero | Destreza, Sabiduría, Constitución, Fuerza, Inteligencia, Carisma | ballesta ligera, 20 virotes, daga, armadura de cuero | Tiro con arco |
 | Pícaro | Destreza, Inteligencia, Carisma, Constitución, Sabiduría, Fuerza | daga, armadura de cuero | Juego de manos y Esconderse |
 | Asesino | Destreza, Fuerza, Inteligencia, Constitución, Sabiduría, Carisma | daga, armadura de cuero | Apuñalar y Esconderse |
 | Leñador | Fuerza, Constitución, Destreza, Sabiduría, Inteligencia, Carisma | hacha de batalla, armadura de cuero | Leñador |
 | Minero | Fuerza, Constitución, Sabiduría, Destreza, Inteligencia, Carisma | pico pesado, armadura de cuero | Minero |
 | Cazador | Sabiduría, Destreza, Constitución, Fuerza, Inteligencia, Carisma | 3 jabalinas (empuñada una), cuchillo de cazador, armadura de cuero | Cazador |
 | Pescador | Sabiduría, Destreza, Constitución, Inteligencia, Fuerza, Carisma | caña de pescar, 6 gusanos, daga, armadura acolchada | Pesca |
-| Reciario | Destreza, Fuerza, Constitución, Sabiduría, Inteligencia, Carisma | tridente (empuñado), red, daga, armadura acolchada | Cuerpo a cuerpo y Lanzar |
+| Reciario | Destreza, Fuerza, Constitución, Sabiduría, Inteligencia, Carisma | lanza corta (empuñada), red, daga, armadura acolchada | Cuerpo a cuerpo y Lanzar |
 | Carpintero | Inteligencia, Fuerza, Constitución, Destreza, Sabiduría, Carisma | serrucho, martillo, hachuela, armadura de cuero | Carpintero |
 | Mampostero | Inteligencia, Fuerza, Constitución, Sabiduría, Destreza, Carisma | cincel, martillo, pico ligero, armadura de cuero | Mampostero |
 | Herrero | Inteligencia, Fuerza, Constitución, Destreza, Sabiduría, Carisma | martillo, cincel, maza ligera, armadura de cuero | Herrero |
-| Flechero | Inteligencia, Destreza, Sabiduría, Constitución, Fuerza, Carisma | arco corto, 20 flechas de hierro, cuchillo de cazador, 10 plumas, armadura de cuero | Flechero |
+| Flechero | Inteligencia, Destreza, Sabiduría, Constitución, Fuerza, Carisma | ballesta ligera, 20 virotes, cuchillo de cazador, 10 plumas, armadura de cuero | Flechero |
 | Pastor | Carisma, Sabiduría, Constitución, Destreza, Fuerza, Inteligencia | 8 manojos de forraje, cuchillo de cazador, jabalina, armadura de cuero | Trato con animales |
 
 Todos empiezan además con **Armadura 1**, una **bolsa de 5 po** (2 monedas de oro, 20 de plata y 100 de cobre; ver §7, Monedas) y un **kit común**: un **odre vacío** (llénalo de agua en un río o lago), un **saco de dormir** de cuero (tiéndelo en el suelo para descansar en cualquier lado; ver §5, Descansar) y una **daga**, el cuchillo básico (quien ya trae daga o cuchillo de cazador no recibe otra). El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero, el cuchillo de cazador con el cazador y la caña con el pescador (la daga que todos llevan también despieza y corta, peor que el cuchillo de cazador). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
@@ -508,7 +508,7 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 
 - **Monedas** (ver §7): en la fragua con martillo, **1 barra se acuña en 50 monedas** de su metal (cobre novato, CD 10; plata y oro aprendiz, CD 17; si falla no pierdes la barra). En el horno, **50 monedas + 1 carbón se funden** de vuelta en una barra (CD 8). Pestañas *Monedas* y *Fundir* de `C`.
 - **Fundir lo forjado** (horno + 1 carbón, CD 8, pestaña *Fundir*): toda arma, herramienta, armadura, escudo o puerta de metal hecha en la fragua, y las joyas sin gema, se funden y **devuelven las barras de su receta** (una espada larga, 3 barras de hierro; la de acero, 3 de acero). Los mangos, correas y cuero se queman. Se funde primero lo que no tienes equipado.
-- **Forjar** (junto a la fragua): herramientas (martillo, cincel, serrucho, cuchillo de cazador, hachuela, picos, azada), armas (daga, maza ligera, lanza, jabalina, tridente, hacha de batalla, espadas, espadón), escudos de hierro y armaduras de metal (camisote, cota de mallas, armadura de bandas). Cada cosa pide **barras** y, según qué, **mangos de roble** (del carpintero), **tablas de roble**, **correas** o **cuero curtido** (del curtidor). El menú `C` te dice qué pide cada una, su **grado** y su dificultad.
+- **Forjar** (junto a la fragua): herramientas (martillo, cincel, serrucho, cuchillo de cazador, hachuela, picos, azada), armas sencillas (daga, maza ligera y pesada, lucero del alba, hoz, lanza, lanza corta, jabalina, 10 dardos por barra), marciales (espadas, estoque, cimitarra, hachas, martillos, manguales, alabarda, tridente, espadón) y exóticas (espada bastarda, hacha de guerra enana, cadena armada; de experto), escudos de hierro y armaduras de metal (camisote, cota de mallas, armadura de bandas). Cada cosa pide **barras** y, según qué, **mangos de roble** (del carpintero), **tablas de roble**, **correas** o **cuero curtido** (del curtidor). El menú `C` te dice qué pide cada una, su **grado** y su dificultad.
 - **Por grados, según el metal**: lo **sencillo es de cobre** y es de **novato** (dificultad 10): las herramientas y las armas sencillas (daga, cuchillo de cazador, maza ligera, lanza, jabalina) se llaman como siempre y se forjan con **barras de cobre**; son un poco peores (**−1 al ataque y al daño**, **−1 como herramienta**) y cuestan la mitad. **De hierro** son de **aprendiz** (dificultad 17): las mismas herramientas y armas sencillas «de hierro» (la ficha normal), y todo lo marcial (espadas, hacha de batalla, tridente), los escudos y las armaduras de metal; la armadura de bandas es de **experto** (22). **De acero** todo es de **experto** (22).
 - **Sin rango mínimo**: puedes intentar cualquier cosa, pero lo de un grado superior al tuyo es casi imposible y, si fallas, **pierdes el material** (el menú dice qué pierdes). Fallar algo imposible no enseña nada.
 - **Acero = obra maestra**: cada pieza se puede forjar también **de acero** (barras de acero). Las **armas de acero dan +1 al ataque**, las **armaduras y escudos de acero penalizan 1 menos** y las **herramientas de acero dan +2** a su oficio.
@@ -601,7 +601,7 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 | Balas de honda | 0 | Herrero, aprendiz (10 por barra de hierro, en la fragua) |
 
 - El **herrero** forja las **puntas de flecha** (10 por barra: de hierro, aprendiz; de acero, experto) y la **jabalina** (barra de cobre + tabla de roble, novato; también de hierro y de acero).
-- **Arcos y ballesta** (Flechero, en la mesa de carpintero con cuchillo): **arco corto** (tabla de roble + 2 fibras), **arco largo** (aprendiz: 2 tablas de roble + 3 fibras), **ballesta ligera** (aprendiz: tabla de roble + barra de hierro + 2 fibras; con martillo).
+- **Arcos y ballesta** (Flechero, en la mesa de carpintero con cuchillo): **arco corto** (tabla de roble + 2 fibras), **arco largo** (aprendiz: 2 tablas de roble + 3 fibras), **ballesta ligera** (tabla de roble + 2 fibras + una barra; con martillo) y **ballesta pesada** (2 tablas de roble + 3 fibras + una barra): como lo forjado, la de **cobre** es de novato (−1 al ataque y al daño), la **de hierro** de aprendiz y la **de acero** de experto; al fallar solo pierdes fibra. También **ballesta de mano** (experto: tabla de roble + barra de hierro + fibra) y los **arcos compuestos** (experto: roble, hueso, correa y fibras; suman tu Fuerza al daño). El **bastón** (novato, 1 tabla de roble) y la **gran clava** (aprendiz, 2) los hace el Carpintero; las **boleadoras** (experto: 3 piedras + 3 correas), el Curtidor.
 - **Arco rústico** (Supervivencia, sin estación, con cuchillo: tronco + 2 fibras): como el arco corto pero con −1 al ataque.
 - Todo esto aparece en `C`: arcos y ballesta en la pestaña Armas, flechas, virotes, piedras y balas en **Munición**, las puntas en Materiales.
 
@@ -750,7 +750,7 @@ Ya no son competencias aparte: son dos **habilidades**, **Armadura** y **Escudo*
 
 - **Sin competencia**, el penalizador de la armadura o el escudo se resta a tu ataque. El registro avisa al ganarla.
 - **Entrenamiento**: cada 4 rangos, la armadura te estorba menos: su penalizador baja 1 (hasta 0) y su Destreza máxima sube 1. Con Escudo, baja 1 el penalizador del escudo. La hoja (`@`) lo muestra.
-- Las **armas** no tienen competencia: cualquiera sabe usar las sencillas. Las **marciales** (espadas, hacha, arcos) dan −4 si no tienes ningún rango en su habilidad (Cuerpo a cuerpo para las de mano, Tiro con arco para los arcos).
+- Las **armas** van por grados: cualquiera sabe usar las **sencillas** (todos los comienzos empiezan con armas sencillas; las hachas y picos de los oficios son herramientas). Las **marciales** (espadas, hachas, arcos) dan −4 al ataque hasta que llegas a **aprendiz** (rango 5) en su habilidad, y las **exóticas** (espada bastarda, hacha de guerra enana, cadena armada, boleadoras, ballesta de mano) hasta **experto** (rango 10). La habilidad es Cuerpo a cuerpo para las de mano, Tiro con arco para arcos y ballestas, y Lanzar para lo que se arroja. La ficha del arma lo dice.
 
 ## 6. Combate
 - **Tiempo real**: un **asalto** dura 1,5 segundos. Cada uno ataca como mucho una vez por asalto.
@@ -864,6 +864,23 @@ Míralo (`x`) y `Enter` → **comerciar (trueque)** (si está lejos, vas hasta �
 | Pico ligero | marcial | 1 | 1d4 | 20/×4 |
 | Pico pesado | marcial | 1 | 1d6 | 20/×4 |
 | Tridente | marcial | 1 | 1d8 | 20/×2 |
+| Maza pesada | sencilla | 1 | 1d8 | 20/×2 |
+| Lucero del alba | sencilla | 1 | 1d8 | 20/×2 |
+| Hoz | sencilla | 1 | 1d6 | 20/×2 |
+| Bastón | sencilla | 2 | 1d6 | 20/×2 |
+| Estoque | marcial | 1 | 1d6 | 18–20/×2 |
+| Cimitarra | marcial | 1 | 1d6 | 18–20/×2 |
+| Martillo de guerra | marcial | 1 | 1d8 | 20/×3 |
+| Mangual ligero | marcial | 1 | 1d8 | 20/×2 |
+| Mangual pesado | marcial | 2 | 1d10 | 19–20/×2 |
+| Gran hacha | marcial | 2 | 1d12 | 20/×3 |
+| Alabarda | marcial | 2 | 1d10 | 20/×3 |
+| Gran clava | marcial | 2 | 1d10 | 20/×2 |
+| Espada bastarda | exótica | 1 | 1d10 | 19–20/×2 |
+| Hacha de guerra enana | exótica | 1 | 1d10 | 20/×3 |
+| Cadena armada | exótica | 2 | 2d4 | 20/×2 |
+
+Las armas sencillas de metal (daga, maza ligera y pesada, lucero del alba, hoz, lanza, lanza corta, jabalina, dardos) y las herramientas son **de cobre** (−1 al ataque y al daño); las mismas **de hierro** no tienen ese −1 y las **de acero** dan +1 (ver §5, Herrería). El bastón y la gran clava son de madera (Carpintero).
 
 Las hachas (hachuela, hacha de batalla), los picos y los cuchillos (cuchillo de cazador; la daga también, peor) también son **herramientas** para los oficios: basta con llevarlas.
 
@@ -882,6 +899,17 @@ Las hachas (hachuela, hacha de batalla), los picos y los cuchillos (cuchillo de 
 | Arco rústico | marcial | 2 | 1d6 (−1 al ataque) | 20/×3 | 60 pies | flechas |
 | Arco corto | marcial | 2 | 1d6 | 20/×3 | 60 pies | flechas |
 | Arco largo | marcial | 2 | 1d8 | 20/×3 | 100 pies | flechas |
+| Lanza corta | sencilla | 1 | 1d6 | 20/×2 | 20 pies | se arroja |
+| Dardos | sencilla | 1 | 1d4 | 20/×2 | 20 pies | se arrojan (se apilan, van al carcaj) |
+| Ballesta pesada | sencilla | 2 | 1d10 | 19–20/×2 | 120 pies | virotes |
+
+Las ballestas ligera y pesada de cobre (las de los kits y las de novato) tienen −1 al ataque y al daño; las de hierro, la ficha de la tabla; las de acero, +1 al ataque.
+| Hacha arrojadiza | marcial | 1 | 1d6 | 20/×2 | 10 pies | se arroja |
+| Martillo ligero | marcial | 1 | 1d4 | 20/×2 | 20 pies | se arroja |
+| Arco corto compuesto | marcial | 2 | 1d6 + Fuerza | 20/×3 | 70 pies | flechas |
+| Arco largo compuesto | marcial | 2 | 1d8 + Fuerza | 20/×3 | 110 pies | flechas |
+| Boleadoras | exótica | 1 | 1d4 | 20/×2 | 10 pies | se arrojan (se apilan) |
+| Ballesta de mano | exótica | 1 | 1d4 | 19–20/×2 | 30 pies | virotes |
 
 La munición viene en pilas (`20 flechas de hierro`) y por material: madera, piedra, hueso, hierro y acero (ver §5, Flechero). Las de distinto material no se juntan.
 
