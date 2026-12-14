@@ -42,7 +42,7 @@ export const stage = (hp, max) => (hp >= max ? 0 : hp > max * 0.5 ? 1 : hp > max
 export function demolishTool(catalog, items, material) {
   let best = null;
   for (const i of items) {
-    const it = catalog[i.base], mult = DEMOLISH[it?.tool]?.[material];
+    const it = catalog[i.base], mult = (DEMOLISH[it?.tool]?.[material] ?? 0) * (it?.adamant ? 2 : 1); // adamantina: el doble (grados, fase 4.2)
     if (!mult) continue;
     if (!best || mult > best.mult || (mult === best.mult && (it.toolBonus ?? 0) > (best.toolBonus ?? 0))) best = { ...it, mult };
   }

@@ -18,6 +18,8 @@ export const LOOK = new Map([
 // Vetas (industria, fase 1): dentro de la montaña (m) y la cumbre (K), manchas de ruido por mineral. La primera fila
 // que cumple gana (lo raro primero). [tile, seed, escala (m), umbral en la montaña, umbral en la cumbre (null = no hay)].
 const VEINS = [
+  ['\u00ef', 9760, 3, null, 0.88], // adamantina (grados, fase 4.2): solo en las cumbres, la más rara
+  ['\u00ee', 9740, 3, null, 0.87], // mithral: solo en las cumbres, más rara que las gemas
   ['J', 9700, 4, null, 0.83],  // gemas: solo en las cumbres, muy raras
   ['G', 9600, 5, 0.84, 0.80],  // oro: raro, más en las cumbres
   ['^', 9650, 6, 0.81, 0.80],  // plata (ciudad, fase 2): entre el oro y el hierro

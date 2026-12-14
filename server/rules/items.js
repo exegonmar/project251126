@@ -160,6 +160,9 @@ export const ITEMS = {
   mineral_cobre:      R('mineral de cobre', 'minerales de cobre', '*', '#4b9', 5),
   mineral_hierro:     R('mineral de hierro', 'minerales de hierro', '*', '#c64', 5),
   mineral_oro:        R('mineral de oro', 'minerales de oro', '*', '#fd0', 5),
+  // Grados, fase 4.2 (#53): los metales del maestro, de vetas muy raras en las cumbres.
+  mineral_mithral:    R('mineral de mithral', 'minerales de mithral', '*', '#9cf', 5),
+  mineral_adamantina: R('mineral de adamantina', 'minerales de adamantina', '*', '#3c9', 5),
   mineral_plata:      R('mineral de plata', 'minerales de plata', '*', '#ccd', 5), // ciudad, fase 2 (veta ^)
   granate:            R('granate en bruto', 'granates en bruto', '*', '#c23', 0.1),
   esmeralda:          R('esmeralda en bruto', 'esmeraldas en bruto', '*', '#2c6', 0.1),
@@ -178,6 +181,8 @@ export const ITEMS = {
   barra_cobre:        R('barra de cobre', 'barras de cobre', '-', '#d84', 2),
   barra_hierro:       R('barra de hierro', 'barras de hierro', '-', '#aaa', 2),
   barra_acero:        R('barra de acero', 'barras de acero', '-', '#dde', 2),
+  barra_mithral:      R('barra de mithral', 'barras de mithral', '-', '#9cf', 1),
+  barra_adamantina:   R('barra de adamantina', 'barras de adamantina', '-', '#3c9', 2),
   barra_oro:          R('barra de oro', 'barras de oro', '-', '#fd0', 2),
   barra_plata:        R('barra de plata', 'barras de plata', '-', '#ccd', 2),
   // Ciudad, fase 2: monedas (50 por barra).
@@ -342,6 +347,32 @@ for (const key of STEEL) {
   };
 }
 
+// Grados, fase 4.2 (#53): mithral y adamantina (Guía del DM 3.5), generados desde la ficha de hierro como el acero (por eso
+// van antes de COPPER). Solo armas, armaduras y escudos de metal que no se apilan ni disparan munición; los dos son obra maestra.
+// - Mithral: la mitad de peso; armadura una categoría más ligera (competencia y velocidad: pesada→media, media→ligera),
+//   penalizador 3 menos, Des máxima +2, fallo arcano −10 %; escudos, penalizador 3 menos; armas +1 al ataque.
+// - Adamantina: armas +1 al ataque y el doble para demoler (`adamant`, structures.js); armaduras con reducción de daño
+//   (`dr`: ligera 1, media 2, pesada 3, la resta `attack()` de systems.js) y penalizador 1 menos. Sin escudos de adamantina.
+const LIGHTER = { pesada: 'media', media: 'ligera', ligera: 'ligera' };
+const MITHRAL_COST = { ligera: 1000, media: 4000, pesada: 9000 }, ADAMANT_COST = { ligera: 5000, media: 10000, pesada: 15000 };
+const DR = { ligera: 1, media: 2, pesada: 3 };
+export const SPECIALS = STEEL.filter((k) => ['arma', 'armadura', 'escudo'].includes(ITEMS[k].cat) && !ITEMS[k].stack && !ITEMS[k].ammo);
+for (const key of SPECIALS) {
+  const it = ITEMS[key], base = it.name.replace(' de hierro', ''), armor = it.cat === 'armadura';
+  ITEMS[`${key}_mithral`] = {
+    ...it, name: `${base} de mithral`, color: '#9cf', mw: true, material: 'mithral', lb: it.lb / 2,
+    cost: `${it.cost} + ${armor ? MITHRAL_COST[it.weight] : it.cat === 'escudo' ? 1000 : 500 * it.lb} po`,
+    ...(it.cat === 'arma' ? { mwAtk: 1 } : { penalty: Math.min(0, it.penalty + 3), arcane: Math.max(0, it.arcane - 10) }),
+    ...(armor ? { weight: LIGHTER[it.weight], heavy: it.weight, maxDex: it.maxDex + 2 } : {}),
+  };
+  if (it.cat === 'escudo') continue;
+  ITEMS[`${key}_adamantina`] = {
+    ...it, name: `${base} de adamantina`, color: '#3c9', mw: true, material: 'adamantina',
+    cost: `${it.cost} + ${armor ? ADAMANT_COST[it.weight] : 3000} po`,
+    ...(armor ? { penalty: Math.min(0, it.penalty + 1), dr: DR[it.weight] } : { mwAtk: 1, adamant: true }),
+  };
+}
+
 // Grados, fase 1 (épica #44, decisión del usuario): lo sencillo es de cobre. Las armas sencillas y las herramientas de COPPER
 // se forjan con cobre en grado novato y conservan su clave y su nombre (el pico ligero es el de cobre), un escalón peor que
 // el hierro de D&D: armas −1 al ataque y al daño (`mwAtk`, `mwDmg`), herramientas −1 a la tirada del oficio, la mitad de
@@ -423,6 +454,9 @@ const COSTS = {
   alfalfa: '1 pc', guiso: '1 pp',
   mineral_cobre: '2 pc', mineral_hierro: '5 pc', mineral_plata: '2 pp', mineral_oro: '15 po',
   barra_cobre: '50 pc', barra_hierro: '2 pp', barra_acero: '1 po', barra_plata: '5 po', barra_oro: '50 po',
+  // Adaptado (grados, fase 4.2): la Guía del DM 3.5 solo pone precio al objeto terminado (mithral 500 po/lb, adamantina
+  // +3000 po el arma); la barra vale lo más parecido a una libra trabajada, el mineral menos de la mitad.
+  mineral_mithral: '100 po', mineral_adamantina: '200 po', barra_mithral: '250 po', barra_adamantina: '500 po',
   granate: '25 po', esmeralda: '100 po', diamante: '300 po', puntas_hierro: '2 pc', puntas_acero: '1 pp',
   carne: '5 pc', carne_asada: '3 pp', pescado: '3 pc', pescado_asado: '2 pp', huevo: '1 pc', huevo_asado: '1 pp',
 };

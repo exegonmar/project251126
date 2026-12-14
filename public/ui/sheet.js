@@ -48,7 +48,7 @@ export function sheetView(ui, name) {
           ? `Estilo: ${esc(s.style.name)} (${esc(s.style.skill)} ${s.style.rank}${s.style.next ? `; siguiente título con rango ${s.style.next}` : ', título máximo'})`
           : 'Sin estilo todavía: el título sale de tu característica más alta',
         `PG ${s.hp} / ${s.hpMax}`,
-        `CA ${s.ac}  (10 + armadura ${s.acParts.armor} + escudo ${s.acParts.shield} + Des ${sg(s.acParts.dex)})`,
+        `CA ${s.ac}  (10 + armadura ${s.acParts.armor} + escudo ${s.acParts.shield} + Des ${sg(s.acParts.dex)})${s.dr ? `  · reducción de daño ${s.dr}` : ''}`,
         `Ataque ${sg(s.atk)}  (Cuerpo a cuerpo ${s.base})  con ${esc(s.weapon)}: ${esc(s.dmg)}, crítico ${s.crit[0] < 20 ? `${s.crit[0]}–20` : '20'}/×${s.crit[1]}`,
         ...(s.ranged ? [`A distancia ${sg(s.ranged.atk)} con ${esc(s.ranged.weapon)}: ${esc(s.ranged.dmg)}, crítico ${s.ranged.crit[0] < 20 ? `${s.ranged.crit[0]}–20` : '20'}/×${s.ranged.crit[1]}, incremento ${s.ranged.range} pies (−2 por cada uno), alcance ${s.ranged.max} casillas`] : []),
         `Iniciativa ${sg(s.init)}   Velocidad ${s.speed} pies   Percepción ${sg(s.perception)}`,

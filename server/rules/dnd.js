@@ -398,7 +398,7 @@ export function characterProfile(s, eq) {
   return {
     ac, flat: ac - Math.max(0, dexAc), acParts: { armor: armor?.ac ?? 0, shield: shield?.ac ?? 0, dex: dexAc },
     atk, base, skill, dmg: withBonus(w.dmg, strDmg), crit: w.crit, weapon: w.name, verb: null,
-    init: dex, speed, missing,
+    init: dex, speed, missing, dr: armor?.dr ?? 0, // adamantina: reducción de daño (grados, fase 4.2)
   };
 }
 
@@ -465,7 +465,7 @@ export function sheet(s, eq) {
     xp: s.xp, xpNext: lvl < MAX_LEVEL ? xpForLevel(lvl + 1) : null,
     hp: s.hp, hpMax: hpMax(s),
     ranged: eq.weapon?.ammo ? rangedSheet(s, eq) : null,
-    ac: p.ac, acParts: p.acParts, atk: p.atk, base: p.base, dmg: p.dmg, crit: p.crit, weapon: p.weapon,
+    ac: p.ac, acParts: p.acParts, dr: p.dr, atk: p.atk, base: p.base, dmg: p.dmg, crit: p.crit, weapon: p.weapon,
     init: p.init, speed: p.speed, saves: saves(s), perception: perception(s),
     abilities: ABILITIES.map((a) => ({ key: a, name: ABILITY_NAMES[a], score: s.ab[a], eff: eff(s, a), mod: mod(eff(s, a)), damage: s.abDamage?.[a] ?? 0 })),
     poisoned: !!s.poison, sick: !!s.disease, drunk: s.drunk?.level ?? 0, // cerveza (supervivencia, fase 5): 1 ebrio, 2 mareado

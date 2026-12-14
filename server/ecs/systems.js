@@ -748,6 +748,9 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   const sneak = hit && sneakOk && !net ? dnd.sneakDice(sa) : 0;
   const sneakDmg = sneak ? dnd.roll(`${sneak}d6`) : 0;
   dmg += sneakDmg;
+  // Armadura de adamantina: reducción de daño a cada golpe (3.5: puede dejarlo en 0). La lleva el perfil del defensor.
+  const dr = hit && !net && q.dr ? Math.min(q.dr, dmg) : 0;
+  dmg -= dr;
   const deadly = hit && !ranged && unseen && studied && isPlayer(world, a) && dnd.hasFeat(sa, 'golpe_mortal');
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
   Actor.lastFight[a] = Actor.lastFight[b] = now;
@@ -760,7 +763,7 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   }
   const ev = {
     type: 'attack', a, b, aName: label(world, a), bName: label(world, b), weapon: p.weapon, verb: p.verb,
-    roll, bonus: atk, total, ac, hit, crit, dmg, unseen, flat, sneak, sneakDmg, ...extra,
+    roll, bonus: atk, total, ac, hit, crit, dmg, dr, unseen, flat, sneak, sneakDmg, ...extra,
   };
   events.push(ev);
   // XP según lo difícil que era impactar (lo que necesitaba el d20): la habilidad del arma y, si el

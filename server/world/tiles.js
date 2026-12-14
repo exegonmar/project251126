@@ -158,6 +158,9 @@ export const TILES = {
   d: { name: 'veta de cobre',   glyph: '%', color: '#4b9', walkable: false, opaque: true, work: VEIN(10, 'mineral_cobre', 5) },
   I: { name: 'veta de hierro',  glyph: '%', color: '#c64', walkable: false, opaque: true, work: VEIN(17, 'mineral_hierro', 5) },
   '^': { name: 'veta de plata',  glyph: '%', color: '#ccd', walkable: false, opaque: true, work: VEIN(22, 'mineral_plata', 4) }, // ciudad, fase 2
+  // Grados, fase 4.2 (#53): los metales del maestro, solo en las cumbres y muy raros (VEINS de chunk.js). Ids CP437 238/239.
+  '\u00ee': { name: 'veta de mithral',    glyph: '%', color: '#9cf', walkable: false, opaque: true, work: VEIN(27, 'mineral_mithral', 3) }, // 238
+  '\u00ef': { name: 'veta de adamantina', glyph: '%', color: '#3c9', walkable: false, opaque: true, work: VEIN(27, 'mineral_adamantina', 2) }, // 239
   G: { name: 'veta de oro',     glyph: '$', color: '#fd0', walkable: false, opaque: true, work: VEIN(22, 'mineral_oro', 3) },
   J: { name: 'vena de gemas',   glyph: '*', color: '#f6f', walkable: false, opaque: true,
        work: VEIN(27, [['granate', 6], ['esmeralda', 3], ['diamante', 1]], 2) },

@@ -19,7 +19,7 @@
 //   vehicle clave de VEHICLES (rules/vehicles.js): sale el vehículo en una casilla libre a tu lado (no va al inventario)
 // En `needs` vale un grupo: `tronco` acepta cualquier objeto con `is: 'tronco'` (matches en rules/items.js).
 import { TRAP_WATERS } from './fishing.js';
-import { ITEMS, COPPER } from './items.js';
+import { ITEMS, COPPER, SPECIALS } from './items.js';
 import { GRADES, GRADE_DC } from './dnd.js';
 
 export const RECIPES = {
@@ -155,6 +155,9 @@ export const RECIPES = {
   barra_hierro: { name: 'Barra de hierro', skill: 'herrero', grade: 'aprendiz', needs: { mineral_hierro: 2, carbon: 2 }, lose: { carbon: 1 }, item: 'barra_hierro', station: ['Y'], ms: 20000, verb: 'fundir' },
   barra_plata: { name: 'Barra de plata', skill: 'herrero', grade: 'experto', needs: { mineral_plata: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_plata', station: ['Y'], ms: 20000, verb: 'fundir' },
   barra_oro:  { name: 'Barra de oro', skill: 'herrero', grade: 'experto', needs: { mineral_oro: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_oro', station: ['Y'], ms: 20000, verb: 'fundir' },
+  // Grados, fase 4.2 (#53): los metales del maestro (vetas muy raras en las cumbres).
+  barra_mithral: { name: 'Barra de mithral', skill: 'herrero', grade: 'maestro', needs: { mineral_mithral: 2, carbon: 2 }, lose: { carbon: 2 }, item: 'barra_mithral', station: ['Y'], ms: 30000, verb: 'fundir' },
+  barra_adamantina: { name: 'Barra de adamantina', skill: 'herrero', grade: 'maestro', needs: { mineral_adamantina: 2, carbon: 3 }, lose: { carbon: 3 }, item: 'barra_adamantina', station: ['Y'], ms: 40000, verb: 'fundir' },
   barra_acero: { name: 'Barra de acero', skill: 'herrero', grade: 'experto', needs: { barra_hierro: 1, carbon: 2 }, lose: { carbon: 2 }, item: 'barra_acero', station: ['Y'], ms: 30000, verb: 'fundir' },
 };
 
@@ -223,6 +226,10 @@ for (const [key, [needs, grade, secs, qty]] of Object.entries(FORGE)) {
   if (iron !== key) RECIPES[key] = forge(key, 'barra_cobre', 'novato');
   RECIPES[iron] = forge(iron, 'barra_hierro', 'aprendiz');
   RECIPES[`${key}_acero`] = forge(`${key}_acero`, 'barra_acero', 'experto');
+  // Grados, fase 4.2: mithral y adamantina, de maestro (lo que existe en items.js: SPECIALS; sin escudos de adamantina).
+  if (!SPECIALS.includes(key)) continue;
+  RECIPES[`${key}_mithral`] = forge(`${key}_mithral`, 'barra_mithral', 'maestro');
+  if (ITEMS[`${key}_adamantina`]) RECIPES[`${key}_adamantina`] = forge(`${key}_adamantina`, 'barra_adamantina', 'maestro');
 }
 // Cuero tachonado: la armadura de cuero con remaches de hierro.
 RECIPES.cuero_tachonado = { name: 'Armadura de cuero tachonado', skill: 'herrero', grade: 'aprendiz', needs: { cuero: 1, barra_hierro: 1 }, item: 'cuero_tachonado',
@@ -320,7 +327,7 @@ for (const [key, it] of Object.entries(ITEMS)) {
 // Ciudad, fase 2: fundir lo forjado (horno + 1 carbón) devuelve las barras de su receta; lo demás (mangos, correas, cuero) se
 // quema. Uno por cada objeto de la fragua que sale de a uno con barras (armas, herramientas, armaduras, escudos, puertas
 // de metal, joyas sin gema). Nunca da más de lo que costó hacerlo.
-const BARS = new Set(['barra_cobre', 'barra_hierro', 'barra_acero', 'barra_plata', 'barra_oro']), GEMS = new Set(['granate', 'esmeralda', 'diamante']);
+const BARS = new Set(['barra_cobre', 'barra_hierro', 'barra_acero', 'barra_plata', 'barra_oro', 'barra_mithral', 'barra_adamantina']), GEMS = new Set(['granate', 'esmeralda', 'diamante']);
 for (const r of Object.values({ ...RECIPES })) {
   const bars = Object.entries(r.needs).filter(([b]) => BARS.has(b));
   if (!r.station?.includes('Z') || !r.item || (r.qty ?? 1) !== 1 || ITEMS[r.item].coin || !bars.length) continue;
