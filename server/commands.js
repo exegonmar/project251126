@@ -16,6 +16,7 @@ import { personFor } from './rules/names.js';
 import { STARVING } from './rules/needs.js';
 import { TRICKS } from './rules/pets.js';
 import { world as gameMap, biomeAt, findBiome, CHUNK, tileAt } from './world/map.js';
+import { HERMIT_ALTAR } from './world/hermitage.js';
 import { maxHp, STAGES, stage } from './rules/structures.js';
 import { B, BIOME_NAMES } from './world/generate.js';
 import { CREATURES, DUMMY_GRADES } from './rules/creatures.js';
@@ -550,7 +551,7 @@ export const COMMANDS = {
       const hs = gameMap.hermits;
       if (!hs.length) return ctx.reply('warn', 'Este mundo no tiene ermitas: corre npm run generate.');
       const px = Position.x[ctx.target], py = Position.y[ctx.target];
-      const dist = (h) => Math.hypot(h.x + 3 - px, h.y + 2 - py);
+      const dist = (h) => Math.hypot(h.x + HERMIT_ALTAR.x - px, h.y + HERMIT_ALTAR.y - py);
       const k = n === undefined ? hs.indexOf(hs.reduce((a, b) => (dist(b) < dist(a) ? b : a))) : Math.trunc(Number(n)) - 1;
       if (!(k >= 0 && k < hs.length)) return ctx.reply('warn', `Hay ${hs.length} ermitas: /ermita 1 a /ermita ${hs.length}.`);
       const h = hs[k];

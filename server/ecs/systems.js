@@ -24,7 +24,7 @@ import {
   AID_SPEED, AID_SPEED_MAX, aidOf, PASSIVE_XP,
 } from '../rules/vehicles.js';
 import { townSpots, townSize, inTownRect } from '../world/town.js';
-import { inHermitRect } from '../world/hermitage.js';
+import { inHermitRect, HERMIT_ALTAR } from '../world/hermitage.js';
 import { findPath } from './path.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, groundAt, inTown, CHUNK } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
@@ -49,7 +49,7 @@ import { LOCKS, lockName, PICK_MS } from '../rules/locks.js';
 import * as dnd from '../rules/dnd.js';
 import { SNEAK_HAND, SNEAK_NOTICE, BUSY_NOTICE, SNEAK_RANGE, STUDY_ROUNDS, HEAR_R, HEAR_EVERY, WINDED_ROUNDS, RUN_XP, SKILLS } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT, COMFORT, SHELTER_MAX, FIRE_LIGHT, CRAFT_R } from '../rules/recipes.js';
-import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, FENCES, FENCE_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD } from '../rules/traits.js';
+import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, FENCES, FENCE_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD, SENSE_DC, SENSE_PER, SENSE_FAR } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, ACTIVE_R, SPAWN_MS, DESPAWN_MS, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
   BAIT, FIND, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, SEARCH_SPOT, SURVEY_SPOT, HEAR_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
@@ -4631,6 +4631,29 @@ export function survey(world, eid, pop, now) {
   events.unshift({
     type: 'survey', a: eid, biome: b == null ? null : BIOME_NAMES[b], waters: [...waters], ok, roll, bonus, dc: SURVEY_DC, life, bait, seen, found, heard, private: true,
     weather: weatherAt(world, Position.x[eid], Position.y[eid], now), // clima, fase 4
+  });
+  return events;
+}
+
+// Fantasmas: sentir el altar más cercano (E, leer la zona, en vez de `survey`). Altares = el de cada ermita y el del templo
+// de la ciudad (su punto `sacerdote`, al lado). d20 + Percepción contra SENSE_DC + ⌊distancia / SENSE_PER⌋: si sale, el
+// rumbo (dx, dy) y, ganando por SENSE_FAR, también la distancia (`d`). Gasta el asalto, entrena Percepción y cansa.
+// `at` = una casilla a 3 pasos hacia el altar (destello). Devuelve los eventos o un texto de error.
+export function senseAltar(world, eid, now) {
+  if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
+  const x = Position.x[eid], y = Position.y[eid];
+  const altars = [...gameMap.hermits.map((h) => ({ x: h.x + HERMIT_ALTAR.x, y: h.y + HERMIT_ALTAR.y })), ...townSpots(gameMap.town, 'sacerdote')];
+  if (!altars.length) return 'No sientes ningún altar en este mundo.';
+  const far = (a) => Math.hypot(a.x - x, a.y - y), alt = altars.reduce((a, b) => (far(b) < far(a) ? b : a));
+  Actor.nextAttack[eid] = now + dnd.ROUND_MS;
+  const events = [], d = Math.round(far(alt)), dx = alt.x - x, dy = alt.y - y;
+  const bonus = skill(world, eid, 'avistar'), dc = SENSE_DC + Math.floor(d / SENSE_PER), roll = dnd.d20(), ok = roll + bonus >= dc;
+  trainSkill(world, eid, 'percepcion', dnd.rollXp(dc - bonus, ok), events);
+  tire(world, eid, FATIGUE.sense, events);
+  const k = 3 / Math.max(1, Math.abs(dx), Math.abs(dy));
+  events.unshift({
+    type: 'sense', a: eid, ok, roll, bonus, dc, private: true, here: d <= 2,
+    dx, dy, d: ok && roll + bonus >= dc + SENSE_FAR ? d : null, at: ok && d > 2 ? [x + Math.round(dx * Math.min(1, k)), y + Math.round(dy * Math.min(1, k))] : null,
   });
   return events;
 }

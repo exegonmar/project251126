@@ -100,7 +100,7 @@ const FORMAT = {
   death(e, v) {
     if (v === e.b) {
       return { kind: 'death', text: 'Has muerto. Ahora eres un fantasma: atraviesas todo, pero no puedes tocar nada. Tu cadáver quedó donde caíste '
-        + 'con lo que llevabas (cualquiera puede registrarlo). Para volver a la vida, ve al altar del templo de la ciudad (mirar x → Enter).' };
+        + 'con lo que llevabas (cualquiera puede registrarlo). Para volver a la vida, ve al altar del templo de la ciudad o de una ermita (mirar x → Enter); pulsa E para sentir hacia dónde queda el más cercano.' };
     }
     if (v === e.a) return { kind: 'kill', text: `¡Matas ${toA(e.bName)}!` };
     return { kind: 'kill', text: `${cap(e.bName)} muere.` };
@@ -488,6 +488,13 @@ const FORMAT = {
   catchFail: (e, v) => (v === e.a
     ? { kind: 'miss', text: `Se te escapa ${e.bName} (Pesca ${tirada(e)}).` }
     : null),
+  // Fantasmas: sentir el altar más cercano (E; senseAltar de systems.js). Distancia en palabras solo ganando por SENSE_FAR.
+  sense(e) {
+    if (e.here) return { kind: 'info', text: `El altar está aquí mismo, a tu lado (Percepción ${tirada(e)}).` };
+    if (!e.ok) return { kind: 'miss', text: `Sientes un tirón difuso, pero no sabes de dónde viene (Percepción ${tirada(e)}).` };
+    const far = e.d == null ? '' : e.d < 100 ? ', muy cerca' : e.d < 500 ? ', no muy lejos' : e.d < 1500 ? ', lejos' : ', muy lejos';
+    return { kind: 'info', text: `Sientes el tirón de un altar ${compass(e.dx, e.dy)}${far} (Percepción ${tirada(e)}).` };
+  },
   // Leer la zona (tecla E): en prosa, lo que ves, lo oculto que descubres, lo que oyes y, con Supervivencia, la fauna.
   survey(e) {
     const where = `${e.biome ? cap(e.biome) : 'Terreno sin bioma (arena)'}, ${SKY[e.weather] ?? 'despejado'}; agua cerca: ${e.waters.length ? e.waters.join(', ') : 'ninguna'}`;

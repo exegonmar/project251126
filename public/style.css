@@ -97,6 +97,7 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .st-sick { color: #8c4 !important; }                                /* envenenado o enfermo: parpadea en verde */
 .fx-poison > span { background: #3a0; color: #000 !important; }    /* recibe veneno */
 .fx-found > span { background: #c90; color: #000 !important; }     /* encuentra o atrapa carnada, o saca un pez (pesca) */
+.fx-sense > span { background: #3cf; color: #013 !important; }      /* fantasma: hacia dónde queda el altar más cercano (E) */
 .fx-splash > span { background: #28c; color: #fff !important; }    /* el anzuelo cae al agua */
 .anim-hook > span { background: #fff; color: #06c !important; }    /* anzuelo en el agua (parpadea) */
 .anim-goal > span { background: #fd4; color: #000 !important; }    /* ir y hacer: destino o a quien sigues (parpadea) */

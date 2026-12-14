@@ -2,7 +2,7 @@
 // El cliente no decide nada del juego: envía intenciones y dibuja lo que el servidor confirma.
 import { computeFov } from './fov.js';
 import { hourOf, phaseOf, ambient, clockText } from './clock.js';
-import { shade, quant, lightMap, sunShadow, MAX_LIGHT } from './light.js';
+import { shade, quant, lightMap, sunShadow, MAX_LIGHT, ghostly, GHOST_AMB, ALTAR_GLOW } from './light.js';
 import { dirOf, esc } from './ui/keys.js';
 import { addLog } from './ui/log.js';
 import { sheetView } from './ui/sheet.js';
@@ -112,7 +112,7 @@ const flashes = new Map();
 // fila de arriba de quien habla (abajo si no entra), cortados a SAY_LEN; la frase entera está en el log.
 const says = new Map();
 const SAY_MS = 4000, SAY_LEN = 32;
-const FLASH_MS = { hit: 300, miss: 250, down: 700, death: 900, poison: 600, found: 600, splash: 400 };
+const FLASH_MS = { hit: 300, miss: 250, down: 700, death: 900, poison: 600, found: 600, splash: 400, sense: 900 };
 // Estados que alternan el glifo de una entidad (orden = prioridad; agregar un estado = una fila).
 // when(p, mine): p = entidad, mine = es el propio jugador. glyph: el que alterna (null = el mismo); cls: clase CSS.
 const STATUS = [
@@ -381,13 +381,13 @@ function updateFov(me) {
 // Qué se dibuja si varias entidades comparten casilla: vivos > fantasmas > montones.
 const rank = (p) => (p.kind === 'pile' ? 0 : p.kind === 'vehicle' ? 0.5 : p.ghost ? 1 : p.ridden ? 1.5 : 2); // la montura, debajo de su jinete; un fantasma, encima de un vehículo
 
-function entHtml(p) {
+function entHtml(p, tint = (c) => c) { // tint: la gama fría del fantasma (render)
   const mine = p.id === selfId;
   const cls = mine ? 'me' : p.kind === 'player' ? 'other' : '';
   // Estado (STATUS): en las fases impares se ve su glifo y su color en lugar del normal.
   const st = blink() ? STATUS.find((s) => s.when(p, mine)) : null;
   const extra = [cls, p.ghost ? 'ghost' : '', p.down ? 'down' : '', p.hidden ? 'ent-hidden' : '', p.running ? 'running' : '', (typeof st?.cls === 'function' ? st.cls(p) : st?.cls) ?? ''].join(' ').trim(); // cls también puede depender de p
-  const style = p.kind === 'player' || st ? '' : ` style="color:${esc(p.color)}"`;
+  const style = p.kind === 'player' || st ? '' : ` style="color:${esc(tint(p.color))}"`;
   const glyph = typeof st?.glyph === 'function' ? st.glyph(p) : st?.glyph; // un estado puede alternar con un glifo propio (montura)
   return `<span class="${extra}"${style} title="${esc(p.name)}">${esc(glyph ?? p.glyph)}</span>`;
 }
@@ -458,14 +458,17 @@ function render() {
     [...text].forEach((ch, i) => bubbleAt.set(`${x0 + i},${row}`, ch));
   }
   // Día y noche (fase 1, public/light.js): luz ambiente por la hora, fuentes de luz de noche y sombras de día.
-  const hour = hourNow(), amb = ambient(hour), ph = phase();
+  // Fantasmas: el plano etéreo es penumbroso a toda hora, los altares alumbran (sin fuego) y nada da luz cálida.
+  const ghost = !!self?.sheet?.ghost, tint = ghost ? ghostly : (c) => c;
+  const hour = hourNow(), amb = ghost ? Math.min(ambient(hour), GHOST_AMB) : ambient(hour), ph = phase();
   let lit = null, shadow = null;
   if (amb < 1) { // fuentes: tiles con `light` (también las de fuera de la vista que alumbran dentro) y entidades que llevan luz
     const sources = [];
     for (let y = oy - MAX_LIGHT; y < oy + viewH + MAX_LIGHT; y++) {
       for (let x = ox - MAX_LIGHT; x < ox + viewW + MAX_LIGHT; x++) {
         const t = tileset[tileAt(x, y)];
-        if (t?.light) sources.push({ x, y, r: t.light, fire: !!t.anim });
+        if (ghost && t?.altar) sources.push({ x, y, r: ALTAR_GLOW, fire: false }); // como un farol: los muros cortan su luz
+        else if (t?.light) sources.push({ x, y, r: t.light, fire: !!t.anim });
       }
     }
     for (const p of ents.values()) if (p.light) sources.push({ x: p.x, y: p.y, r: p.light, fire: true });
@@ -491,7 +494,7 @@ function render() {
   const lightOf = (k) => {
     if (shadow) return shadow.has(k) ? [0.75, false] : [1, false];
     const l = lit?.get(k);
-    return l && l.f > amb ? [quant(l.f), l.warm] : [quant(amb), false];
+    return l && l.f > amb ? [quant(l.f), l.warm && !ghost] : [quant(amb), false];
   };
   let html = '';
   const sky = SKY[self?.weather];
@@ -516,19 +519,19 @@ function render() {
       const st = seen ? damage.get(key) : 0; // daño de lo construido (estructuras, fase 2): color por etapa; la crítica parpadea
       const c0 = tile ? (st && !(st === 3 && blink()) ? DAMAGE_COLORS[st] : tileColor(tile, seen)) : null;
       const [lf, warm] = seen ? lightOf(k) : [1, false];
-      const c = seen ? shade(c0, lf, warm) : c0;
+      const c = tint(seen ? shade(c0, lf, warm) : c0);
       const fx = seen || key === goalKey ? fxAt.get(key) : null;
       if (p || m || mark || fx) {
         flush();
         color = null;
-        const cell = m ? `<span style="color:${esc(m.color)}">${esc(m.glyph)}</span>`
-          : p ? entHtml(p) : `<span style="color:${c ?? 'inherit'}">${tile ? esc(tile.glyph) : ' '}</span>`;
+        const cell = m ? `<span style="color:${esc(tint(m.color))}">${esc(m.glyph)}</span>`
+          : p ? entHtml(p, tint) : `<span style="color:${c ?? 'inherit'}">${tile ? esc(tile.glyph) : ' '}</span>`;
         const cls = [mark, fx].filter(Boolean).join(' ');
         html += cls ? `<span class="${cls}">${cell}</span>` : cell;
         continue;
       }
       if (sky && seen && skyAt(x, y, sky, ph)) { // clima: una gota o un copo encima del suelo
-        const sc = shade(sky.color, lf, warm);
+        const sc = tint(shade(sky.color, lf, warm));
         if (sc !== color) { flush(); color = sc; }
         run += esc(sky.glyph);
         continue;

@@ -17,7 +17,7 @@ import {
   isOccupied, updateVision, raiseAbility, toggleLock,
   perceives, darkness, lightOf, heldLight, resetLight, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
   startWork, startRepair, startPick, isBusy, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
-  conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, startFishing, fishingSystem, trapHaul,
+  conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, senseAltar, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee, startExplore,
   spawnVehicle, grab, ungrab, grabbed, vehicleLb, hitchPet, drive, undrive, mainOf, vehicleIn, rawLb, spawnFurniture, isDragged, board, unboard, piecesOf, sit, freeSeatAt, seatDriver, seatRider, heldOar,
@@ -491,6 +491,7 @@ function witnesses(ev) {
 
 // Destello en la casilla de `b` (animación del cliente: golpe, fallo, caída, muerte). null = sin destello.
 const FLASH = {
+  sense: (ev) => (ev.ok ? 'sense' : 'miss'), // fantasmas: hacia dónde queda el altar (ev.at: 3 pasos en ese rumbo)
   locked: () => 'miss', // cerrajería: cerrado con llave (ev.at: la puerta o el cofre)
   pick: () => 'found', // fase 2: forzaste la cerradura
   relock: () => 'found', // fase 2: la trancaste con su llave
@@ -1852,9 +1853,11 @@ const HANDLERS = {
   },
 
   // Leer la zona (tecla X): bioma, agua cercana y, con Supervivencia, cuánto queda de cada especie.
+  // Un fantasma no lee la zona: siente hacia dónde queda el altar más cercano (senseAltar).
   survey(eid) {
-    if (!canHandle(eid)) return;
-    const now = Date.now(), r = survey(world, eid, (cx, cy) => ecology.area(cx, cy, now), now);
+    const ghost = hasComponent(world, eid, Ghost);
+    if (!ghost && !canHandle(eid)) return;
+    const now = Date.now(), r = ghost ? senseAltar(world, eid, now) : survey(world, eid, (cx, cy) => ecology.area(cx, cy, now), now);
     if (typeof r === 'string') return log(eid, 'warn', r);
     handleEvents(r);
   },

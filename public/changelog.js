@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-14',
+    title: 'El plano etéreo',
+    text: 'Morir ya no se ve igual: como fantasma el mundo se tiñe de azules, cianes y verdes azulados, sin ningún tono cálido, y queda en penumbra a toda hora. En ese plano los altares brillan como un farol. Y si no sabes adónde ir, pulsa E: sientes hacia dónde queda el altar más cercano, el del templo o el de una ermita. Depende de tu Percepción: a veces solo notas un tirón difuso y hay que volver a intentarlo, y si te sale muy bien también sabes cuán lejos está.',
+  },
+  {
+    date: '2026-12-14',
     title: 'La ciudad tiene testigos',
     text: 'La gente de la ciudad ahora está atenta: si te ven robar o forzar una cerradura, aunque no sean la víctima, gritan y llaman a la guardia. Al robar, todos los que te tienen a la vista pueden notarlo, no solo a quien le robas, y si alguien te pesca te enteras. Además, al cumplir tu condena la reja de la celda queda abierta hasta que salgas: ya no te quedas encerrado si te demoras. Por dentro ordenamos buena parte del servidor para que sea más fácil seguir sumando cosas.',
   },

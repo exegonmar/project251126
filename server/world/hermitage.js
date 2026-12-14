@@ -12,6 +12,7 @@ const PLAN = [
 const LEGEND = { '#': 'M', _: 'S', É: '|', '+': 'D' };
 
 export const HERMIT_W = PLAN[0].length, HERMIT_H = PLAN.length;
+export const HERMIT_ALTAR = { x: 3, y: 2 }; // el altar (É) dentro del plano
 
 export const inHermitRect = (h, x, y) => x >= h.x && y >= h.y && x < h.x + HERMIT_W && y < h.y + HERMIT_H;
 

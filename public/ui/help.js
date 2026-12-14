@@ -35,7 +35,7 @@ const TOPICS = (bar) => [
     `${k('p')} <b>autodisparo</b>: igual, con lo del carcaj (munición con su arma empuñada, jabalinas o piedras). ${k('Q')} elige qué va en el carcaj; se llena solo con lo primero que recoges.`,
     `${k('f')} disparar · ${k('F')} arrojar · ${k('s')} sigilo (atacar oculto: ataque furtivo) · ${k('r')} robar · ${k('R')} correr (cansa y gasta el aliento).`,
     'A 0 PG caes al suelo y te desangras; a −10 mueres y quedas como <b>fantasma</b>: tu <b>cadáver</b> queda con todo lo que llevabas (cualquiera puede registrarlo; se pudre a los 3 días de juego y lo demás sigue en el suelo).',
-    `Fantasma: atraviesas todo y no tocas nada. Ve a un <b>altar</b> (É), en el templo de la ciudad o en una ermita: mirar ${k('x')} → Enter → <b>volver a la vida</b> (desnudo, con −2 a Fue, Des y Con por unos días, la mitad de los PG y fatigado).`,
+    `Fantasma: atraviesas todo y no tocas nada. Ve a un <b>altar</b> (É), en el templo de la ciudad o en una ermita: mirar ${k('x')} → Enter → <b>volver a la vida</b> (desnudo, con −2 a Fue, Des y Con por unos días, la mitad de los PG y fatigado). Ves el mundo en tonos fríos y los altares brillan; ${k('E')} te hace <b>sentir hacia dónde</b> queda el más cercano (Percepción: si falla, vuelve a intentarlo).`,
   ])],
   ['Oficios y fabricar', () => li([
     `${k('c')} trabajar la casilla de al lado: talar (hacha), picar (pico), segar o despiezar (cuchillo), desmontar lo tuyo (martillo).`,

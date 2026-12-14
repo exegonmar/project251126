@@ -34,6 +34,11 @@ export { DAY_MS } from './time.js'; // tiempo de juego: rules/time.js
 // Supervivencia, fase 2: lo que cobra el sacerdote del templo por curar una enfermedad (decisión del usuario: el precio de D&D 3.5,
 // «quitar enfermedad»: conjuro de nivel 3 × nivel de lanzador 5 × 10 po = 150 po, servicios de lanzamiento del Manual del Jugador).
 export const CURE_PC = 15000;
+// Fantasmas: sentir el altar más cercano (E, leer la zona). d20 + Percepción contra SENSE_DC + 1 cada SENSE_PER m de distancia;
+// ganar por SENSE_FAR o más dice además cuán lejos queda. Con poca Percepción hacen falta más intentos.
+export const SENSE_DC = 10;
+export const SENSE_PER = 250;
+export const SENSE_FAR = 5;
 export const ABILITY_HEAL_FIRE = 5; // junto a la fogata se recuperan las características 5 veces más rápido
 
 // Agua que se puede nadar (CD de Nadar por tile; la lava no) y árboles que se pueden trepar (CD de Trepar).

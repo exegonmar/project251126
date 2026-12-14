@@ -58,3 +58,27 @@ export function sunShadow(h) {
   const len = h < 8 || h >= 18 ? 3 : h < 10 || h >= 16 ? 2 : h < 11 || h >= 13 ? 1 : 0;
   return [dx, len];
 }
+
+// Fantasmas: el plano etéreo. Penumbra propia (GHOST_AMB, de día y de noche) y los altares alumbran como un farol (ALTAR_GLOW).
+// ghostly(c) pasa un color a la gama fría: su luminancia sobre una rampa oscuro → azul cobalto → cian; lo verdoso va hacia
+// el verde azulado. Nada cálido sale de aquí. Cacheado como `shade` (los tramos de <span> se mantienen).
+export const GHOST_AMB = 0.55;
+export const ALTAR_GLOW = 6;
+const ghostCache = new Map();
+const COBALT = [20, 50, 170], CYAN = [130, 235, 255], TEAL = [60, 200, 170];
+export function ghostly(c) {
+  if (!c) return c;
+  let out = ghostCache.get(c);
+  if (out !== undefined) return out;
+  const rgb = hex(c);
+  if (!rgb) out = c;
+  else {
+    const [r, g, b] = rgb, l = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
+    const green = g > r && g > b ? Math.min(1, (g - Math.max(r, b)) / 80) : 0; // cuán verdoso era
+    const hi = CYAN.map((v, i) => v + (TEAL[i] - v) * green);
+    const mix = l < 0.5 ? COBALT.map((v) => v * (l / 0.5)) : COBALT.map((v, i) => v + (hi[i] - v) * ((l - 0.5) / 0.5));
+    out = `#${mix.map((v) => Math.round(Math.min(255, v)).toString(16).padStart(2, '0')).join('')}`;
+  }
+  ghostCache.set(c, out);
+  return out;
+}
