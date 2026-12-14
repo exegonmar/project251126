@@ -186,6 +186,13 @@ const FORGE = {
   camisote_de_mallas:  [{ barra_hierro: 4, correa: 1 }, 'novato', 40],
   cota_de_mallas:      [{ barra_hierro: 6, correa: 2 }, 'aprendiz', 50],
   armadura_de_bandas:  [{ barra_hierro: 8, correa: 4, cuero_curtido: 2 }, 'experto', 60],
+  // Grados, fase 3: armaduras nuevas (la categoría sigue el peso: media aprendiz, pesada experto, la completa maestro) y la rodela.
+  cota_de_escamas:     [{ barra_hierro: 5, correa: 2, cuero_curtido: 1 }, 'aprendiz', 50],
+  coraza:              [{ barra_hierro: 6, correa: 2 }, 'experto', 60],
+  armadura_laminada:   [{ barra_hierro: 8, correa: 3, cuero_curtido: 2 }, 'experto', 60],
+  media_armadura:      [{ barra_hierro: 10, correa: 4, cuero_curtido: 2 }, 'experto', 80],
+  armadura_completa:   [{ barra_hierro: 12, correa: 4, cuero_curtido: 2 }, 'maestro', 120],
+  rodela:              [{ barra_hierro: 1, correa: 1 }, 'novato', 15],
   // Grados, fase 2: armas nuevas del Manual del Jugador (sencillas con cobre, marciales y exóticas de hierro y acero).
   maza_pesada:         [{ barra_hierro: 2, mango: 1 }, 'novato', 20],
   lucero_del_alba:     [{ barra_hierro: 2, mango: 1 }, 'novato', 20],
@@ -275,6 +282,12 @@ Object.assign(RECIPES, {
   virotes_acero:     { ...FLETCH, name: 'Virotes de acero', grade: 'experto', needs: { tabla: 1, puntas_acero: 10 }, item: 'virotes_acero', qty: 10, ms: 15000 },
   // Grados, fase 2: armas nuevas. El grado es el mayor entre el del material y el de la categoría del arma (la ballesta pesada
   // es sencilla pero lleva hierro: aprendiz; los arcos compuestos, marciales de roble, hueso y cuero: experto por su hechura).
+  // Grados, fase 3: escudos de madera (Carpintero, por su peso) y la armadura de pieles (Curtidor, media: aprendiz).
+  escudo_ligero_de_madera: { ...CARP, name: 'Escudo ligero de madera', grade: 'novato', needs: { tabla: 2, correa: 1 }, item: 'escudo_ligero_de_madera', ms: 15000 },
+  escudo_pesado_de_madera: { ...CARP, name: 'Escudo pesado de madera', grade: 'aprendiz', needs: { tabla_roble: 3, correa: 2 }, item: 'escudo_pesado_de_madera', ms: 25000 },
+  escudo_torre:      { ...CARP, name: 'Escudo torre', grade: 'experto', needs: { tabla_roble: 6, correa: 3 }, item: 'escudo_torre', ms: 40000 },
+  armadura_de_pieles: { name: 'Armadura de pieles', skill: 'curtidor', grade: 'aprendiz', needs: { piel: 3, correa: 2 }, item: 'armadura_de_pieles',
+    tool: 'cuchillo', ms: 30000, verb: 'coser' },
   baston:            { ...CARP, name: 'Bastón', grade: 'novato', needs: { tabla_roble: 1 }, item: 'baston', ms: 10000 },
   gran_clava:        { ...CARP, name: 'Gran clava', grade: 'aprendiz', needs: { tabla_roble: 2 }, item: 'gran_clava', ms: 15000 },
   ballesta_de_mano:  { ...FLETCH, name: 'Ballesta de mano', grade: 'experto', needs: { tabla_roble: 1, barra_hierro: 1, fibra: 1 }, lose: { fibra: 1 },

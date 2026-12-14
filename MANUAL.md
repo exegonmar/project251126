@@ -743,10 +743,14 @@ Ya no son competencias aparte: son dos **habilidades**, **Armadura** y **Escudo*
 
 | Competencia | Hace falta |
 |---|---|
-| Armadura ligera | Armadura 1 (se empieza con ella) |
-| Armadura media | Armadura 4 |
-| Armadura pesada | Armadura 8 |
-| Escudos | Escudo 1 |
+| Armadura ligera | nada (novato) |
+| Armadura media | Armadura 5 (aprendiz) |
+| Armadura pesada | Armadura 10 (experto) |
+| Escudo ligero (también la rodela) | nada (novato) |
+| Escudo pesado | Escudo 5 (aprendiz) |
+| Escudo torre | Escudo 10 (experto) |
+
+Así cada uno sube Armadura y Escudo hasta donde le conviene: un arquero o un ladrón con armadura ligera no necesita más, y el penalizador de la armadura resta además a Sigilo, Robar, Trepar y Nadar.
 
 - **Sin competencia**, el penalizador de la armadura o el escudo se resta a tu ataque. El registro avisa al ganarla.
 - **Entrenamiento**: cada 4 rangos, la armadura te estorba menos: su penalizador baja 1 (hasta 0) y su Destreza máxima sube 1. Con Escudo, baja 1 el penalizador del escudo. La hoja (`@`) lo muestra.
@@ -921,9 +925,19 @@ La munición viene en pilas (`20 flechas de hierro`) y por material: madera, pie
 | Cuero tachonado | ligera | +3 | 5 | −1 | 30 |
 | Camisote de mallas | ligera | +4 | 4 | −2 | 30 |
 | Cota de mallas | media | +5 | 2 | −5 | 20 |
+| Armadura de pieles | media | +3 | 4 | −3 | 20 |
+| Cota de escamas | media | +4 | 3 | −4 | 20 |
+| Coraza | media | +5 | 3 | −4 | 20 |
 | Armadura de bandas | pesada | +6 | 1 | −6 | 20 |
-| Escudo ligero de madera | escudo | +1 | — | −1 | — |
-| Escudo pesado de madera | escudo | +2 | — | −2 | — |
+| Armadura laminada | pesada | +6 | 0 | −7 | 20 |
+| Media armadura | pesada | +7 | 0 | −7 | 20 |
+| Armadura completa | pesada | +8 | 1 | −6 | 20 |
+| Rodela | escudo ligero | +1 | — | −1 | — (se lleva con arco o ballesta) |
+| Escudo ligero de madera o de hierro | escudo ligero | +1 | — | −1 | — |
+| Escudo pesado de madera o de hierro | escudo pesado | +2 | — | −2 | — |
+| Escudo torre | escudo torre | +4 | 2 | −10 | — (−2 al ataque siempre) |
+
+**Fabricarlas**: el Curtidor hace la acolchada y la de cuero (novato) y la de pieles (aprendiz: 3 pieles + 2 correas); el Carpintero, los escudos de madera (ligero novato, pesado aprendiz) y el torre (experto); el Herrero, lo de metal: tachonado, camisote, rodela, escudos de hierro, escamas y mallas de aprendiz; coraza, bandas, laminada y media armadura de experto; la **armadura completa de maestro** (12 barras de hierro, 4 correas, 2 cueros curtidos). Todo lo de metal tiene su versión de acero (1 menos de penalizador).
 
 ### Monedas
 Hay monedas de **cobre** (pc), **plata** (pp) y **oro** (po): **1 po = 10 pp = 100 pc**. 50 monedas pesan 1 lb. El inventario dice arriba cuánto llevas en la bolsa (`bolsa 4 po 5 pp`), y la ficha de cada objeto, su **coste** en monedas.

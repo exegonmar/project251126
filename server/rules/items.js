@@ -44,8 +44,9 @@ const A = (name, weight, ac, maxDex, penalty, arcane, speed, cost, lb) =>
 const R = (name, plural, glyph, color, lb) => ({ name, plural, cat: 'material', glyph, color, stack: 1, cost: '—', lb });
 // feeds: dietas (`diet` de rules/creatures.js) para las que el objeto es comida de mascota (domesticar, rules/pets.js).
 const MEAT_EATERS = ['carnivoro', 'carronero', 'omnivoro'];
-const S = (name, ac, maxDex, penalty, arcane, cost, lb) =>
-  ({ name, cat: 'escudo', glyph: '[', color: '#a73', ac, maxDex, penalty, arcane, cost, lb });
+// weight: ligero/pesado/torre (competencia con SHIELD_RANKS, grados, fase 3); buckler: se lleva con arco o ballesta; atk: al ataque siempre.
+const S = (name, ac, maxDex, penalty, arcane, cost, lb, weight = 'ligero', extra = {}) =>
+  ({ name, cat: 'escudo', glyph: '[', color: '#a73', ac, maxDex, penalty, arcane, cost, lb, weight, ...extra });
 
 export const ITEMS = {
   garrote:            W('garrote', 'sencilla', 1, '1d6', [20, 2], 'contundente', '0 po', 3),
@@ -127,12 +128,22 @@ export const ITEMS = {
   camisote_de_mallas: A('camisote de mallas', 'ligera', 4, 4, -2, 20, 30, '100 po', 25),
   cota_de_mallas:     A('cota de mallas', 'media', 5, 2, -5, 30, 20, '150 po', 40),
   armadura_de_bandas: A('armadura de bandas', 'pesada', 6, 1, -6, 35, 20, '250 po', 35),
+  // Grados, fase 3: las que faltaban del Manual del Jugador (la completa se fabrica de maestro).
+  armadura_de_pieles: A('armadura de pieles', 'media', 3, 4, -3, 20, 20, '15 po', 25),
+  cota_de_escamas:    A('cota de escamas', 'media', 4, 3, -4, 25, 20, '50 po', 30),
+  coraza:             A('coraza', 'media', 5, 3, -4, 25, 20, '200 po', 30),
+  armadura_laminada:  A('armadura laminada', 'pesada', 6, 0, -7, 40, 20, '200 po', 45),
+  media_armadura:     A('media armadura', 'pesada', 7, 0, -7, 40, 20, '600 po', 50),
+  armadura_completa:  A('armadura completa', 'pesada', 8, 1, -6, 35, 20, '1500 po', 50),
 
   escudo_ligero_de_madera: S('escudo ligero de madera', 1, null, -1, 5, '3 po', 5),
-  escudo_pesado_de_madera: S('escudo pesado de madera', 2, null, -2, 15, '7 po', 10),
+  escudo_pesado_de_madera: S('escudo pesado de madera', 2, null, -2, 15, '7 po', 10, 'pesado'),
+  // Grados, fase 3: rodela (se lleva con arco o ballesta) y escudo torre (Des máx. 2, −2 al ataque; 3.5).
+  rodela:             { ...S('rodela', 1, null, -1, 5, '15 po', 5, 'ligero', { buckler: true }), color: '#bbb' },
+  escudo_torre:       S('escudo torre', 4, 2, -10, 50, '30 po', 45, 'torre', { atk: -2 }),
   // Industria, fase 3: escudos de metal (3.5: "de acero"; aquí de hierro, y la variante de acero es la obra maestra).
   escudo_ligero_de_hierro: { ...S('escudo ligero de hierro', 1, null, -1, 5, '9 po', 6), color: '#bbb' },
-  escudo_pesado_de_hierro: { ...S('escudo pesado de hierro', 2, null, -2, 15, '20 po', 15), color: '#bbb' },
+  escudo_pesado_de_hierro: { ...S('escudo pesado de hierro', 2, null, -2, 15, '20 po', 15, 'pesado'), color: '#bbb' },
 
   tronco:             { ...R('tronco de pino', 'troncos de pino', '=', '#a73', 10), group: ['tronco', 'troncos'] }, // madera blanda (conífera); la clave se conserva
   tronco_roble:       { ...R('tronco de roble', 'troncos de roble', '=', '#862', 12), is: 'tronco' }, // madera dura (árbol)
@@ -318,6 +329,7 @@ export const STEEL = [
   'maza_pesada', 'lucero_del_alba', 'hoz', 'lanza_corta', 'dardos', 'estoque', 'cimitarra', 'martillo_de_guerra', 'mangual_ligero',
   'mangual_pesado', 'gran_hacha', 'alabarda', 'hacha_arrojadiza', 'martillo_ligero', 'espada_bastarda', 'hacha_de_guerra_enana', 'cadena_armada',
   'ballesta_ligera', 'ballesta_pesada', // sencillas con herrajes: cobre, hierro y acero (Flechero)
+  'cota_de_escamas', 'coraza', 'armadura_laminada', 'media_armadura', 'armadura_completa', 'rodela', // grados, fase 3
 ];
 for (const key of STEEL) {
   const it = ITEMS[key], name = `${it.name.replace(' de hierro', '')} de acero`;
@@ -505,12 +517,14 @@ export function toggleEquip(items, id) {
     return true;
   }
   const slot = slotOf(it.base);
-  const twoHanded = (i) => slotOf(i.base) === 'weapon' && ITEMS[i.base].hands === 2;
+  // La rodela (buckler) se lleva con arco o ballesta (grados, fase 3): solo un arma a dos manos de cuerpo a cuerpo la quita.
+  const buckler = (i) => ITEMS[i.base].buckler;
+  const twoHanded = (i, sh) => slotOf(i.base) === 'weapon' && ITEMS[i.base].hands === 2 && !(sh && buckler(sh) && ITEMS[i.base].ammo);
   for (const o of items) {
     if (!o.equipped) continue;
     if (slotOf(o.base) === slot) o.equipped = false;
-    if ((slot === 'shield' || slot === 'light') && twoHanded(o)) o.equipped = false;
-    if (twoHanded(it) && ['shield', 'light'].includes(slotOf(o.base))) o.equipped = false;
+    if ((slot === 'shield' || slot === 'light') && twoHanded(o, slot === 'shield' && it)) o.equipped = false;
+    if (slotOf(o.base) === 'shield' ? twoHanded(it, o) : slotOf(o.base) === 'light' && twoHanded(it)) o.equipped = false;
     if ((slot === 'shield' && slotOf(o.base) === 'light') || (slot === 'light' && slotOf(o.base) === 'shield')) o.equipped = false; // la luz va en la mano del escudo
   }
   it.equipped = true;

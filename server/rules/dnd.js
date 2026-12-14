@@ -170,9 +170,11 @@ export function saves(s) {
 }
 
 // ¿Competente con ese peso de armadura (o 'escudo')? Sale de los rangos de Armadura / Escudo.
-const knows = (s, key) => (key === 'escudo' ? ranks(s, 'escudo') >= SHIELD_RANKS : ranks(s, 'armadura') >= ARMOR_RANKS[key]);
+// Escudos: la clave es `escudo_<weight>` (grados, fase 3: ligero 0, pesado 5, torre 10).
+const knows = (s, key) => (key.startsWith('escudo_') ? ranks(s, 'escudo') >= SHIELD_RANKS[key.slice(7)] : ranks(s, 'armadura') >= ARMOR_RANKS[key]);
+const SHIELD_KEYS = Object.keys(SHIELD_RANKS).map((w) => `escudo_${w}`);
 // Competencias que da el personaje ahora (para avisar al cruzar un umbral).
-export const competencesOf = (s) => [...Object.keys(ARMOR_RANKS), 'escudo'].filter((k) => knows(s, k));
+export const competencesOf = (s) => [...Object.keys(ARMOR_RANKS), ...SHIELD_KEYS].filter((k) => knows(s, k));
 // Entrenamiento: cada TRAINING_EVERY rangos, −1 al penalizador y +1 a la Des máxima del equipo.
 const training = (s, key) => Math.floor(ranks(s, key) / TRAINING_EVERY);
 // El equipo ajustado por el entrenamiento en Armadura y Escudo (penalizador hasta 0; Des máxima de la armadura).
@@ -222,7 +224,7 @@ export function migrateCharacter(s) {
   s.abilityPoints ??= 0;
   // Competencias viejas (stats.prof) → rangos de Armadura y Escudo; la XP suma al nivel (rango ≤ nivel).
   if (s.prof) {
-    const want = { armadura: Math.max(0, ...['ligera', 'media', 'pesada'].filter((w) => s.prof.includes(w)).map((w) => ARMOR_RANKS[w])), escudo: s.prof.includes('escudo') ? SHIELD_RANKS : 0 };
+    const want = { armadura: Math.max(0, ...['ligera', 'media', 'pesada'].filter((w) => s.prof.includes(w)).map((w) => ARMOR_RANKS[w])), escudo: 0 }; // grados, fase 3: los escudos ligeros ya no piden rangos
     for (const [k, r] of Object.entries(want)) {
       const add = rankXp(r) - (s.skillXp[k] ?? 0);
       if (r && add > 0) {
@@ -381,7 +383,7 @@ export function characterProfile(s, eq) {
   // Competencias de armadura/escudo que le faltan (rangos de Armadura / Escudo; se entrenan al ser atacado).
   const missing = {
     armor: armor && !knows(s, armor.weight) ? armor.weight : null,
-    shield: shield && !knows(s, 'escudo') ? 'escudo' : null,
+    shield: shield && !knows(s, `escudo_${shield.weight}`) ? 'escudo' : null,
   };
   const skill = 'cuerpo_a_cuerpo', base = ranks(s, skill);
   // Sin competencia, el penalizador de armadura/escudo se aplica al ataque.
@@ -391,6 +393,7 @@ export function characterProfile(s, eq) {
   if (s.drunk?.level >= 2) atk -= 2; // mareado (cerveza, supervivencia fase 5)
   if (missing.armor) atk += armor.penalty;
   if (missing.shield) atk += shield.penalty;
+  atk += shield?.atk ?? 0; // escudo torre: −2 al ataque siempre (3.5)
   const strDmg = (w.hands === 2 && str > 0 ? Math.floor(str * 1.5) : str) + (w.mwDmg ?? 0); // cobre: −1 al daño (grados, fase 1)
   return {
     ac, flat: ac - Math.max(0, dexAc), acParts: { armor: armor?.ac ?? 0, shield: shield?.ac ?? 0, dex: dexAc },
@@ -416,6 +419,7 @@ export function rangedProfile(s, eq, w, mode, tiles, ammo = null) {
   if (s.drunk?.level >= 2) atk -= 2;    // mareado (cerveza)
   if (base.missing.armor) atk += eq.armor.penalty;
   if (base.missing.shield) atk += eq.shield.penalty;
+  atk += eq.shield?.atk ?? 0;          // escudo torre
   const strDmg = (w.strDmg === 'none' ? 0 : w.strDmg === 'penalty' ? Math.min(0, str) : str) + (improvised ? 0 : w.mwDmg ?? 0); // cobre: −1
   return {
     atk, skill, dmg: withBonus(improvised ? '1d4' : ammo?.ammoDmg ?? w.dmg, strDmg), crit: improvised ? [20, 2] : w.crit,
@@ -483,7 +487,7 @@ export function sheet(s, eq) {
     feats: Object.entries(FEATS).map(([key, f]) => ({ key, name: f.name, has: hasFeat(s, key), requires: featRequires(key) })),
     // Competencias que dan los rangos de Armadura y Escudo, y el entrenamiento actual de cada una.
     competences: [...Object.entries(ARMOR_RANKS).map(([w, r]) => ({ name: `Armadura ${w}`, known: knows(s, w), skill: 'Armadura', need: r })),
-      { name: 'Escudos', known: knows(s, 'escudo'), skill: 'Escudo', need: SHIELD_RANKS }],
+      ...Object.entries(SHIELD_RANKS).map(([w, r]) => ({ name: `Escudo ${w}`, known: knows(s, `escudo_${w}`), skill: 'Escudo', need: r }))],
     training: { armor: training(s, 'armadura'), shield: training(s, 'escudo'), every: TRAINING_EVERY },
   };
 }

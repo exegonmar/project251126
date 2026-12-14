@@ -32,6 +32,7 @@ const TOPICS = (bar) => [
     'En los niveles 4, 8, 12, 16 y 20 ganas un punto de característica (+ en la hoja).',
   ])],
   ['Combate', () => li([
+    'Armaduras y escudos por grado: los ligeros los usa cualquiera; la armadura media y el escudo pesado restan su penalizador al ataque hasta el rango 5 de Armadura o Escudo, y la pesada y el escudo torre hasta el 10.',
     'Armas por grado: las sencillas las usa cualquiera; las marciales dan −4 al ataque hasta el rango 5 de su habilidad y las exóticas hasta el 10. Las sencillas de metal son de cobre (−1); de hierro y de acero son mejores.',
     `${k('!')} modo combate: chocar ataca. Mirar → Enter → <b>atacar</b> lo persigue hasta que cae (con arco empuñado, dispara).`,
     `${k('a')} <b>ataque automático</b>: a tu objetivo (el último que atacaste o elegiste con mirar + Tab; parpadea en rojo) o, si no hay, al hostil más cercano. Lo persigue hasta que cae.`,

@@ -18,10 +18,12 @@ export const CLASS = {
 // Cada TRAINING_EVERY rangos, el penalizador baja 1 y la Des máxima sube 1 (entrenamiento en armadura de 3.5).
 // Las armas no tienen competencia: las marciales y las exóticas piden rangos en la habilidad del arma (grados, fase 2:
 // las marciales desde aprendiz, las exóticas desde experto; las sencillas, nada).
-export const ARMOR_RANKS = { ligera: 1, media: 4, pesada: 8 }; // rango de Armadura para cada peso (= armadura.weight)
-export const SHIELD_RANKS = 1;                                  // rango de Escudo para usar escudos sin penalizador
+// Grados, fase 3 (decisión del usuario): ligera/ligero novato, media/pesado aprendiz, pesada/torre experto.
+export const ARMOR_RANKS = { ligera: 0, media: 5, pesada: 10 };   // rango de Armadura para cada peso (= armadura.weight)
+export const SHIELD_RANKS = { ligero: 0, pesado: 5, torre: 10 };  // rango de Escudo para cada escudo (= escudo.weight)
 export const TRAINING_EVERY = 4;
-export const COMPETENCE_NAMES = { ligera: 'armadura ligera', media: 'armadura media', pesada: 'armadura pesada', escudo: 'escudos' };
+export const COMPETENCE_NAMES = { ligera: 'armadura ligera', media: 'armadura media', pesada: 'armadura pesada',
+  escudo_ligero: 'escudos ligeros', escudo_pesado: 'escudos pesados', escudo_torre: 'escudos torre' };
 export const MARTIAL_RANKS = 5;  // sin este rango en la habilidad del arma, un arma marcial da −4
 export const EXOTIC_RANKS = 10;  // ídem, un arma exótica
 

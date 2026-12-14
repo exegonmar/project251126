@@ -4,6 +4,7 @@ import { menu, letterFor } from './menu.js';
 import { esc } from './keys.js';
 
 const GROUPS = { moneda: 'Monedas', arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', luz: 'Luces', herramienta: 'Herramientas', mueble: 'Muebles', joya: 'Joyas', comida: 'Comida', remedio: 'Remedios', carnada: 'Carnada', material: 'Materiales', cadaver: 'Cadáveres', restos: 'Restos' };
+const COMP_RANKS = { ligera: 0, media: 5, pesada: 10, ligero: 0, pesado: 5, torre: 10 }; // copia de ARMOR_RANKS/SHIELD_RANKS
 const ORDER = ['moneda', 'arma', 'armadura', 'escudo', 'municion', 'luz', 'herramienta', 'mueble', 'joya', 'comida', 'remedio', 'carnada', 'material', 'cadaver', 'restos'];
 const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña', cuchillo: 'despiezar cadáveres y peces y cortar juncos', cana: 'pescar con carnada (empuñada, con f; o mirar el agua → Enter)',
   martillo: 'construir y desmontar lo construido (c)', serrucho: 'aserrar y tallar madera (recetas de carpintería)', cincel: 'labrar piedra (recetas de mampostería)',
@@ -71,7 +72,11 @@ export function stats(it) {
     ...(it.ammoAtk ? [`${it.mw ? 'Acero, obra maestra' : 'Material'}: ${sg(it.ammoAtk)} al ataque`] : []),
     ...(it.ammoDmg ? [`Daño ${it.ammoDmg} (en lugar del del arma)`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
   return [
-    it.cat === 'armadura' ? `Armadura ${it.weight}` : 'Escudo',
+    // Grados, fase 3: rangos para no llevar su penalizador al ataque (ARMOR_RANKS / SHIELD_RANKS de progression.js).
+    it.cat === 'armadura' ? `Armadura ${it.weight}${COMP_RANKS[it.weight] ? ` (su penalizador resta al ataque hasta Armadura ${COMP_RANKS[it.weight]})` : ''}`
+      : `Escudo ${it.weight}${COMP_RANKS[it.weight] ? ` (su penalizador resta al ataque hasta Escudo ${COMP_RANKS[it.weight]})` : ''}`,
+    ...(it.buckler ? ['Rodela: se lleva con arco o ballesta'] : []),
+    ...(it.atk ? [`${sg(it.atk)} al ataque siempre (estorba)`] : []),
     `Bono a la CA ${sg(it.ac)}, Des máx. ${it.maxDex ?? '—'}, penalizador ${it.penalty}, fallo arcano ${it.arcane} %`,
     ...(it.speed ? [`Velocidad ${it.speed} pies`] : []),
     ...(it.mw ? ['Acero, obra maestra: 1 menos de penalizador'] : []),
