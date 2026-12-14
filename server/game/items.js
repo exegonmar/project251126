@@ -161,8 +161,8 @@ export function crafted(ev) {
   if (!entityExists(world, ev.a) || !hasComponent(world, ev.a, Player)) return;
   const copy = ev.type === 'craft' && RECIPES[ev.key]?.copyKey && keyToCopy(ev.a); // cerrajería: el código, antes de gastar
   consumeNear(ev.a, ev.spend);
+  for (const [l, n] of Object.entries(ev.liquid ?? {})) spendLiquid(ev.a, l, n); // fase 7: el agua del pan (de los odres y baldes); al fallar, `loseLiquid`
   if (ev.type !== 'craft') return;
-  for (const [l, n] of Object.entries(ev.liquid ?? {})) spendLiquid(ev.a, l, n); // fase 7: el agua del pan (de los odres y baldes)
   if (RECIPES[ev.key]?.copyKey) { if (copy) giveKey(ev.a, copy); } // la copia lleva el código de la original
   else if (ev.item) giveOrDrop(ev.a, ev.item, ev.qty);
   if (ev.vehicle && !newVehicle(ev.vehicle, ...here(ev.a), Player.charId[ev.a])) log(ev.a, 'warn', 'No hay sitio libre a tu lado para dejarlo: no se hizo.');
@@ -446,7 +446,7 @@ export function eatMeal(eid, item, now, events) {
   const ev = { type: 'meal', a: eid, base, sip: it.holds ? LIQUIDS[it.holds].name : null, left, bar: !!item.bar, drink: !!it.drink, hunger: Math.floor(s.hunger), thirst: Math.floor(s.thirst), raw: !!it.raw, resting: hasComponent(world, eid, Resting), private: true };
   events.push(ev);
   if (it.raw) ev.sick = catchDisease(world, eid, 'fiebre', now, events);
-  if (it.beer) drinkBeer(world, eid, now, events); // cocina y cerveza (fase 5): Fortaleza o ebrio
+  if (it.beer) drinkBeer(world, eid, now, events, LIQUIDS[it.holds]?.strong ?? 0); // cocina y cerveza (fase 5): Fortaleza o ebrio
   world.dirtySelf.add(eid);
 }
 

@@ -3371,21 +3371,21 @@ export function guardFire(world, eid, x, y) {
 // Tirada de Cervecería contra su CD (entrena, cansa); game.js gasta los ingredientes y empieza a fermentar si sale. Eventos;
 // el primero es `brew` con `ok`.
 export function brewCheck(world, eid, kind, x, y) {
-  const b = BREWS[kind], roll = dnd.d20(), bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'cerveceria'), ok = roll + bonus >= b.dc;
-  const events = [{ type: 'brew', a: eid, aName: label(world, eid), kind, roll, bonus, dc: b.dc, ok, at: [x, y], private: true }];
-  trainSkill(world, eid, 'cerveceria', dnd.rollXp(b.dc - bonus, ok), events);
+  const dc = dnd.GRADE_DC[BREWS[kind].grade], roll = dnd.d20(), bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'cerveceria'), ok = roll + bonus >= dc;
+  const events = [{ type: 'brew', a: eid, aName: label(world, eid), kind, roll, bonus, dc, ok, at: [x, y], private: true }];
+  trainSkill(world, eid, 'cerveceria', dnd.rollXp(dc - bonus, ok), events);
   tire(world, eid, FATIGUE.brew, events);
   return events;
 }
 
 // Cocina y cerveza (supervivencia y agricultura, fases 5 y 7): `eid` bebe un trago de cerveza o hidromiel (`beer`). Fortaleza
 // contra BEER_DC + BEER_STEP por cada trago de las últimas BEER_WINDOW (`stats.mugs`); si falla, sube un nivel de borrachera (1 ebrio, 2 mareado) y dura
-// DRUNK_MS desde ahora (`stats.drunk` = {level, until}; los efectos están en dnd.js: eff, saves, canRun, ataque). needsSystem
+// DRUNK_MS desde ahora; `strong` (LIQUIDS: cerveza fuerte, aguardiente) suma a la CD (`stats.drunk` = {level, until}; los efectos están en dnd.js: eff, saves, canRun, ataque). needsSystem
 // lo quita al vencer (evento `sober`). Evento `beer`.
-export function drinkBeer(world, eid, now, events) {
+export function drinkBeer(world, eid, now, events, strong = 0) {
   const s = Actor.stats[eid];
   s.mugs = (s.mugs ?? []).filter((t) => now - t < BEER_WINDOW);
-  const dc = BEER_DC + BEER_STEP * s.mugs.length, bonus = dnd.saves(s).fort, roll = dnd.d20();
+  const dc = BEER_DC + strong + BEER_STEP * s.mugs.length, bonus = dnd.saves(s).fort, roll = dnd.d20();
   const ok = roll === 20 || (roll !== 1 && roll + bonus >= dc);
   s.mugs.push(now);
   if (!ok) s.drunk = { level: Math.min(2, (s.drunk?.level ?? 0) + 1), until: now + DRUNK_MS };
@@ -5057,7 +5057,7 @@ function finishCraft(world, eid, key, x, y, tool) {
   tire(world, eid, dnd.workMs(r.ms ?? dnd.ROUND_MS, dnd.ranks(s, r.skill)) / 1000 / FATIGUE.workSecs, events); // fabricar cansa
   const check = { roll, bonus, dc: r.dc, key, name: r.name, at: [x, y] };
   if (!ok) {
-    events.unshift({ type: 'craftFail', a: eid, ...check, lost: r.lose ?? null, spend: r.lose ?? {}, private: true });
+    events.unshift({ type: 'craftFail', a: eid, ...check, lost: r.lose ?? null, spend: r.lose ?? {}, liquid: r.loseLiquid ?? null, private: true });
     return events;
   }
   events.unshift({

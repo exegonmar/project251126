@@ -5,7 +5,7 @@
 // Tipos de log: sys, info, warn, combat, hit, miss, hurt, dodge, kill, death, xp, level.
 import { signed, ABILITY_NAMES } from './rules/dnd.js';
 import { COMPETENCE_NAMES, SKILLS, FEATS, STUDY_ROUNDS, SKILL_CAP } from './rules/progression.js';
-import { itemName, needName, money } from './rules/items.js';
+import { itemName, needName, money, LIQUIDS } from './rules/items.js';
 import { ORDERS, LOYAL_MAX } from './rules/pets.js';
 import { STAGES, stage } from './rules/structures.js';
 
@@ -473,7 +473,7 @@ const FORMAT = {
   tavern: (e) => ({ kind: 'info', text: `Le pagas ${money(e.price)} a ${e.bName} por ${e.n === 1 ? 'un trago' : `${e.n} tragos`} de ${e.liquid}${e.sip ? '' : ` (te llena ${e.k === 1 ? 'un recipiente' : `${e.k} recipientes`})`}.` }),
   draw: (e) => ({ kind: 'info', text: `Sacas ${e.n} trago${e.n === 1 ? '' : 's'} de ${e.liquid} del barril (${e.k === 1 ? 'un recipiente' : `${e.k} recipientes`})${e.left ? `: quedan ${e.left}` : ': queda vacío'}.` }),
   brew: (e) => (e.ok
-    ? { kind: 'hit', text: `Preparas ${e.kind} con ${e.n} tragos de agua y ${e.need} (Cervecería ${tirada(e)}): fermenta dos días de juego.` }
+    ? { kind: 'hit', text: `Preparas ${LIQUIDS[e.kind].name} con ${e.n} tragos de agua y ${e.need} (Cervecería ${tirada(e)}): fermenta dos días de juego.` }
     : { kind: 'miss', text: `Se te arruina la mezcla (Cervecería ${tirada(e)}): pierdes ${e.need}; el agua sigue en el barril.` }),
   // Pesca, fase 1: inspeccionar (tecla e, Buscar), atrapar critters (chocando contra ellos, Pesca) y leer la zona (tecla E, antes X).
   forage(e) {

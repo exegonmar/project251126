@@ -837,6 +837,7 @@ export function joinPlayer(ws, user, char) {
   send(ws, {
     t: 'init', selfId: Net.id[eid], width: gameMap.width, height: gameMap.height,
     chunk: CHUNK, keep: KEEP_R, fov: FOV_RADIUS, tileset: TILES, items: ITEMS, arena: ARENA,
+    brews: BREWS, // grados, fase 5.1: lo que se prepara en el barril (mirar → Enter)
     recipes: Object.entries(RECIPES).map(([key, r]) => ({
       key, name: r.name, needs: r.needs, liquid: r.liquid ?? null, place: !!r.place, fire: !!r.fire, skill: SKILLS[r.skill].name, skillKey: r.skill, on: r.on ?? null,
       grade: r.grade, lose: r.lose ?? null, tool: r.tool ?? null, station: r.station ?? null, stationName: r.station?.map((id) => TILES[id].name).join(' o ') ?? null,
@@ -2115,10 +2116,10 @@ const HANDLERS = {
     if (!canHandle(eid) || !Object.hasOwn(BREWS, msg.kind ?? '')) return;
     const at = barrelNear(eid, msg);
     if (!at) return;
-    const b = at.b, need = BREWS[msg.kind].needs;
-    if (b?.liquid !== 'agua') return log(eid, 'warn', `Para ${msg.kind === 'cerveza' ? 'la cerveza' : 'el hidromiel'} el barril tiene que tener agua (échale la de tus odres o baldes).`);
-    const k = Math.ceil(b.n / BREW_PER), has = Inventory.items[eid].reduce((t, i) => t + (i.base === need ? i.qty : 0), 0);
-    if (has < k) return log(eid, 'warn', `Para ${b.n} tragos de agua necesitas ${itemName(need, k)} (1 cada ${BREW_PER} tragos); llevas ${has}.`);
+    const b = at.b, { needs: need, per } = BREWS[msg.kind];
+    if (b?.liquid !== 'agua') return log(eid, 'warn', `Para preparar ${LIQUIDS[msg.kind].name} el barril tiene que tener agua (échale la de tus odres o baldes).`);
+    const k = per * Math.ceil(b.n / BREW_PER), has = Inventory.items[eid].reduce((t, i) => t + (i.base === need ? i.qty : 0), 0);
+    if (has < k) return log(eid, 'warn', `Para ${b.n} tragos de agua necesitas ${itemName(need, k)} (${per} cada ${BREW_PER} tragos); llevas ${has}.`);
     if (!spendRound(eid)) return;
     const events = brewCheck(world, eid, msg.kind, at.x, at.y), ev = events[0];
     Object.assign(ev, { n: b.n, need: itemName(need, ev.ok ? k : 1) });

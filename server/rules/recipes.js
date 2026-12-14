@@ -8,6 +8,7 @@
 //   on      tiles sobre los que se puede colocar (sin nadie encima); sin `on`, una casilla transitable, libre y sin objetos
 //   fire    hace falta una fogata encendida a REST_R casillas o menos (cocinar)
 //   liquid  {líquido: tragos} que se gastan de los recipientes que lleva (el agua del pan; LIQUIDS en rules/items.js)
+//   loseLiquid {líquido: tragos} que se pierden al fallar (grados, fase 5.1: el queso sin otro material); si no, fallar no gasta líquido
 //   qty     cuántos `item` salen (si no, la pila nueva del objeto o 1)
 // Industria (fase 1): fabricar es un trabajo con duración (Working, como talar): moverse o pelear lo corta y cansa.
 //   ms      duración con rango 0 (dnd.workMs la acorta con el rango; por defecto un asalto)
@@ -33,6 +34,13 @@ export const RECIPES = {
   // Granja silvestre, fase 2: guiso (carne, nabo y hierbas con agua, al fuego).
   guiso: { name: 'Guiso', skill: 'cocina', dc: 12, needs: { carne: 1, nabo: 1, hierbas: 1 }, liquid: { agua: 2 }, lose: { nabo: 1 }, item: 'guiso', qty: 2, fire: true, ms: 10000, verb: 'cocinar' },
   pan: { name: 'Pan', skill: 'cocina', dc: 10, needs: { harina: 2 }, liquid: { agua: 1 }, lose: { harina: 1 }, item: 'pan', qty: 2, fire: true, ms: 8000, verb: 'hornear' },
+  // Grados, fase 5.1: la cocina de cada grado (lo de antes es de novato). El pastel llena más y dura un día; el queso (leche
+  // cuajada) casi no se pudre; el banquete (todo lo anterior con azafrán) sacia hambre y sed de cuatro.
+  pastel_de_carne: { name: 'Pastel de carne', skill: 'cocina', grade: 'aprendiz', needs: { harina: 2, carne: 1 }, liquid: { agua: 1 }, lose: { harina: 1, carne: 1 },
+    item: 'pastel_de_carne', qty: 2, fire: true, ms: 12000, verb: 'hornear' },
+  queso: { name: 'Queso', skill: 'cocina', grade: 'experto', needs: {}, liquid: { leche: 4 }, loseLiquid: { leche: 2 }, item: 'queso', qty: 2, fire: true, ms: 15000, verb: 'cuajar' },
+  banquete: { name: 'Banquete', skill: 'cocina', grade: 'maestro', needs: { carne_asada: 2, pan: 2, queso: 1, azafran: 1 }, lose: { azafran: 1, queso: 1 },
+    item: 'banquete', qty: 4, fire: true, ms: 30000, verb: 'cocinar' },
   cocer_arroz: { name: 'Cocer arroz', skill: 'cocina', dc: 8, needs: { arroz: 1 }, liquid: { agua: 1 }, lose: { arroz: 1 }, item: 'arroz_cocido', qty: 2, fire: true, ms: 6000, verb: 'cocer' },
   // Supervivencia y agricultura, fase 3: arar un surco (tile `;`, rules/farming.js) donde se siembra. Es de quien lo ara (`field`: le llegan los avisos), pero cualquiera siembra y cosecha.
   arar: { name: 'Arar un surco', skill: 'agricultura', dc: 5, needs: {}, tool: 'azada', place: ';', on: ['g', 'p', 'f', 'y', 'j', 'b', 'e'], ms: 6000, verb: 'arar' },

@@ -26,16 +26,18 @@ export const FRESH = new Set(['l', 'r', 'a', 'v', 'z']);
 export const FIND = { pluma: 12, tronco: 10, piedra: 6, semillas: 6, hierbas: 14, // hierbas medicinales: supervivencia, fase 2
   // Agricultura (fase 3): semillas silvestres de cada cultivo en el suelo de su bioma (hierba → trigo, pasto → cebada y alfalfa,
   // pasto seco → alfalfa, musgo → nabo, barro → arroz).
-  semillas_de_trigo: 12, semillas_de_cebada: 12, semillas_de_nabo: 12, semillas_de_arroz: 14, semillas_de_alfalfa: 12 };
+  semillas_de_trigo: 12, semillas_de_cebada: 12, semillas_de_nabo: 12, semillas_de_arroz: 14, semillas_de_alfalfa: 12,
+  // Grados, fase 5.1: semillas de lino, cáñamo y azafrán, cada vez más raras y difíciles de ver.
+  semillas_de_lino: 15, semillas_de_canamo: 18, semillas_de_azafran: 22 };
 
 // Qué se puede encontrar inspeccionando: [carnada | material de FIND | null (nada), peso]. Por tile (cada bioma tiene los suyos:
 // el pantano barro y juncos, el bosque hierba y árboles…); en la orilla, la lista de su agua. Sin fila: nada
 // (arena del desierto, nieve, hielo, roca, ceniza).
 export const FORAGE = {
-  g: [['gusano', 5], ['caracol', 2], ['pluma', 1], ['semillas', 3], ['hierbas', 1], ['semillas_de_trigo', 1], [null, 3]],             // hierba (bosque)
-  p: [['gusano', 4], ['mariposa', 1], ['pluma', 1], ['semillas', 4], ['hierbas', 1], ['semillas_de_cebada', 1], ['semillas_de_alfalfa', 1], [null, 4]],            // pasto (pradera)
+  g: [['gusano', 5], ['caracol', 2], ['pluma', 1], ['semillas', 3], ['hierbas', 1], ['semillas_de_trigo', 1], ['semillas_de_canamo', 1], [null, 3]],             // hierba (bosque)
+  p: [['gusano', 4], ['mariposa', 1], ['pluma', 1], ['semillas', 4], ['hierbas', 1], ['semillas_de_cebada', 1], ['semillas_de_alfalfa', 1], ['semillas_de_lino', 1], [null, 4]],            // pasto (pradera)
   f: [['mariposa', 3], ['gusano', 2], ['hierbas', 2], [null, 3]],            // flores
-  y: [['gusano', 1], ['mosca', 1], ['piedra', 1], ['semillas', 3], ['semillas_de_alfalfa', 1], [null, 6]],               // pasto seco (sabana)
+  y: [['gusano', 1], ['mosca', 1], ['piedra', 1], ['semillas', 3], ['semillas_de_alfalfa', 1], ['semillas_de_azafran', 1], [null, 6]],               // pasto seco (sabana)
   j: [['gusano', 3], ['caracol', 3], ['hierbas', 2], ['semillas_de_nabo', 1], [null, 3]],             // musgo (taiga)
   t: [['caracol', 2], ['mosca', 1], ['tronco', 1], ['pluma', 1], [null, 4]],              // árbol (corteza)
   A: [['caracol', 1], ['tronco', 1], ['pluma', 1], [null, 4]],                            // conífera

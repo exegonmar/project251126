@@ -247,7 +247,10 @@ export const ITEMS = {
   ganzua_hierro:      { name: 'ganzúa de hierro', plural: 'ganzúas de hierro', cat: 'herramienta', glyph: '~', color: '#99a', tool: 'ganzua', toolBonus: 0, cap: 15, uses: true, stack: 1, cost: '5 po', lb: 0.1 },
   ganzua_acero:       { name: 'ganzúa de acero', plural: 'ganzúas de acero', cat: 'herramienta', glyph: '~', color: '#dde', tool: 'ganzua', toolBonus: 2, cap: 30, uses: true, stack: 1, cost: '30 po', lb: 0.1 },
   // Pesca (fase 2)
-  fibra:              R('fibra', 'fibras', '~', '#9b6', 0.5),  // cortando juncos con cuchillo
+  fibra:              { ...R('fibra', 'fibras', '~', '#9b6', 0.5), group: ['fibra', 'fibras'] },  // cortando juncos con cuchillo
+  // Grados, fase 5.1: fibras cultivadas (Agricultura de aprendiz y de experto); cuentan como fibra en las recetas.
+  lino:               { ...R('haz de lino', 'haces de lino', '~', '#cce', 0.5), is: 'fibra' },
+  canamo:             { ...R('haz de cáñamo', 'haces de cáñamo', '~', '#ac6', 0.5), is: 'fibra' },
   // Mascotas (fase 1): pasto segado con cuchillo (world/tiles.js); para domesticar y alimentar herbívoros.
   forraje:            { ...R('manojo de forraje', 'manojos de forraje', '"', '#9c4', 1), feeds: ['herbivoro', 'omnivoro'] },
   // Mascotas: semillas que se encuentran inspeccionando hierba y pasto (FIND/FORAGE en fishing.js); para las aves y los herbívoros.
@@ -275,6 +278,10 @@ export const ITEMS = {
   semillas_de_nabo:    { ...R('puñado de semillas de nabo', 'puñados de semillas de nabo', ',', '#dbd', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
   semillas_de_arroz:   { ...R('puñado de semillas de arroz', 'puñados de semillas de arroz', ',', '#efe', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
   semillas_de_alfalfa: { ...R('puñado de semillas de alfalfa', 'puñados de semillas de alfalfa', ',', '#8c5', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
+  semillas_de_lino:    { ...R('puñado de semillas de lino', 'puñados de semillas de lino', ',', '#cce', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
+  semillas_de_canamo:  { ...R('puñado de semillas de cáñamo', 'puñados de semillas de cáñamo', ',', '#ac6', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
+  semillas_de_azafran: { ...R('puñado de bulbos de azafrán', 'puñados de bulbos de azafrán', ',', '#c6f', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
+  azafran:            { ...R('pizca de azafrán', 'pizcas de azafrán', '"', '#f84', 0.1), feeds: ['herbivoro', 'omnivoro'] }, // especia del maestro (grados, fase 5.1)
   // Fase 6 (animales y cultivos): el grano es comida de aves y herbívoros (también en el comedero) y la paja, de herbívoros.
   // Granja silvestre, fase 3: todo vegetal tirado (semillas, grano, nabo, arroz, hierbas) lo comen los herbívoros y omnívoros.
   trigo:              { ...R('haz de trigo', 'haces de trigo', '"', '#ec5', 1), feeds: ['herbivoro', 'omnivoro'] },
@@ -293,6 +300,10 @@ export const ITEMS = {
   // Granja silvestre, fase 2: el guiso (carne, nabo, hierbas y agua al fuego) llena más que nada y quita algo de sed.
   guiso:              { ...R('cuenco de guiso', 'cuencos de guiso', '%', '#b74', 0.5), cat: 'comida', rotMin: 240, food: 60, water: 15 },
   // Fase 7: la miel sale de los panales silvestres (tile `*`, se recolecta con c); con agua fermenta en hidromiel (barril).
+  // Grados, fase 5.1: la cocina de cada grado (aprendiz el pastel, experto el queso, que casi no se pudre, maestro el banquete).
+  pastel_de_carne:    { ...R('pastel de carne', 'pasteles de carne', '%', '#c96', 0.5), cat: 'comida', rotMin: 1440, food: 70 },
+  queso:              { ...R('queso', 'quesos', '%', '#fe8', 0.5), cat: 'comida', rotMin: 20160, food: 45 },
+  banquete:           { ...R('plato de banquete', 'platos de banquete', '%', '#fc6', 1), cat: 'comida', rotMin: 480, food: 100, water: 40 },
   miel:               { ...R('tarro de miel', 'tarros de miel', '%', '#fc4', 1), cat: 'comida', food: 10 },
   barril:             { name: 'barril', plural: 'barriles', cat: 'mueble', glyph: '0', color: '#a73', place: '}', cost: '2 po', lb: 30 },
   // Día y noche, fase 3 (decisión del usuario: el metal da el radio y el combustible la duración). Antorcha del Manual del Jugador
@@ -326,6 +337,9 @@ export const LIQUIDS = {
   leche:     { name: 'leche', color: '#eee', water: 50, food: 25, rotMin: 120, pc: 3 },
   cerveza:   { name: 'cerveza', color: '#da4', water: 40, food: 5, beer: true, pc: 5 },
   hidromiel: { name: 'hidromiel', color: '#fd6', water: 30, food: 10, beer: true, pc: 8 },
+  // Grados, fase 5.1: `strong` suma a la CD de Fortaleza de cada trago (rules/needs.js).
+  cerveza_fuerte: { name: 'cerveza fuerte', color: '#b82', water: 30, food: 10, beer: true, strong: 3, pc: 12 },
+  aguardiente: { name: 'aguardiente', color: '#eef', water: 10, beer: true, strong: 6, pc: 25 },
 };
 export const VESSELS = Object.keys(ITEMS).filter((k) => ITEMS[k].vessel);
 for (const v of VESSELS) {
@@ -500,6 +514,10 @@ const COSTS = {
   // Granja silvestre, fase 2: la alfalfa como el trigo; el guiso como una comida común del Manual del Jugador (3 pp) menos lo
   // casero: lo que valen sus ingredientes y algo más.
   alfalfa: '1 pc', guiso: '1 pp',
+  // Grados, fase 5.1: lino y cáñamo como el lino de los bienes de comercio del Manual del Jugador (4 po la yarda: aquí un haz,
+  // menos); el azafrán como la especia (azafrán 15 po la libra: una pizca); comidas por lo que valen sus ingredientes y algo más.
+  lino: '5 pc', canamo: '8 pc', azafran: '1 po', semillas_de_lino: '2 pc', semillas_de_canamo: '3 pc', semillas_de_azafran: '5 pp',
+  pastel_de_carne: '2 pp', queso: '4 pp', banquete: '3 po',
   mineral_cobre: '2 pc', mineral_hierro: '5 pc', mineral_plata: '2 pp', mineral_oro: '15 po',
   barra_cobre: '50 pc', barra_hierro: '2 pp', barra_acero: '1 po', barra_plata: '5 po', barra_oro: '50 po',
   // Adaptado (grados, fase 4.2): la Guía del DM 3.5 solo pone precio al objeto terminado (mithral 500 po/lb, adamantina

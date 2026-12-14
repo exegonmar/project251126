@@ -89,6 +89,7 @@ let shopWin = null;  // su ventana
 let barter = null;   // trueque en curso con otro jugador (ciudad, fase 6): el último `barter`
 let barterWin = null; // su ventana
 let recipes = [];
+let brews = {};       // lo que se prepara en el barril (init; grados, fase 5.1)
 let tabs = { craft: [], build: [] }; // pestañas de los menús de fabricar y construir (init)
 let near = {};       // lo que hay cerca para fabricar (montones y cofres a la vista): {base: n} (mensaje `near`)
 let craftWin = null; // ventana de construir/fabricar abierta (para pedir `near` de nuevo cuando cambia algo)
@@ -183,6 +184,7 @@ const ON = {
     tileset = msg.tileset;
     catalog = msg.items;
     recipes = msg.recipes ?? [];
+    brews = msg.brews ?? {};
     tabs = msg.tabs ?? tabs;
     selfId = msg.selfId;
     if (msg.clock) ON.clock(msg.clock);
@@ -918,7 +920,7 @@ function tileCtx(x, y) {
     x, y, dx, dy, d: Math.max(Math.abs(dx), Math.abs(dy)), id, t, seen, pile, who,
     corpse: pile?.items?.some((i) => catalog[i.base]?.cat === 'cadaver'), damaged: damage.has(`${x},${y}`), crop: crops.get(`${x},${y}`), barrel: barrels.get(`${x},${y}`), lamp: lamps.get(`${x},${y}`),
     lock: locks.get(`${x},${y}`), key: locks.has(`${x},${y}`) && hasKey(locks.get(`${x},${y}`)), // cerrajería
-    mine: who?.kind === 'creature' && who.owner === me.name, myName: me.name, self, recipes, catalog, ui,
+    mine: who?.kind === 'creature' && who.owner === me.name, myName: me.name, self, recipes, catalog, brews, ui,
     pet: who && (self?.pets ?? []).find((p) => p.id === who.id),
   };
 }
