@@ -89,7 +89,7 @@ export const TILE_ACTIONS = [
   },
   {
     options: (c) => c.recipes.filter((r) => r.station?.includes(c.id))
-      .map((r) => ({ name: `${r.name.toLowerCase()} (${r.skill}${r.rank ? ` ${r.rank}` : ''})`, msg: { t: 'craft', key: r.key } })),
+      .map((r) => ({ name: `${r.name.toLowerCase()} (${r.skill}, ${r.grade})`, msg: { t: 'craft', key: r.key } })),
     when: () => true, reach: [1, 1],
   },
   // Construir o colocar algo en esa casilla libre (fogata, trampa, muro, cofre…): el menú de construir (B) sin pedir dirección.

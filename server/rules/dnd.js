@@ -390,7 +390,7 @@ export function characterProfile(s, eq) {
   if (s.drunk?.level >= 2) atk -= 2; // mareado (cerveza, supervivencia fase 5)
   if (missing.armor) atk += armor.penalty;
   if (missing.shield) atk += shield.penalty;
-  const strDmg = w.hands === 2 && str > 0 ? Math.floor(str * 1.5) : str;
+  const strDmg = (w.hands === 2 && str > 0 ? Math.floor(str * 1.5) : str) + (w.mwDmg ?? 0); // cobre: −1 al daño (grados, fase 1)
   return {
     ac, flat: ac - Math.max(0, dexAc), acParts: { armor: armor?.ac ?? 0, shield: shield?.ac ?? 0, dex: dexAc },
     atk, base, skill, dmg: withBonus(w.dmg, strDmg), crit: w.crit, weapon: w.name, verb: null,
@@ -415,7 +415,7 @@ export function rangedProfile(s, eq, w, mode, tiles, ammo = null) {
   if (s.drunk?.level >= 2) atk -= 2;    // mareado (cerveza)
   if (base.missing.armor) atk += eq.armor.penalty;
   if (base.missing.shield) atk += eq.shield.penalty;
-  const strDmg = w.strDmg === 'none' ? 0 : w.strDmg === 'penalty' ? Math.min(0, str) : str;
+  const strDmg = (w.strDmg === 'none' ? 0 : w.strDmg === 'penalty' ? Math.min(0, str) : str) + (improvised ? 0 : w.mwDmg ?? 0); // cobre: −1
   return {
     atk, skill, dmg: withBonus(improvised ? '1d4' : ammo?.ammoDmg ?? w.dmg, strDmg), crit: improvised ? [20, 2] : w.crit,
     weapon: w.name, verb: null, missing: {},

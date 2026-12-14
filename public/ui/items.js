@@ -38,7 +38,7 @@ export function stats(it) {
       : it.thrown ? [`Arrojadiza: incremento ${it.range} pies, alcance ${it.throwTiles} casillas`] : [];
     return [`Arma ${it.prof}, ${it.hands === 2 ? 'a dos manos' : it.light ? 'ligera' : 'a una mano'}`,
       `Daño ${it.dmg} (${it.dmgType}), crítico ${crit(it.crit)}`, ...reach,
-      ...(it.mwAtk ? [it.mwAtk > 0 ? `Acero, obra maestra: ${sg(it.mwAtk)} al ataque` : `Mala calidad: ${sg(it.mwAtk)} al ataque`] : []),
+      ...(it.mwAtk ? [it.mwAtk > 0 ? `Acero, obra maestra: ${sg(it.mwAtk)} al ataque` : it.copper ? `Cobre: ${sg(it.mwAtk)} al ataque y ${sg(it.mwDmg ?? 0)} al daño${it.tool ? `, ${sg(it.toolBonus ?? 0)} como herramienta` : ''}` : `Mala calidad: ${sg(it.mwAtk)} al ataque`] : []),
       ...(it.tool ? [`Herramienta (${it.tool}): sirve para ${TOOLS[it.tool]} con c, basta con llevarla`] : []),
       ...(it.entangle ? ['Red: ataque de toque arrojado, sin daño; si impacta, el blanco queda enredado (no se mueve, −2 al ataque y a la CA). También se tiende en el agua (C) para pescar'] : []),
       `Peso ${it.lb} lb, coste ${it.cost}`];
@@ -51,7 +51,7 @@ export function stats(it) {
   if (it.trap) return ['Trampa: tiéndela en el agua vecina (C, tender) y vuelve a revisarla con c: cuanto más tiempo, más atrapa', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.vessel) return [`Recipiente: le caben ${it.vessel} tragos (se beben 4 al día). Se llena de agua en un río, lago, arroyo o fuente (L, o mirar → Enter) o de un barril (mirar el barril → Enter); un solo líquido a la vez`, `Peso ${it.lb} lb vacío (cada trago, 2 lb más), coste ${it.cost}`];
   if (it.cat === 'herramienta') return [`Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`,
-    ...(it.wield ? [`Se empuña (w) ${it.oar ? 'para remar desde la proa de una embarcación' : 'para pescar con f'}; pegando con ella es un arma improvisada a dos manos (−4 al ataque, daño ${it.dmg} ${it.dmgType})`] : []), ...(it.mw ? [`Acero, obra maestra: ${sg(it.toolBonus)} a las tiradas`] : []), ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
+    ...(it.wield ? [`Se empuña (w) ${it.oar ? 'para remar desde la proa de una embarcación' : 'para pescar con f'}; pegando con ella es un arma improvisada a dos manos (−4 al ataque, daño ${it.dmg} ${it.dmgType})`] : []), ...(it.mw ? [`Acero, obra maestra: ${sg(it.toolBonus)} a las tiradas`] : []), ...(it.copper ? [`Cobre: ${sg(it.toolBonus ?? 0)} a las tiradas`] : []), ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'luz') return [`Luz: alumbra ${it.light} casillas. Se empuña en la mano del escudo (W o w) y se enciende con un pedernal (e; no se gasta). Encendida gasta combustible, también de día: apágala (e) o guárdala`,
     it.refuel ? `Combustible: ${hours(it.cap)} como mucho; se carga con carbón (4 h) o madera (2 h)` : `Arde ${hours(it.cap)} y se consume`, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'joya') return ['Joya: por ahora solo vale su coste (para comerciar)', `Peso ${it.lb} lb, coste ${it.cost}`];

@@ -27,6 +27,7 @@ const TOPICS = (bar) => [
   ['Tu personaje', () => li([
     `${k('@')} hoja: características, habilidades, dotes. No hay clases: <b>las habilidades suben usándolas</b> y tu título sale de lo que más haces.`,
     'Hay un tope total de rangos: al llegar no aprendes nada más (no se olvida ni se desaprende). En la hoja, L bloquea el aprendizaje de una habilidad para guardar el tope para otras.',
+    'Fabricar: cada receta tiene un grado (novato, aprendiz, experto, maestro) y su dificultad; lo de un grado superior al tuyo es casi imposible y fallar pierde el material. Lo sencillo es de cobre (novato), el hierro de aprendiz y el acero de experto.',
     'Entrenamiento (M en la hoja): automático sube todo lo que haces; manual, solo las habilidades que habilitas con T.',
     'En los niveles 4, 8, 12, 16 y 20 ganas un punto de característica (+ en la hoja).',
   ])],
@@ -52,19 +53,19 @@ const TOPICS = (bar) => [
     `Con la llave, mirar → ${k('Enter')}: <b>cambiar la cerradura</b> (código nuevo: las llaves viejas ya no abren). Al desmontarlo la cerradura vuelve.`,
   ])],
   ['Vehículos', () => li([
-    `Carretilla (Carpintero 3, en la mesa de carpintero): sale a tu lado. ${k('G')} la agarra y ${k('G')} otra vez la suelta; mientras la agarras se mueve contigo (adelante la empujas, atrás tiras de ella, de costado la corres).`,
+    `Carretilla (Carpintero novato, en la mesa de carpintero): sale a tu lado. ${k('G')} la agarra y ${k('G')} otra vez la suelta; mientras la agarras se mueve contigo (adelante la empujas, atrás tiras de ella, de costado la corres).`,
     `${k('o')} abre su carga (hasta 250 lb). Empujarla pesa la décima parte de lo que lleva: <b>cansa mucho menos que cargarlo</b>. No entra al agua ni a los árboles; si algo la tapa, se acomoda detrás de ti (de frente contra un muro, no avanzas).`,
     'Cualquiera puede usar una carretilla ajena; sacar de la carga de otro en la ciudad es robo.',
-    `Carro (rueda del herrero, arnés del curtidor, Carpintero 7): lleva 800 lb y lo tira tu mascota Grande. Engánchala desde mirar → ${k('Enter')} o ${k('m')} → ${k('Enter')} (Trato con animales). El animal se cansa por ti; el carro va detrás.`,
+    `Carro (rueda del herrero, arnés del curtidor, Carpintero aprendiz): lleva 800 lb y lo tira tu mascota Grande. Engánchala desde mirar → ${k('Enter')} o ${k('m')} → ${k('Enter')} (Trato con animales). El animal se cansa por ti; el carro va detrás.`,
     `${k('G')} también <b>arrastra</b> (pesa la quinta parte): tu mascota (del cabestro: no pesa), un montón o cadáver, un mueble o estación, o alguien indefenso (moribundo o enredado). Mirar algo firme → ${k('Enter')}: <b>atar ahí</b> a tu mascota.`,
-    `Carreta (Carpintero 10, dos casillas, 1600 lb): engánchale el animal junto al pescante y súbete (Enter, Montar). Tus direcciones guían al animal; ${k('R')} galopa; ${k('G')} te baja.`,
+    `Carreta (Carpintero experto, dos casillas, 1600 lb): engánchale el animal junto al pescante y súbete (Enter, Montar). Tus direcciones guían al animal; ${k('R')} galopa; ${k('G')} te baja.`,
   ])],
   ['Embarcaciones', () => li([
-    `Canoa (Carpintero 4, se arma donde estés, mejor en la orilla): dos casillas, 300 lb de carga. En tierra se empuja con ${k('G')} hasta el agua (o de vuelta a la playa).`,
+    `Canoa (Carpintero aprendiz, se arma donde estés, mejor en la orilla): dos casillas, 300 lb de carga. En tierra se empuja con ${k('G')} hasta el agua (o de vuelta a la playa).`,
     `Mirar → ${k('Enter')}: <b>subir a bordo</b>. En la proa remas (hace falta un <b>remo empuñado</b>, ${k('w')}; lo hace el carpintero); atrás vas de pasajero. ${k('G')} te baja (a tierra si hay; si no, al agua).`,
     `Remar: tus direcciones mueven la proa y el resto la sigue; ${k('R')} rema a toda fuerza. Contra la corriente de un río, <b>Fuerza</b>; con oleaje (el mar, y peor si llueve), <b>Marinero</b>: fallar mucho <b>vuelca</b> la canoa (todos al agua; la carga queda en ella).`,
     `${k('o')} abre su carga, también desde a bordo (tu casilla).`,
-    'Bote de remos (Carpintero 7, roble): cuatro casillas, cuatro a bordo, 1000 lb. Rema el de la proa; para girar necesita espacio.',
+    'Bote de remos (Carpintero experto, roble): cuatro casillas, cuatro a bordo, 1000 lb. Rema el de la proa; para girar necesita espacio.',
     'Pasajeros con remo empuñado <b>ayudan a remar</b> (según su Fuerza y su Marinero): más rápido y más fuerza contra la corriente. Todos a bordo aprenden Marinero con el oleaje.',
   ])],
   ['Objetos y monedas', () => li([

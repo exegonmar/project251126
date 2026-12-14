@@ -5014,7 +5014,6 @@ function stationNear(x, y, ids) {
 // (pudo soltar materiales, alguien pudo pisar la casilla o desmontarse la estación).
 function craftCheck(world, eid, r, x, y) {
   const items = nearItems(world, eid), px = Position.x[eid], py = Position.y[eid];
-  if (r.rank && dnd.ranks(Actor.stats[eid], r.skill) < r.rank) return `Necesitas ${SKILLS[r.skill].name} ${r.rank} para ${r.name.toLowerCase()}.`;
   const missing = Object.entries(r.needs).filter(([base, n]) => count(items, base) < n);
   if (missing.length) return `Te falta: ${missing.map(([base, n]) => needName(base, n - count(items, base))).join(', ')}.`;
   const dry = Object.entries(r.liquid ?? {}).filter(([l, n]) => tragosIn(world, Inventory.items[eid], l) < n); // fase 7: el agua del pan

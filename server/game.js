@@ -839,7 +839,7 @@ export function joinPlayer(ws, user, char) {
     chunk: CHUNK, keep: KEEP_R, fov: FOV_RADIUS, tileset: TILES, items: ITEMS, arena: ARENA,
     recipes: Object.entries(RECIPES).map(([key, r]) => ({
       key, name: r.name, needs: r.needs, liquid: r.liquid ?? null, place: !!r.place, fire: !!r.fire, skill: SKILLS[r.skill].name, skillKey: r.skill, on: r.on ?? null,
-      rank: r.rank ?? 0, tool: r.tool ?? null, station: r.station ?? null, stationName: r.station?.map((id) => TILES[id].name).join(' o ') ?? null,
+      grade: r.grade, lose: r.lose ?? null, tool: r.tool ?? null, station: r.station ?? null, stationName: r.station?.map((id) => TILES[id].name).join(' o ') ?? null,
       tab: recipeTab(r), dc: r.dc, item: r.item ?? null, vehicle: r.vehicle ? VEHICLES[r.vehicle].name : null, verb: r.verb ?? 'fabricar', // menús de construir/fabricar (fase 4)
     })),
     tabs: TABS,

@@ -298,6 +298,33 @@ for (const key of STEEL) {
   };
 }
 
+// Grados, fase 1 (épica #44, decisión del usuario): lo sencillo es de cobre. Las armas sencillas y las herramientas de COPPER
+// se forjan con cobre en grado novato y conservan su clave y su nombre (el pico ligero es el de cobre), un escalón peor que
+// el hierro de D&D: armas −1 al ataque y al daño (`mwAtk`, `mwDmg`), herramientas −1 a la tirada del oficio, la mitad de
+// precio. La de hierro (la ficha de D&D tal cual) pasa a `<clave>_hierro` (aprendiz) y la de acero sigue en `<clave>_acero`
+// (experto; STEEL ya la generó desde la de hierro). Lo marcial no tiene cobre: de hierro ya es de aprendiz.
+export const COPPER = [
+  'daga', 'cuchillo_de_cazador', 'maza_ligera', 'lanza', 'jabalina', 'hachuela', 'pico_ligero', 'pico_pesado', 'azada',
+  'serrucho', 'martillo', 'cincel',
+];
+const UNIT_PC = { pc: 1, pp: 10, po: 100 };
+// La mitad de un coste de D&D ('2 po' → '1 po', '3 po' → '15 pp'), en la unidad más grande que dé un número entero.
+function halfCost(cost) {
+  let pc = 0;
+  for (const [, n, u] of String(cost).matchAll(/(\d+(?:[.,]\d+)?)\s*(po|pp|pc)\b/g)) pc += Number(n.replace(',', '.')) * UNIT_PC[u];
+  pc = Math.max(1, Math.ceil(pc / 2));
+  return pc % 100 === 0 ? `${pc / 100} po` : pc % 10 === 0 ? `${pc / 10} pp` : `${pc} pc`;
+}
+for (const key of COPPER) {
+  const it = ITEMS[key];
+  ITEMS[`${key}_hierro`] = { ...it, name: `${it.name} de hierro`, plural: it.plural && `${it.plural} de hierro` };
+  ITEMS[key] = {
+    ...it, color: '#c84', copper: true, cost: halfCost(it.cost),
+    ...(it.cat === 'arma' ? { mwAtk: -1, mwDmg: -1 } : {}),
+    ...(it.tool ? { toolBonus: (it.toolBonus ?? 0) - 1 } : {}),
+  };
+}
+
 // Precio de un cadáver por tamaño (ciudad, fase 6; adaptado del ganado de la tabla de bienes de comercio de D&D 3.5: gallina 2 pc,
 // cabra 1 po, vaca 10 po; aquí algo menos porque hay que despiezarlo).
 const CORPSE_COST = { diminuto: '2 pc', pequeño: '1 pp', mediano: '1 po', grande: '5 po', enorme: '15 po' };

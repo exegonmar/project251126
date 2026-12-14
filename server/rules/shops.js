@@ -76,7 +76,7 @@ export function buys(vendor, base) {
 // mundo) con material para una semana. Los NPC no fallan ni necesitan herramienta: son veteranos con su taller.
 // MAKES: vendedor → claves de RECIPES que fabrica (intermedios incluidos).
 export const MAKES = {
-  herrero: ['barra_hierro', 'carbon', 'martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'serrucho', 'lanza', 'cuchillo_de_cazador', 'jabalina'],
+  herrero: ['barra_cobre', 'carbon', 'martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'serrucho', 'lanza', 'cuchillo_de_cazador', 'jabalina'],
   carpintero: ['tablas', 'tablas_roble', 'mango', 'cana', 'arco_rustico', 'flechas_madera', 'nasa', 'balde', 'remo'],
   curtidor: ['cuero_curtido', 'correas', 'armadura_cuero', 'odre', 'saco_de_dormir', 'lazo_de_fibra', 'acolchada'],
   tabernero: ['asar', 'asar_pescado', 'asar_huevo', 'pan', 'cocer_arroz', 'guiso'], // supervivencia, fase 5: con la harina y el arroz que le venden; granja silvestre, fase 2: el guiso

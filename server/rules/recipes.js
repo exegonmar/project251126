@@ -12,13 +12,15 @@
 // Industria (fase 1): fabricar es un trabajo con duración (Working, como talar): moverse o pelear lo corta y cansa.
 //   ms      duración con rango 0 (dnd.workMs la acorta con el rango; por defecto un asalto)
 //   verb    verbo del trabajo ('fabricar' por defecto): barra [CURTIENDO n s]
-//   rank    rango mínimo en `skill` para poder hacerla ("desbloquea")
+//   grade   grado de la receta (novato|aprendiz|experto|maestro; épica #44): sin rango mínimo, `dc` = GRADE_DC del grado (salvo
+//           `dc` explícito) y fallar gasta `lose` (por defecto, todo `needs`). Sin `grade`, se deduce de la `dc` (solo para mostrarlo)
 //   station tiles de la estación que hace falta a ≤ 1 casilla (la carbonera, la tina…); el foco parpadea en ella
 //   tool    herramienta que hay que llevar, no se gasta (`tool` de rules/items.js, también un material como el pedernal; suma su toolBonus y aplica su toolSlow)
 //   vehicle clave de VEHICLES (rules/vehicles.js): sale el vehículo en una casilla libre a tu lado (no va al inventario)
 // En `needs` vale un grupo: `tronco` acepta cualquier objeto con `is: 'tronco'` (matches en rules/items.js).
 import { TRAP_WATERS } from './fishing.js';
-import { ITEMS } from './items.js';
+import { ITEMS, COPPER } from './items.js';
+import { GRADES, GRADE_DC } from './dnd.js';
 
 export const RECIPES = {
   // Supervivencia y agricultura, fases 5 y 7 (Cocina): moler en el molino de piedra (estación `>`), hornear pan con harina y agua,
@@ -51,14 +53,14 @@ export const RECIPES = {
   tender_nasa: { name: 'Tender una nasa', skill: 'pescador', dc: 5, needs: { nasa: 1 }, place: 'N', on: TRAP_WATERS },
   tender_red:  { name: 'Tender la red', skill: 'pescador', dc: 5, needs: { red: 1 }, place: 'H', on: TRAP_WATERS },
   // Industria, fase 1: carbón vegetal (Leñador 3 desbloquea la carbonera) y curtido de pieles (Curtidor).
-  carbonera:  { name: 'Carbonera', skill: 'lenador', rank: 3, dc: 12, needs: { piedra: 6, tronco: 2 }, place: 'B', ms: 10000, verb: 'construir' },
-  carbon:     { name: 'Carbón vegetal', skill: 'lenador', rank: 3, dc: 12, needs: { tronco: 3 }, lose: { tronco: 1 }, item: 'carbon', qty: 2,
+  carbonera:  { name: 'Carbonera', skill: 'lenador', grade: 'novato', needs: { piedra: 6, tronco: 2 }, place: 'B', ms: 10000, verb: 'construir' },
+  carbon:     { name: 'Carbón vegetal', skill: 'lenador', grade: 'novato', needs: { tronco: 3 }, lose: { tronco: 1 }, item: 'carbon', qty: 2,
     station: ['B'], ms: 20000, verb: 'carbonear' },
   tina:       { name: 'Tina de curtido', skill: 'curtidor', dc: 10, needs: { tronco: 3, piedra: 2 }, place: 'U', ms: 8000, verb: 'construir' },
   cuero_curtido: { name: 'Cuero curtido', skill: 'curtidor', dc: 10, needs: { piel: 2 }, lose: { piel: 1 }, item: 'cuero_curtido',
     station: ['U'], ms: 30000, verb: 'curtir' },
   // Mascotas, fase 4: equipo de cuero para las mascotas y el odre para ordeñar.
-  silla_de_montar: { name: 'Silla de montar', skill: 'curtidor', rank: 2, dc: 13, needs: { cuero_curtido: 3, correa: 2 }, lose: { correa: 1 }, item: 'silla_de_montar', tool: 'cuchillo', ms: 20000, verb: 'coser' },
+  silla_de_montar: { name: 'Silla de montar', skill: 'curtidor', grade: 'aprendiz', needs: { cuero_curtido: 3, correa: 2 }, lose: { correa: 1 }, item: 'silla_de_montar', tool: 'cuchillo', ms: 20000, verb: 'coser' },
   alforjas:   { name: 'Alforjas', skill: 'curtidor', dc: 10, needs: { cuero_curtido: 2, correa: 2 }, item: 'alforjas', tool: 'cuchillo', ms: 12000, verb: 'coser' },
   lazo_de_cuero: { name: 'Lazo de cuero', skill: 'curtidor', dc: 12, needs: { cuero_curtido: 1, correa: 2 }, item: 'lazo_de_cuero', tool: 'cuchillo', ms: 10000, verb: 'trenzar' },
   odre:       { name: 'Odre', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 1, correa: 1 }, item: 'odre', tool: 'cuchillo', ms: 8000, verb: 'coser' },
@@ -69,43 +71,43 @@ export const RECIPES = {
   acolchada:  { name: 'Armadura acolchada', skill: 'curtidor', dc: 10, needs: { fibra: 6, correa: 1 }, item: 'acolchada', tool: 'cuchillo', ms: 15000, verb: 'coser' },
   correas:    { name: 'Correas', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 1 }, item: 'correa', qty: 4, tool: 'cuchillo', ms: 5000, verb: 'cortar' },
   honda:      { name: 'Honda', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 1, correa: 1 }, item: 'honda', tool: 'cuchillo', ms: 6000, verb: 'coser' },
-  armadura_cuero: { name: 'Armadura de cuero', skill: 'curtidor', rank: 2, dc: 14, needs: { cuero_curtido: 4, correa: 2 }, lose: { correa: 1 },
+  armadura_cuero: { name: 'Armadura de cuero', skill: 'curtidor', grade: 'novato', needs: { cuero_curtido: 4, correa: 2 }, lose: { correa: 1 },
     item: 'cuero', tool: 'cuchillo', ms: 20000, verb: 'coser' },
   // Industria, fase 2: carpintería (banco de sierra → tablas; mesa de carpintero → mangos y muebles; muros y suelos de madera).
   banco_sierra: { name: 'Banco de sierra', skill: 'carpintero', dc: 10, needs: { tronco: 4, piedra: 2 }, tool: 'serrucho', place: 'W', ms: 10000, verb: 'construir' },
   tablas:     { name: 'Tablas', skill: 'carpintero', dc: 8, needs: { tronco: 1 }, item: 'tabla', qty: 3, station: ['W'], ms: 8000, verb: 'aserrar' },
   tablas_roble: { name: 'Tablas de roble', skill: 'carpintero', dc: 12, needs: { tronco_roble: 1 }, item: 'tabla_roble', qty: 3, station: ['W'], ms: 10000, verb: 'aserrar' },
   mesa_carpintero: { name: 'Mesa de carpintero', skill: 'carpintero', dc: 10, needs: { tabla: 4 }, tool: 'martillo', place: 'T', ms: 10000, verb: 'construir' },
-  mango:      { name: 'Mangos de roble', skill: 'carpintero', rank: 2, dc: 12, needs: { tabla_roble: 1 }, item: 'mango', qty: 2, station: ['T'], tool: 'serrucho', ms: 8000, verb: 'tallar' },
+  mango:      { name: 'Mangos de roble', skill: 'carpintero', grade: 'novato', needs: { tabla_roble: 1 }, item: 'mango', qty: 2, station: ['T'], tool: 'serrucho', ms: 8000, verb: 'tallar' },
   silla:      { name: 'Silla', skill: 'carpintero', dc: 10, needs: { tabla: 3 }, item: 'silla', station: ['T'], tool: 'martillo', ms: 10000 },
   mesa:       { name: 'Mesa', skill: 'carpintero', dc: 12, needs: { tabla: 5 }, item: 'mesa', station: ['T'], tool: 'martillo', ms: 15000 },
-  cama:       { name: 'Cama', skill: 'carpintero', rank: 2, dc: 12, needs: { tabla: 4, piel: 2 }, item: 'cama', station: ['T'], tool: 'martillo', ms: 15000 },
+  cama:       { name: 'Cama', skill: 'carpintero', grade: 'novato', needs: { tabla: 4, piel: 2 }, item: 'cama', station: ['T'], tool: 'martillo', ms: 15000 },
   balde:      { name: 'Balde', skill: 'carpintero', dc: 8, needs: { tabla: 3 }, item: 'balde', station: ['T'], tool: 'martillo', ms: 8000 }, // fase 7: 12 tragos
-  barril:     { name: 'Barril', skill: 'carpintero', rank: 1, dc: 12, needs: { tabla: 4, correa: 2 }, lose: { correa: 1 }, item: 'barril', station: ['T'], tool: 'martillo', ms: 15000 }, // cerveza (supervivencia, fase 5)
-  cofre:      { name: 'Cofre', skill: 'carpintero', rank: 2, dc: 12, needs: { tabla: 5, correa: 2 }, lose: { correa: 1 }, item: 'cofre', station: ['T'], tool: 'martillo', ms: 15000 },
+  barril:     { name: 'Barril', skill: 'carpintero', grade: 'novato', needs: { tabla: 4, correa: 2 }, lose: { correa: 1 }, item: 'barril', station: ['T'], tool: 'martillo', ms: 15000 }, // cerveza (supervivencia, fase 5)
+  cofre:      { name: 'Cofre', skill: 'carpintero', grade: 'novato', needs: { tabla: 5, correa: 2 }, lose: { correa: 1 }, item: 'cofre', station: ['T'], tool: 'martillo', ms: 15000 },
   // Vehículos, fase 1: la carretilla (de madera, rueda incluida). Sale a tu lado: G la agarra, o abre su carga.
-  carretilla: { name: 'Carretilla', skill: 'carpintero', rank: 3, dc: 14, needs: { tabla: 6, mango: 2 }, lose: { tabla: 2 }, vehicle: 'carretilla',
+  carretilla: { name: 'Carretilla', skill: 'carpintero', grade: 'novato', needs: { tabla: 6, mango: 2 }, lose: { tabla: 2 }, vehicle: 'carretilla',
     station: ['T'], tool: 'martillo', ms: 20000, tab: 'Vehículos' },
   // Vehículos, fase 2: el carro. El herrero hace las ruedas (madera dura + aro de hierro, en la fragua), el curtidor el arnés con
   // riendas y hebillas, y el carpintero arma el carro (el chasis de roble con sus piezas). Rangos medio-altos.
-  rueda:      { name: 'Rueda de roble', skill: 'herrero', rank: 6, dc: 18, needs: { tabla_roble: 2, barra_hierro: 1 }, lose: { tabla_roble: 1 }, item: 'rueda',
+  rueda:      { name: 'Rueda de roble', skill: 'herrero', grade: 'aprendiz', needs: { tabla_roble: 2, barra_hierro: 1 }, lose: { tabla_roble: 1 }, item: 'rueda',
     station: ['Z'], tool: 'martillo', ms: 20000, verb: 'forjar', tab: 'Vehículos' },
-  arnes:      { name: 'Arnés con riendas', skill: 'curtidor', rank: 5, dc: 16, needs: { cuero_curtido: 2, correa: 4, barra_hierro: 1 }, lose: { correa: 1 }, item: 'arnes',
+  arnes:      { name: 'Arnés con riendas', skill: 'curtidor', grade: 'aprendiz', needs: { cuero_curtido: 2, correa: 4, barra_hierro: 1 }, lose: { correa: 1 }, item: 'arnes',
     tool: 'cuchillo', ms: 20000, verb: 'coser', tab: 'Vehículos' },
-  carro:      { name: 'Carro', skill: 'carpintero', rank: 7, dc: 20, needs: { tabla_roble: 8, rueda: 2, arnes: 1 }, lose: { tabla_roble: 2 }, vehicle: 'carro',
+  carro:      { name: 'Carro', skill: 'carpintero', grade: 'aprendiz', needs: { tabla_roble: 8, rueda: 2, arnes: 1 }, lose: { tabla_roble: 2 }, vehicle: 'carro',
     station: ['T'], tool: 'martillo', ms: 40000, tab: 'Vehículos' },
   // Fase 3: la carreta (dos casillas; se conduce desde el pescante). Rango alto.
-  carreta:    { name: 'Carreta', skill: 'carpintero', rank: 10, dc: 24, needs: { tabla_roble: 16, rueda: 4, arnes: 1 }, lose: { tabla_roble: 4 }, vehicle: 'carreta',
+  carreta:    { name: 'Carreta', skill: 'carpintero', grade: 'experto', needs: { tabla_roble: 16, rueda: 4, arnes: 1 }, lose: { tabla_roble: 4 }, vehicle: 'carreta',
     station: ['T'], tool: 'martillo', ms: 60000, tab: 'Vehículos' },
   // Embarcaciones, fase 1: el remo (en el banco de carpintero) y la canoa, que se arma donde estés (en la orilla: sin estación) y
   // sale a tu lado, en tierra o en el agua.
-  remo:       { name: 'Remo', skill: 'carpintero', rank: 1, dc: 10, needs: { tabla: 2 }, item: 'remo', station: ['T'], tool: 'serrucho', ms: 10000, verb: 'tallar', tab: 'Vehículos' },
-  canoa:      { name: 'Canoa', skill: 'carpintero', rank: 4, dc: 15, needs: { tabla: 8, correa: 2 }, lose: { tabla: 2 }, vehicle: 'canoa',
+  remo:       { name: 'Remo', skill: 'carpintero', grade: 'novato', needs: { tabla: 2 }, item: 'remo', station: ['T'], tool: 'serrucho', ms: 10000, verb: 'tallar', tab: 'Vehículos' },
+  canoa:      { name: 'Canoa', skill: 'carpintero', grade: 'aprendiz', needs: { tabla: 8, correa: 2 }, lose: { tabla: 2 }, vehicle: 'canoa',
     tool: 'martillo', ms: 30000, tab: 'Vehículos' },
   // Fase 2: el bote de remos (cuatro casillas), de roble. Rango alto; también sin estación.
-  bote:       { name: 'Bote de remos', skill: 'carpintero', rank: 7, dc: 20, needs: { tabla_roble: 12, correa: 4 }, lose: { tabla_roble: 3 }, vehicle: 'bote',
+  bote:       { name: 'Bote de remos', skill: 'carpintero', grade: 'experto', needs: { tabla_roble: 12, correa: 4 }, lose: { tabla_roble: 3 }, vehicle: 'bote',
     tool: 'martillo', ms: 60000, tab: 'Vehículos' },
-  puerta:     { name: 'Puerta', skill: 'carpintero', rank: 3, dc: 14, needs: { tabla: 4, correa: 2 }, lose: { correa: 1 }, item: 'puerta', station: ['T'], tool: 'martillo', ms: 15000 },
+  puerta:     { name: 'Puerta', skill: 'carpintero', grade: 'novato', needs: { tabla: 4, correa: 2 }, lose: { correa: 1 }, item: 'puerta', station: ['T'], tool: 'martillo', ms: 15000 },
   muro_madera: { name: 'Muro de madera', skill: 'carpintero', dc: 8, needs: { tabla: 4 }, tool: 'martillo', place: 'V', ms: 8000, verb: 'construir' },
   suelo_madera: { name: 'Suelo de madera', skill: 'carpintero', dc: 5, needs: { tabla: 2 }, tool: 'martillo', place: 'P', ms: 5000, verb: 'construir' },
   // Mampostería (banco de cantero → bloques; muros, suelos y columnas de piedra; colocar puertas).
@@ -115,7 +117,7 @@ export const RECIPES = {
   bloque:     { name: 'Bloque de piedra', skill: 'mampostero', dc: 10, needs: { piedra: 2 }, lose: { piedra: 1 }, item: 'bloque_piedra', station: ['Q'], tool: 'cincel', ms: 8000, verb: 'labrar' },
   muro_piedra: { name: 'Muro de piedra', skill: 'mampostero', dc: 10, needs: { bloque_piedra: 3 }, tool: 'martillo', place: 'M', ms: 10000, verb: 'construir' },
   suelo_piedra: { name: 'Suelo de piedra', skill: 'mampostero', dc: 5, needs: { bloque_piedra: 1 }, tool: 'martillo', place: 'S', ms: 5000, verb: 'construir' },
-  columna:    { name: 'Columna', skill: 'mampostero', rank: 3, dc: 14, needs: { bloque_piedra: 4 }, tool: 'martillo', place: 'C', ms: 12000, verb: 'construir' },
+  columna:    { name: 'Columna', skill: 'mampostero', grade: 'novato', needs: { bloque_piedra: 4 }, tool: 'martillo', place: 'C', ms: 12000, verb: 'construir' },
   // Mascotas, fase 2: corrales (sin estación). La cerca rústica (troncos, Supervivencia) es para quien no sabe carpintería.
   cerca:      { name: 'Cerca', skill: 'carpintero', dc: 6, needs: { tabla: 2 }, tool: 'martillo', place: '#', ms: 6000, verb: 'construir' },
   cerca_rustica: { name: 'Cerca rústica', skill: 'supervivencia', dc: 8, needs: { tronco: 2 }, place: '#', ms: 10000, verb: 'construir' },
@@ -129,13 +131,13 @@ export const RECIPES = {
   horno_fundicion: { name: 'Horno de fundición', skill: 'herrero', dc: 12, needs: { bloque_piedra: 6, piedra: 2 }, tool: 'martillo', place: 'Y', ms: 15000, verb: 'construir' },
   fragua:     { name: 'Fragua', skill: 'herrero', dc: 12, needs: { bloque_piedra: 4, barra_hierro: 2 }, tool: 'martillo', place: 'Z', ms: 15000, verb: 'construir' },
   // Estructuras, fase 3: defensas de metal. La reja se levanta en su sitio; las puertas se forjan y se colocan (colocar_<clave>).
-  reja:       { name: 'Reja de hierro', skill: 'herrero', rank: 3, dc: 14, needs: { barra_hierro: 4 }, tool: 'martillo', place: '!', ms: 15000, verb: 'construir' },
-  puerta_reforzada: { name: 'Puerta reforzada', skill: 'herrero', rank: 2, dc: 13, needs: { puerta: 1, barra_hierro: 2 }, item: 'puerta_reforzada', station: ['Z'], tool: 'martillo', ms: 20000, verb: 'remachar' },
-  puerta_hierro: { name: 'Puerta de hierro', skill: 'herrero', rank: 4, dc: 16, needs: { barra_hierro: 6 }, item: 'puerta_hierro', station: ['Z'], tool: 'martillo', ms: 30000, verb: 'forjar' },
+  reja:       { name: 'Reja de hierro', skill: 'herrero', grade: 'aprendiz', needs: { barra_hierro: 4 }, tool: 'martillo', place: '!', ms: 15000, verb: 'construir' },
+  puerta_reforzada: { name: 'Puerta reforzada', skill: 'herrero', grade: 'aprendiz', needs: { puerta: 1, barra_hierro: 2 }, item: 'puerta_reforzada', station: ['Z'], tool: 'martillo', ms: 20000, verb: 'remachar' },
+  puerta_hierro: { name: 'Puerta de hierro', skill: 'herrero', grade: 'aprendiz', needs: { barra_hierro: 6 }, item: 'puerta_hierro', station: ['Z'], tool: 'martillo', ms: 30000, verb: 'forjar' },
   // Cerrajería, fase 1: la puerta de reja (barrotes que dejan ver; la de las celdas) y el torno de cerrajero, donde se hacen las
   // cerraduras (rules/locks.js: cobre → hierro → más hierro → acero) y se duplican las llaves (la llave a copiar va en la mochila).
   // Pestaña propia en fabricar (`tab`). Las cerraduras se ponen después de colocar (mirar → Enter: handler fitLock de game.js).
-  puerta_reja: { name: 'Puerta de reja', skill: 'herrero', rank: 3, dc: 14, needs: { barra_hierro: 4 }, item: 'puerta_reja', station: ['Z'], tool: 'martillo', ms: 20000, verb: 'forjar' },
+  puerta_reja: { name: 'Puerta de reja', skill: 'herrero', grade: 'aprendiz', needs: { barra_hierro: 4 }, item: 'puerta_reja', station: ['Z'], tool: 'martillo', ms: 20000, verb: 'forjar' },
   torno_cerrajero: { name: 'Torno de cerrajero', skill: 'cerrajeria', dc: 10, needs: { tabla: 4, barra_hierro: 2 }, tool: 'martillo', place: '\u00e9', ms: 15000, verb: 'construir' },
   // Fase 2: sin rango mínimo; la CD apunta a un grado (GRADE_DC de rules/dnd.js: novato 10, aprendiz 17, experto 22, maestro 27)
   // y fallar gasta el material (`lose` = `needs`). Las ganzúas (forzar con Juego de manos: handler pick de game.js): las
@@ -150,71 +152,78 @@ export const RECIPES = {
   ganzua_hierro: { name: 'Ganzúa de hierro', skill: 'cerrajeria', dc: 10, needs: { barra_hierro: 1 }, lose: { barra_hierro: 1 }, item: 'ganzua_hierro', station: ['\u00e9'], tool: 'cincel', ms: 10000, tab: 'Cerrajería' },
   ganzua_acero: { name: 'Ganzúa de acero', skill: 'cerrajeria', dc: 22, needs: { barra_acero: 1 }, lose: { barra_acero: 1 }, item: 'ganzua_acero', station: ['\u00e9'], tool: 'cincel', ms: 15000, tab: 'Cerrajería' },
   barra_cobre: { name: 'Barra de cobre', skill: 'herrero', dc: 10, needs: { mineral_cobre: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_cobre', station: ['Y'], ms: 15000, verb: 'fundir' },
-  barra_hierro: { name: 'Barra de hierro', skill: 'herrero', dc: 13, needs: { mineral_hierro: 2, carbon: 2 }, lose: { carbon: 1 }, item: 'barra_hierro', station: ['Y'], ms: 20000, verb: 'fundir' },
-  barra_plata: { name: 'Barra de plata', skill: 'herrero', rank: 1, dc: 12, needs: { mineral_plata: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_plata', station: ['Y'], ms: 20000, verb: 'fundir' },
-  barra_oro:  { name: 'Barra de oro', skill: 'herrero', rank: 2, dc: 14, needs: { mineral_oro: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_oro', station: ['Y'], ms: 20000, verb: 'fundir' },
-  barra_acero: { name: 'Barra de acero', skill: 'herrero', rank: 4, dc: 16, needs: { barra_hierro: 1, carbon: 2 }, lose: { carbon: 2 }, item: 'barra_acero', station: ['Y'], ms: 30000, verb: 'fundir' },
+  barra_hierro: { name: 'Barra de hierro', skill: 'herrero', grade: 'aprendiz', needs: { mineral_hierro: 2, carbon: 2 }, lose: { carbon: 1 }, item: 'barra_hierro', station: ['Y'], ms: 20000, verb: 'fundir' },
+  barra_plata: { name: 'Barra de plata', skill: 'herrero', grade: 'experto', needs: { mineral_plata: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_plata', station: ['Y'], ms: 20000, verb: 'fundir' },
+  barra_oro:  { name: 'Barra de oro', skill: 'herrero', grade: 'experto', needs: { mineral_oro: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_oro', station: ['Y'], ms: 20000, verb: 'fundir' },
+  barra_acero: { name: 'Barra de acero', skill: 'herrero', grade: 'experto', needs: { barra_hierro: 1, carbon: 2 }, lose: { carbon: 2 }, item: 'barra_acero', station: ['Y'], ms: 30000, verb: 'fundir' },
 };
 
-// Forjar (fragua + martillo): objeto → [materiales con barras de hierro, rango, CD, segundos]. Cada fila da dos recetas: la de
-// hierro (`<objeto>`) y la de acero (`<objeto>_acero`: barras de acero, +3 al rango y +4 a la CD; obra maestra, ver STEEL).
+// Forjar (fragua + martillo): objeto → [materiales con barras de hierro, grado de su categoría, segundos]. Grados (épica #44,
+// fase 1): el grado de la receta es el mayor entre el de su material (cobre novato, hierro aprendiz, acero experto) y el de su
+// categoría (sencilla/herramienta/ligera novato, marcial/media aprendiz, pesada experto). Cada fila da la receta de hierro y la de
+// acero (`<objeto>_acero`, obra maestra, ver STEEL); las de COPPER (items.js) además la de cobre, que es la clave base
+// (`<objeto>`, lo sencillo) y su hierro pasa a `<objeto>_hierro`.
 const FORGE = {
-  martillo:            [{ barra_hierro: 1, mango: 1 }, 0, 10, 15],
-  cincel:              [{ barra_hierro: 1 }, 0, 10, 10],
-  serrucho:            [{ barra_hierro: 1, mango: 1 }, 1, 12, 15],
-  cuchillo_de_cazador: [{ barra_hierro: 1, mango: 1 }, 0, 10, 15],
-  daga:                [{ barra_hierro: 1 }, 0, 10, 15],
-  hachuela:            [{ barra_hierro: 1, mango: 1 }, 1, 12, 20],
-  azada:               [{ barra_hierro: 1, mango: 1 }, 0, 10, 15], // agricultura (supervivencia, fase 3)
-  pico_ligero:         [{ barra_hierro: 1, mango: 1 }, 1, 12, 20],
-  pico_pesado:         [{ barra_hierro: 2, mango: 1 }, 2, 13, 25],
-  hacha_de_batalla:    [{ barra_hierro: 2, mango: 1 }, 2, 13, 25],
-  maza_ligera:         [{ barra_hierro: 2, mango: 1 }, 1, 12, 20],
-  lanza:               [{ barra_hierro: 1, tabla_roble: 1 }, 1, 12, 20],
-  jabalina:            [{ barra_hierro: 1, tabla_roble: 1 }, 1, 11, 15],
-  tridente:            [{ barra_hierro: 2, tabla_roble: 1 }, 2, 14, 25],
-  espada_corta:        [{ barra_hierro: 2, correa: 1 }, 2, 14, 25],
-  espada_larga:        [{ barra_hierro: 3, correa: 1 }, 3, 15, 30],
-  espadon:             [{ barra_hierro: 5, correa: 1 }, 5, 17, 40],
-  escudo_ligero_de_hierro: [{ barra_hierro: 2, correa: 1 }, 1, 12, 20],
-  escudo_pesado_de_hierro: [{ barra_hierro: 4, correa: 2 }, 3, 14, 30],
-  camisote_de_mallas:  [{ barra_hierro: 4, correa: 1 }, 3, 16, 40],
-  cota_de_mallas:      [{ barra_hierro: 6, correa: 2 }, 5, 18, 50],
-  armadura_de_bandas:  [{ barra_hierro: 8, correa: 4, cuero_curtido: 2 }, 7, 20, 60],
+  martillo:            [{ barra_hierro: 1, mango: 1 }, 'novato', 15],
+  cincel:              [{ barra_hierro: 1 }, 'novato', 10],
+  serrucho:            [{ barra_hierro: 1, mango: 1 }, 'novato', 15],
+  cuchillo_de_cazador: [{ barra_hierro: 1, mango: 1 }, 'novato', 15],
+  daga:                [{ barra_hierro: 1 }, 'novato', 15],
+  hachuela:            [{ barra_hierro: 1, mango: 1 }, 'novato', 20],
+  azada:               [{ barra_hierro: 1, mango: 1 }, 'novato', 15], // agricultura (supervivencia, fase 3)
+  pico_ligero:         [{ barra_hierro: 1, mango: 1 }, 'novato', 20],
+  pico_pesado:         [{ barra_hierro: 2, mango: 1 }, 'novato', 25],
+  hacha_de_batalla:    [{ barra_hierro: 2, mango: 1 }, 'aprendiz', 25],
+  maza_ligera:         [{ barra_hierro: 2, mango: 1 }, 'novato', 20],
+  lanza:               [{ barra_hierro: 1, tabla_roble: 1 }, 'novato', 20],
+  jabalina:            [{ barra_hierro: 1, tabla_roble: 1 }, 'novato', 15],
+  tridente:            [{ barra_hierro: 2, tabla_roble: 1 }, 'aprendiz', 25],
+  espada_corta:        [{ barra_hierro: 2, correa: 1 }, 'aprendiz', 25],
+  espada_larga:        [{ barra_hierro: 3, correa: 1 }, 'aprendiz', 30],
+  espadon:             [{ barra_hierro: 5, correa: 1 }, 'aprendiz', 40],
+  escudo_ligero_de_hierro: [{ barra_hierro: 2, correa: 1 }, 'novato', 20],
+  escudo_pesado_de_hierro: [{ barra_hierro: 4, correa: 2 }, 'aprendiz', 30],
+  camisote_de_mallas:  [{ barra_hierro: 4, correa: 1 }, 'novato', 40],
+  cota_de_mallas:      [{ barra_hierro: 6, correa: 2 }, 'aprendiz', 50],
+  armadura_de_bandas:  [{ barra_hierro: 8, correa: 4, cuero_curtido: 2 }, 'experto', 60],
 };
-for (const [key, [needs, rank, dc, secs]] of Object.entries(FORGE)) {
-  const steel = Object.fromEntries(Object.entries(needs).map(([b, n]) => [b === 'barra_hierro' ? 'barra_acero' : b, n]));
+const GRADE_ORDER = GRADES.map((g) => g.name);
+const atLeast = (a, b) => GRADE_ORDER[Math.max(GRADE_ORDER.indexOf(a), GRADE_ORDER.indexOf(b))];
+const metal = (needs, bar) => Object.fromEntries(Object.entries(needs).map(([b, n]) => [b === 'barra_hierro' ? bar : b, n]));
+const title = (item) => ITEMS[item].name[0].toUpperCase() + ITEMS[item].name.slice(1);
+for (const [key, [needs, grade, secs]] of Object.entries(FORGE)) {
   const base = { skill: 'herrero', station: ['Z'], tool: 'martillo', ms: secs * 1000, verb: 'forjar' };
-  RECIPES[key] = { ...base, name: ITEMS[key].name[0].toUpperCase() + ITEMS[key].name.slice(1), rank, dc, needs, item: key };
-  RECIPES[`${key}_acero`] = { ...base, name: `${ITEMS[`${key}_acero`].name[0].toUpperCase()}${ITEMS[`${key}_acero`].name.slice(1)}`, rank: rank + 3, dc: dc + 4,
-    needs: steel, item: `${key}_acero` };
+  const forge = (item, bar, g) => ({ ...base, name: title(item), grade: atLeast(g, grade), needs: metal(needs, bar), item });
+  const iron = COPPER.includes(key) ? `${key}_hierro` : key;
+  if (iron !== key) RECIPES[key] = forge(key, 'barra_cobre', 'novato');
+  RECIPES[iron] = forge(iron, 'barra_hierro', 'aprendiz');
+  RECIPES[`${key}_acero`] = forge(`${key}_acero`, 'barra_acero', 'experto');
 }
 // Cuero tachonado: la armadura de cuero con remaches de hierro.
-RECIPES.cuero_tachonado = { name: 'Armadura de cuero tachonado', skill: 'herrero', rank: 2, dc: 13, needs: { cuero: 1, barra_hierro: 1 }, item: 'cuero_tachonado',
+RECIPES.cuero_tachonado = { name: 'Armadura de cuero tachonado', skill: 'herrero', grade: 'aprendiz', needs: { cuero: 1, barra_hierro: 1 }, item: 'cuero_tachonado',
   station: ['Z'], tool: 'martillo', ms: 20000, verb: 'remachar' };
-// Joyería (fragua + cincel): por ahora solo valen su coste (comercio).
+// Joyería (fragua + cincel): por ahora solo valen su coste (comercio). Grado del metal (oro experto) o de la gema (maestro).
 const JEWELS = {
-  brazalete_cobre:  [{ barra_cobre: 1 }, 0, 10],
-  anillo_oro:       [{ barra_oro: 1 }, 3, 14],
-  collar_oro:       [{ barra_oro: 2 }, 3, 15],
-  anillo_granate:   [{ barra_oro: 1, granate: 1 }, 4, 16],
-  anillo_esmeralda: [{ barra_oro: 1, esmeralda: 1 }, 5, 17],
-  anillo_diamante:  [{ barra_oro: 1, diamante: 1 }, 6, 18],
+  brazalete_cobre:  [{ barra_cobre: 1 }, 'novato'],
+  anillo_oro:       [{ barra_oro: 1 }, 'experto'],
+  collar_oro:       [{ barra_oro: 2 }, 'experto'],
+  anillo_granate:   [{ barra_oro: 1, granate: 1 }, 'experto'],
+  anillo_esmeralda: [{ barra_oro: 1, esmeralda: 1 }, 'maestro'],
+  anillo_diamante:  [{ barra_oro: 1, diamante: 1 }, 'maestro'],
 };
-for (const [key, [needs, rank, dc]] of Object.entries(JEWELS)) {
-  RECIPES[key] = { name: ITEMS[key].name[0].toUpperCase() + ITEMS[key].name.slice(1), skill: 'herrero', rank, dc, needs, item: key,
-    station: ['Z'], tool: 'cincel', ms: 20000, verb: 'labrar' };
+for (const [key, [needs, grade]] of Object.entries(JEWELS)) {
+  RECIPES[key] = { name: title(key), skill: 'herrero', grade, needs, item: key, station: ['Z'], tool: 'cincel', ms: 20000, verb: 'labrar' };
 }
 
 // Ciudad, fase 2: monedas. Acuñar (fragua + martillo): 1 barra → COIN_BAR monedas de su metal (fallar no la gasta); fundirlas (horno + 1 carbón)
 // devuelve la barra. Un herrero que acuña no fabrica otra cosa: las monedas cuestan mineral, carbón y trabajo.
 export const COIN_BAR = 50;
-const MINT = { moneda_cobre: ['barra_cobre', 0, 10], moneda_plata: ['barra_plata', 1, 12], moneda_oro: ['barra_oro', 2, 14] };
-for (const [coin, [bar, rank, dc]] of Object.entries(MINT)) {
+const MINT = { moneda_cobre: ['barra_cobre', 'novato'], moneda_plata: ['barra_plata', 'aprendiz'], moneda_oro: ['barra_oro', 'aprendiz'] }; // acuñar no gasta la barra al fallar
+for (const [coin, [bar, grade]] of Object.entries(MINT)) {
   const metal = ITEMS[bar].name.replace('barra ', '');
-  RECIPES[`acunar_${coin}`] = { name: `Acuñar monedas ${metal}`, skill: 'herrero', rank, dc, needs: { [bar]: 1 }, item: coin, qty: COIN_BAR,
+  RECIPES[`acunar_${coin}`] = { name: `Acuñar monedas ${metal}`, skill: 'herrero', grade, needs: { [bar]: 1 }, lose: {}, item: coin, qty: COIN_BAR,
     station: ['Z'], tool: 'martillo', ms: 20000, verb: 'acuñar' };
-  RECIPES[`fundir_${coin}`] = { name: `Fundir ${COIN_BAR} monedas ${metal}`, skill: 'herrero', rank: 0, dc: 8, needs: { [coin]: COIN_BAR, carbon: 1 }, lose: { carbon: 1 },
+  RECIPES[`fundir_${coin}`] = { name: `Fundir ${COIN_BAR} monedas ${metal}`, skill: 'herrero', dc: 8, needs: { [coin]: COIN_BAR, carbon: 1 }, lose: { carbon: 1 },
     item: bar, qty: 1, station: ['Y'], ms: 10000, verb: 'fundir', tab: 'Fundir' };
 }
 
@@ -230,24 +239,24 @@ Object.assign(RECIPES, {
   flechas_madera_s:  { ...SURV, name: 'Flechas de madera (rústicas)', dc: 8, needs: { tronco: 1, pluma: 1 }, item: 'flechas_madera', qty: 5, ms: 8000 },
   flechas_piedra:    { ...SURV, name: 'Flechas de piedra', dc: 10, needs: { tronco: 1, piedra: 1, pluma: 1 }, item: 'flechas_piedra', qty: 5, ms: 10000 },
   antorcha:          { ...SURV, name: 'Antorchas', dc: 5, needs: { tronco: 1 }, item: 'antorcha', qty: 2, ms: 6000 }, // día y noche, fase 3: solo madera
-  lampara_cobre:     { ...SMITH, name: 'Lámpara de cobre', dc: 10, needs: { barra_cobre: 1 }, item: 'lampara_cobre', ms: 15000 },
-  lampara_hierro:    { ...SMITH, name: 'Lámpara de hierro', dc: 13, rank: 3, needs: { barra_hierro: 1 }, item: 'lampara_hierro', ms: 20000 },
+  lampara_cobre:     { ...SMITH, name: 'Lámpara de cobre', grade: 'novato', needs: { barra_cobre: 1 }, item: 'lampara_cobre', ms: 15000 },
+  lampara_hierro:    { ...SMITH, name: 'Lámpara de hierro', grade: 'aprendiz', needs: { barra_hierro: 1 }, item: 'lampara_hierro', ms: 20000 },
   piedras_de_honda:  { ...SURV, name: 'Piedras de honda', dc: 5, needs: { piedra: 1 }, item: 'piedras_de_honda', qty: 10, ms: 4000, verb: 'buscar' },
   flechas_madera:    { ...CARP, name: 'Flechas de madera', dc: 8, needs: { tabla: 1, pluma: 2 }, item: 'flechas_madera', qty: 10, ms: 8000 },
   virotes_madera:    { ...CARP, name: 'Virotes de madera', dc: 8, needs: { tabla: 1 }, item: 'virotes_madera', qty: 10, ms: 8000 },
-  puntas_hierro:     { ...SMITH, name: 'Puntas de flecha de hierro', rank: 1, dc: 11, needs: { barra_hierro: 1 }, item: 'puntas_hierro', qty: 10, ms: 15000 },
-  puntas_acero:      { ...SMITH, name: 'Puntas de flecha de acero', rank: 4, dc: 15, needs: { barra_acero: 1 }, item: 'puntas_acero', qty: 10, ms: 20000 },
-  balas_de_honda:    { ...SMITH, name: 'Balas de honda', dc: 8, needs: { barra_hierro: 1 }, item: 'balas_de_honda', qty: 10, ms: 10000, verb: 'fundir' },
+  puntas_hierro:     { ...SMITH, name: 'Puntas de flecha de hierro', grade: 'aprendiz', needs: { barra_hierro: 1 }, item: 'puntas_hierro', qty: 10, ms: 15000 },
+  puntas_acero:      { ...SMITH, name: 'Puntas de flecha de acero', grade: 'experto', needs: { barra_acero: 1 }, item: 'puntas_acero', qty: 10, ms: 20000 },
+  balas_de_honda:    { ...SMITH, name: 'Balas de honda', grade: 'aprendiz', needs: { barra_hierro: 1 }, item: 'balas_de_honda', qty: 10, ms: 10000, verb: 'fundir' },
   arco_corto:        { ...FLETCH, name: 'Arco corto', dc: 12, needs: { tabla_roble: 1, fibra: 2 }, lose: { fibra: 1 }, item: 'arco_corto', ms: 20000 },
-  arco_largo:        { ...FLETCH, name: 'Arco largo', rank: 3, dc: 15, needs: { tabla_roble: 2, fibra: 3 }, lose: { fibra: 1 }, item: 'arco_largo', ms: 30000 },
-  ballesta_ligera:   { ...FLETCH, name: 'Ballesta ligera', rank: 2, dc: 14, needs: { tabla_roble: 1, barra_hierro: 1, fibra: 2 }, lose: { fibra: 1 },
+  arco_largo:        { ...FLETCH, name: 'Arco largo', grade: 'aprendiz', needs: { tabla_roble: 2, fibra: 3 }, lose: { fibra: 1 }, item: 'arco_largo', ms: 30000 },
+  ballesta_ligera:   { ...FLETCH, name: 'Ballesta ligera', grade: 'aprendiz', needs: { tabla_roble: 1, barra_hierro: 1, fibra: 2 }, lose: { fibra: 1 },
     item: 'ballesta_ligera', tool: 'martillo', ms: 30000, verb: 'montar' },
   flechas_hueso:     { ...FLETCH, name: 'Flechas de hueso', dc: 10, needs: { tabla: 1, hueso: 2, pluma: 2 }, item: 'flechas_hueso', qty: 10, ms: 10000 },
   virotes_hueso:     { ...FLETCH, name: 'Virotes de hueso', dc: 10, needs: { tabla: 1, hueso: 2 }, item: 'virotes_hueso', qty: 10, ms: 10000 },
-  flechas:           { ...FLETCH, name: 'Flechas de hierro', rank: 1, dc: 12, needs: { tabla: 1, puntas_hierro: 10, pluma: 2 }, item: 'flechas', qty: 10, ms: 12000 },
-  virotes:           { ...FLETCH, name: 'Virotes de hierro', rank: 1, dc: 12, needs: { tabla: 1, puntas_hierro: 10 }, item: 'virotes', qty: 10, ms: 12000 },
-  flechas_acero:     { ...FLETCH, name: 'Flechas de acero', rank: 4, dc: 16, needs: { tabla: 1, puntas_acero: 10, pluma: 2 }, item: 'flechas_acero', qty: 10, ms: 15000 },
-  virotes_acero:     { ...FLETCH, name: 'Virotes de acero', rank: 4, dc: 16, needs: { tabla: 1, puntas_acero: 10 }, item: 'virotes_acero', qty: 10, ms: 15000 },
+  flechas:           { ...FLETCH, name: 'Flechas de hierro', grade: 'aprendiz', needs: { tabla: 1, puntas_hierro: 10, pluma: 2 }, item: 'flechas', qty: 10, ms: 12000 },
+  virotes:           { ...FLETCH, name: 'Virotes de hierro', grade: 'aprendiz', needs: { tabla: 1, puntas_hierro: 10 }, item: 'virotes', qty: 10, ms: 12000 },
+  flechas_acero:     { ...FLETCH, name: 'Flechas de acero', grade: 'experto', needs: { tabla: 1, puntas_acero: 10, pluma: 2 }, item: 'flechas_acero', qty: 10, ms: 15000 },
+  virotes_acero:     { ...FLETCH, name: 'Virotes de acero', grade: 'experto', needs: { tabla: 1, puntas_acero: 10 }, item: 'virotes_acero', qty: 10, ms: 15000 },
 });
 // La jabalina se forja como el resto (FORGE, más arriba): hierro y acero.
 
@@ -266,8 +275,18 @@ for (const r of Object.values({ ...RECIPES })) {
   if (!r.station?.includes('Z') || !r.item || (r.qty ?? 1) !== 1 || ITEMS[r.item].coin || !bars.length) continue;
   if (Object.keys(r.needs).some((b) => GEMS.has(b))) continue; // joyas con gema: no se funden (la gema se perdería)
   const [bar, qty] = bars[0]; // una sola clase de barra por receta
-  RECIPES[`fundir_${r.item}`] = { name: `Fundir ${ITEMS[r.item].name}`, skill: 'herrero', rank: 0, dc: 8, needs: { [r.item]: 1, carbon: 1 }, lose: { carbon: 1 },
+  RECIPES[`fundir_${r.item}`] = { name: `Fundir ${ITEMS[r.item].name}`, skill: 'herrero', dc: 8, needs: { [r.item]: 1, carbon: 1 }, lose: { carbon: 1 },
     item: bar, qty, station: ['Y'], ms: 10000, verb: 'fundir', tab: 'Fundir' };
+}
+
+// Grados (épica #44, fase 1): una receta con `grade` toma la CD de su grado (salvo `dc` explícito) y al fallar pierde todo lo
+// que pide (salvo `lose` explícito, más benigno); sin `grade`, el grado se deduce de su CD para mostrarlo en el menú.
+const gradeOfDc = (dc) => GRADE_ORDER.findLast((g) => dc >= GRADE_DC[g]) ?? 'novato';
+for (const r of Object.values(RECIPES)) {
+  if (r.grade) {
+    r.dc ??= GRADE_DC[r.grade];
+    r.lose ??= { ...r.needs };
+  } else r.grade = gradeOfDc(r.dc);
 }
 
 // Industria, fase 4 (menús como CDDA): construir (`B`) = las recetas con `place`; fabricar (`C`) = el resto. Se usan los materiales

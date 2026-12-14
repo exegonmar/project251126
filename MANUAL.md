@@ -421,21 +421,21 @@ Con **Agricultura** (Sabiduría, un oficio) cultivas tu propia comida y la de tu
 - **Arquetipo Granjero**: empieza con azada, semillas de trigo y de nabo, un balde de agua (12 tragos) y armadura acolchada.
 
 ### Industria: carbón y curtido
-- **Carbón vegetal** (Leñador): con **rango 3 en Leñador** puedes construir una **carbonera** (`O` anaranjado que titila) y, a su lado, convertir troncos en carbón. También se saca carbón de las vetas.
+- **Carbón vegetal** (Leñador): puedes construir una **carbonera** (`O` anaranjado que titila) y, a su lado, convertir troncos en carbón. También se saca carbón de las vetas.
 - **Curtir** (Curtidor): construye una **tina de curtido** (`u`) y, a su lado, curte las **pieles** del despiece. Con el cuero curtido y un **cuchillo** cortas correas y coses una honda, un odre, un saco de dormir o una armadura de cuero.
 - Desde **mirar** (`x`) → `Enter` sobre una carbonera o una tina te ofrece sus recetas.
 
 | Receta | Habilidad | Materiales | Dónde / con qué | Dificultad | Tiempo (sin rangos) | Si sale | Si falla |
 |---|---|---|---|---|---|---|---|
-| Carbonera | Leñador 3 | 6 piedras + 2 troncos | en la casilla que elijas | 12 | 10 s | queda construida | no pierdes nada |
-| Carbón vegetal | Leñador 3 | 3 troncos | junto a una carbonera | 12 | 20 s | 2 trozos de carbón | pierdes 1 tronco |
+| Carbonera | Leñador | 6 piedras + 2 troncos | en la casilla que elijas | 10 | 10 s | queda construida | pierdes todo |
+| Carbón vegetal | Leñador | 3 troncos | junto a una carbonera | 10 | 20 s | 2 trozos de carbón | pierdes 1 tronco |
 | Tina de curtido | Curtidor | 3 troncos + 2 piedras | en la casilla que elijas | 10 | 8 s | queda construida | no pierdes nada |
 | Cuero curtido | Curtidor | 2 pieles | junto a una tina | 10 | 30 s | 1 cuero curtido | pierdes 1 piel |
 | Correas | Curtidor | 1 cuero curtido | con cuchillo | 8 | 5 s | 4 correas | no pierdes nada |
 | Honda | Curtidor | 1 cuero curtido + 1 correa | con cuchillo | 8 | 6 s | 1 honda | no pierdes nada |
 | Odre | Curtidor | 1 cuero curtido + 1 correa | con cuchillo | 8 | 8 s | 1 odre (vacío) | no pierdes nada |
 | Saco de dormir | Curtidor | 2 cueros curtidos + 1 correa | con cuchillo | 8 | 10 s | 1 saco de dormir | no pierdes nada |
-| Armadura de cuero | Curtidor 2 | 4 cueros curtidos + 2 correas | con cuchillo | 14 | 20 s | 1 armadura de cuero | pierdes 1 correa |
+| Armadura de cuero | Curtidor | 4 cueros curtidos + 2 correas | con cuchillo | 10 | 20 s | 1 armadura de cuero | pierdes 1 correa |
 
 - Los minerales y las gemas los aprovecha la herrería.
 
@@ -479,16 +479,16 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 | Tablas | Carpintero | 1 tronco → 3 tablas | junto al banco de sierra | 8 |
 | Tablas de roble | Carpintero | 1 tronco de roble → 3 tablas de roble | junto al banco de sierra | 12 |
 | Mesa de carpintero | Carpintero | 4 tablas | martillo; se construye | 10 |
-| Mangos de roble | Carpintero 2 | 1 tabla de roble → 2 mangos | mesa de carpintero, serrucho | 12 |
+| Mangos de roble | Carpintero | 1 tabla de roble → 2 mangos | mesa de carpintero, serrucho | 10 |
 | Silla / Mesa | Carpintero | 3 / 5 tablas | mesa de carpintero, martillo | 10 / 12 |
-| Cama | Carpintero 2 | 4 tablas + 2 pieles | mesa de carpintero, martillo | 12 |
-| Cofre | Carpintero 2 | 5 tablas + 2 correas | mesa de carpintero, martillo | 12 |
-| Puerta | Carpintero 3 | 4 tablas + 2 correas | mesa de carpintero, martillo | 14 |
+| Cama | Carpintero | 4 tablas + 2 pieles | mesa de carpintero, martillo | 10 |
+| Cofre | Carpintero | 5 tablas + 2 correas | mesa de carpintero, martillo | 10 |
+| Puerta | Carpintero | 4 tablas + 2 correas | mesa de carpintero, martillo | 10 |
 | Muro / Suelo de madera | Carpintero | 4 / 2 tablas | martillo; en la casilla de al lado | 8 / 5 |
 | Banco de cantero | Mampostero | 4 piedras + 2 troncos | cincel; se construye | 10 |
 | Bloque de piedra | Mampostero | 2 piedras → 1 bloque | junto al banco de cantero, cincel | 10 |
 | Muro / Suelo de piedra | Mampostero | 3 / 1 bloques | martillo; en la casilla de al lado | 10 / 5 |
-| Columna | Mampostero 3 | 4 bloques | martillo | 14 |
+| Columna | Mampostero | 4 bloques | martillo | 10 |
 | Colocar una puerta | Mampostero | 1 puerta | martillo; en la casilla de al lado | 8 |
 | Colocar un mueble | Carpintero | el mueble | en la casilla de al lado | 5 |
 
@@ -498,24 +498,26 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 - El herrero necesita un **horno de fundición** (`0` rojo) y una **fragua** (`&` roja), las dos titilan. Se construyen con `C` y **bloques de piedra** del mampostero. Para forjar hace falta un **martillo**; para las joyas, un **cincel**.
 - **Fundir** (junto al horno): minerales y carbón dan **barras**. Si falla, se pierde carbón.
 
-| Barra | Materiales | Rango | Dificultad |
+| Barra | Materiales | Grado | Dificultad |
 |---|---|---|---|
-| Cobre | 2 minerales de cobre + 1 carbón | — | 10 |
-| Hierro | 2 minerales de hierro + 2 carbones | — | 13 |
-| Plata | 2 minerales de plata + 1 carbón | Herrero 1 | 12 |
-| Oro | 2 minerales de oro + 1 carbón | Herrero 2 | 14 |
-| **Acero** | 1 barra de hierro + 2 carbones | Herrero 4 | 16 |
+| Cobre | 2 minerales de cobre + 1 carbón | novato | 10 |
+| Hierro | 2 minerales de hierro + 2 carbones | aprendiz | 17 |
+| Plata | 2 minerales de plata + 1 carbón | experto | 22 |
+| Oro | 2 minerales de oro + 1 carbón | experto | 22 |
+| **Acero** | 1 barra de hierro + 2 carbones | experto | 22 |
 
-- **Monedas** (ver §7): en la fragua con martillo, **1 barra se acuña en 50 monedas** de su metal (cobre sin rango, CD 10; plata Herrero 1, CD 12; oro Herrero 2, CD 14; si falla no pierdes la barra). En el horno, **50 monedas + 1 carbón se funden** de vuelta en una barra (CD 8). Pestañas *Monedas* y *Fundir* de `C`.
+- **Monedas** (ver §7): en la fragua con martillo, **1 barra se acuña en 50 monedas** de su metal (cobre novato, CD 10; plata y oro aprendiz, CD 17; si falla no pierdes la barra). En el horno, **50 monedas + 1 carbón se funden** de vuelta en una barra (CD 8). Pestañas *Monedas* y *Fundir* de `C`.
 - **Fundir lo forjado** (horno + 1 carbón, CD 8, pestaña *Fundir*): toda arma, herramienta, armadura, escudo o puerta de metal hecha en la fragua, y las joyas sin gema, se funden y **devuelven las barras de su receta** (una espada larga, 3 barras de hierro; la de acero, 3 de acero). Los mangos, correas y cuero se queman. Se funde primero lo que no tienes equipado.
-- **Forjar** (junto a la fragua): herramientas (martillo, cincel, serrucho, cuchillo de cazador, hachuela, picos), armas (daga, maza ligera, lanza, tridente, hacha de batalla, espadas, espadón), escudos de hierro y armaduras de metal (camisote, cota de mallas, armadura de bandas). Cada cosa pide **barras de hierro** y, según qué, **mangos de roble** (del carpintero), **tablas de roble**, **correas** o **cuero curtido** (del curtidor). Las mejores piden más rango (la armadura de bandas, Herrero 7). El menú `C` te dice qué pide cada una.
-- **Acero = obra maestra**: cada pieza se puede forjar también **de acero** (barras de acero, 3 rangos más y más difícil). Las **armas de acero dan +1 al ataque**, las **armaduras y escudos de acero penalizan 1 menos** y las **herramientas de acero dan +2** a su oficio.
-- **Cuero tachonado**: una armadura de cuero + 1 barra de hierro (Herrero 2).
+- **Forjar** (junto a la fragua): herramientas (martillo, cincel, serrucho, cuchillo de cazador, hachuela, picos, azada), armas (daga, maza ligera, lanza, jabalina, tridente, hacha de batalla, espadas, espadón), escudos de hierro y armaduras de metal (camisote, cota de mallas, armadura de bandas). Cada cosa pide **barras** y, según qué, **mangos de roble** (del carpintero), **tablas de roble**, **correas** o **cuero curtido** (del curtidor). El menú `C` te dice qué pide cada una, su **grado** y su dificultad.
+- **Por grados, según el metal**: lo **sencillo es de cobre** y es de **novato** (dificultad 10): las herramientas y las armas sencillas (daga, cuchillo de cazador, maza ligera, lanza, jabalina) se llaman como siempre y se forjan con **barras de cobre**; son un poco peores (**−1 al ataque y al daño**, **−1 como herramienta**) y cuestan la mitad. **De hierro** son de **aprendiz** (dificultad 17): las mismas herramientas y armas sencillas «de hierro» (la ficha normal), y todo lo marcial (espadas, hacha de batalla, tridente), los escudos y las armaduras de metal; la armadura de bandas es de **experto** (22). **De acero** todo es de **experto** (22).
+- **Sin rango mínimo**: puedes intentar cualquier cosa, pero lo de un grado superior al tuyo es casi imposible y, si fallas, **pierdes el material** (el menú dice qué pierdes). Fallar algo imposible no enseña nada.
+- **Acero = obra maestra**: cada pieza se puede forjar también **de acero** (barras de acero). Las **armas de acero dan +1 al ataque**, las **armaduras y escudos de acero penalizan 1 menos** y las **herramientas de acero dan +2** a su oficio.
+- **Cuero tachonado**: una armadura de cuero + 1 barra de hierro (Herrero, aprendiz).
 - **Defensas de metal** (el material de lo que construyes es una decisión defensiva):
-  - **Puerta reforzada** (Herrero 2, en la fragua con martillo): una puerta de madera + 2 barras de hierro. Aguanta el doble que una de madera y el hacha le cuesta más.
-  - **Puerta de hierro** (Herrero 4, en la fragua): 6 barras de hierro. La más dura (180): contra ella hace falta una **maza** o un **pico**; el hacha casi no le hace nada.
+  - **Puerta reforzada** (Herrero, aprendiz, en la fragua con martillo): una puerta de madera + 2 barras de hierro. Aguanta el doble que una de madera y el hacha le cuesta más.
+  - **Puerta de hierro** (Herrero, aprendiz, en la fragua): 6 barras de hierro. La más dura (180): contra ella hace falta una **maza** o un **pico**; el hacha casi no le hace nada.
   - Las dos se **colocan** como la de madera (Mampostero, `B` → *Puertas*) y se abren igual: chocando contra ellas o con `o`. Los animales no las abren.
-  - **Reja de hierro** (Herrero 3, `B` → *Muros y suelos*, en su sitio con martillo): 4 barras de hierro. **Deja ver** a través pero no pasar.
+  - **Reja de hierro** (Herrero, aprendiz, `B` → *Muros y suelos*, en su sitio con martillo): 4 barras de hierro. **Deja ver** a través pero no pasar.
   - Se reparan con **barras de hierro** (de cero: 1 la puerta reforzada, 2 la reja, 3 la puerta de hierro).
 - **Joyería** (fragua + cincel): brazalete de cobre; anillo y collar de oro; anillos con granate, esmeralda o diamante. Por ahora **solo valen su precio**, para comerciar.
 
@@ -593,13 +595,13 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 | Flechas / virotes de madera | −2 | Supervivencia (5 flechas: tronco + pluma) o Carpintero en la mesa de carpintero (10 flechas: tabla + 2 plumas; 10 virotes: tabla) |
 | Flechas de piedra | −1 | Supervivencia (5: tronco + piedra + pluma) |
 | Flechas / virotes de hueso | −1 | Flechero (10: tabla + 2 huesos; las flechas, + 2 plumas) |
-| Flechas / virotes de hierro | 0 | Flechero 1 (10: tabla + 10 puntas de hierro; las flechas, + 2 plumas) |
-| Flechas / virotes de acero | +1 (obra maestra) | Flechero 4 (10: tabla + 10 puntas de acero; las flechas, + 2 plumas) |
+| Flechas / virotes de hierro | 0 | Flechero, aprendiz (10: tabla + 10 puntas de hierro; las flechas, + 2 plumas) |
+| Flechas / virotes de acero | +1 (obra maestra) | Flechero, experto (10: tabla + 10 puntas de acero; las flechas, + 2 plumas) |
 | Piedras de honda | −1 y daño 1d3 | Supervivencia (10 por piedra) |
-| Balas de honda | 0 | Herrero (10 por barra de hierro, en la fragua) |
+| Balas de honda | 0 | Herrero, aprendiz (10 por barra de hierro, en la fragua) |
 
-- El **herrero** forja las **puntas de flecha** (10 por barra: de hierro con Herrero 1, de acero con Herrero 4) y la **jabalina** (barra de hierro + tabla de roble; también de acero).
-- **Arcos y ballesta** (Flechero, en la mesa de carpintero con cuchillo): **arco corto** (tabla de roble + 2 fibras), **arco largo** (Flechero 3: 2 tablas de roble + 3 fibras), **ballesta ligera** (Flechero 2: tabla de roble + barra de hierro + 2 fibras; con martillo).
+- El **herrero** forja las **puntas de flecha** (10 por barra: de hierro, aprendiz; de acero, experto) y la **jabalina** (barra de cobre + tabla de roble, novato; también de hierro y de acero).
+- **Arcos y ballesta** (Flechero, en la mesa de carpintero con cuchillo): **arco corto** (tabla de roble + 2 fibras), **arco largo** (aprendiz: 2 tablas de roble + 3 fibras), **ballesta ligera** (aprendiz: tabla de roble + barra de hierro + 2 fibras; con martillo).
 - **Arco rústico** (Supervivencia, sin estación, con cuchillo: tronco + 2 fibras): como el arco corto pero con −1 al ataque.
 - Todo esto aparece en `C`: arcos y ballesta en la pestaña Armas, flechas, virotes, piedras y balas en **Munición**, las puntas en Materiales.
 
@@ -632,7 +634,7 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 
 - **El instinto manda**: aunque no sepa trucos, toda mascota **se defiende** si la atacan (o huye, si es asustadiza), por más órdenes que le des. Si tiene **hambre** o está **cansada** y no hay peligro, deja lo que le mandaste: los carnívoros cazan, comen lo que haya en el suelo o en un comedero, los herbívoros pastan, y la cansada se echa a descansar hasta recuperarse. Si no encuentra qué comer, **viene a tu lado a pedirte** (su símbolo alterna con `?`): dale de comer y vuelve a obedecer.
 - **Lazo** (de fibra: Supervivencia, 4 fibras; de cuero: Curtidor, mejor): se **arroja** como la red (`F`, hasta 3 casillas) y, si acierta, el animal (o una persona) queda **atado a tu mano**: no puede alejarse de ti más de 3 casillas. Si caminas más lejos, lo **arrastras**: cada paso es una tirada de fuerza enfrentada (Cuerpo a cuerpo + Fuerza contra la fuerza del animal; un oso cuesta mucho); si pierdes, no avanzas. Cada 3 asaltos (4,5 s) el animal intenta soltarse contra la dificultad del lazo **más tu agarre** (Cuerpo a cuerpo + Fuerza). El **material importa**: el de cuero es bastante más difícil de soltar (dificultad 18 contra 14 del de fibra, más tu agarre) y agarra mejor al arrastrar (+2). Sirve para llevar un animal arisco al corral o tenerlo quieto mientras le das de comer. Para soltarlo: **`D`**, la ficha del lazo (`u`) o mirándolo → `Enter`. En el mapa, el enlazado alterna con `&`.
-- **Montar** (habilidad Montar, Destreza): una mascota **adulta y Grande** (caballo, camello, bisonte, oso, león) con **silla de montar** (Curtidor 2) se monta a su lado con `M` en `m` (tirada fácil, dificultad 10; sin peligro cerca *tomas 10*: si tu bonificador llega, sale seguro). Montado vas a **su velocidad** (galopando con `R`, la que se cansa es ella), solo por donde ella puede ir, y tu símbolo alterna con el suyo. Si te hieren montado, tiras Montar (fácil) para no **caerte**. `M` otra vez para bajar. Si **sales del juego** montado, al volver apareces **montado** en ella (si sigue ensillada).
+- **Montar** (habilidad Montar, Destreza): una mascota **adulta y Grande** (caballo, camello, bisonte, oso, león) con **silla de montar** (Curtidor, aprendiz) se monta a su lado con `M` en `m` (tirada fácil, dificultad 10; sin peligro cerca *tomas 10*: si tu bonificador llega, sale seguro). Montado vas a **su velocidad** (galopando con `R`, la que se cansa es ella), solo por donde ella puede ir, y tu símbolo alterna con el suyo. Si te hieren montado, tiras Montar (fácil) para no **caerte**. `M` otra vez para bajar. Si **sales del juego** montado, al volver apareces **montado** en ella (si sigue ensillada).
 - **Alforjas** (Curtidor): pónselas a una mascota mediana o grande y ábrelas con `o` (o desde `m` → `Enter`): son un **inventario propio** que carga según su Fuerza y su tamaño (un caballo, cientos de libras). Si muere o la liberas, lo que llevaba queda en el suelo.
 - **Ponerle o quitarle** la silla o las alforjas: `m` → `Enter` sobre la mascota, o desde la ficha del objeto (`P`, pide la dirección).
 - **Crías**: cada animal es **macho o hembra** (`m` y mirar lo dicen). Una hembra adulta sin hambre, con un macho de su especie cerca (3 casillas) y un **comedero con su comida** al lado, tiene crías cada tanto (una gallina, más o menos cada día de juego; un caballo, cada 5). Si son tus mascotas tienen que estar quietas o atadas y con lealtad alta, y la cría es tuya. **También el ganado que no es tuyo** se cría en un corral con comedero (su cría nace menos arisca). Las crías son más débiles y crecen en 3 días de juego (no se montan ni dan productos hasta entonces).
@@ -651,7 +653,7 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 
 ### Vehículos: la carretilla
 El mundo es grande y cargar todo a cuestas cansa. La **carretilla** (`w`) lleva hasta **250 lb** y empujarla pesa mucho menos que cargarlo: cuenta como la décima parte de lo que pesa con su carga (40 lb vacía). Es la regla de D&D 3.5: se puede empujar o arrastrar 5 veces tu carga máxima, y las ruedas lo duplican.
-- **Fabricarla**: Carpintero 3, en la mesa de carpintero, con martillo: 6 tablas y 2 mangos (dificultad 14). No va al inventario: aparece en una casilla libre a tu lado.
+- **Fabricarla**: Carpintero (novato), en la mesa de carpintero, con martillo: 6 tablas y 2 mangos (dificultad 10). No va al inventario: aparece en una casilla libre a tu lado.
 - **Agarrarla** (`G` y la dirección, o mirar → `Enter`): mientras la agarras se mueve contigo, con el mismo paso que das. Si caminas hacia ella la empujas, si te alejas tiras de ella y si vas de costado la corres. `G` otra vez la suelta. Para darla vuelta, suéltala y agárrala del otro lado.
 - **Por dónde va**: no entra al agua ni a los árboles, y mientras la agarras tú tampoco. Si algo le tapa el paso (un muro, alguien), **se acomoda detrás de ti** (va a la casilla que dejaste); solo empujándola de frente contra algo no avanzas.
 - **Cargarla** (`o` hacia ella, o mirar → `Enter`): se abre como un cofre. Lo que llevas en ella se suma a tu carga dividido por 10, así que te frena y te cansa según el peso, como siempre (ver Carga y agotamiento). Si pesa más de 10 veces tu carga máxima, no se mueve: sácale algo.
@@ -660,7 +662,7 @@ El mundo es grande y cargar todo a cuestas cansa. La **carretilla** (`w`) lleva 
 
 ### Vehículos: el carro
 El **carro** (`W`) lleva hasta **800 lb** y lo tira un animal: un caballo, un bisonte, un camello… (una mascota adulta Grande, las mismas que se montan). El animal camina y el carro va detrás, ocupando la casilla que deja (`uW`).
-- **Fabricarlo** es trabajo de tres oficios: el **herrero** hace las ruedas (Herrero 6, en la fragua: 2 tablas de roble y una barra de hierro para el aro), el **curtidor** el arnés con riendas (Curtidor 5, con cuchillo: 2 cueros curtidos, 4 correas y una barra de hierro para las hebillas) y el **carpintero** lo arma (Carpintero 7, en la mesa: 8 tablas de roble, 2 ruedas y el arnés). Como la carretilla, aparece a tu lado.
+- **Fabricarlo** es trabajo de tres oficios: el **herrero** hace las ruedas (Herrero, aprendiz, en la fragua: 2 tablas de roble y una barra de hierro para el aro), el **curtidor** el arnés con riendas (Curtidor, aprendiz, con cuchillo: 2 cueros curtidos, 4 correas y una barra de hierro para las hebillas) y el **carpintero** lo arma (Carpintero, aprendiz, en la mesa: 8 tablas de roble, 2 ruedas y el arnés). Como la carretilla, aparece a tu lado.
 - **Engancharlo**: con tu mascota cerca del carro (a 3 casillas o menos: si te sigue, llega contigo y se arrima sola), elige *enganchar* en mirar → `Enter` (sobre el carro o sobre ella) o en `m` → `Enter`. Es una prueba de **Trato con animales** (dificultad 10; sin peligro cerca, *tomas 10*: si tu bonificador llega, sale seguro): si falla, pierdes el asalto y puedes volver a intentarlo. Sube Trato con animales. La misma acción la desengancha.
 - **Moverlo**: el animal enganchado sigue tus órdenes de siempre (`seguirme`, `quedarse`…) y el carro va detrás. No entra al agua ni a los árboles, y el animal no puede pasar por encima de su carro: para dar la vuelta, rodea.
 - **El animal hace la fuerza**: tú caminas sin carga. Lo que puede tirar depende de su Fuerza y su tamaño (un caballo, unas 4500 lb). Con mucha carga va más lento y **se cansa** (y le sigue dando hambre): el instinto manda, así que si se agota o tiene hambre, para a descansar o comer, con el carro detrás.
@@ -669,7 +671,7 @@ El **carro** (`W`) lleva hasta **800 lb** y lo tira un animal: un caballo, un bi
 
 ### Vehículos: la carreta
 La **carreta** ocupa **dos casillas** (`WW`: el pescante adelante y la caja atrás), lleva hasta **1600 lb** y se **conduce**: el animal tira, tú vas sentado en el pescante (`u@W`) y lo guías.
-- **Fabricarla**: Carpintero 10, en la mesa, con martillo: 16 tablas de roble, 4 ruedas y un arnés (dificultad 24). Aparece a tu lado.
+- **Fabricarla**: Carpintero (experto), en la mesa, con martillo: 16 tablas de roble, 4 ruedas y un arnés (dificultad 22). Aparece a tu lado.
 - **Engancharle el animal**: como al carro (mirar → `Enter` o `m` → `Enter`, Trato con animales); se arrima solo junto al pescante (la pieza de adelante).
 - **Subir al pescante**: mirar → `Enter` sobre el pescante, a su lado: prueba de **Montar** (dificultad 10; sin peligro cerca, *tomas 10*; si falla, pierdes el asalto). Arriba la barra dice `[CONDUCIENDO · carreta]`. `G` (o mirar tu casilla → `Enter`) te baja.
 - **Conducir**: tus direcciones mueven al **animal** y la carreta va detrás, en fila. Vas a su paso; con `R` **galopa** (mucho más rápido, pero lo cansa y entrena tu Montar). Si choca contra algo, se detiene y te avisa. No puede pasar por encima de su carreta: para dar la vuelta, gira de a poco. Mientras conduces no se usa ir y hacer (mirar a distancia).
@@ -679,7 +681,7 @@ La **carreta** ocupa **dos casillas** (`WW`: el pescante adelante y la caja atr�
 
 ### Embarcaciones: la canoa y el bote de remos
 La **canoa** (`==`) ocupa **dos casillas** (la proa y la popa), lleva hasta **300 lb** de carga y va **por el agua**: mar, ríos, lagos, pantanos y el foso (los vados son demasiado bajos).
-- **Hacerla**: Carpintero 4, con 8 tablas y 2 correas y un martillo; **no hace falta estación**: ármala en la orilla y sale a tu lado, en tierra o directamente en el agua. Para remar necesitas un **remo** (Carpintero 1, en la mesa de carpintero; el carpintero de la ciudad los hace y los vende).
+- **Hacerla**: Carpintero (aprendiz), con 8 tablas y 2 correas y un martillo; **no hace falta estación**: ármala en la orilla y sale a tu lado, en tierra o directamente en el agua. Para remar necesitas un **remo** (Carpintero, novato, en la mesa de carpintero; el carpintero de la ciudad los hace y los vende).
 - **Botarla**: en tierra se **empuja con `G`** como la carretilla hasta meterla en el agua (tú te quedas en la orilla); también se saca a la playa tirando de ella.
 - **Subir**: mirar → `Enter` sobre una parte libre de la canoa, a su lado (también nadando). Si está en el agua es una prueba de **Marinero** (dificultad 5; sin peligro cerca, *tomas 10*). En la **proa** remas; en la **popa** vas de pasajero. Una persona por casilla.
 - **Remar**: con el **remo empuñado** (`w`), tus direcciones mueven la proa y la popa la sigue, en fila. Hacia atrás no se puede: hay que girar. Con `R` remas a toda fuerza (el doble de rápido, cansa como correr). Remar cansa un poco por paso; la carga la hace más lenta. Si te agotas, no remas hasta descansar.
@@ -688,7 +690,7 @@ La **canoa** (`==`) ocupa **dos casillas** (la proa y la popa), lleva hasta **30
 - **Pasajeros**: van sentados y se mueven con la canoa; no la guían, pero si llevan un **remo empuñado** **ayudan a remar** (la barra dice `[AYUDANDO A REMAR]`): cada uno ayuda 1, más su modificador de Fuerza (si es positivo), más 1 por cada 4 rangos de Marinero. Esa ayuda se suma a la prueba de Fuerza contra la corriente y da 2 pies más de velocidad por punto (hasta 15 pies entre todos). Ayudar a remar cansa como remar. A bordo **no se nada** ni se cansa uno como nadando.
 - **Todos aprenden**: cuando el de la proa tiene que hacer una prueba de Marinero por el oleaje, los demás a bordo también ganan Marinero, la mitad, mirando (en agua tranquila, nadie).
 - La carga se abre con `o` (desde a bordo, tu casilla). Cualquiera puede usar una canoa ajena; no se puede empujar mientras alguien va a bordo.
-- **El bote de remos** (`====`) funciona igual, pero ocupa **cuatro casillas** (la proa y tres asientos de pasajero, en fila), lleva hasta **1000 lb** y es algo más lento. Se hace con Carpintero 7: 12 tablas de roble, 4 correas y un martillo, también en la orilla. Rema uno (el de la proa); los demás van de pasajeros. Es largo: para girar necesita espacio.
+- **El bote de remos** (`====`) funciona igual, pero ocupa **cuatro casillas** (la proa y tres asientos de pasajero, en fila), lleva hasta **1000 lb** y es algo más lento. Se hace con Carpintero (experto): 12 tablas de roble, 4 correas y un martillo, también en la orilla. Rema uno (el de la proa); los demás van de pasajeros. Es largo: para girar necesita espacio.
 
 
 ### Arrastrar y atar
