@@ -128,11 +128,12 @@ const FORMAT = {
       : { kind: 'info', text: `Descubres ${toA(e.bName)}, que intentaba ocultarse.` }),
   steal(e, v) {
     if (v === e.a) {
-      const seen = e.noticed ? ' ¡Se da cuenta!' : '';
+      const seen = (e.noticed ? ' ¡Se da cuenta!' : '') + (e.seen?.length ? ' ¡Alguien te vio!' : '');
       if (!e.ok) return { kind: 'miss', text: `No consigues robarle nada ${toA(e.bName)}.${seen}` };
       if (!e.item) return { kind: 'info', text: `${cap(e.bName)} no lleva nada suelto que puedas quitarle.${seen}` };
       return { kind: 'hit', text: `Le robas ${e.item} ${toA(e.bName)}.${seen}` };
     }
+    if (v !== e.b) return { kind: 'warn', text: e.item ? `Ves a ${e.aName} robarle ${e.item} ${toA(e.bName)}.` : `Ves a ${e.aName} intentar robarle ${toA(e.bName)}.` }; // un testigo
     if (!e.noticed) return null;
     return e.item
       ? { kind: 'hurt', text: `¡${cap(e.aName)} te roba ${e.item}!` }
@@ -289,7 +290,12 @@ const FORMAT = {
       : e.ok ? { kind: 'hit', text: `¡Fuerzas la reja y te escapas de la celda (${e.roll}${signed(e.bonus)} contra CD ${e.dc})! La guardia te busca por fuga.` }
       : { kind: 'miss', text: `Forcejeas con la reja: no cede (${e.roll}${signed(e.bonus)} contra CD ${e.dc}).` }
     : { kind: 'warn', text: `¡${cap(e.aName)} se escapa de la celda!` }),
-  freed: (e, v) => (v === e.a ? { kind: 'level', text: e.by ? `${cap(e.by)} abre la celda: quedas libre. Sal antes de que la cierre.` : 'Cumpliste tu condena: quedas libre en la calle del portón.' } : null),
+  // Arquitectura, fase 3: los avisos que antes escribía game.js (jailSystem, campSystem).
+  jailDone: (e, v) => (v === e.a ? { kind: 'info', text: 'Cumpliste tu condena: un guardia viene a abrirte la celda.' } : null),
+  campWarn: (e, v) => (v !== e.a ? null : { kind: 'warn', text: e.hungry
+    ? 'Tienes hambre y no llevas comida: así el descanso no cura. Asa carne o pescado en la fogata (C) y llévalo.'
+    : 'Tienes sed y no llevas agua: así el descanso no cura. Bebe en un río, un lago o una fuente y llena tu odre.' }),
+  freed: (e, v) => (v === e.a ? { kind: 'level', text: e.by ? `${cap(e.by)} abre la celda: quedas libre. Al salir la vuelve a cerrar.` : 'Cumpliste tu condena: quedas libre en la calle del portón.' } : null),
   confiscate: (e) => ({ kind: 'death', text: `La guardia confisca tus pertenencias (${e.n}): se venden en el garito de la casa de la guardia.` }),
   // Ciudad, fase 3: comprarle a un vendedor (solo lo ve quien compra).
   barterDone: (e) => ({ kind: 'level', text: `Trueque con ${e.bName}: das ${e.gave || 'nada'} y recibes ${e.got || 'nada'}.` }),

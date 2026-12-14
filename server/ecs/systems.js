@@ -17,6 +17,7 @@ import { query, addEntity, removeEntity, addComponent, removeComponent, hasCompo
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
+  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness,
 } from './components.js';
 import {
   VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC, ROW_DC, HELM_DC, BAD_WEATHER, BOARD_DC, CAPSIZE_BY, HELM_SPEED,
@@ -38,7 +39,7 @@ export const fillOf = (world, it) => world.fills.get(it.id) ?? ITEMS[it.base].ca
 export const wornest = (world, items, test) => items.filter(test).sort((a, b) => fillOf(world, a) - fillOf(world, b))[0];
 export const tragosIn = (world, items, liquid) => items.reduce((t, i) => t + (ITEMS[i.base]?.holds === liquid ? fillOf(world, i) * i.qty : 0), 0);
 const tragos = (n) => `${n} trago${n === 1 ? '' : 's'}`;
-import { BUTCHER, CORPSE_FOOD, butcherYields } from '../rules/hunting.js';
+import { BUTCHER, CORPSE_FOOD, butcherYields, MEALS, DRINKS } from '../rules/hunting.js';
 import { CROPS, OFF_BIOME_DC, careBonus, GRAINS, SCARE_R, SCARE_MS, SCARE_IMMUNE_MS, SCARE_FLEE_R, SCARE_SIZE } from '../rules/farming.js';
 import { weatherOf, periodOf, regionCenter, FIRE_DC, COLD_BIOMES, HOT_BIOMES, EXPOSE_MS, EXPOSE_DC, SURVIVAL_RANKS, COLD_FATIGUE, HEAT_THIRST } from '../rules/weather.js';
 import { NEEDS, RATE, CHECK_MS, NEED_TICK, NEED_MAX, NEED_FATIGUE, BEER_DC, BEER_STEP, BEER_WINDOW, DRUNK_MS, BREWS, needState, needy } from '../rules/needs.js';
@@ -126,19 +127,8 @@ export function destroyEntity(world, eid) {
   world.spotted.delete(eid);
   world.study.delete(eid);
   world.heard?.delete(eid); // oído automático (stealthSystem)
-  world.sneaky?.delete(eid); // /ocultar
   for (const m of world.heard?.values() ?? []) m.delete(eid);
-  world.climbs?.delete(eid);
-  world.npcPaths?.delete(eid);
-  world.scares?.delete(eid); // granja silvestre, fase 3: a qué espantos les teme
-  world.npcJobs?.delete(eid); // vida de los NPC, fase 3: trabajo asignado por game.js (npcPlans)
-  world.hunters?.delete(eid); // fase 4: el cazador (su estado) y su perro
-  world.dogs?.delete(eid);
-  world.bards?.delete(eid); // fase 6: cuándo canta el bardo y su bolsa
-  world.purses?.delete(eid);
-  world.busy?.delete(eid); // cerrajería, fase 3: NPC ocupado
-  world.keysTaken?.delete(eid); // y las llaves que le robaron
-  world.releases?.delete(eid);
+  world.dogs?.delete(eid); // índice perro → cazador (vida de los NPC, fase 4)
   for (const s of world.spotted.values()) s.delete(eid); // el eid se recicla: que no quede "detectando"
   for (const s of world.study.values()) s.delete(eid);
   world.dirty.delete(eid);
@@ -208,6 +198,7 @@ export function spawnCreature(world, kind, x, y) {
   Creature.rider[eid] = -1;
   Creature.mealAt[eid] = 0;
   Creature.nick[eid] = '';
+  if (c.witness) addComponent(world, eid, Witness); // da la voz si nota un crimen (judge de town.js)
   occupy(world, eid);
   return eid;
 }
@@ -959,12 +950,13 @@ export function canEnter(world, eid, x, y) {
   if (WATER[t] !== undefined) return c ? hasTrait(c, 'nadar') : isPlayer(world, eid) && moveOn(world, eid, 'swim');
   if (TREES.has(t)) return c ? hasTrait(c, 'trepar') : isPlayer(world, eid) && moveOn(world, eid, 'climb');
   // Muro de piedra (ciudad, fase 4): las criaturas que trepan; un jugador ya subido a un muro anda por encima, y para subir
-  // tiene que pedirlo (handler `climb`: world.climbs guarda la casilla a la que quiere subir).
-  if (WALLS.has(t)) return c ? hasTrait(c, 'trepar') : isPlayer(world, eid) && (WALLS.has(tileAt(Position.x[eid], Position.y[eid])) || world.climbs?.get(eid) === key(x, y));
+  // tiene que pedirlo (handler `climb`: ClimbIntent guarda la casilla a la que quiere subir).
+  if (WALLS.has(t)) return c ? hasTrait(c, 'trepar') : isPlayer(world, eid) && (WALLS.has(tileAt(Position.x[eid], Position.y[eid])) || wantsClimb(world, eid, x, y));
   // Cerca o tranquera cerrada (granja silvestre): solo un jugador que pidió treparla (handler `climb`); las criaturas, no.
-  if (FENCES.has(t)) return !c && isPlayer(world, eid) && world.climbs?.get(eid) === key(x, y);
+  if (FENCES.has(t)) return !c && isPlayer(world, eid) && wantsClimb(world, eid, x, y);
   return false;
 }
+const wantsClimb = (world, eid, x, y) => hasComponent(world, eid, ClimbIntent) && ClimbIntent.x[eid] === x && ClimbIntent.y[eid] === y;
 
 // Tirada de Nadar (agua: CD del tile; bajo el agua, para salir) o de Trepar (subir a un árbol, CD 15) de un
 // jugador que da un paso. Devuelve el multiplicador del tiempo del paso (1 = normal, SWIM_SLOW nadando o trepando)
@@ -972,7 +964,7 @@ export function canEnter(world, eid, x, y) {
 function moveCheck(world, eid, nx, ny, now, events) {
   const here = tileAt(Position.x[eid], Position.y[eid]), there = tileAt(nx, ny), under = hasComponent(world, eid, Underwater);
   const swim = under || WATER[there] !== undefined, climb = !swim && (TREES.has(there) || WALLS.has(there) || FENCES.has(there));
-  world.climbs?.delete(eid); // el pedido de trepar vale para un intento
+  removeComponent(world, eid, ClimbIntent); // el pedido de trepar vale para un intento
   if (!swim && !climb) return 1;
   if (climb && WALLS.has(here) && WALLS.has(there)) return SWIM_SLOW; // ya arriba: andar por el muro no pide tirada
   const key = swim ? 'nadar' : 'trepar', dc = swim ? WATER[there] ?? WATER[here] ?? 10 : WALLS.has(there) ? WALL_DC : FENCES.has(there) ? FENCE_DC : CLIMB_DC;
@@ -2123,9 +2115,9 @@ const BEHAVIOR = [
           ? { state: 'justicia', target: held, mood: 'alerta', act: 'lockUp' }
           : { state: 'justicia', target: held, x: door.x, y: door.y, mood: 'alerta', act: 'go', near: 0 };
       }
-      // Un preso que cumplió (world.releases, lo llena game.js): va a la entrada de su celda y lo suelta (act `release`).
+      // Un preso que cumplió (Jailed.releasedAt, lo pone game.js): va a la entrada de su celda y lo suelta (act `release`).
       const freeIt = () => {
-        const p = nearest(world, c, [...(world.releases?.keys() ?? [])].filter((e) => entityExists(world, e) && hasComponent(world, e, Jailed)));
+        const p = nearest(world, c, query(world, [Jailed]).filter((e) => Jailed.releasedAt[e] > 0));
         if (p < 0) return null;
         const door = cellEntrance(Position.x[p], Position.y[p]);
         return Math.max(Math.abs(door.x - Position.x[c]), Math.abs(door.y - Position.y[c])) <= 1
@@ -2179,9 +2171,8 @@ const BEHAVIOR = [
         return null;
       }
       if (info.guard) k.away.add(c);
-      const job = world.npcJobs?.get(c); // dejó el trabajo a medias: al volver lo empieza de nuevo
-      if (job?.until) {
-        job.until = 0;
+      if (hasComponent(world, c, NpcJob) && NpcJob.until[c]) { // dejó el trabajo a medias: al volver lo empieza de nuevo
+        NpcJob.until[c] = 0;
         world.dirty.add(c);
       }
       const spot = tavernSpot(world, c, hungry ? 'silla_taberna' : 'cama_taberna');
@@ -2208,65 +2199,68 @@ const BEHAVIOR = [
   { // Bardo (vida de los NPC, fase 6): se queda junto al hogar de la taberna (su `home`, punto `bardo` del plano) y canta un
     // rumor cada SING_MS si hay público (un jugador que vea a ≤ SING_R), o ya si le dieron una propina (`force`, handler `tip`).
     // Evento `sing`: game.js elige qué canta (rumor reciente, pista del mundo o canción) y lo dice como `say`. Comer y dormir
-    // (regla `taberna`) van antes. world.bards: eid → {next, until, force}.
+    // (regla `taberna`) van antes. Su estado: componente Bard {next, until, force}.
     name: 'bardo',
     decide(k) {
       const { world, c, info, now } = k;
       if (!info.bard) return null;
       if (homeDist(c, c)) return { state: 'bardo', x: Creature.homeX[c], y: Creature.homeY[c], mood: '', act: 'go' };
-      world.bards ??= new Map();
-      if (!world.bards.has(c)) world.bards.set(c, { next: now + SING_MS, until: 0, force: false });
-      const b = world.bards.get(c);
+      if (!hasComponent(world, c, Bard)) {
+        addComponent(world, c, Bard);
+        [Bard.next[c], Bard.until[c], Bard.force[c]] = [now + SING_MS, 0, false];
+      }
       const audience = k.seen.some((o) => hasComponent(world, o, Player) && !hasComponent(world, o, Ghost) && dist(c, o) <= SING_R);
-      if (b.force || (audience && now >= b.next)) {
-        [b.force, b.next, b.until] = [false, now + SING_MS, now + SING_SHOW];
+      if (Bard.force[c] || (audience && now >= Bard.next[c])) {
+        [Bard.force[c], Bard.next[c], Bard.until[c]] = [false, now + SING_MS, now + SING_SHOW];
         k.events.push({ type: 'sing', a: c, aName: label(world, c) });
       }
-      return { state: 'bardo', mood: now < b.until ? 'cantando' : '', act: 'stay' };
+      return { state: 'bardo', mood: now < Bard.until[c] ? 'cantando' : '', act: 'stay' };
     },
   },
-  { // Cazador (vida de los NPC, fase 4): world.hunters (eid → estado, lo arma game.js en `townDay` y lo planifica `npcPlans`).
+  { // Cazador (vida de los NPC, fase 4): componente Hunter (lo pone game.js en `townDay` y lo planifica `npcEconomySystem` de town.js).
     // Con un cadáver suyo (lo mató él o su perro) va y lo despieza (BUTCHER.ms, foco en la casilla) → `hunterButcher`. Si el plan
     // es vender, va al puesto de ese vendedor → `hunterSell`. Si es cazar, dispara a la presa más cercana que vea (`prey`) o recorre
     // los alrededores de la ciudad (`huntSpot`). Sin plan, descansa en la taberna. Comer y dormir (regla `taberna`) van antes.
     name: 'cazador',
     decide(k) {
-      const { world, c, info, now } = k, h = info.hunter && world.hunters?.get(c);
-      if (!h) return null;
+      const { world, c, info, now } = k;
+      if (!info.hunter || !hasComponent(world, c, Hunter)) return null;
       const far = (x, y, n) => Math.max(Math.abs(x - Position.x[c]), Math.abs(y - Position.y[c])) > n;
-      if (h.corpse) {
-        const { x, y } = h.corpse;
+      const corpse = Hunter.corpse[c], plan = Hunter.plan[c];
+      if (corpse) {
+        const { x, y } = corpse;
         if (far(x, y, 1)) {
-          h.until = 0;
+          Hunter.until[c] = 0;
           return { state: 'despiezar', x, y, near: 1, mood: '', act: 'go' };
         }
-        if (!h.until) {
-          h.until = now + BUTCHER[CREATURES[h.corpse.kind].size].ms;
+        if (!Hunter.until[c]) {
+          Hunter.until[c] = now + BUTCHER[CREATURES[corpse.kind].size].ms;
           world.dirty.add(c);
-        } else if (now >= h.until) {
-          h.until = 0;
+        } else if (now >= Hunter.until[c]) {
+          Hunter.until[c] = 0;
           world.dirty.add(c);
           k.events.push({ type: 'hunterButcher', a: c, aName: label(world, c), at: [x, y] });
         }
         return { state: 'despiezar', mood: '', act: 'stay' };
       }
-      if (h.plan?.sell) {
-        const { x, y } = h.plan;
+      if (plan?.sell) {
+        const { x, y } = plan;
         if (far(x, y, 1)) return { state: 'vender', x, y, near: 1, mood: '', act: 'go' };
-        k.events.push({ type: 'hunterSell', a: c, aName: label(world, c), to: h.plan.sell });
-        h.plan = null; // game.js decide la próxima parada
+        k.events.push({ type: 'hunterSell', a: c, aName: label(world, c), to: plan.sell });
+        Hunter.plan[c] = null; // game.js decide la próxima parada
         return { state: 'vender', mood: '', act: 'stay' };
       }
-      if (h.plan === 'hunt') {
+      if (plan === 'hunt') {
         const cur = Creature.target[c];
         const t = Creature.state[c] === 'cazar_npc' && k.seen.includes(cur) && targetable(world, cur) ? cur
           : nearest(world, c, k.seen.filter((o) => info.prey.includes(kindOf(world, o)) && !Creature.owner[o] && targetable(world, o)));
         if (t >= 0) return { state: 'cazar_npc', target: t, mood: 'hostil', act: 'attack' };
-        if (!h.spot || !far(h.spot.x, h.spot.y, 2) || now - h.spotAt > HUNT_WALK_MS) {
-          h.spot = huntSpot(world, c);
-          h.spotAt = now;
+        if (!Hunter.spot[c] || !far(Hunter.spot[c].x, Hunter.spot[c].y, 2) || now - Hunter.spotAt[c] > HUNT_WALK_MS) {
+          Hunter.spot[c] = huntSpot(world, c);
+          Hunter.spotAt[c] = now;
         }
-        return h.spot ? { state: 'batida', x: h.spot.x, y: h.spot.y, near: 2, mood: '', act: 'go' } : null;
+        const spot = Hunter.spot[c];
+        return spot ? { state: 'batida', x: spot.x, y: spot.y, near: 2, mood: '', act: 'go' } : null;
       }
       const [bar] = townSpots(gameMap.town, 'tabernero'); // sin nada que hacer: descansa en la taberna, cerca de la barra
       if (!bar) return null;
@@ -2280,29 +2274,31 @@ const BEHAVIOR = [
       const { world, c } = k, h = world.dogs?.get(c);
       if (h === undefined) return null;
       Creature.hunger[c] = 0;
-      if (!world.hunters?.has(h)) return { state: 'jauria', mood: '', act: 'stay' }; // (destroyEntity lo borra: el eid se recicla)
+      if (!entityExists(world, h) || !hasComponent(world, h, Hunter)) return { state: 'jauria', mood: '', act: 'stay' }; // murió (Hunter se va con él)
       const t = Creature.target[h];
       if (Creature.state[h] === 'cazar_npc' && t >= 0 && k.seen.includes(t) && targetable(world, t)) return { state: 'jauria', target: t, mood: 'hostil', act: 'attack' };
       return dist(c, h) > 2 ? { state: 'jauria', x: Position.x[h], y: Position.y[h], near: 1, mood: '', act: 'go' } : { state: 'jauria', mood: '', act: 'stay' };
     },
   },
-  { // Oficio (vida de los NPC, fase 3): game.js (`npcPlans`) le asigna un trabajo (world.npcJobs: receta, dónde, cuánto) cuando
+  { // Oficio (vida de los NPC, fase 3): `npcEconomySystem` (town.js) le asigna un trabajo (componente NpcJob: receta, dónde, cuánto) cuando
     // le falta stock: va a la estación (o se queda en su puesto si la receta no pide estación), trabaja `ms` (foco en la casilla:
     // `entView.work`) y emite `npcCraft` (game.js gasta del cofre y guarda el producto). Va después de `taberna`.
     name: 'oficio',
     decide(k) {
-      const { world, c, now } = k, job = world.npcJobs?.get(c);
-      if (!job) return null;
-      if (Math.max(Math.abs(job.x - Position.x[c]), Math.abs(job.y - Position.y[c])) > job.near) {
-        return { state: 'oficio', x: job.x, y: job.y, near: job.near, mood: '', act: 'go' };
+      const { world, c, now } = k;
+      if (!hasComponent(world, c, NpcJob)) return null;
+      const x = NpcJob.x[c], y = NpcJob.y[c], near = NpcJob.near[c];
+      if (Math.max(Math.abs(x - Position.x[c]), Math.abs(y - Position.y[c])) > near) {
+        return { state: 'oficio', x, y, near, mood: '', act: 'go' };
       }
-      if (!job.until) {
-        job.until = now + job.ms;
+      if (!NpcJob.until[c]) {
+        NpcJob.until[c] = now + NpcJob.ms[c];
         world.dirty.add(c);
-      } else if (now >= job.until) {
-        world.npcJobs.delete(c);
+      } else if (now >= NpcJob.until[c]) {
+        const recipe = NpcJob.recipe[c];
+        removeComponent(world, c, NpcJob);
         world.dirty.add(c);
-        k.events.push({ type: 'npcCraft', a: c, aName: label(world, c), recipe: job.recipe, at: job.at });
+        k.events.push({ type: 'npcCraft', a: c, aName: label(world, c), recipe, at: [x, y] });
       }
       return { state: 'oficio', mood: '', act: 'stay' };
     },
@@ -2662,15 +2658,14 @@ function cropNear(world, c, r, grainOnly) {
 
 // Granja silvestre, fase 3 (issue #27): ¿un espanto (tile con `scare`: espantapájaros, fogata, hogar) a ≤ SCARE_R de la comida
 // de (x, y) le quita las ganas a la criatura salvaje k.c? Tirada enfrentada: el espanto d20 + scare contra el animal d20 +
-// Voluntad + SCARE_SIZE (empate: gana el animal). Se recuerda por espanto (world.scares: eid → "x,y" → {until, brave}): si
+// Voluntad + SCARE_SIZE (empate: gana el animal). Se recuerda por espanto (componente Scared: "x,y" → {until, brave}): si
 // ganó el animal, no le teme a ese espanto por SCARE_IMMUNE_MS; si perdió, no vuelve a intentarlo por SCARE_MS. Devuelve null
 // (nada lo asusta) o {flee}: la decisión de huir del espanto (null si ya está lejos: solo deja esa comida). fireOnly: solo el
 // fuego (aiSystem: espanta a todo animal que se acerque, no solo al que viene a comer).
 function scared(k, x, y, fireOnly = false) {
   const { world, c, info, now, events } = k;
   if (Creature.owner[c]) return null;
-  const scares = (world.scares ??= new Map());
-  let mem = scares.get(c);
+  let mem = hasComponent(world, c, Scared) ? Scared.mem[c] : null;
   for (let dy = -SCARE_R; dy <= SCARE_R; dy++) {
     for (let dx = -SCARE_R; dx <= SCARE_R; dx++) {
       const sx = x + dx, sy = y + dy, t = TILES[tileAt(sx, sy)];
@@ -2680,7 +2675,10 @@ function scared(k, x, y, fireOnly = false) {
       if (afraid === null) {
         const fright = dnd.d20() + t.scare, roll = dnd.d20(), bonus = (info.saves?.vol ?? 0) + (SCARE_SIZE[info.size] ?? 0);
         afraid = roll + bonus < fright;
-        if (!mem) scares.set(c, (mem = new Map()));
+        if (!mem) {
+          addComponent(world, c, Scared);
+          Scared.mem[c] = mem = new Map();
+        }
         mem.set(key, { until: now + (afraid ? SCARE_MS : SCARE_IMMUNE_MS), brave: !afraid });
         events.push({ type: 'scare', a: c, aName: label(world, c), what: t.name, art: t.art === 'un' ? 'el' : 'la', roll, bonus, dc: fright, ok: afraid, at: [sx, sy] });
       }
@@ -2903,7 +2901,7 @@ export function aiSystem(world, now) {
     }
     // Peces: en agua profunda se esconden, salvo yendo al anzuelo (así el pescador lo ve acercarse).
     if (hasTrait(info, 'acuatico')) d.sneak = d.state !== 'anzuelo' && DEEP.has(tileAt(Position.x[c], Position.y[c]));
-    if (world.sneaky?.has(c)) d.sneak = true; // /ocultar (arena): sigue en sigilo hasta que lo revelen
+    if (hasComponent(world, c, ForcedSneak)) d.sneak = true; // /ocultar (arena): sigue en sigilo hasta que lo revelen
     // Emboscada y acecho: sigilo mientras la regla lo pida (stealthSystem la oculta); si no, se muestra.
     if (d.sneak && !hasComponent(world, c, Sneaking)) {
       addComponent(world, c, Sneaking);
@@ -2951,22 +2949,22 @@ function chase(world, c) {
 // Paso codicioso hacia (dx, dy); si está bloqueado prueba las direcciones vecinas. false si no pudo.
 // La gente de la ciudad (`npc`: vendedores y guardias) camina con A* (findPath) en vez del paso codicioso: rodea edificios
 // y abre puertas. Hasta quedar a `near` casillas de (tx, ty). false si no es npc o no hay camino (entonces, paso codicioso).
-// El camino se guarda (world.npcPaths) y se sigue mientras el destino no se mueva más de 3 casillas y el próximo paso esté libre:
+// El camino se guarda (componente NpcPath) y se sigue mientras el destino no se mueva más de 3 casillas y el próximo paso esté libre:
 // así un guardia vuelve de lejos rodeando el foso hasta el puente sin recalcular cada vez.
 function npcStep(world, c, tx, ty, near) {
   if (!townFolk(world, c)) return false;
   const x = Position.x[c], y = Position.y[c], ok = (px, py) => canEnter(world, c, px, py) && !isOccupied(world, px, py);
-  world.npcPaths ??= new Map();
-  let p = world.npcPaths.get(c);
-  const keep = p && p.near === near && Math.max(Math.abs(p.tx - tx), Math.abs(p.ty - ty)) <= 3 && p.x === x && p.y === y
-    && p.path.length && ok(x + p.path[0][0], y + p.path[0][1]);
+  const P = NpcPath, has = hasComponent(world, c, P);
+  const keep = has && P.near[c] === near && Math.max(Math.abs(P.tx[c] - tx), Math.abs(P.ty[c] - ty)) <= 3 && P.x[c] === x && P.y[c] === y
+    && P.path[c].length && ok(x + P.path[c][0][0], y + P.path[c][0][1]);
   if (!keep) {
     const path = findPath({ x, y }, { x: tx, y: ty }, [near, near], ok, 8000);
-    if (!path?.length) { world.npcPaths.delete(c); return false; }
-    world.npcPaths.set(c, p = { tx, ty, near, path });
+    if (!path?.length) { removeComponent(world, c, P); return false; }
+    if (!has) addComponent(world, c, P);
+    [P.tx[c], P.ty[c], P.near[c], P.path[c]] = [tx, ty, near, path];
   }
-  const [dx, dy] = p.path.shift();
-  [p.x, p.y] = [x + dx, y + dy]; // dónde debería estar al próximo paso (si no, recalcula)
+  const [dx, dy] = P.path[c].shift();
+  [P.x[c], P.y[c]] = [x + dx, y + dy]; // dónde debería estar al próximo paso (si no, recalcula)
   enqueueMove(world, c, dx, dy);
   return true;
 }
@@ -3005,7 +3003,7 @@ function breakOut(world, eid, now, events, nx, ny) {
 // ---------- Ciudad, fase 4: cárcel y zona de la guardia ----------
 // Casillas de las celdas (puntos `celda` del plano), cacheadas por ciudad.
 let cells = null;
-function cellSet() {
+export function cellSet() {
   if (!cells || cells.town !== gameMap.town) cells = { town: gameMap.town, set: new Set(townSpots(gameMap.town, 'celda').map((p) => key(p.x, p.y))) };
   return cells.set;
 }
@@ -3198,7 +3196,7 @@ export function regenSystem(world, now) {
   for (const eid of query(world, [Player, Actor])) {
     if (hasComponent(world, eid, Ghost)) continue;
     const s = Actor.stats[eid], max = dnd.hpMax(s);
-    // Supervivencia, fase 1: con hambre o sed no se cura (ni descansando; campamento: game.js camp come y bebe solo).
+    // Supervivencia, fase 1: con hambre o sed no se cura (ni descansando; campamento: campSystem come y bebe solo).
     if (needy(s)) continue;
     const every = dnd.REGEN_MS / (1 + (Actor.comfort[eid]?.n ?? 0)) / (hasComponent(world, eid, Resting) ? REST_MULT : 1);
     if (s.hp >= max || now - Actor.lastFight[eid] < dnd.CALM_MS || now - Actor.lastRegen[eid] < every) continue;
@@ -3327,6 +3325,32 @@ export function drinkBeer(world, eid, now, events) {
   events.push({ type: 'beer', a: eid, aName: label(world, eid), roll, bonus, dc, ok, level: s.drunk?.level ?? 0 });
   world.dirty.add(eid);
   world.dirtySelf.add(eid);
+}
+
+// Los objetos de eid que cumplen `test`; los odres y baldes, los menos llenos primero (se beben y se gastan antes).
+export const vesselsOf = (world, eid, test) => Inventory.items[eid].filter(test)
+  .sort((a, b) => (ITEMS[a.base].holds ? fillOf(world, a) : 0) - (ITEMS[b.base].holds ? fillOf(world, b) : 0));
+
+// Campamento (fauna, fase 5; supervivencia, fase 1): descansando, con hambre o con sed el personaje come y bebe solo lo que lleva
+// (MEALS y DRINKS de hunting.js, en ese orden: lo asado antes que lo crudo, que puede contagiar la fiebre): evento `campEat` con el
+// objeto (game.js lo aplica con eatMeal). Sin hambre ni sed el descanso cura más rápido (regenSystem: REST_MULT × comodidad); con
+// hambre o sed no cura. Sin qué comer o beber, avisa una vez (`campWarn`; stats.campWarned hasta que se le pase). Cada segundo.
+let campAt = 0;
+export function campSystem(world, now) {
+  if (now < campAt) return [];
+  campAt = now + 1000;
+  const events = [];
+  for (const eid of query(world, [Player, Resting])) {
+    const s = Actor.stats[eid], first = (list) => list.map((b) => vesselsOf(world, eid, (i) => i.base === b)[0]).find(Boolean);
+    const food = needState(s.hunger) >= 1 && first(MEALS), drink = needState(s.thirst) >= 1 && first(DRINKS);
+    if (food || drink) events.push({ type: 'campEat', a: eid, item: food || drink });
+    else if (needy(s) && !s.campWarned) {
+      s.campWarned = true;
+      events.push({ type: 'campWarn', a: eid, hungry: needState(s.hunger) >= 1, private: true });
+    }
+    if (!needy(s)) s.campWarned = false;
+  }
+  return events;
 }
 
 export function needsSystem(world, now) {
@@ -3524,11 +3548,11 @@ function hide(world, eid) {
   world.dirty.add(eid);
   world.dirtySelf.add(eid);
 }
-// Arena (/ocultar): en sigilo (world.sneaky: la IA no se lo quita) y oculto sin que nadie lo haya visto; desde el asalto
+// Arena (/ocultar): en sigilo (ForcedSneak: la IA no se lo quita) y oculto sin que nadie lo haya visto; desde el asalto
 // siguiente, la detección automática (stealthSystem) tira por él como por cualquiera en sigilo. Atacar lo revela (y
 // vuelve a ocultarse, como el sigilo). Para probar la Percepción: e, E y el oído automático.
 export function conceal(world, eid) {
-  (world.sneaky ??= new Set()).add(eid);
+  addComponent(world, eid, ForcedSneak);
   addComponent(world, eid, Sneaking);
   Sneaking.nextCheck[eid] = 0;
   addComponent(world, eid, Hidden);
@@ -3538,7 +3562,7 @@ export function conceal(world, eid) {
 }
 // Arena (/revelar): lo contrario de conceal, sale del sigilo y queda a la vista (la IA vuelve a decidir si se oculta).
 export function unconceal(world, eid) {
-  world.sneaky?.delete(eid);
+  removeComponent(world, eid, ForcedSneak);
   if (hasComponent(world, eid, Sneaking)) removeComponent(world, eid, Sneaking);
   reveal(world, eid);
   world.dirty.add(eid);
@@ -3663,8 +3687,8 @@ export function stealthSystem(world, now) {
 const sneakHand = (world, a) => (hasComponent(world, a, Hidden) ? SNEAK_HAND : 0);
 const unseen = (world, o, a) => (hasComponent(world, a, Hidden) && !world.spotted.get(a)?.has(o) ? SNEAK_NOTICE : 0)
   + (isBusy(world, o) ? BUSY_NOTICE : 0); // fase 3: o está hablando o comerciando con alguien
-// ¿El NPC e está ocupado hablando o comerciando con un jugador? (world.busy: eid → hasta cuándo; lo pone game.js.)
-export const isBusy = (world, e) => (world.busy?.get(e) ?? 0) > Date.now();
+// ¿El NPC e está ocupado hablando o comerciando con un jugador? (componente Busy: hasta cuándo; lo pone game.js.)
+export const isBusy = (world, e) => hasComponent(world, e, Busy) && Busy.until[e] > Date.now();
 
 // Robo de a a b (jugadores adyacentes): Robar contra CD 20 se lleva un objeto no equipado al azar.
 // La víctima tira Avistar contra la tirada del ladrón: si la iguala, se da cuenta, el robo falla (decisión del usuario: le
@@ -3682,11 +3706,21 @@ export function steal(world, a, b, now, from = Inventory.items[b]) {
   const item = ok && loot.length ? loot[Math.floor(Math.random() * loot.length)] : null;
   trainSkill(world, a, 'robar', dnd.rollXp(20 - bonus, ok), events);
   if (isPlayer(world, b)) trainSkill(world, b, 'percepcion', dnd.rollXp(roll - look, noticed), events);
+  // Los demás que lo tienen a la vista (jugadores, testigos con Witness y guardias) tiran Avistar contra la misma tirada, como al
+  // forzar (finishPick): los que lo notan van en `seen` (ven el texto; un testigo grita, un guardia lo busca).
+  const seen = [];
+  for (const o of observers(world, a)) {
+    if (o === b || !(isPlayer(world, o) || hasComponent(world, o, Witness) || (hasComponent(world, o, Creature) && CREATURES[Creature.kind[o]]?.guard))) continue;
+    const see = skill(world, o, 'avistar') - Math.floor(dist(o, a) / 2) + darkSpot(world, o, a) + unseen(world, o, a);
+    const spotted = dnd.d20() + see >= roll;
+    if (isPlayer(world, o)) trainSkill(world, o, 'percepcion', dnd.rollXp(roll - see, spotted), events);
+    if (spotted) seen.push(o);
+  }
   events.push({
-    type: 'steal', a, b, aName: label(world, a), bName: label(world, b), ok, noticed,
+    type: 'steal', a, b, aName: label(world, a), bName: label(world, b), ok, noticed, seen,
     item: item ? itemName(item.base, item.qty) : null, private: true,
   });
-  if (noticed) reveal(world, a);
+  if (noticed || seen.length) reveal(world, a);
   return { events, item };
 }
 

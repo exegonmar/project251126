@@ -71,7 +71,8 @@ export const Mounted = { mount: [] };
 // intento de soltarse (uno por asalto). world.lassos: dueño del lazo → enlazado.
 // Ciudad, fase 4: preso en una celda de la casa de la guardia hasta `until` (ms); canEnter no lo deja salir de las celdas.
 // Se guarda también en stats.jailUntil (vuelve a la celda al reconectar). Lo quitan freeJail (game.js), makeGhost y teleport.
-export const Jailed = { until: [], next: [] }; // next: próximo intento de fuga (uno por asalto)
+// releasedAt: cuándo cumplió (0 = todavía no; jailSystem lo pone y los guardias van a soltarlo).
+export const Jailed = { until: [], next: [], releasedAt: [] }; // next: próximo intento de fuga (uno por asalto)
 export const Lassoed = { by: [], dc: [], grip: [], next: [], item: [] }; // grip: bono del lazo al arrastrar
 // Vehículos (rules/vehicles.js): kind = clave de VEHICLES; id = fila de la tabla `vehicles`; owner = id de PERSONAJE que lo hizo
 // (0 = nadie; cualquiera lo usa, decisión del usuario); items = la carga [{id, base, qty}]; by = eid de quien lo empuja o −1.
@@ -103,3 +104,35 @@ export const Fishing = { x: [], y: [], bait: [], since: [], fish: [], next: [], 
 // sight = además de la distancia, ver al objetivo desde donde se para (disparar, arrojar). explore = autoexplorar (issue #7):
 // {left: pasos que quedan, start: estado al empezar} o null; al llegar busca la próxima frontera en vez de terminar.
 export const Travel = { x: [], y: [], net: [], target: [], min: [], max: [], then: [], path: [], at: [], fails: [], since: [], chase: [], sight: [], explore: [] };
+
+// Arquitectura, fase 2 (#37): estado de entidades que antes vivía en Maps de world por eid. Como todo componente, se va solo con
+// la entidad (los eid se reciclan): quien lo agrega inicializa todos sus campos.
+// NPC hablando o comerciando con un jugador hasta `until` (ms; isBusy de systems.js): casi no nota robos (cerrajería, fase 3).
+export const Busy = { until: [] };
+// NPC al que hoy le robaron llaves: keys = Set de "x,y" de esas cerraduras (npcCarry no se las ofrece); townLocks lo quita cada día.
+export const Robbed = { keys: [] };
+// Bolsa en memoria del bardo y del sacerdote: pc = monedas de cobre (propinas, sueldo, curas). No se guarda.
+export const Purse = { pc: [] };
+// Cazador (vida de los NPC, fase 4; no se guarda): dog = eid de su perro o −1 (world.dogs: perro → cazador); bag = lo que lleva en
+// las alforjas del perro [{base, qty}]; purse = su bolsa (pc); corpse = cadáver que va a despiezar {id, x, y, kind} o null; until =
+// cuándo termina de despiezar (0 = no despieza); plan = 'hunt', {sell, x, y} o null; sold = Set de vendedores a los que ya les
+// vendió en esta vuelta; spot/spotAt = lugar de batida y desde cuándo; force = /cazar (caza hasta llenar las alforjas).
+export const Hunter = { dog: [], bag: [], purse: [], corpse: [], until: [], plan: [], sold: [], spot: [], spotAt: [], force: [] };
+// Bardo (vida de los NPC, fase 6): next = cuándo vuelve a cantar; until = hasta cuándo se lo ve cantando; force = canta ya (propina, /cantar).
+export const Bard = { next: [], until: [], force: [] };
+// Trabajo de un vendedor (vida de los NPC, fase 3; lo asigna npcEconomySystem de town.js): la receta `recipe` en la estación (x, y), a ≤ near casillas,
+// durante ms; until = cuándo termina (0 = todavía no empezó: está yendo, o lo dejó a medias).
+export const NpcJob = { recipe: [], x: [], y: [], near: [], ms: [], until: [] };
+// Camino A* de la gente de la ciudad (npcStep): hasta quedar a `near` de (tx, ty); path = pasos que faltan [[dx, dy], …];
+// (x, y) = dónde debería estar al dar el próximo paso (si no está ahí, recalcula).
+export const NpcPath = { tx: [], ty: [], near: [], path: [], x: [], y: [] };
+// Un jugador pidió trepar el muro o la cerca de (x, y) (handler `climb`): vale para un intento (moveCheck lo quita).
+export const ClimbIntent = { x: [], y: [] };
+// Arena (/ocultar): sigue en sigilo aunque la IA decida otra cosa, hasta /revelar.
+export const ForcedSneak = {};
+// Espantos que ya probó una criatura (granja silvestre, fase 3): mem = Map "x,y" → {until, brave} (miedo o inmunidad hasta until).
+export const Scared = { mem: [] };
+// Testigo que da la voz (arquitectura, fase 3; pedido del usuario): si nota un crimen (lo ve, o gana Avistar en robar y forzar),
+// grita y llama a la guardia (judge de town.js). Lo pone spawnCreature a las criaturas con `witness` en CREATURES (hoy la gente de la
+// ciudad menos los guardias, que actúan ellos mismos); sirve para cualquier criatura (un perro guardián, una aldea, una facción).
+export const Witness = {};

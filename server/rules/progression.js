@@ -89,7 +89,7 @@ export const FEATS = {
 // Sigilo (decisión del usuario, cerrajería fase 2): oculto (Hidden), +2 a Juego de manos al robar y al forzar, y quien no te
 // descubrió tiene −5 para notarte (se suma a la noche: DARK_SPOT).
 export const SNEAK_HAND = 2, SNEAK_NOTICE = -5;
-// Fase 3 (decisión del usuario): un NPC que habla o comercia con un jugador casi no se da cuenta de nada (world.busy de game.js).
+// Fase 3 (decisión del usuario): un NPC que habla o comercia con un jugador casi no se da cuenta de nada (componente Busy, lo pone game.js).
 export const BUSY_NOTICE = -15;
 export const SNEAK_RANGE = 6;   // casillas (30 pies): ataque furtivo a distancia
 export const STUDY_ROUNDS = 3;  // asaltos de estudio para el golpe mortal

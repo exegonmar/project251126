@@ -545,6 +545,7 @@ Object.assign(CREATURES, {
 //   Vida de los NPC, fase 2: tienen nombre (rules/names.js) y `fem`, su oficio en femenino (para las mujeres).
 const vendor = (name, color, fem) => ({
   name, fem, article: 'el', glyph: '@', color, perception: 10, traits: [], npc: true, vendor: true,
+  witness: true, // da la voz: si nota un crimen, grita y llama a la guardia (componente Witness)
   diet: 'insectivoro', temper: 'asustadizo', wary: 0, prey: [], pack: false, courage: 1, hungerMin: DAY_MS / 2 / 60_000, meat: 0,
   size: 'mediano', type: 'humanoide (humano)', hd: '6d6+6', hpAvg: 27, init: 1,
   speed: { land: 30 },
@@ -588,7 +589,7 @@ Object.assign(CREATURES, {
   curtidor: vendor('curtidor', '#a86', 'curtidora'),
   buhonero: vendor('buhonero', '#6cf', 'buhonera'),
   // Vida de los NPC, fase 6: el bardo de la taberna. Canta rumores junto al hogar (regla `bardo`); vive de las propinas y del
-  // sueldo (su bolsa en memoria, world.purses). Adaptado: bardo humano de nivel 6 (Guía del Dungeon Master 3.5, PNJ), como el
+  // sueldo (su bolsa en memoria, componente Purse). Adaptado: bardo humano de nivel 6 (Guía del Dungeon Master 3.5, PNJ), como el
   // experto 6 de los vendedores: 6d6+6 PG, CA 15 (cuero tachonado +3, Des +2), estoque +6 (BAB +4, Des +2 con Sutileza).
   bardo: {
     ...vendor('bardo', '#d7f', 'barda'), vendor: false, bard: true, treasure: 'su bolsa',
@@ -600,7 +601,7 @@ Object.assign(CREATURES, {
     feats: ['Soltura con una habilidad (Interpretar)', 'Sutileza con las armas', 'Persuasivo'], cr: 6,
   },
   // Supervivencia, fase 2: el sacerdote del templo. Se queda junto al altar (regla `templo`) y cura enfermedades por CURE_PC
-  // (traits.js: el precio de «quitar enfermedad» de D&D 3.5) que van a su bolsa (en memoria, world.purses, como el bardo);
+  // (traits.js: el precio de «quitar enfermedad» de D&D 3.5) que van a su bolsa (en memoria, componente Purse, como el bardo);
   // come y duerme en la taberna como los demás. Adaptado: clérigo humano de nivel 5 (Guía del Dungeon Master 3.5, PNJ; nivel
   // de lanzador de «quitar enfermedad»): 5d8+5 PG, CA 16 (cota de escamas +4, escudo pesado +2), maza pesada +4 (BAB +3, Fue +1).
   sacerdote: {

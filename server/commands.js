@@ -10,7 +10,7 @@
 //   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown(), townDay(), jail(eid, ms), freeJail(eid), wantFor(eid, crimen|null),
 //   auxilio(), slay(eid), rotNear(x, y, r), newVehicle(kind, x, y, charId) }
 import { query, hasComponent } from 'bitecs';
-import { Position, Actor, Creature, Pile, Ghost, Player, Look } from './ecs/components.js';
+import { Position, Actor, Creature, Pile, Ghost, Player, Look, Bard } from './ecs/components.js';
 import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, isMine, setNick, label, entangle, conceal, unconceal } from './ecs/systems.js';
 import { personFor } from './rules/names.js';
 import { STARVING } from './rules/needs.js';
@@ -778,7 +778,7 @@ export const COMMANDS = {
   cantar: {
     role: 'admin', args: '', help: 'el bardo canta ya (un rumor, una pista del mundo o una canción), aunque no haya pasado su rato',
     run: (ctx) => {
-      const n = [...(ctx.world.bards?.values() ?? [])].map((b) => (b.force = true)).length;
+      const n = query(ctx.world, [Bard]).map((c) => (Bard.force[c] = true)).length;
       ctx.reply(n ? 'sys' : 'warn', n ? 'El bardo afina el laúd…' : 'No hay bardo junto al hogar (/reponer y espera a que llegue).');
     },
   },
