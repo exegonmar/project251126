@@ -87,6 +87,17 @@ function lookAt(ctx, x, y) {
   return { biome, look: LOOK.get(biome), patch: false };
 }
 
+// Grados, fase 4.3 (#54): maderas por grado entre los árboles comunes. Tejo (experto) entre las coníferas de la taiga, fresno
+// (experto) entre los robles del bosque y madera oscura (maestro) solo en los bosques viejos (manchas de fbm, seed + 9420).
+const YEW = '\u00f1', ASH = '\u00f2', DARK = '\u00f3';
+function rareTree(t, biome, patch, x, y, seed) {
+  const h = hash2(x, y, seed + 9450);
+  if (t === 'A') return biome === B.TAIGA && !patch && h < 0.10 ? YEW : t;
+  if (biome !== B.FOREST || patch) return t;
+  if (fbm(x / 50, y / 50, seed + 9420, 2) > 0.72 && h < 0.15) return DARK; // bosque viejo
+  return h > 0.88 ? ASH : t;
+}
+
 // Cerros: elevaciones de roca (montaña 'm', con las vetas de VEINS) en cualquier tierra. Dos capas: cerros grandes y raros
 // y peñascos chicos, estos solo donde la máscara (ruido de baja frecuencia) los deja, para que salgan dispersos.
 // [seed, escala (m), umbral, seed de la máscara, escala de la máscara, umbral de la máscara (null = sin máscara)].
@@ -170,6 +181,7 @@ export function generateChunk(ctx, cx, cy) {
       const [base, deco, prob] = look;
       let t = deco && hash2(x, y, seed + 3000) < prob ? deco : base;
       if (t === base) t = loose(t, x, y, seed);
+      else if (t === 'A' || t === 't') t = rareTree(t, biome, patch, x, y, seed);
       if (biome === B.SWAMP && !patch && fbm(x / 6, y / 6, seed + 9300, 2) > 0.68) t = 'z'; // charcos turbios
       // Cerros en la tierra (no en el agua, la montaña ni los pasos, que no deben cerrarse), lejos de la ciudad y las ermitas; el río los atraviesa.
       if (!WET.has(biome) && !isPeak(biome) && biome !== B.PASS && !clear.some(([rx, ry, w, h]) => x >= rx - G && x < rx + w + G && y >= ry - G && y < ry + h + G)) {

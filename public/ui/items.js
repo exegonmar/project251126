@@ -42,6 +42,7 @@ export function stats(it) {
       `Daño ${it.dmg} (${it.dmgType}), crítico ${crit(it.crit)}`, ...reach,
       ...(it.material === 'mithral' ? ['Mithral: obra maestra (+1 al ataque) y la mitad de peso'] : []),
       ...(it.adamant ? ['Adamantina: obra maestra (+1 al ataque) y el doble para demoler'] : []),
+      ...(it.material === 'madera oscura' ? ['Madera oscura: obra maestra (+1 al ataque) y la mitad de peso'] : []),
       ...(it.mwAtk && !it.material ? [it.mwAtk > 0 ? `Acero, obra maestra: ${sg(it.mwAtk)} al ataque` : it.copper ? `Cobre: ${sg(it.mwAtk)} al ataque y ${sg(it.mwDmg ?? 0)} al daño${it.tool ? `, ${sg(it.toolBonus ?? 0)} como herramienta` : ''}` : `Mala calidad: ${sg(it.mwAtk)} al ataque`] : []),
       ...(it.tool ? [`Herramienta (${it.tool}): sirve para ${TOOLS[it.tool]} con c, basta con llevarla`] : []),
       ...(it.entangle ? ['Red: ataque de toque arrojado, sin daño; si impacta, el blanco queda enredado (no se mueve, −2 al ataque y a la CA). También se tiende en el agua (C) para pescar'] : []),
@@ -82,6 +83,7 @@ export function stats(it) {
     `Bono a la CA ${sg(it.ac)}, Des máx. ${it.maxDex ?? '—'}, penalizador ${it.penalty}, fallo arcano ${it.arcane} %`,
     ...(it.speed ? [`Velocidad ${it.speed} pies`] : []),
     ...(it.material === 'mithral' ? [`Mithral: ${it.heavy ? `cuenta como armadura ${it.weight} (era ${it.heavy}) para la competencia y la velocidad, ` : ''}3 menos de penalizador${it.heavy ? ', Des máx. +2' : ''} y la mitad de peso`]
+      : it.material === 'madera oscura' ? ['Madera oscura: 2 menos de penalizador y la mitad de peso']
       : it.material === 'adamantina' ? [`Adamantina: reducción de daño ${it.dr} (resta a cada golpe) y 1 menos de penalizador`]
       : it.mw ? ['Acero, obra maestra: 1 menos de penalizador'] : []),
     `Peso ${it.lb} lb, coste ${it.cost}`,

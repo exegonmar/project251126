@@ -87,6 +87,11 @@ export const TILES = {
   p: { name: 'pasto',          glyph: ',', color: '#7d4', walkable: true, work: MOW },
   f: { name: 'flores',         glyph: '*', color: '#d4d', walkable: true, work: FLOWERS },
   y: { name: 'pasto seco',     glyph: ',', color: '#cc6', walkable: true },
+  // Grados, fase 4.3 (#54): maderas de experto (tejo en la taiga, fresno en el bosque) y de maestro (madera oscura, la
+  // darkwood de D&D: rara, en los bosques viejos). Ids CP437 241/242/243 (chunk.js las reparte entre las coníferas y los robles).
+  '\u00f1': { name: 'tejo',          glyph: '♠', color: '#3a5', walkable: false, opaque: true, work: { ...TREE, dc: 22, ms: 15000, item: 'tronco_tejo', qty: 2, into: 'j' } }, // 241
+  '\u00f2': { name: 'fresno',        glyph: 'T', color: '#8b6', walkable: false, opaque: true, work: { ...TREE, dc: 22, ms: 15000, item: 'tronco_fresno', into: 'g' } }, // 242
+  '\u00f3': { name: 'madera oscura', glyph: '♣', color: '#646', walkable: false, opaque: true, work: { ...TREE, dc: 27, ms: 18000, item: 'tronco_oscuro', qty: 2, into: 'g' } }, // 243
   q: { name: 'acacia',         glyph: 'T', color: '#9a3', walkable: false, tall: true, work: { ...TREE, item: 'tronco_acacia', qty: 2, into: 'y' } },
   b: { name: 'barro',          glyph: '.', color: '#864', walkable: true },
   // Supervivencia y agricultura, fases 5 y 7: el barril (`}`, se coloca y desmonta como un mueble) guarda hasta BARREL_CAP tragos

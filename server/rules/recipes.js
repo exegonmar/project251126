@@ -19,7 +19,7 @@
 //   vehicle clave de VEHICLES (rules/vehicles.js): sale el vehículo en una casilla libre a tu lado (no va al inventario)
 // En `needs` vale un grupo: `tronco` acepta cualquier objeto con `is: 'tronco'` (matches en rules/items.js).
 import { TRAP_WATERS } from './fishing.js';
-import { ITEMS, COPPER, SPECIALS } from './items.js';
+import { ITEMS, COPPER, SPECIALS, DARKWOOD } from './items.js';
 import { GRADES, GRADE_DC } from './dnd.js';
 
 export const RECIPES = {
@@ -76,6 +76,10 @@ export const RECIPES = {
   // Industria, fase 2: carpintería (banco de sierra → tablas; mesa de carpintero → mangos y muebles; muros y suelos de madera).
   banco_sierra: { name: 'Banco de sierra', skill: 'carpintero', dc: 10, needs: { tronco: 4, piedra: 2 }, tool: 'serrucho', place: 'W', ms: 10000, verb: 'construir' },
   tablas:     { name: 'Tablas', skill: 'carpintero', dc: 8, needs: { tronco: 1 }, item: 'tabla', qty: 3, station: ['W'], ms: 8000, verb: 'aserrar' },
+  // Grados, fase 4.3 (#54): aserrar las maderas de experto y de maestro (grado de la madera).
+  tablas_tejo:   { name: 'Tablas de tejo', skill: 'carpintero', grade: 'experto', needs: { tronco_tejo: 1 }, item: 'tabla_tejo', qty: 3, station: ['W'], ms: 12000, verb: 'aserrar' },
+  tablas_fresno: { name: 'Tablas de fresno', skill: 'carpintero', grade: 'experto', needs: { tronco_fresno: 1 }, item: 'tabla_fresno', qty: 3, station: ['W'], ms: 12000, verb: 'aserrar' },
+  tablas_oscuras: { name: 'Tablas de madera oscura', skill: 'carpintero', grade: 'maestro', needs: { tronco_oscuro: 1 }, item: 'tabla_oscura', qty: 3, station: ['W'], ms: 15000, verb: 'aserrar' },
   tablas_roble: { name: 'Tablas de roble', skill: 'carpintero', dc: 12, needs: { tronco_roble: 1 }, item: 'tabla_roble', qty: 3, station: ['W'], ms: 10000, verb: 'aserrar' },
   mesa_carpintero: { name: 'Mesa de carpintero', skill: 'carpintero', dc: 10, needs: { tabla: 4 }, tool: 'martillo', place: 'T', ms: 10000, verb: 'construir' },
   mango:      { name: 'Mangos de roble', skill: 'carpintero', grade: 'novato', needs: { tabla_roble: 1 }, item: 'mango', qty: 2, station: ['T'], tool: 'serrucho', ms: 8000, verb: 'tallar' },
@@ -97,7 +101,7 @@ export const RECIPES = {
   carro:      { name: 'Carro', skill: 'carpintero', grade: 'aprendiz', needs: { tabla_roble: 8, rueda: 2, arnes: 1 }, lose: { tabla_roble: 2 }, vehicle: 'carro',
     station: ['T'], tool: 'martillo', ms: 40000, tab: 'Vehículos' },
   // Fase 3: la carreta (dos casillas; se conduce desde el pescante). Rango alto.
-  carreta:    { name: 'Carreta', skill: 'carpintero', grade: 'experto', needs: { tabla_roble: 16, rueda: 4, arnes: 1 }, lose: { tabla_roble: 4 }, vehicle: 'carreta',
+  carreta:    { name: 'Carreta', skill: 'carpintero', grade: 'experto', needs: { tabla_fresno: 16, rueda: 4, arnes: 1 }, lose: { tabla_fresno: 4 }, vehicle: 'carreta',
     station: ['T'], tool: 'martillo', ms: 60000, tab: 'Vehículos' },
   // Embarcaciones, fase 1: el remo (en el banco de carpintero) y la canoa, que se arma donde estés (en la orilla: sin estación) y
   // sale a tu lado, en tierra o en el agua.
@@ -105,7 +109,7 @@ export const RECIPES = {
   canoa:      { name: 'Canoa', skill: 'carpintero', grade: 'aprendiz', needs: { tabla: 8, correa: 2 }, lose: { tabla: 2 }, vehicle: 'canoa',
     tool: 'martillo', ms: 30000, tab: 'Vehículos' },
   // Fase 2: el bote de remos (cuatro casillas), de roble. Rango alto; también sin estación.
-  bote:       { name: 'Bote de remos', skill: 'carpintero', grade: 'experto', needs: { tabla_roble: 12, correa: 4 }, lose: { tabla_roble: 3 }, vehicle: 'bote',
+  bote:       { name: 'Bote de remos', skill: 'carpintero', grade: 'experto', needs: { tabla_fresno: 12, correa: 4 }, lose: { tabla_fresno: 3 }, vehicle: 'bote',
     tool: 'martillo', ms: 60000, tab: 'Vehículos' },
   puerta:     { name: 'Puerta', skill: 'carpintero', grade: 'novato', needs: { tabla: 4, correa: 2 }, lose: { correa: 1 }, item: 'puerta', station: ['T'], tool: 'martillo', ms: 15000 },
   muro_madera: { name: 'Muro de madera', skill: 'carpintero', dc: 8, needs: { tabla: 4 }, tool: 'martillo', place: 'V', ms: 8000, verb: 'construir' },
@@ -292,16 +296,16 @@ Object.assign(RECIPES, {
   // Grados, fase 3: escudos de madera (Carpintero, por su peso) y la armadura de pieles (Curtidor, media: aprendiz).
   escudo_ligero_de_madera: { ...CARP, name: 'Escudo ligero de madera', grade: 'novato', needs: { tabla: 2, correa: 1 }, item: 'escudo_ligero_de_madera', ms: 15000 },
   escudo_pesado_de_madera: { ...CARP, name: 'Escudo pesado de madera', grade: 'aprendiz', needs: { tabla_roble: 3, correa: 2 }, item: 'escudo_pesado_de_madera', ms: 25000 },
-  escudo_torre:      { ...CARP, name: 'Escudo torre', grade: 'experto', needs: { tabla_roble: 6, correa: 3 }, item: 'escudo_torre', ms: 40000 },
+  escudo_torre:      { ...CARP, name: 'Escudo torre', grade: 'experto', needs: { tabla_fresno: 6, correa: 3 }, item: 'escudo_torre', ms: 40000 },
   armadura_de_pieles: { name: 'Armadura de pieles', skill: 'curtidor', grade: 'aprendiz', needs: { piel: 3, correa: 2 }, item: 'armadura_de_pieles',
     tool: 'cuchillo', ms: 30000, verb: 'coser' },
   baston:            { ...CARP, name: 'Bastón', grade: 'novato', needs: { tabla_roble: 1 }, item: 'baston', ms: 10000 },
   gran_clava:        { ...CARP, name: 'Gran clava', grade: 'aprendiz', needs: { tabla_roble: 2 }, item: 'gran_clava', ms: 15000 },
   ballesta_de_mano:  { ...FLETCH, name: 'Ballesta de mano', grade: 'experto', needs: { tabla_roble: 1, barra_hierro: 1, fibra: 1 }, lose: { fibra: 1 },
     item: 'ballesta_de_mano', tool: 'martillo', ms: 40000, verb: 'montar' },
-  arco_corto_compuesto: { ...FLETCH, name: 'Arco corto compuesto', grade: 'experto', needs: { tabla_roble: 1, hueso: 2, correa: 1, fibra: 2 },
+  arco_corto_compuesto: { ...FLETCH, name: 'Arco corto compuesto', grade: 'experto', needs: { tabla_tejo: 1, hueso: 2, correa: 1, fibra: 2 },
     item: 'arco_corto_compuesto', ms: 40000 },
-  arco_largo_compuesto: { ...FLETCH, name: 'Arco largo compuesto', grade: 'experto', needs: { tabla_roble: 2, hueso: 3, correa: 1, fibra: 3 },
+  arco_largo_compuesto: { ...FLETCH, name: 'Arco largo compuesto', grade: 'experto', needs: { tabla_tejo: 2, hueso: 3, correa: 1, fibra: 3 },
     item: 'arco_largo_compuesto', ms: 50000 },
   // Las boleadoras: tres piedras atadas con correas (Curtidor; exóticas, de experto).
   boleadoras:        { name: 'Boleadoras', skill: 'curtidor', grade: 'experto', needs: { piedra: 3, correa: 3 }, item: 'boleadoras', qty: 1,
@@ -315,6 +319,12 @@ for (const [key, [needs, lose, secs]] of Object.entries(CROSSBOWS)) {
     const item = key + suffix;
     RECIPES[item] = { ...FLETCH, name: title(item), grade, needs: { ...needs, [bar]: 1 }, lose, item, tool: 'martillo', ms: secs * 1000, verb: 'montar' };
   }
+}
+// Grados, fase 4.3: madera oscura (maestro) de lo que se hace de madera (DARKWOOD de items.js): la misma receta con sus tablas.
+const WOODS = new Set(['tabla', 'tabla_roble', 'tabla_tejo', 'tabla_fresno']);
+for (const key of DARKWOOD) {
+  const r = RECIPES[key], swap = (o) => o && Object.fromEntries(Object.entries(o).map(([b, n]) => [WOODS.has(b) ? 'tabla_oscura' : b, n]));
+  RECIPES[`${key}_oscuro`] = { ...r, name: title(`${key}_oscuro`), grade: 'maestro', needs: swap(r.needs), lose: swap(r.lose), item: `${key}_oscuro` };
 }
 // La jabalina, la lanza corta y los dardos se forjan como el resto (FORGE, más arriba): cobre, hierro y acero.
 

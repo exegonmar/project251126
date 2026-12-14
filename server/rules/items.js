@@ -148,6 +148,10 @@ export const ITEMS = {
   tronco:             { ...R('tronco de pino', 'troncos de pino', '=', '#a73', 10), group: ['tronco', 'troncos'] }, // madera blanda (conífera); la clave se conserva
   tronco_roble:       { ...R('tronco de roble', 'troncos de roble', '=', '#862', 12), is: 'tronco' }, // madera dura (árbol)
   tronco_acacia:      { ...R('tronco de acacia', 'troncos de acacia', '=', '#b94', 10), is: 'tronco' }, // madera dura (acacia)
+  // Grados, fase 4.3: maderas de experto (tejo: arcos; fresno: carros, botes, escudos) y de maestro (madera oscura, darkwood).
+  tronco_tejo:        { ...R('tronco de tejo', 'troncos de tejo', '=', '#3a5', 10), is: 'tronco' },
+  tronco_fresno:      { ...R('tronco de fresno', 'troncos de fresno', '=', '#8b6', 12), is: 'tronco' },
+  tronco_oscuro:      { ...R('tronco de madera oscura', 'troncos de madera oscura', '=', '#646', 5), is: 'tronco' }, // pesa la mitad
   piedra:             { ...R('piedra', 'piedras', '*', '#aaa', 5), quiver: true }, // hotfix issue #8: va al carcaj (se arroja improvisada)
   pedernal:           { ...R('pedernal', 'pedernales', '*', '#ddc', 1), tool: 'pedernal' }, // herramienta de fuego: la fogata lo pide como `tool` y las luces se encienden con él; no se gasta
   carne:              { ...R('trozo de carne cruda', 'trozos de carne cruda', '%', '#c44', 1), cat: 'comida', rotMin: 30, feeds: MEAT_EATERS, food: 35, raw: true }, // del despiece; se asa en la fogata
@@ -172,6 +176,9 @@ export const ITEMS = {
   // Industria, fase 2: carpintería y mampostería
   tabla:              { ...R('tabla de pino', 'tablas de pino', '=', '#da6', 4), group: ['tabla', 'tablas'] },
   tabla_roble:        { ...R('tabla de roble', 'tablas de roble', '=', '#a74', 5), is: 'tabla' }, // madera dura: mangos (herrería)
+  tabla_tejo:         { ...R('tabla de tejo', 'tablas de tejo', '=', '#5b6', 4), is: 'tabla' },
+  tabla_fresno:       { ...R('tabla de fresno', 'tablas de fresno', '=', '#ac7', 5), is: 'tabla' },
+  tabla_oscura:       { ...R('tabla de madera oscura', 'tablas de madera oscura', '=', '#757', 2), is: 'tabla' },
   mango:              R('mango de roble', 'mangos de roble', '/', '#a74', 1),
   // Vehículos, fase 2: piezas del carro (la rueda la hace el herrero con madera dura y un aro de hierro; el arnés, el curtidor).
   rueda:              R('rueda de roble', 'ruedas de roble', 'o', '#a74', 30),
@@ -373,6 +380,19 @@ for (const key of SPECIALS) {
   };
 }
 
+// Grados, fase 4.3 (#54): madera oscura (darkwood de la Guía del DM 3.5): la mitad de peso, obra maestra; escudos con 2 menos de
+// penalizador, armas +1 al ataque. De lo que se hace de madera (escudos, arcos, bastón, gran clava).
+export const DARKWOOD = ['escudo_ligero_de_madera', 'escudo_pesado_de_madera', 'escudo_torre', 'arco_corto', 'arco_largo',
+  'arco_corto_compuesto', 'arco_largo_compuesto', 'baston', 'gran_clava'];
+for (const key of DARKWOOD) {
+  const it = ITEMS[key];
+  ITEMS[`${key}_oscuro`] = {
+    ...it, name: `${it.name.replace(' de madera', '')} de madera oscura`, color: '#646', mw: true, material: 'madera oscura', lb: it.lb / 2,
+    cost: `${it.cost} + ${10 * it.lb} po`,
+    ...(it.cat === 'escudo' ? { penalty: Math.min(0, it.penalty + 2) } : { mwAtk: 1 }),
+  };
+}
+
 // Grados, fase 1 (épica #44, decisión del usuario): lo sencillo es de cobre. Las armas sencillas y las herramientas de COPPER
 // se forjan con cobre en grado novato y conservan su clave y su nombre (el pico ligero es el de cobre), un escalón peor que
 // el hierro de D&D: armas −1 al ataque y al daño (`mwAtk`, `mwDmg`), herramientas −1 a la tirada del oficio, la mitad de
@@ -434,7 +454,10 @@ for (const [key, b] of Object.entries(BAIT)) {
 // las gemas en bruto, menos que su anillo. Una clave nueva sin `cost` de D&D se agrega aquí.
 const COSTS = {
   garrote: '1 pp', honda: '1 pp', piedras_de_honda: '1 pc (10)',
-  tronco: '2 pc', tronco_roble: '5 pc', tronco_acacia: '4 pc', tabla: '2 pc', tabla_roble: '4 pc', mango: '1 pp',
+  tronco: '2 pc', tronco_roble: '5 pc', tronco_acacia: '4 pc',
+  // Grados, fase 4.3 (adaptado): tejo y fresno, maderas finas (lo más parecido: varias veces el roble); madera oscura 10 po/lb
+  // (Guía del DM 3.5).
+  tronco_tejo: '5 pp', tronco_fresno: '3 pp', tronco_oscuro: '50 po', tabla_tejo: '2 pp', tabla_fresno: '1 pp', tabla_oscura: '20 po', tabla: '2 pc', tabla_roble: '4 pc', mango: '1 pp',
   // Vehículos, fase 2: la rueda y el arnés no están en el Manual del Jugador; los valores salen del carro (15 po) y del bocado y
   // brida (2 po) más el cuero y las hebillas.
   rueda: '2 po', arnes: '3 po',
