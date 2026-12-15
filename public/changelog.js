@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-15',
+    title: 'Dotes en cada grado',
+    text: 'Subir de grado ahora se nota: cada habilidad te da una dote al llegar a aprendiz, a experto y a maestro. Los guerreros pegan más y amplían el crítico, los arqueros aciertan mejor de cerca, los pícaros apuñalan a quien está peleando con otro y pueden elegir qué robar, los corredores esprintan (V), los nadadores aguantan más el aire, los jinetes protegen a su montura y cargan, y los marineros ya no vuelcan. Cada oficio tiene sus tres dotes con nombre propio: al fallar pierdes menos material, trabajas más rápido y sacas un producto más. En la hoja (@), pulsa Enter sobre una habilidad o una dote para ver qué hace y qué te falta; Disparo rápido y Lanzamiento rápido se pueden apagar con D. Ojo: disparar mientras te mueves montado, en una carreta o en un bote da −4, y trepar ahora cansa.',
+  },
+  {
+    date: '2026-12-15',
     title: 'De novato a maestro',
     text: 'Todas las habilidades tienen ahora cuatro grados: novato, aprendiz, experto y maestro. Nada te prohíbe intentar algo difícil, pero por debajo de su grado casi nunca sale y fallar gasta el material. Los oficios tienen algo propio en cada grado: armas y armaduras de cobre, hierro, acero, mithral y adamantina; maderas de pino a madera oscura; piedra, granito y mármol; pieles gruesas, de depredador y de oso; quesos, banquetes, aguardiente, lino, cáñamo y azafrán. Cazador, Pesca y Buscar se juntaron en Supervivencia, que ahora lee las huellas en el suelo, saca más del campo y arma trampas que atrapan de verdad; las mascotas difíciles cuestan más de cuidar pero, bien atendidas, quedan domesticadas para siempre. Llegan muebles de roble y fresno, armarios, el pozo, la ropa (de abrigo, de explorador…) que va debajo de la armadura, la mochila y el carcaj, y los cofres se desmontan con todo lo de adentro para llevarlos en un carro. Robar depende de lo que tocas: unas monedas salen fácil, un arma o una joya no. Y tu título muestra tu grado.',
   },

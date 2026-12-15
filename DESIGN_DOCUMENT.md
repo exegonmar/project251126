@@ -129,6 +129,8 @@ El personaje no está limitado a una clase rígida.
 
 En lugar de elegir una clase tradicional como "guerrero" o "mago", la especialización surge principalmente de los **skills que el jugador decide desarrollar**.
 
+> Estado (2026-12-15): hecho. Cada habilidad sube de novato a maestro y gana una dote automática al llegar a aprendiz, experto y maestro (épica de dotes, #63).
+
 ---
 
 # 6. Profesiones y especialización
