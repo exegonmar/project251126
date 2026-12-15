@@ -18,12 +18,17 @@ export const LOOK = new Map([
 // Vetas (industria, fase 1): dentro de la montaña (m) y la cumbre (K), manchas de ruido por mineral. La primera fila
 // que cumple gana (lo raro primero). [tile, seed, escala (m), umbral en la montaña, umbral en la cumbre (null = no hay)].
 const VEINS = [
+  ['\u00ef', 9760, 3, null, 0.88], // adamantina (grados, fase 4.2): solo en las cumbres, la más rara
+  ['\u00ee', 9740, 3, null, 0.87], // mithral: solo en las cumbres, más rara que las gemas
   ['J', 9700, 4, null, 0.83],  // gemas: solo en las cumbres, muy raras
   ['G', 9600, 5, 0.84, 0.80],  // oro: raro, más en las cumbres
   ['^', 9650, 6, 0.81, 0.80],  // plata (ciudad, fase 2): entre el oro y el hierro
   ['I', 9500, 7, 0.76, 0.78],  // hierro
   ['d', 9400, 7, 0.77, 0.80],  // cobre
   ['k', 9800, 9, 0.72, 0.78],  // carbón: el más común, menos en la cumbre
+  // Grados, fase 4.4 (#55): piedras de experto y de maestro en manchas grandes (después de los minerales, que ganan).
+  ['\u00f7', 9830, 14, 0.80, 0.76], // mármol: raro, más en las cumbres
+  ['\u00f6', 9820, 16, 0.74, 0.74], // granito
 ];
 function vein(t, x, y, seed) {
   for (const [id, s, scale, inM, inK] of VEINS) {
@@ -83,6 +88,17 @@ function lookAt(ctx, x, y) {
     if (fbm(x / scale, y / scale, ctx.seed + s, 2) > th) return { biome, look, patch: true };
   }
   return { biome, look: LOOK.get(biome), patch: false };
+}
+
+// Grados, fase 4.3 (#54): maderas por grado entre los árboles comunes. Tejo (experto) entre las coníferas de la taiga, fresno
+// (experto) entre los robles del bosque y madera oscura (maestro) solo en los bosques viejos (manchas de fbm, seed + 9420).
+const YEW = '\u00f1', ASH = '\u00f2', DARK = '\u00f3';
+function rareTree(t, biome, patch, x, y, seed) {
+  const h = hash2(x, y, seed + 9450);
+  if (t === 'A') return biome === B.TAIGA && !patch && h < 0.10 ? YEW : t;
+  if (biome !== B.FOREST || patch) return t;
+  if (fbm(x / 50, y / 50, seed + 9420, 2) > 0.72 && h < 0.15) return DARK; // bosque viejo
+  return h > 0.88 ? ASH : t;
 }
 
 // Cerros: elevaciones de roca (montaña 'm', con las vetas de VEINS) en cualquier tierra. Dos capas: cerros grandes y raros
@@ -168,6 +184,7 @@ export function generateChunk(ctx, cx, cy) {
       const [base, deco, prob] = look;
       let t = deco && hash2(x, y, seed + 3000) < prob ? deco : base;
       if (t === base) t = loose(t, x, y, seed);
+      else if (t === 'A' || t === 't') t = rareTree(t, biome, patch, x, y, seed);
       if (biome === B.SWAMP && !patch && fbm(x / 6, y / 6, seed + 9300, 2) > 0.68) t = 'z'; // charcos turbios
       // Cerros en la tierra (no en el agua, la montaña ni los pasos, que no deben cerrarse), lejos de la ciudad y las ermitas; el río los atraviesa.
       if (!WET.has(biome) && !isPeak(biome) && biome !== B.PASS && !clear.some(([rx, ry, w, h]) => x >= rx - G && x < rx + w + G && y >= ry - G && y < ry + h + G)) {

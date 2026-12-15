@@ -2,7 +2,7 @@
 // La clave es el id del objeto base (se guarda en la tabla `items`). Se envía al cliente en `init`.
 // Se guardan todas las estadísticas aunque todavía no se usen todas (coste, peso, fallo arcano...).
 //
-// Armas:     prof (sencilla/marcial), hands (1/2), light, dmg, crit [desde, ×], dmgType
+// Armas:     prof (sencilla/marcial/exotica: rangos para no llevar −4, MARTIAL_RANKS/EXOTIC_RANKS), hands (1/2), light, dmg, crit [desde, ×], dmgType
 //            A distancia: range (incremento en pies; 1 casilla = 5 pies), ammo (munición que dispara) o
 //            thrown (arrojadiza), strDmg ('penalty' = solo resta la Fue negativa, 'none' = no la suma; por defecto suma)
 // Munición:  ammo (tipo), stack (cantidad de una pila nueva), plural
@@ -41,11 +41,15 @@ const M = (name, plural, ammo, cost, lb, extra = {}) =>
   ({ name, plural, cat: 'municion', glyph: '(', color: '#db8', ammo, stack: 20, cost, lb, ...extra });
 const A = (name, weight, ac, maxDex, penalty, arcane, speed, cost, lb) =>
   ({ name, cat: 'armadura', glyph: '[', color: '#c96', weight, ac, maxDex, penalty, arcane, speed, cost, lb });
+// Grados, fase 5.3b: ropa (ranura propia, debajo de la armadura; sin penalizador ni falla arcana). cold: + a Fortaleza contra el
+// frío; skill: + a habilidades (como las dotes).
+const C = (name, plural, color, cost, lb, extra = {}) => ({ name, plural, cat: 'ropa', glyph: '[', color, cost, lb, ...extra });
 const R = (name, plural, glyph, color, lb) => ({ name, plural, cat: 'material', glyph, color, stack: 1, cost: '—', lb });
 // feeds: dietas (`diet` de rules/creatures.js) para las que el objeto es comida de mascota (domesticar, rules/pets.js).
 const MEAT_EATERS = ['carnivoro', 'carronero', 'omnivoro'];
-const S = (name, ac, maxDex, penalty, arcane, cost, lb) =>
-  ({ name, cat: 'escudo', glyph: '[', color: '#a73', ac, maxDex, penalty, arcane, cost, lb });
+// weight: ligero/pesado/torre (competencia con SHIELD_RANKS, grados, fase 3); buckler: se lleva con arco o ballesta; atk: al ataque siempre.
+const S = (name, ac, maxDex, penalty, arcane, cost, lb, weight = 'ligero', extra = {}) =>
+  ({ name, cat: 'escudo', glyph: '[', color: '#a73', ac, maxDex, penalty, arcane, cost, lb, weight, ...extra });
 
 export const ITEMS = {
   garrote:            W('garrote', 'sencilla', 1, '1d6', [20, 2], 'contundente', '0 po', 3),
@@ -62,6 +66,10 @@ export const ITEMS = {
   tridente:           W('tridente', 'marcial', 1, '1d8', [20, 2], 'perforante', '15 po', 4, false, { range: 10, thrown: true }),
   // Red (3.5: exótica; aquí marcial): ataque de toque arrojado, sin daño, enreda (NET en rules/fishing.js). También se tiende.
   red:                W('red', 'marcial', 1, '0', [20, 1], '—', '20 po', 6, false, { range: 10, thrown: true, entangle: true, glyph: '#', color: '#9bd', stack: 1, plural: 'redes' }), // se apilan y van al carcaj
+  // Grados, fase 5.2b: red de cáñamo (Supervivencia, experto): más difícil de escapar y de romper (`net`, lo lee escapeNet; sin
+  // `net`, NET de fishing.js). Solo arrojadiza: la red que se tiende es la común.
+  red_de_canamo:      W('red de cáñamo', 'marcial', 1, '0', [20, 1], '—', '30 po', 6, false, { range: 10, thrown: true, entangle: true, glyph: '#', color: '#ac6', stack: 1, plural: 'redes de cáñamo',
+    net: { escapeDc: 24, burstDc: 29 } }),
   // Lazo (mascotas): se arroja como la red (ataque de toque, sin daño, un incremento); al acertar el animal queda atado a tu mano
   // (Lassoed) y se lo arrastra con tiradas. Mejor material, más difícil de soltar (lasso: CD base, a la que se suma el agarre de
   // quien lo sostiene) y mejor agarre al arrastrar (grip: bono a la tirada de arrastre).
@@ -77,6 +85,33 @@ export const ITEMS = {
   // Arco rústico (Supervivencia): un arco corto de mala calidad, −1 al ataque (adaptación).
   arco_rustico:       W('arco rústico', 'marcial', 2, '1d6', [20, 3], 'perforante', '5 po', 2, false, { range: 60, ammo: 'flecha', strDmg: 'penalty', mwAtk: -1, color: '#a73' }),
   arco_largo:         W('arco largo', 'marcial', 2, '1d8', [20, 3], 'perforante', '75 po', 3, false, { range: 100, ammo: 'flecha', strDmg: 'penalty' }),
+  // Grados, fase 2 (épica #44): armas del Manual del Jugador 3.5 para cada grado de uso (sencillas novato, marciales desde el
+  // rango 5, exóticas desde el 10). Sin las de alcance ni las dobles (no hay mecánica: el bastón pega como arma a dos manos).
+  maza_pesada:        W('maza pesada', 'sencilla', 1, '1d8', [20, 2], 'contundente', '12 po', 8, false, { tool: 'maza' }),
+  lucero_del_alba:    W('lucero del alba', 'sencilla', 1, '1d8', [20, 2], 'contundente y perforante', '8 po', 6),
+  hoz:                W('hoz', 'sencilla', 1, '1d6', [20, 2], 'cortante', '6 po', 2, true),
+  baston:             W('bastón', 'sencilla', 2, '1d6', [20, 2], 'contundente', '0 po', 4, false, { color: '#a73' }),
+  lanza_corta:        W('lanza corta', 'sencilla', 1, '1d6', [20, 2], 'perforante', '1 po', 3, false, { range: 20, thrown: true }),
+  dardos:             W('dardo', 'sencilla', 1, '1d4', [20, 2], 'perforante', '5 pp', 0.5, false, { range: 20, thrown: true, stack: 1, plural: 'dardos' }),
+  ballesta_pesada:    W('ballesta pesada', 'sencilla', 2, '1d10', [19, 2], 'perforante', '50 po', 8, false, { range: 120, ammo: 'virote', strDmg: 'none' }),
+  estoque:            W('estoque', 'marcial', 1, '1d6', [18, 2], 'perforante', '20 po', 2),
+  cimitarra:          W('cimitarra', 'marcial', 1, '1d6', [18, 2], 'cortante', '15 po', 4),
+  martillo_de_guerra: W('martillo de guerra', 'marcial', 1, '1d8', [20, 3], 'contundente', '12 po', 5, false, { tool: 'maza' }),
+  mangual_ligero:     W('mangual ligero', 'marcial', 1, '1d8', [20, 2], 'contundente', '8 po', 5),
+  mangual_pesado:     W('mangual pesado', 'marcial', 2, '1d10', [19, 2], 'contundente', '15 po', 10),
+  gran_hacha:         W('gran hacha', 'marcial', 2, '1d12', [20, 3], 'cortante', '20 po', 12, false, { tool: 'hacha' }),
+  alabarda:           W('alabarda', 'marcial', 2, '1d10', [20, 3], 'perforante o cortante', '10 po', 12),
+  gran_clava:         W('gran clava', 'marcial', 2, '1d10', [20, 2], 'contundente', '5 po', 8, false, { color: '#a73' }),
+  hacha_arrojadiza:   W('hacha arrojadiza', 'marcial', 1, '1d6', [20, 2], 'cortante', '8 po', 2, true, { range: 10, thrown: true }),
+  martillo_ligero:    W('martillo ligero', 'marcial', 1, '1d4', [20, 2], 'contundente', '1 po', 2, true, { range: 20, thrown: true }),
+  // Compuestos: suman la Fuerza al daño (3.5 pide un arco a la medida de tu Fuerza; aquí siempre lo es).
+  arco_corto_compuesto: W('arco corto compuesto', 'marcial', 2, '1d6', [20, 3], 'perforante', '75 po', 2, false, { range: 70, ammo: 'flecha' }),
+  arco_largo_compuesto: W('arco largo compuesto', 'marcial', 2, '1d8', [20, 3], 'perforante', '100 po', 3, false, { range: 110, ammo: 'flecha' }),
+  espada_bastarda:    W('espada bastarda', 'exotica', 1, '1d10', [19, 2], 'cortante', '35 po', 6),
+  hacha_de_guerra_enana: W('hacha de guerra enana', 'exotica', 1, '1d10', [20, 3], 'cortante', '30 po', 8, false, { tool: 'hacha' }),
+  cadena_armada:      W('cadena armada', 'exotica', 2, '2d4', [20, 2], 'perforante', '25 po', 10),
+  boleadoras:         W('boleadoras', 'exotica', 1, '1d4', [20, 2], 'contundente', '5 po', 2, false, { range: 10, thrown: true, stack: 1, plural: 'boleadoras', glyph: '&', color: '#b84' }),
+  ballesta_de_mano:   W('ballesta de mano', 'exotica', 1, '1d4', [19, 2], 'perforante', '100 po', 2, false, { range: 30, ammo: 'virote', strDmg: 'none' }),
 
   // Munición por material (armas a distancia): ammoAtk suma al ataque y ammoDmg reemplaza el dado del arma (rangedProfile).
   // 3.5 solo tiene la obra maestra (+1, el acero); madera −2 y piedra/hueso −1 son adaptación. Las claves `flechas`,
@@ -85,6 +120,8 @@ export const ITEMS = {
   flechas_piedra:     M('flecha de piedra', 'flechas de piedra', 'flecha', '2 pc (20)', 0.15, { color: '#aaa', ammoAtk: -1 }),
   flechas_hueso:      M('flecha de hueso', 'flechas de hueso', 'flecha', '5 pc (20)', 0.15, { color: '#eed', ammoAtk: -1 }),
   flechas:            M('flecha de hierro', 'flechas de hierro', 'flecha', '1 po (20)', 0.15),
+  // Grados, fase 5.3b: punta ancha de caza (adaptado): +1 al daño contra animales (ammoVs).
+  flechas_caza:       M('flecha de caza', 'flechas de caza', 'flecha', '2 po (20)', 0.15, { color: '#c95', ammoVs: { animal: 1 } }),
   flechas_acero:      M('flecha de acero', 'flechas de acero', 'flecha', '7 po (20)', 0.15, { color: '#dde', ammoAtk: 1, mw: true }),
   virotes_madera:     M('virote de madera', 'virotes de madera', 'virote', '1 pc (10)', 0.1, { color: '#a73', ammoAtk: -2 }),
   virotes_hueso:      M('virote de hueso', 'virotes de hueso', 'virote', '5 pc (10)', 0.1, { color: '#eed', ammoAtk: -1 }),
@@ -95,26 +132,46 @@ export const ITEMS = {
   balas_de_honda:     M('bala de honda', 'balas de honda', 'bala', '1 pp (10)', 0.5),
 
   acolchada:          A('armadura acolchada', 'ligera', 1, 8, 0, 5, 30, '5 po', 10),
+  // Grados, fase 5.3b: de lino, obra maestra (la acolchada no tiene penalizador): más liviana y +1 a la Des máxima.
+  acolchada_de_lino:  { ...A('armadura acolchada de lino', 'ligera', 1, 9, 0, 5, 30, '155 po', 5), color: '#cce', mw: true, material: 'lino' },
   cuero:              A('armadura de cuero', 'ligera', 2, 6, 0, 10, 30, '10 po', 15),
   cuero_tachonado:    A('armadura de cuero tachonado', 'ligera', 3, 5, -1, 15, 30, '25 po', 20),
   camisote_de_mallas: A('camisote de mallas', 'ligera', 4, 4, -2, 20, 30, '100 po', 25),
   cota_de_mallas:     A('cota de mallas', 'media', 5, 2, -5, 30, 20, '150 po', 40),
   armadura_de_bandas: A('armadura de bandas', 'pesada', 6, 1, -6, 35, 20, '250 po', 35),
+  // Grados, fase 3: las que faltaban del Manual del Jugador (la completa se fabrica de maestro).
+  armadura_de_pieles: A('armadura de pieles', 'media', 3, 4, -3, 20, 20, '15 po', 25),
+  cota_de_escamas:    A('cota de escamas', 'media', 4, 3, -4, 25, 20, '50 po', 30),
+  coraza:             A('coraza', 'media', 5, 3, -4, 25, 20, '200 po', 30),
+  armadura_laminada:  A('armadura laminada', 'pesada', 6, 0, -7, 40, 20, '200 po', 45),
+  media_armadura:     A('media armadura', 'pesada', 7, 0, -7, 40, 20, '600 po', 50),
+  armadura_completa:  A('armadura completa', 'pesada', 8, 1, -6, 35, 20, '1500 po', 50),
 
   escudo_ligero_de_madera: S('escudo ligero de madera', 1, null, -1, 5, '3 po', 5),
-  escudo_pesado_de_madera: S('escudo pesado de madera', 2, null, -2, 15, '7 po', 10),
+  escudo_pesado_de_madera: S('escudo pesado de madera', 2, null, -2, 15, '7 po', 10, 'pesado'),
+  // Grados, fase 3: rodela (se lleva con arco o ballesta) y escudo torre (Des máx. 2, −2 al ataque; 3.5).
+  rodela:             { ...S('rodela', 1, null, -1, 5, '15 po', 5, 'ligero', { buckler: true }), color: '#bbb' },
+  escudo_torre:       S('escudo torre', 4, 2, -10, 50, '30 po', 45, 'torre', { atk: -2 }),
   // Industria, fase 3: escudos de metal (3.5: "de acero"; aquí de hierro, y la variante de acero es la obra maestra).
   escudo_ligero_de_hierro: { ...S('escudo ligero de hierro', 1, null, -1, 5, '9 po', 6), color: '#bbb' },
-  escudo_pesado_de_hierro: { ...S('escudo pesado de hierro', 2, null, -2, 15, '20 po', 15), color: '#bbb' },
+  escudo_pesado_de_hierro: { ...S('escudo pesado de hierro', 2, null, -2, 15, '20 po', 15, 'pesado'), color: '#bbb' },
 
   tronco:             { ...R('tronco de pino', 'troncos de pino', '=', '#a73', 10), group: ['tronco', 'troncos'] }, // madera blanda (conífera); la clave se conserva
   tronco_roble:       { ...R('tronco de roble', 'troncos de roble', '=', '#862', 12), is: 'tronco' }, // madera dura (árbol)
   tronco_acacia:      { ...R('tronco de acacia', 'troncos de acacia', '=', '#b94', 10), is: 'tronco' }, // madera dura (acacia)
+  // Grados, fase 4.3: maderas de experto (tejo: arcos; fresno: carros, botes, escudos) y de maestro (madera oscura, darkwood).
+  tronco_tejo:        { ...R('tronco de tejo', 'troncos de tejo', '=', '#3a5', 10), is: 'tronco' },
+  tronco_fresno:      { ...R('tronco de fresno', 'troncos de fresno', '=', '#8b6', 12), is: 'tronco' },
+  tronco_oscuro:      { ...R('tronco de madera oscura', 'troncos de madera oscura', '=', '#646', 5), is: 'tronco' }, // pesa la mitad
   piedra:             { ...R('piedra', 'piedras', '*', '#aaa', 5), quiver: true }, // hotfix issue #8: va al carcaj (se arroja improvisada)
   pedernal:           { ...R('pedernal', 'pedernales', '*', '#ddc', 1), tool: 'pedernal' }, // herramienta de fuego: la fogata lo pide como `tool` y las luces se encienden con él; no se gasta
   carne:              { ...R('trozo de carne cruda', 'trozos de carne cruda', '%', '#c44', 1), cat: 'comida', rotMin: 30, feeds: MEAT_EATERS, food: 35, raw: true }, // del despiece; se asa en la fogata
   carne_asada:        { ...R('trozo de carne asada', 'trozos de carne asada', '%', '#c84', 1), cat: 'comida', rotMin: 180, feeds: MEAT_EATERS, food: 50 },
-  piel:               R('piel', 'pieles', '"', '#a75', 3), // del despiece (la clave `cuero` es la armadura)
+  piel:               { ...R('piel', 'pieles', '"', '#a75', 3), group: ['piel', 'pieles'] }, // del despiece (la clave `cuero` es la armadura)
+  // Grados, fase 4.5 (#56): pieles por especie (HIDES de rules/hunting.js) y sus cueros. Sirven donde sirve cualquier piel o cuero.
+  piel_gruesa:        { ...R('piel gruesa', 'pieles gruesas', '"', '#865', 5), is: 'piel' },
+  piel_depredador:    { ...R('piel de depredador', 'pieles de depredador', '"', '#c96', 4), is: 'piel' },
+  piel_oso:           { ...R('piel de oso', 'pieles de oso', '"', '#753', 6), is: 'piel' }, // grados, fase 5.3b: se curte de maestro
   hueso:              R('hueso', 'huesos', '/', '#eed', 1),
   pluma:              R('pluma', 'plumas', '\'', '#eee', 0.01), // del despiece de las aves (`feathers`): emplumar flechas
   // Industria, fase 1: vetas de las montañas (world/tiles.js), carbonera y curtido (rules/recipes.js)
@@ -122,24 +179,42 @@ export const ITEMS = {
   mineral_cobre:      R('mineral de cobre', 'minerales de cobre', '*', '#4b9', 5),
   mineral_hierro:     R('mineral de hierro', 'minerales de hierro', '*', '#c64', 5),
   mineral_oro:        R('mineral de oro', 'minerales de oro', '*', '#fd0', 5),
+  // Grados, fase 4.2 (#53): los metales del maestro, de vetas muy raras en las cumbres.
+  mineral_mithral:    R('mineral de mithral', 'minerales de mithral', '*', '#9cf', 5),
+  mineral_adamantina: R('mineral de adamantina', 'minerales de adamantina', '*', '#3c9', 5),
   mineral_plata:      R('mineral de plata', 'minerales de plata', '*', '#ccd', 5), // ciudad, fase 2 (veta ^)
   granate:            R('granate en bruto', 'granates en bruto', '*', '#c23', 0.1),
   esmeralda:          R('esmeralda en bruto', 'esmeraldas en bruto', '*', '#2c6', 0.1),
   diamante:           R('diamante en bruto', 'diamantes en bruto', '*', '#eff', 0.1),
-  cuero_curtido:      R('cuero curtido', 'cueros curtidos', '"', '#b84', 2),
+  cuero_curtido:      { ...R('cuero curtido', 'cueros curtidos', '"', '#b84', 2), group: ['cuero curtido', 'cueros curtidos'] },
+  cuero_grueso:       { ...R('cuero grueso', 'cueros gruesos', '"', '#964', 3), is: 'cuero_curtido' },
+  cuero_depredador:   { ...R('cuero de depredador', 'cueros de depredador', '"', '#da7', 2), is: 'cuero_curtido' },
+  cuero_oso:          { ...R('cuero de oso', 'cueros de oso', '"', '#964', 3), is: 'cuero_curtido' },
   correa:             R('correa', 'correas', '~', '#a63', 0.5),
+  cuerda:             { ...R('cuerda', 'cuerdas', '~', '#cb8', 10), cost: '1 po' }, // cuerda de cáñamo de 50 pies (Manual del Jugador 3.5); pozo
   // Industria, fase 2: carpintería y mampostería
   tabla:              { ...R('tabla de pino', 'tablas de pino', '=', '#da6', 4), group: ['tabla', 'tablas'] },
   tabla_roble:        { ...R('tabla de roble', 'tablas de roble', '=', '#a74', 5), is: 'tabla' }, // madera dura: mangos (herrería)
+  tabla_tejo:         { ...R('tabla de tejo', 'tablas de tejo', '=', '#5b6', 4), is: 'tabla' },
+  tabla_fresno:       { ...R('tabla de fresno', 'tablas de fresno', '=', '#ac7', 5), is: 'tabla' },
+  tabla_oscura:       { ...R('tabla de madera oscura', 'tablas de madera oscura', '=', '#757', 2), is: 'tabla' },
   mango:              R('mango de roble', 'mangos de roble', '/', '#a74', 1),
   // Vehículos, fase 2: piezas del carro (la rueda la hace el herrero con madera dura y un aro de hierro; el arnés, el curtidor).
   rueda:              R('rueda de roble', 'ruedas de roble', 'o', '#a74', 30),
   arnes:              R('arnés con riendas', 'arneses con riendas', '&', '#a63', 10),
-  bloque_piedra:      R('bloque de piedra', 'bloques de piedra', '=', '#ccc', 15),
+  bloque_piedra:      { ...R('bloque de piedra', 'bloques de piedra', '=', '#ccc', 15), group: ['bloque de piedra', 'bloques de piedra'] },
+  // Grados, fase 4.4: piedras de experto (granito) y de maestro (mármol), de las rocas de la montaña; sus bloques sirven
+  // donde sirve cualquier bloque y levantan sus propios muros, más fuertes.
+  granito:            R('granito', 'granitos', '*', '#b98', 6),
+  marmol:             R('mármol', 'mármoles', '*', '#edc', 6),
+  bloque_granito:     { ...R('bloque de granito', 'bloques de granito', '=', '#b98', 16), is: 'bloque_piedra' },
+  bloque_marmol:      { ...R('bloque de mármol', 'bloques de mármol', '=', '#edc', 16), is: 'bloque_piedra' },
   // Industria, fase 3: barras (horno de fundición) y joyas (fragua; por ahora solo valen su coste).
   barra_cobre:        R('barra de cobre', 'barras de cobre', '-', '#d84', 2),
   barra_hierro:       R('barra de hierro', 'barras de hierro', '-', '#aaa', 2),
   barra_acero:        R('barra de acero', 'barras de acero', '-', '#dde', 2),
+  barra_mithral:      R('barra de mithral', 'barras de mithral', '-', '#9cf', 1),
+  barra_adamantina:   R('barra de adamantina', 'barras de adamantina', '-', '#3c9', 2),
   barra_oro:          R('barra de oro', 'barras de oro', '-', '#fd0', 2),
   barra_plata:        R('barra de plata', 'barras de plata', '-', '#ccd', 2),
   // Ciudad, fase 2: monedas (50 por barra).
@@ -162,7 +237,17 @@ export const ITEMS = {
   silla:              { name: 'silla', plural: 'sillas', cat: 'mueble', glyph: 'h', color: '#a73', place: 'h', cost: '1 po', lb: 8 },
   mesa:               { name: 'mesa', plural: 'mesas', cat: 'mueble', glyph: 'n', color: '#a73', place: 'E', cost: '2 po', lb: 30 },
   cama:               { name: 'cama', plural: 'camas', cat: 'mueble', glyph: '8', color: '#c66', place: 'R', cost: '3 po', lb: 40 },
-  cofre:              { name: 'cofre', plural: 'cofres', cat: 'mueble', glyph: '=', color: '#b85', place: 'X', cost: '2 po', lb: 25 },
+  cofre:              { name: 'cofre', plural: 'cofres', cat: 'mueble', glyph: '=', color: '#b85', place: 'X', cost: '2 po', lb: 25, carry: true },
+  // Grados, fase 5.3a: muebles por grado. `carry`: contenedor que, desmontado, se lleva con lo que tiene dentro y su cerradura
+  // (world.inner de game/items.js). El cofre de madera oscura pesa la mitad y trae cerradura excelente al colocarlo (`locked`).
+  silla_roble:        { name: 'silla de roble', plural: 'sillas de roble', cat: 'mueble', glyph: 'h', color: '#a74', place: '\u00a1', cost: '3 po', lb: 8 },
+  mesa_roble:         { name: 'mesa de roble', plural: 'mesas de roble', cat: 'mueble', glyph: 'n', color: '#a74', place: '\u00a2', cost: '5 po', lb: 30 },
+  cama_roble:         { name: 'cama de roble', plural: 'camas de roble', cat: 'mueble', glyph: '8', color: '#c75', place: '\u00a3', cost: '8 po', lb: 40 },
+  cama_fresno:        { name: 'cama de fresno', plural: 'camas de fresno', cat: 'mueble', glyph: '8', color: '#dc8', place: '\u00a4', cost: '20 po', lb: 40 },
+  sillon_fresno:      { name: 'sillón de fresno', plural: 'sillones de fresno', cat: 'mueble', glyph: 'h', color: '#dc8', place: '\u00a5', cost: '15 po', lb: 20 },
+  estante:            { name: 'estante', plural: 'estantes', cat: 'mueble', glyph: '=', color: '#da6', place: '\u00a6', cost: '1 po', lb: 20, carry: true },
+  armario:            { name: 'armario', plural: 'armarios', cat: 'mueble', glyph: '=', color: '#a74', place: '\u00a7', cost: '6 po', lb: 60, carry: true },
+  cofre_oscuro:       { name: 'cofre de madera oscura', plural: 'cofres de madera oscura', cat: 'mueble', glyph: '=', color: '#757', place: '\u00a8', cost: '60 po', lb: 12, carry: true, locked: 4 },
   puerta:             { name: 'puerta', plural: 'puertas', cat: 'mueble', glyph: '+', color: '#a73', place: 'D', placeSkill: 'mampostero', cost: '2 po', lb: 30 },
   // Estructuras, fase 3: puertas de defensa (las forja el herrero; las coloca el mampostero, como la de madera).
   puerta_reforzada:   { name: 'puerta reforzada', plural: 'puertas reforzadas', cat: 'mueble', glyph: '+', color: '#b86', place: '[', placeSkill: 'mampostero', cost: '20 po', lb: 45 },
@@ -186,12 +271,25 @@ export const ITEMS = {
   ganzua_hierro:      { name: 'ganzúa de hierro', plural: 'ganzúas de hierro', cat: 'herramienta', glyph: '~', color: '#99a', tool: 'ganzua', toolBonus: 0, cap: 15, uses: true, stack: 1, cost: '5 po', lb: 0.1 },
   ganzua_acero:       { name: 'ganzúa de acero', plural: 'ganzúas de acero', cat: 'herramienta', glyph: '~', color: '#dde', tool: 'ganzua', toolBonus: 2, cap: 30, uses: true, stack: 1, cost: '30 po', lb: 0.1 },
   // Pesca (fase 2)
-  fibra:              R('fibra', 'fibras', '~', '#9b6', 0.5),  // cortando juncos con cuchillo
+  fibra:              { ...R('fibra', 'fibras', '~', '#9b6', 0.5), group: ['fibra', 'fibras'] },  // cortando juncos con cuchillo
+  // Grados, fase 5.1: fibras cultivadas (Agricultura de aprendiz y de experto); cuentan como fibra en las recetas.
+  lino:               { ...R('haz de lino', 'haces de lino', '~', '#cce', 0.5), is: 'fibra' },
+  canamo:             { ...R('haz de cáñamo', 'haces de cáñamo', '~', '#ac6', 0.5), is: 'fibra' },
   // Mascotas (fase 1): pasto segado con cuchillo (world/tiles.js); para domesticar y alimentar herbívoros.
   forraje:            { ...R('manojo de forraje', 'manojos de forraje', '"', '#9c4', 1), feeds: ['herbivoro', 'omnivoro'] },
   // Mascotas: semillas que se encuentran inspeccionando hierba y pasto (FIND/FORAGE en fishing.js); para las aves y los herbívoros.
   // Mascotas, fase 4: equipo de las mascotas (se les pone desde el menú m), productos y el odre para la leche.
-  silla_de_montar:    { name: 'silla de montar', plural: 'sillas de montar', cat: 'herramienta', glyph: '[', color: '#a63', cost: '10 po', lb: 25 },
+  silla_de_montar:    { name: 'silla de montar', plural: 'sillas de montar', cat: 'herramienta', glyph: '[', color: '#a63', cost: '10 po', lb: 25, saddle: true },
+  // Grados, fase 5.3b: silla de cuero de depredador (adaptado de la silla militar de 3.5: +2 a Montar).
+  silla_depredador:   { name: 'silla de montar de depredador', plural: 'sillas de montar de depredador', cat: 'herramienta', glyph: '[', color: '#da7', cost: '20 po', lb: 30, saddle: true, ride: 2 },
+  // Grados, fase 5.3b: equipo de cuero. La mochila sube los límites de carga (pack, lb) y el carcaj aligera la munición a la mitad.
+  mochila:            { name: 'mochila de cuero', plural: 'mochilas de cuero', cat: 'herramienta', glyph: '[', color: '#b84', cost: '2 po', lb: 2, pack: 10 },
+  carcaj:             { name: 'carcaj de cuero', plural: 'carcajes de cuero', cat: 'herramienta', glyph: '[', color: '#a63', cost: '1 po', lb: 1, quiverLb: 0.5 },
+  cuerda_arco:        { ...R('cuerda de arco', 'cuerdas de arco', '~', '#ac6', 0.1), cost: '5 pp' }, // de cáñamo: la piden todos los arcos
+  harapos:            C('harapos', 'harapos', '#998', '1 pc', 1),
+  ropa_campesino:     C('ropa de campesino', 'ropas de campesino', '#cce', '1 pp', 2),
+  ropa_abrigo:        C('ropa de abrigo', 'ropas de abrigo', '#865', '8 po', 7, { cold: 5 }),
+  ropa_explorador:    C('ropa de explorador', 'ropas de explorador', '#9a6', '10 po', 8, { skill: { supervivencia: 2 } }), // adaptado: 3.5 no da bonificador
   alforjas:           { name: 'alforjas', plural: 'alforjas', cat: 'herramienta', glyph: '[', color: '#b84', cost: '2 po', lb: 8 },
   // Supervivencia y agricultura, fase 7: el odre y el balde son recipientes (`vessel`: tragos que les caben); lleno de un
   // líquido es `<recipiente>_de_<líquido>` (se generan más abajo, de VESSELS y LIQUIDS).
@@ -208,12 +306,20 @@ export const ITEMS = {
   // Supervivencia, fase 2 (enfermedad y curación): hierbas medicinales (se encuentran inspeccionando: FIND/FORAGE en fishing.js) y
   // el remedio que se prepara con ellas junto al fuego (Supervivencia). cat 'remedio' con `cure`: se aplica (handler treat).
   hierbas:            { ...R('manojo de hierbas medicinales', 'manojos de hierbas medicinales', '"', '#6c8', 0.1), feeds: ['herbivoro', 'omnivoro'] },
+  // Grados, fase 5.2b: hierbas raras (FIND/FORAGE de fishing.js): la de sangre en el musgo y el barro (experto) y la flor de luna
+  // entre las flores, solo de noche (maestro: NIGHT_FINDS).
+  hierba_de_sangre:   { ...R('manojo de hierba de sangre', 'manojos de hierba de sangre', '"', '#c44', 0.1), feeds: ['herbivoro', 'omnivoro'] },
+  flor_de_luna:       { ...R('flor de luna', 'flores de luna', '*', '#ccf', 0.1), feeds: ['herbivoro', 'omnivoro'] },
   // Supervivencia y agricultura, fase 3 (rules/farming.js): semillas de cada cultivo (`seed`), lo cosechado y la azada (arar).
   semillas_de_trigo:   { ...R('puñado de semillas de trigo', 'puñados de semillas de trigo', ',', '#ec5', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
   semillas_de_cebada:  { ...R('puñado de semillas de cebada', 'puñados de semillas de cebada', ',', '#cb7', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
   semillas_de_nabo:    { ...R('puñado de semillas de nabo', 'puñados de semillas de nabo', ',', '#dbd', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
   semillas_de_arroz:   { ...R('puñado de semillas de arroz', 'puñados de semillas de arroz', ',', '#efe', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
   semillas_de_alfalfa: { ...R('puñado de semillas de alfalfa', 'puñados de semillas de alfalfa', ',', '#8c5', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
+  semillas_de_lino:    { ...R('puñado de semillas de lino', 'puñados de semillas de lino', ',', '#cce', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
+  semillas_de_canamo:  { ...R('puñado de semillas de cáñamo', 'puñados de semillas de cáñamo', ',', '#ac6', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
+  semillas_de_azafran: { ...R('puñado de bulbos de azafrán', 'puñados de bulbos de azafrán', ',', '#c6f', 0.1), seed: true, feeds: ['herbivoro', 'omnivoro'] },
+  azafran:            { ...R('pizca de azafrán', 'pizcas de azafrán', '"', '#f84', 0.1), feeds: ['herbivoro', 'omnivoro'] }, // especia del maestro (grados, fase 5.1)
   // Fase 6 (animales y cultivos): el grano es comida de aves y herbívoros (también en el comedero) y la paja, de herbívoros.
   // Granja silvestre, fase 3: todo vegetal tirado (semillas, grano, nabo, arroz, hierbas) lo comen los herbívoros y omnívoros.
   trigo:              { ...R('haz de trigo', 'haces de trigo', '"', '#ec5', 1), feeds: ['herbivoro', 'omnivoro'] },
@@ -232,6 +338,10 @@ export const ITEMS = {
   // Granja silvestre, fase 2: el guiso (carne, nabo, hierbas y agua al fuego) llena más que nada y quita algo de sed.
   guiso:              { ...R('cuenco de guiso', 'cuencos de guiso', '%', '#b74', 0.5), cat: 'comida', rotMin: 240, food: 60, water: 15 },
   // Fase 7: la miel sale de los panales silvestres (tile `*`, se recolecta con c); con agua fermenta en hidromiel (barril).
+  // Grados, fase 5.1: la cocina de cada grado (aprendiz el pastel, experto el queso, que casi no se pudre, maestro el banquete).
+  pastel_de_carne:    { ...R('pastel de carne', 'pasteles de carne', '%', '#c96', 0.5), cat: 'comida', rotMin: 1440, food: 70 },
+  queso:              { ...R('queso', 'quesos', '%', '#fe8', 0.5), cat: 'comida', rotMin: 20160, food: 45 },
+  banquete:           { ...R('plato de banquete', 'platos de banquete', '%', '#fc6', 1), cat: 'comida', rotMin: 480, food: 100, water: 40 },
   miel:               { ...R('tarro de miel', 'tarros de miel', '%', '#fc4', 1), cat: 'comida', food: 10 },
   barril:             { name: 'barril', plural: 'barriles', cat: 'mueble', glyph: '0', color: '#a73', place: '}', cost: '2 po', lb: 30 },
   // Día y noche, fase 3 (decisión del usuario: el metal da el radio y el combustible la duración). Antorcha del Manual del Jugador
@@ -242,6 +352,12 @@ export const ITEMS = {
   lampara_hierro:     { name: 'lámpara de hierro', plural: 'lámparas de hierro', cat: 'luz', glyph: 'ö', color: '#99a', light: 7, cap: 480, refuel: true, cost: '7 po', lb: 2 },
   remedio_de_hierbas: { name: 'remedio de hierbas', plural: 'remedios de hierbas', cat: 'remedio', glyph: '!', color: '#8d8', stack: 1, cost: '—', lb: 0.5, cure: true },
   nasa:               { name: 'nasa', plural: 'nasas', cat: 'herramienta', glyph: '0', color: '#c96', trap: 'N', cost: '1 po', lb: 5 },
+  // Grados, fase 5.2b (Supervivencia): remedios de experto y de maestro con las hierbas raras (FIND en fishing.js). `treat`
+  // suma a la tirada de tratar (treatDisease); `cure: 'sure'` cura sin tirada. La trampa de lazo (aprendiz) se tiende en
+  // tierra (`land`, tile de TRAPS) y atrapa a los bichos diminutos que la pisan (fitsTrap, Snared).
+  remedio_fuerte:     { name: 'remedio fuerte', plural: 'remedios fuertes', cat: 'remedio', glyph: '!', color: '#d66', stack: 1, cost: '—', lb: 0.5, cure: true, treat: 4 },
+  elixir_flor_de_luna: { name: 'elixir de flor de luna', plural: 'elixires de flor de luna', cat: 'remedio', glyph: '!', color: '#bbf', stack: 1, cost: '—', lb: 0.5, cure: 'sure' },
+  trampa_de_lazo:     { name: 'trampa de lazo', plural: 'trampas de lazo', cat: 'herramienta', glyph: '^', color: '#a86', trap: '\u00fc', land: true, stack: 1, cost: '—', lb: 1 },
   cana_de_pescar:     { name: 'caña de pescar', cat: 'herramienta', glyph: '/', color: '#c96', tool: 'cana', cast: 6, cost: '1 po', lb: 4,
     // Issue #8: se empuña (`wield`, ranura del arma) para pescar con f; en cuerpo a cuerpo es un arma improvisada (3.5: −4, 1d6).
     wield: true, improvised: true, prof: 'sencilla', hands: 2, dmg: '1d6', crit: [20, 2], dmgType: 'contundente' },
@@ -251,6 +367,8 @@ export const ITEMS = {
     wield: true, improvised: true, prof: 'sencilla', hands: 2, dmg: '1d6', crit: [20, 2], dmgType: 'contundente' },
   pescado:            { ...R('trozo de pescado crudo', 'trozos de pescado crudo', '%', '#f99', 0.5), cat: 'comida', rotMin: 20, feeds: MEAT_EATERS, food: 20, raw: true },
   pescado_asado:      { ...R('trozo de pescado asado', 'trozos de pescado asado', '%', '#fb7', 0.5), cat: 'comida', rotMin: 120, feeds: MEAT_EATERS, food: 30 },
+  // Grados, fase 5.2b: el caviar del esturión (despiece de un pez de experto). Un manjar: poco alimento, caro, tarda en echarse a perder.
+  caviar:             { ...R('tarro de caviar', 'tarros de caviar', '%', '#334', 0.2), cat: 'comida', rotMin: 600, feeds: MEAT_EATERS, food: 10 },
 };
 
 // Líquidos (supervivencia y agricultura, fase 7). Un trago = ¼ de galón (≈ TRAGO_LB lb): se beben 4 al día. Los recipientes
@@ -265,6 +383,9 @@ export const LIQUIDS = {
   leche:     { name: 'leche', color: '#eee', water: 50, food: 25, rotMin: 120, pc: 3 },
   cerveza:   { name: 'cerveza', color: '#da4', water: 40, food: 5, beer: true, pc: 5 },
   hidromiel: { name: 'hidromiel', color: '#fd6', water: 30, food: 10, beer: true, pc: 8 },
+  // Grados, fase 5.1: `strong` suma a la CD de Fortaleza de cada trago (rules/needs.js).
+  cerveza_fuerte: { name: 'cerveza fuerte', color: '#b82', water: 30, food: 10, beer: true, strong: 3, pc: 12 },
+  aguardiente: { name: 'aguardiente', color: '#eef', water: 10, beer: true, strong: 6, pc: 25 },
 };
 export const VESSELS = Object.keys(ITEMS).filter((k) => ITEMS[k].vessel);
 for (const v of VESSELS) {
@@ -287,14 +408,101 @@ export const STEEL = [
   'daga', 'cuchillo_de_cazador', 'maza_ligera', 'lanza', 'jabalina', 'espada_corta', 'espada_larga', 'hacha_de_batalla', 'tridente', 'hachuela',
   'pico_ligero', 'pico_pesado', 'espadon', 'camisote_de_mallas', 'cota_de_mallas', 'armadura_de_bandas',
   'escudo_ligero_de_hierro', 'escudo_pesado_de_hierro', 'serrucho', 'martillo', 'cincel', 'azada',
+  // Grados, fase 2: las armas nuevas de metal.
+  'maza_pesada', 'lucero_del_alba', 'hoz', 'lanza_corta', 'dardos', 'estoque', 'cimitarra', 'martillo_de_guerra', 'mangual_ligero',
+  'mangual_pesado', 'gran_hacha', 'alabarda', 'hacha_arrojadiza', 'martillo_ligero', 'espada_bastarda', 'hacha_de_guerra_enana', 'cadena_armada',
+  'ballesta_ligera', 'ballesta_pesada', // sencillas con herrajes: cobre, hierro y acero (Flechero)
+  'cota_de_escamas', 'coraza', 'armadura_laminada', 'media_armadura', 'armadura_completa', 'rodela', // grados, fase 3
 ];
 for (const key of STEEL) {
   const it = ITEMS[key], name = `${it.name.replace(' de hierro', '')} de acero`;
   ITEMS[`${key}_acero`] = {
-    ...it, name, plural: undefined, color: '#dde', mw: true, cost: `${it.cost} + 300 po`,
+    // Lo que se apila (dardos, jabalinas) suma lo de la munición de obra maestra (6 po por unidad), no los 300 po de un arma.
+    ...it, name, plural: it.plural && `${it.plural} de acero`, color: '#dde', mw: true, cost: `${it.cost} + ${it.stack ? 6 : 300} po`,
     ...(it.cat === 'arma' ? { mwAtk: 1 } : {}),
     ...(it.penalty !== undefined ? { penalty: Math.min(0, it.penalty + 1) } : {}),
     ...(it.tool ? { toolBonus: (it.toolBonus ?? 0) + 2 } : {}),
+  };
+}
+
+// Grados, fase 4.2 (#53): mithral y adamantina (Guía del DM 3.5), generados desde la ficha de hierro como el acero (por eso
+// van antes de COPPER). Solo armas, armaduras y escudos de metal que no se apilan ni disparan munición; los dos son obra maestra.
+// - Mithral: la mitad de peso; armadura una categoría más ligera (competencia y velocidad: pesada→media, media→ligera),
+//   penalizador 3 menos, Des máxima +2, fallo arcano −10 %; escudos, penalizador 3 menos; armas +1 al ataque.
+// - Adamantina: armas +1 al ataque y el doble para demoler (`adamant`, structures.js); armaduras con reducción de daño
+//   (`dr`: ligera 1, media 2, pesada 3, la resta `attack()` de systems.js) y penalizador 1 menos. Sin escudos de adamantina.
+const LIGHTER = { pesada: 'media', media: 'ligera', ligera: 'ligera' };
+const MITHRAL_COST = { ligera: 1000, media: 4000, pesada: 9000 }, ADAMANT_COST = { ligera: 5000, media: 10000, pesada: 15000 };
+const DR = { ligera: 1, media: 2, pesada: 3 };
+export const SPECIALS = STEEL.filter((k) => ['arma', 'armadura', 'escudo'].includes(ITEMS[k].cat) && !ITEMS[k].stack && !ITEMS[k].ammo);
+for (const key of SPECIALS) {
+  const it = ITEMS[key], base = it.name.replace(' de hierro', ''), armor = it.cat === 'armadura';
+  ITEMS[`${key}_mithral`] = {
+    ...it, name: `${base} de mithral`, color: '#9cf', mw: true, material: 'mithral', lb: it.lb / 2,
+    cost: `${it.cost} + ${armor ? MITHRAL_COST[it.weight] : it.cat === 'escudo' ? 1000 : 500 * it.lb} po`,
+    ...(it.cat === 'arma' ? { mwAtk: 1 } : { penalty: Math.min(0, it.penalty + 3), arcane: Math.max(0, it.arcane - 10) }),
+    ...(armor ? { weight: LIGHTER[it.weight], heavy: it.weight, maxDex: it.maxDex + 2 } : {}),
+  };
+  if (it.cat === 'escudo') continue;
+  ITEMS[`${key}_adamantina`] = {
+    ...it, name: `${base} de adamantina`, color: '#3c9', mw: true, material: 'adamantina',
+    cost: `${it.cost} + ${armor ? ADAMANT_COST[it.weight] : 3000} po`,
+    ...(armor ? { penalty: Math.min(0, it.penalty + 1), dr: DR[it.weight] } : { mwAtk: 1, adamant: true }),
+  };
+}
+
+// Grados, fase 4.3 (#54): madera oscura (darkwood de la Guía del DM 3.5): la mitad de peso, obra maestra; escudos con 2 menos de
+// penalizador, armas +1 al ataque. De lo que se hace de madera (escudos, arcos, bastón, gran clava).
+export const DARKWOOD = ['escudo_ligero_de_madera', 'escudo_pesado_de_madera', 'escudo_torre', 'arco_corto', 'arco_largo',
+  'arco_corto_compuesto', 'arco_largo_compuesto', 'baston', 'gran_clava'];
+for (const key of DARKWOOD) {
+  const it = ITEMS[key];
+  ITEMS[`${key}_oscuro`] = {
+    ...it, name: `${it.name.replace(' de madera', '')} de madera oscura`, color: '#646', mw: true, material: 'madera oscura', lb: it.lb / 2,
+    cost: `${it.cost} + ${10 * it.lb} po`,
+    ...(it.cat === 'escudo' ? { penalty: Math.min(0, it.penalty + 2) } : { mwAtk: 1 }),
+  };
+}
+
+// Grados, fase 4.5 (#56): armaduras de cuero de depredador (experto): obra maestra, 1 menos de penalizador y, por ser un
+// cuero más flexible (decisión del usuario), +1 a la Des máxima.
+export const PREDATOR_LEATHER = ['cuero', 'cuero_tachonado', 'armadura_de_pieles'];
+for (const key of PREDATOR_LEATHER) {
+  const it = ITEMS[key];
+  ITEMS[`${key}_de_depredador`] = { // `_de_`: `cuero_depredador` ya es el material
+    ...it, name: `${it.name} de depredador`, color: '#da7', mw: true, material: 'depredador', cost: `${it.cost} + 150 po`,
+    penalty: Math.min(0, it.penalty + 1), maxDex: it.maxDex + 1,
+  };
+  // Grados, fase 5.3b: de cuero de oso (maestro): la de depredador con +1 a la CA.
+  const p = ITEMS[`${key}_de_depredador`];
+  ITEMS[`${key}_de_oso`] = { ...p, name: `${it.name} de oso`, color: '#964', material: 'oso', ac: p.ac + 1, cost: `${it.cost} + 400 po` };
+}
+
+// Grados, fase 1 (épica #44, decisión del usuario): lo sencillo es de cobre. Las armas sencillas y las herramientas de COPPER
+// se forjan con cobre en grado novato y conservan su clave y su nombre (el pico ligero es el de cobre), un escalón peor que
+// el hierro de D&D: armas −1 al ataque y al daño (`mwAtk`, `mwDmg`), herramientas −1 a la tirada del oficio, la mitad de
+// precio. La de hierro (la ficha de D&D tal cual) pasa a `<clave>_hierro` (aprendiz) y la de acero sigue en `<clave>_acero`
+// (experto; STEEL ya la generó desde la de hierro). Lo marcial no tiene cobre: de hierro ya es de aprendiz.
+export const COPPER = [
+  'daga', 'cuchillo_de_cazador', 'maza_ligera', 'lanza', 'jabalina', 'hachuela', 'pico_ligero', 'pico_pesado', 'azada',
+  'serrucho', 'martillo', 'cincel', 'maza_pesada', 'lucero_del_alba', 'hoz', 'lanza_corta', 'dardos', // fase 2: sencillas nuevas
+  'ballesta_ligera', 'ballesta_pesada', // la ballesta de novato (decisión del usuario: el flechero novato fabrica un arma que usa bien)
+];
+const UNIT_PC = { pc: 1, pp: 10, po: 100 };
+// La mitad de un coste de D&D ('2 po' → '1 po', '3 po' → '15 pp'), en la unidad más grande que dé un número entero.
+function halfCost(cost) {
+  let pc = 0;
+  for (const [, n, u] of String(cost).matchAll(/(\d+(?:[.,]\d+)?)\s*(po|pp|pc)\b/g)) pc += Number(n.replace(',', '.')) * UNIT_PC[u];
+  pc = Math.max(1, Math.ceil(pc / 2));
+  return pc % 100 === 0 ? `${pc / 100} po` : pc % 10 === 0 ? `${pc / 10} pp` : `${pc} pc`;
+}
+for (const key of COPPER) {
+  const it = ITEMS[key];
+  ITEMS[`${key}_hierro`] = { ...it, name: `${it.name} de hierro`, plural: it.plural && `${it.plural} de hierro` };
+  ITEMS[key] = {
+    ...it, color: '#c84', copper: true, cost: halfCost(it.cost),
+    ...(it.cat === 'arma' ? { mwAtk: -1, mwDmg: -1 } : {}),
+    ...(it.tool ? { toolBonus: (it.toolBonus ?? 0) - 1 } : {}),
   };
 }
 
@@ -306,7 +514,7 @@ for (const [kind, c] of Object.entries(CREATURES)) {
   if (!c.meat) continue;
   ITEMS[`cadaver_${kind}`] = { // los peces: el pez entero (`corpse`)
     name: c.corpse?.[0] ?? `cadáver de ${c.name}`, plural: c.corpse?.[1] ?? `cadáveres de ${c.name}`, cat: 'cadaver', glyph: '%', color: c.color,
-    stack: 1, cost: CORPSE_COST[c.size], lb: BUTCHER[c.size].lb, rotMin: CORPSE_ROT_MIN, kind,
+    stack: 1, cost: c.corpseCost ?? CORPSE_COST[c.size], lb: BUTCHER[c.size].lb, rotMin: CORPSE_ROT_MIN, kind, // corpseCost: el pez caro (grados, 5.2b)
   };
 }
 
@@ -331,14 +539,22 @@ for (const [key, b] of Object.entries(BAIT)) {
 // las gemas en bruto, menos que su anillo. Una clave nueva sin `cost` de D&D se agrega aquí.
 const COSTS = {
   garrote: '1 pp', honda: '1 pp', piedras_de_honda: '1 pc (10)',
-  tronco: '2 pc', tronco_roble: '5 pc', tronco_acacia: '4 pc', tabla: '2 pc', tabla_roble: '4 pc', mango: '1 pp',
+  tronco: '2 pc', tronco_roble: '5 pc', tronco_acacia: '4 pc',
+  // Grados, fase 4.3 (adaptado): tejo y fresno, maderas finas (lo más parecido: varias veces el roble); madera oscura 10 po/lb
+  // (Guía del DM 3.5).
+  tronco_tejo: '5 pp', tronco_fresno: '3 pp', tronco_oscuro: '50 po', tabla_tejo: '2 pp', tabla_fresno: '1 pp', tabla_oscura: '20 po', tabla: '2 pc', tabla_roble: '4 pc', mango: '1 pp',
   // Vehículos, fase 2: la rueda y el arnés no están en el Manual del Jugador; los valores salen del carro (15 po) y del bocado y
   // brida (2 po) más el cuero y las hebillas.
   rueda: '2 po', arnes: '3 po',
   // Cerrajería: la llave como un trozo de cobre trabajado; la puerta de reja como la de hierro con menos hierro.
   llave: '1 pp', puerta_reja: '40 po',
-  piedra: '1 pc', bloque_piedra: '5 pc', pedernal: '1 pc', carbon: '1 pc',
-  piel: '2 pp', hueso: '1 pc', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc', hierbas: '2 pc', remedio_de_hierbas: '5 pp',
+  piedra: '1 pc', bloque_piedra: '5 pc',
+  // Grados, fase 4.4 (adaptado: piedra fina, lo más parecido de la tabla de bienes de comercio).
+  granito: '1 pp', marmol: '5 pp', bloque_granito: '5 pp', bloque_marmol: '3 po', pedernal: '1 pc', carbon: '1 pc',
+  piel: '2 pp', piel_gruesa: '5 pp', piel_depredador: '2 po', cuero_grueso: '1 po', cuero_depredador: '4 po', piel_oso: '4 po', cuero_oso: '10 po', // grados, fase 4.5 (adaptado)
+  hueso: '1 pc', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc', hierbas: '2 pc', remedio_de_hierbas: '5 pp',
+  // Grados, fase 5.2b: hierbas raras y sus remedios (como los antitoxinas y elixires del Manual del Jugador, más baratos), la trampa de lazo como la nasa.
+  hierba_de_sangre: '5 pp', flor_de_luna: '2 po', remedio_fuerte: '3 po', elixir_flor_de_luna: '15 po', trampa_de_lazo: '5 pp',
   // Agricultura: el trigo a 1 pc la libra (bienes de comercio del Manual del Jugador); la cebada y el arroz como el trigo, el nabo
   // como el huevo; las semillas, como el puñado genérico. La azada como la pala del Manual (2 po).
   trigo: '1 pc', cebada: '1 pc', arroz: '1 pc', nabo: '1 pc', semillas_de_trigo: '1 pc', semillas_de_cebada: '1 pc', semillas_de_nabo: '1 pc',
@@ -349,10 +565,17 @@ const COSTS = {
   // Granja silvestre, fase 2: la alfalfa como el trigo; el guiso como una comida común del Manual del Jugador (3 pp) menos lo
   // casero: lo que valen sus ingredientes y algo más.
   alfalfa: '1 pc', guiso: '1 pp',
+  // Grados, fase 5.1: lino y cáñamo como el lino de los bienes de comercio del Manual del Jugador (4 po la yarda: aquí un haz,
+  // menos); el azafrán como la especia (azafrán 15 po la libra: una pizca); comidas por lo que valen sus ingredientes y algo más.
+  lino: '5 pc', canamo: '8 pc', azafran: '1 po', semillas_de_lino: '2 pc', semillas_de_canamo: '3 pc', semillas_de_azafran: '5 pp',
+  pastel_de_carne: '2 pp', queso: '4 pp', banquete: '3 po',
   mineral_cobre: '2 pc', mineral_hierro: '5 pc', mineral_plata: '2 pp', mineral_oro: '15 po',
   barra_cobre: '50 pc', barra_hierro: '2 pp', barra_acero: '1 po', barra_plata: '5 po', barra_oro: '50 po',
+  // Adaptado (grados, fase 4.2): la Guía del DM 3.5 solo pone precio al objeto terminado (mithral 500 po/lb, adamantina
+  // +3000 po el arma); la barra vale lo más parecido a una libra trabajada, el mineral menos de la mitad.
+  mineral_mithral: '100 po', mineral_adamantina: '200 po', barra_mithral: '250 po', barra_adamantina: '500 po',
   granate: '25 po', esmeralda: '100 po', diamante: '300 po', puntas_hierro: '2 pc', puntas_acero: '1 pp',
-  carne: '5 pc', carne_asada: '3 pp', pescado: '3 pc', pescado_asado: '2 pp', huevo: '1 pc', huevo_asado: '1 pp',
+  carne: '5 pc', carne_asada: '3 pp', pescado: '3 pc', pescado_asado: '2 pp', caviar: '2 po', huevo: '1 pc', huevo_asado: '1 pp',
 };
 for (const [key, cost] of Object.entries(COSTS)) ITEMS[key].cost = cost;
 
@@ -410,12 +633,24 @@ export function coinsFor(pc) {
 // "2 po 3 pp 5 pc" (0 → "0 pc").
 export const money = (pc) => [[Math.floor(pc / 100), 'po'], [Math.floor(pc / 10) % 10, 'pp'], [pc % 10, 'pc']]
   .filter(([n]) => n).map(([n, u]) => `${n} ${u}`).join(' ') || '0 pc';
-const SLOT = { arma: 'weapon', armadura: 'armor', escudo: 'shield', luz: 'light' };
+const SLOT = { arma: 'weapon', armadura: 'armor', escudo: 'shield', luz: 'light', ropa: 'clothes' };
 // Combustible de las lámparas (día y noche, fase 3): minutos de juego que da cada unidad. El carbón dura el doble que la madera.
 export const FUELS = { carbon: 240, tronco: 120 };
 export const slotOf = (base) => (ITEMS[base]?.wield ? 'weapon' : SLOT[ITEMS[base]?.cat]); // wield: herramienta que se empuña (caña, issue #8)
 // Issue #8: lo que va en el carcaj (autodisparo, tecla p): munición o un arma arrojadiza apilable (la jabalina).
 // Munición, un arma arrojadiza apilable o algo marcado `quiver` (la piedra: se arroja improvisada).
+// Grados, fase 5.4 (decisión del usuario): el grado de un objeto para robarlo (su CD es la de ese grado, GRADE_DC): monedas y
+// baratijas novato; herramientas (también las llaves), comida, ropa, luces y munición aprendiz; armas, armaduras y escudos
+// experto; joyas y lo de material de maestro (mithral, adamantina, madera oscura, oso) maestro.
+const MASTER_MATERIAL = new Set(['mithral', 'adamantina', 'madera oscura', 'oso']);
+const APPRENTICE_CATS = new Set(['herramienta', 'comida', 'remedio', 'ropa', 'luz', 'municion', 'mueble']);
+export function itemGrade(base) {
+  const it = ITEMS[base];
+  if (!it) return 'novato';
+  if (it.cat === 'joya' || MASTER_MATERIAL.has(it.material)) return 'maestro';
+  if (['arma', 'armadura', 'escudo'].includes(it.cat)) return 'experto';
+  return APPRENTICE_CATS.has(it.cat) ? 'aprendiz' : 'novato';
+}
 export const quiverable = (base) => Object.hasOwn(ITEMS, base) && (ITEMS[base].cat === 'municion' || ITEMS[base].quiver || (!!ITEMS[base].thrown && !!ITEMS[base].stack));
 // La mejor herramienta de tipo `tool` que lleva (equipada o no; la de mayor toolBonus), del catálogo, o null.
 export function bestTool(items, tool) {
@@ -430,7 +665,7 @@ export const hasTool = (items, tool) => !!bestTool(items, tool);
 
 // Objetos equipados de un inventario [{id, base, equipped, qty}] → {weapon, armor, shield} (datos del catálogo o null).
 export function equipped(items) {
-  const eq = { weapon: null, armor: null, shield: null, light: null };
+  const eq = { weapon: null, armor: null, shield: null, light: null, clothes: null };
   for (const it of items) if (it.equipped) eq[slotOf(it.base)] = ITEMS[it.base];
   return eq;
 }
@@ -445,12 +680,14 @@ export function toggleEquip(items, id) {
     return true;
   }
   const slot = slotOf(it.base);
-  const twoHanded = (i) => slotOf(i.base) === 'weapon' && ITEMS[i.base].hands === 2;
+  // La rodela (buckler) se lleva con arco o ballesta (grados, fase 3): solo un arma a dos manos de cuerpo a cuerpo la quita.
+  const buckler = (i) => ITEMS[i.base].buckler;
+  const twoHanded = (i, sh) => slotOf(i.base) === 'weapon' && ITEMS[i.base].hands === 2 && !(sh && buckler(sh) && ITEMS[i.base].ammo);
   for (const o of items) {
     if (!o.equipped) continue;
     if (slotOf(o.base) === slot) o.equipped = false;
-    if ((slot === 'shield' || slot === 'light') && twoHanded(o)) o.equipped = false;
-    if (twoHanded(it) && ['shield', 'light'].includes(slotOf(o.base))) o.equipped = false;
+    if ((slot === 'shield' || slot === 'light') && twoHanded(o, slot === 'shield' && it)) o.equipped = false;
+    if (slotOf(o.base) === 'shield' ? twoHanded(it, o) : slotOf(o.base) === 'light' && twoHanded(it)) o.equipped = false;
     if ((slot === 'shield' && slotOf(o.base) === 'light') || (slot === 'light' && slotOf(o.base) === 'shield')) o.equipped = false; // la luz va en la mano del escudo
   }
   it.equipped = true;

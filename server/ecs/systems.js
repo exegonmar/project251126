@@ -16,7 +16,7 @@
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
-  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
+  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Trail, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
   Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian,
 } from './components.js';
 import {
@@ -30,7 +30,7 @@ import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, grou
 import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
 import { computeFov, line } from '../../public/fov.js';
-import { ITEMS, equipped, itemName, bestTool, weightOf, matches, needName, LIQUIDS } from '../rules/items.js';
+import { ITEMS, equipped, itemName, bestTool, matches, needName, LIQUIDS, itemGrade } from '../rules/items.js';
 
 // Líquidos (supervivencia y agricultura, fase 7): tragos que le quedan al odre o balde lleno `it` (world.fills, lo lleva game.js:
 // id → n; sin entrada = lleno) y cuántos tragos de `liquid` hay en una lista de objetos.
@@ -39,7 +39,7 @@ export const fillOf = (world, it) => world.fills.get(it.id) ?? ITEMS[it.base].ca
 export const wornest = (world, items, test) => items.filter(test).sort((a, b) => fillOf(world, a) - fillOf(world, b))[0];
 export const tragosIn = (world, items, liquid) => items.reduce((t, i) => t + (ITEMS[i.base]?.holds === liquid ? fillOf(world, i) * i.qty : 0), 0);
 const tragos = (n) => `${n} trago${n === 1 ? '' : 's'}`;
-import { BUTCHER, CORPSE_FOOD, butcherYields, MEALS, DRINKS } from '../rules/hunting.js';
+import { BUTCHER, CORPSE_FOOD, butcherYields, MEALS, DRINKS, HIDE_DC, hideOf } from '../rules/hunting.js';
 import { CROPS, OFF_BIOME_DC, careBonus, GRAINS, SCARE_R, SCARE_MS, SCARE_IMMUNE_MS, SCARE_FLEE_R, SCARE_SIZE } from '../rules/farming.js';
 import { weatherOf, periodOf, regionCenter, FIRE_DC, COLD_BIOMES, HOT_BIOMES, EXPOSE_MS, EXPOSE_DC, SURVIVAL_RANKS, COLD_FATIGUE, HEAT_THIRST } from '../rules/weather.js';
 import { NEEDS, RATE, CHECK_MS, NEED_TICK, NEED_MAX, NEED_FATIGUE, BEER_DC, BEER_STEP, BEER_WINDOW, DRUNK_MS, BREWS, needState, needy } from '../rules/needs.js';
@@ -52,7 +52,7 @@ import { RECIPES, REST_R, REST_MULT, COMFORT, SHELTER_MAX, FIRE_LIGHT, CRAFT_R }
 import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, FENCES, FENCE_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD, SENSE_DC, SENSE_PER, SENSE_FAR } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, ACTIVE_R, SPAWN_MS, DESPAWN_MS, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
-  BAIT, FIND, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, SEARCH_SPOT, SURVEY_SPOT, HEAR_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
+  BAIT, FIND, NIGHT_FINDS, fieldExtra, TRACKS_R, trackGround, TRACK_SIZE, TRACK_PER, TRACK_SHOW, TRAIL_LEN, TRAIL_MS, TRAIL_KEEP, fitsTrap, TRAP_LURE_R, TRAP_LURE, SNARE_ESCAPE_MS, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, SEARCH_SPOT, SURVEY_SPOT, HEAR_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
 } from '../rules/fishing.js';
 import { BIOME_NAMES } from '../world/generate.js';
 import { greetFor, GREET_R } from '../rules/dialogue.js';
@@ -60,7 +60,7 @@ import { SING_MS, SING_R, SING_SHOW } from '../rules/rumors.js';
 import { hourOf, phaseOf } from '../rules/time.js';
 import { MAX_LIGHT, DARK_SPOT, DIM_SPOT, GUARD_LIGHT, nightRadius } from '../rules/light.js';
 import {
-  tamable, tameDc, feeds, petLimit, hdOf, ORDERS, LOYAL_MAX, LOYAL_DECAY_MS, OBEY_DC, OBEY_FREE, FOLLOW_R, STAY_R, FED_FOOD,
+  tamable, tameDc, tameGrade, LOYAL_LOSS, BOND_DAYS, bondStage, domesticated, feeds, petLimit, hdOf, ORDERS, LOYAL_MAX, LOYAL_DECAY_MS, OBEY_DC, OBEY_FREE, FOLLOW_R, STAY_R, FED_FOOD,
   TRUST_R, GROUND_DC, GROUND_MAX, LURE_HUNGER, CALM_TAME, waryOf, TIE_R, FEEDER_R, HERD_R, HERD_DC, STAYS,
   TRICKS, TRAIN_MS, knows, CARRY_LB, GUARD_R, TRACK_R, TRACK_STOP,
   LASSO_R, LASSO_ESCAPE, carryMax, mountable, MOUNT_DC, STAY_DC, packLb, FARM_MS, BREED_TAME, BREED_R, BREED_DAYS, GROW_MS, PRODUCTS, productDays,
@@ -186,6 +186,7 @@ export function spawnCreature(world, kind, x, y) {
   Creature.areaX[eid] = Creature.areaY[eid] = -1;
   Creature.chargedAt[eid] = 0;
   Creature.owner[eid] = Creature.tame[eid] = Creature.petId[eid] = 0; // salvaje (mascotas: rules/pets.js)
+  Creature.bond[eid] = 0; // grados, fase 5.2b: vínculo (días)
   Creature.ownerName[eid] = Creature.order[eid] = '';
   Creature.aim[eid] = -1;
   Creature.tricks[eid] = {};
@@ -285,8 +286,8 @@ export function takeFromPile(world, eid, ids) {
 // Prueba de habilidad `skill` de eid contra `dc` con la regla de 3.5 de "tomar 10": fuera de peligro (inDanger), si su
 // bonificador + 10 alcanza la CD sale seguro; si no, o en peligro, tira d20. Para enganchar, subir al pescante y montar.
 // Devuelve {roll, bonus, ok, take10}.
-function skillCheck(world, eid, skill, dc, now) {
-  const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), skill), take10 = !inDanger(world, eid, now) && bonus + 10 >= dc;
+function skillCheck(world, eid, skill, dc, now, extra = 0) {
+  const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), skill) + extra, take10 = !inDanger(world, eid, now) && bonus + 10 >= dc;
   const roll = take10 ? 10 : dnd.d20();
   return { roll, bonus, ok: roll + bonus >= dc, take10 };
 }
@@ -363,8 +364,23 @@ export function vehicleIn(world, x, y) {
   if (hasComponent(world, o, Aboard) && entityExists(world, Aboard.piece[o])) return mainOf(Aboard.piece[o]); // embarcaciones
   return hasComponent(world, o, Driving) && entityExists(world, Driving.vehicle[o]) ? Driving.vehicle[o] : -1;
 }
+// Grados, fase 5.3a: peso (lb) de una lista de objetos contando lo que va dentro de cada contenedor cerrado (world.inner: id del
+// cofre, armario o estante → {items, lock}; recursivo: un cofre puede ir dentro de otro). Usar esto, no weightOf, en lo que se carga.
+// Grados, fase 5.3b: con un carcaj en la lista la munición pesa `quiverLb` (la mitad) y una mochila descuenta `pack` lb (solo
+// la mejor de cada una): equivale a subir los límites de carga sin tocar cada comprobación.
+export function lbOf(world, items) {
+  let quiver = 1, pack = 0;
+  for (const i of items) {
+    const it = ITEMS[i.base];
+    if (it?.quiverLb) quiver = Math.min(quiver, it.quiverLb);
+    if (it?.pack) pack = Math.max(pack, it.pack);
+  }
+  const lb = items.reduce((t, i) => t + (ITEMS[i.base]?.lb ?? 0) * i.qty * (ITEMS[i.base]?.cat === 'municion' ? quiver : 1)
+    + (world.inner?.has(i.id) ? lbOf(world, world.inner.get(i.id).items) : 0), 0);
+  return Math.max(0, lb - pack);
+}
 // Peso total (lb): el vehículo y su carga.
-export const vehicleLb = (v) => VEHICLES[Vehicle.kind[v]].lb + weightOf(Vehicle.items[v]);
+export const vehicleLb = (world, v) => VEHICLES[Vehicle.kind[v]].lb + lbOf(world, Vehicle.items[v]);
 // Lo que agarra eid (−1 = nada; comprueba que siga siendo suyo: los eid se reciclan): un vehículo (Vehicle.by) o, fase 4,
 // cualquier otra cosa que arrastra (Dragged.by).
 export const grabbed = (world, eid) => {
@@ -377,11 +393,11 @@ export const grabbed = (world, eid) => {
 // Peso total (lb) de lo que se agarra: un vehículo con su carga, un montón, un mueble con su contenido, un cuerpo (por tamaño;
 // un jugador, PERSON_LB más lo que lleva).
 export function rawLb(world, t) {
-  if (hasComponent(world, t, Vehicle)) return vehicleLb(mainOf(t));
-  if (hasComponent(world, t, Pile)) return weightOf(Pile.items[t]);
-  if (hasComponent(world, t, Furniture)) { const w = TILES[Furniture.tile[t]].work; return (ITEMS[w.item]?.lb ?? 10) * w.qty + weightOf(Furniture.items[t]); }
+  if (hasComponent(world, t, Vehicle)) return vehicleLb(world, mainOf(t));
+  if (hasComponent(world, t, Pile)) return lbOf(world, Pile.items[t]);
+  if (hasComponent(world, t, Furniture)) { const w = TILES[Furniture.tile[t]].work; return (ITEMS[w.item]?.lb ?? 10) * w.qty + lbOf(world, Furniture.items[t]); }
   if (hasComponent(world, t, Creature)) return BODY_LB[CREATURES[Creature.kind[t]].size] ?? 200;
-  return PERSON_LB + weightOf(Inventory.items[t] ?? []);
+  return PERSON_LB + lbOf(world, Inventory.items[t] ?? []);
 }
 // ¿Se lo lleva del cabestro? Una mascota que puede andar (ni moribunda ni enredada) camina con sus patas: no pesa.
 const led = (world, t) => hasComponent(world, t, Creature) && Creature.owner[t] > 0 && !hasComponent(world, t, Dying) && !hasComponent(world, t, Entangled);
@@ -532,7 +548,7 @@ export function profile(world, eid, i = 0) {
 // Empujando un vehículo (Grabbing), su peso total ÷ PULL se suma a la carga (3.5: arrastrar sobre ruedas); arrastrando otra
 // cosa (fase 4), ÷ DRAG.
 export function gear(world, eid) {
-  const items = Inventory.items[eid], lb = weightOf(items) + (grabbed(world, eid) >= 0 ? haulLb(world, grabbed(world, eid)) : 0);
+  const items = Inventory.items[eid], lb = lbOf(world, items) + (grabbed(world, eid) >= 0 ? haulLb(world, grabbed(world, eid)) : 0);
   return { ...equipped(items), lb, load: loadOf(Actor.stats[eid], lb) };
 }
 
@@ -570,17 +586,16 @@ function watch(eid, events, fn) {
   for (const key of comps) if (!compsAfter.includes(key)) events.push({ type: 'competence', a: eid, key, lost: true, private: true });
   for (const key of after) if (!feats.includes(key)) events.push({ type: 'feat', a: eid, key, private: true });
   for (const key of feats) if (!after.includes(key)) events.push({ type: 'feat', a: eid, key, lost: true, private: true });
-  if (dnd.title(s) !== title) events.push({ type: 'title', a: eid, title: dnd.title(s), private: true });
+  if (dnd.title(s) !== title) events.push({ type: 'title', a: eid, title: dnd.title(s), grade: dnd.titleGrade(s), private: true });
 }
 
-// XP para una habilidad de un jugador (la única fuente de progreso). Avisa de los rangos que suben o bajan
-// (tope total), de las subidas de nivel, dotes y título.
+// XP para una habilidad de un jugador (la única fuente de progreso). Avisa de los rangos que suben, del tope total
+// lleno, de las subidas de nivel, dotes y título.
 export function trainSkill(world, eid, key, xp, events, force = false) {
   if (!isPlayer(world, eid) || xp <= 0) return;
   watch(eid, events, () => {
-    const r = dnd.gainSkill(Actor.stats[eid], key, xp, Date.now(), force); // force: /hab aunque no esté habilitada
+    const r = dnd.gainSkill(Actor.stats[eid], key, xp, force); // force: /hab aunque no aprenda (bloqueada o no habilitada)
     if (r.up) events.push({ type: 'skill', a: eid, key, value: r.up, private: true });
-    for (const d of r.down) events.push({ type: 'skillDown', a: eid, key: d.key, value: d.value, private: true });
     if (r.capped) events.push({ type: 'skillCap', a: eid, key, private: true });
     for (const up of r.levels) events.push({ type: 'level', a: eid, ...up, private: true });
   });
@@ -649,7 +664,7 @@ export function toggleTrain(world, eid, key) {
   return dnd.toggleTrain(Actor.stats[eid], key);
 }
 
-// Bloquea/desbloquea una habilidad. Devuelve si quedó bloqueada.
+// Bloquea/desbloquea el aprendizaje de una habilidad (L en la hoja). Devuelve si quedó bloqueada.
 export function toggleLock(world, eid, key) {
   world.dirtySelf.add(eid);
   return dnd.toggleLock(Actor.stats[eid], key);
@@ -749,6 +764,9 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   const sneak = hit && sneakOk && !net ? dnd.sneakDice(sa) : 0;
   const sneakDmg = sneak ? dnd.roll(`${sneak}d6`) : 0;
   dmg += sneakDmg;
+  // Armadura de adamantina: reducción de daño a cada golpe (3.5: puede dejarlo en 0). La lleva el perfil del defensor.
+  const dr = hit && !net && q.dr ? Math.min(q.dr, dmg) : 0;
+  dmg -= dr;
   const deadly = hit && !ranged && unseen && studied && isPlayer(world, a) && dnd.hasFeat(sa, 'golpe_mortal');
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
   Actor.lastFight[a] = Actor.lastFight[b] = now;
@@ -761,7 +779,7 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   }
   const ev = {
     type: 'attack', a, b, aName: label(world, a), bName: label(world, b), weapon: p.weapon, verb: p.verb,
-    roll, bonus: atk, total, ac, hit, crit, dmg, unseen, flat, sneak, sneakDmg, ...extra,
+    roll, bonus: atk, total, ac, hit, crit, dmg, dr, unseen, flat, sneak, sneakDmg, ...extra,
   };
   events.push(ev);
   // XP según lo difícil que era impactar (lo que necesitaba el d20): la habilidad del arma y, si el
@@ -890,6 +908,9 @@ export function rangedAttack(world, a, tx, ty, shot, now) {
   const precise = sa ? dnd.hasFeat(sa, 'disparo_preciso') : traitsOf(world, a)?.feats?.includes('Disparo preciso');
   if (engaged && !precise) p.atk -= 4; // la dote lo anula
   if (shot.rapid) p.atk -= 2;
+  // Grados, fase 5.3b: munición contra un tipo de criatura (flechas de caza: +1 al daño contra animales).
+  const vs = shot.mode === 'fire' && hasComponent(world, b, Creature) ? look?.ammoVs?.[CREATURES[Creature.kind[b]].type] ?? 0 : 0;
+  if (vs) p.dmg = String(p.dmg).replace(/^(\d+d\d+)([+-]\d+)?$/, (_, d, n) => `${d}${dnd.signed(Number(n ?? 0) + vs)}`);
   const ev = attack(world, a, b, now, events, p, fx);
   // Al impactar, la munición disparada se rompe la mitad de las veces; lo arrojado se conserva. Un lazo que acierta queda en la
   // mano (held): game.js no lo suelta.
@@ -955,8 +976,10 @@ export function canEnter(world, eid, x, y) {
     && Math.max(Math.abs(x - Position.x[Lassoed.by[eid]]), Math.abs(y - Position.y[Lassoed.by[eid]])) > LASSO_R) return false;
   // Con un vehículo (empujándolo o enganchado): solo lo transitable (ni agua, ni árboles, ni muros), por donde va él.
   if (hasComponent(world, eid, Grabbing) && !isWalkable(x, y)) return false;
+  if (hasComponent(world, eid, Snared)) return false; // atrapada en una trampa (grados, fase 5.2b)
   const fish = traitsOf(world, eid);
-  if (fish && hasTrait(fish, 'acuatico')) return fish.waters.includes(tileAt(x, y)); // peces: solo su agua
+  // Peces: solo su agua (la de debajo de una nasa o una red tendida cuenta: así caen en ella).
+  if (fish && hasTrait(fish, 'acuatico')) return fish.waters.includes(world.traps?.get(key(x, y))?.under ?? tileAt(x, y));
   if (isWalkable(x, y)) return true;
   if (townFolk(world, eid) && TILES[tileAt(x, y)]?.door) return true; // la gente de la ciudad (y el perro del cazador) abre puertas (tryStep)
   if (hasComponent(world, eid, Ghost)) return inBounds(x, y); // muerte y resurrección, fase 1: incorpóreo, atraviesa todo (muros, puertas, agua)
@@ -1049,7 +1072,8 @@ function escapeNet(world, eid, now, events) {
   if (now < Entangled.nextEscape[eid]) return;
   Entangled.nextEscape[eid] = now + dnd.ROUND_MS;
   const des = dexMod(world, eid), fue = strMod(world, eid) + sizeMod(world, eid);
-  const burst = fue - NET.burstDc > des - NET.escapeDc, bonus = burst ? fue : des, dc = burst ? NET.burstDc : NET.escapeDc;
+  const net = ITEMS[Entangled.item[eid]?.base]?.net ?? NET; // grados, fase 5.2b: la red de cáñamo trae sus propias CD
+  const burst = fue - net.burstDc > des - net.escapeDc, bonus = burst ? fue : des, dc = burst ? net.burstDc : net.escapeDc;
   const roll = dnd.d20(), ok = roll + bonus >= dc;
   if (ok) {
     freeNet(world, eid, events);
@@ -1137,19 +1161,22 @@ export function catchDisease(world, e, key, now, events) {
 // enfermedad» de D&D 3.5 pero con Supervivencia: d20 + Supervivencia de `a` contra la CD de la enfermedad; si sale, cuenta como
 // una salvación superada ya (`streak`: con `cure` seguidas se cura). Entrena Supervivencia (rollXp) y cansa (FATIGUE.treat).
 // No toca el inventario (game.js gasta el remedio): devuelve los eventos o un texto de error.
-export function treatDisease(world, a, b, now) {
+// Grados, fase 5.2b: `base` = el remedio (ITEMS): su `treat` suma a la tirada (remedio fuerte +4); `cure: 'sure'` (elixir de flor
+// de luna) cura sin tirada y sin XP (no puede fallar).
+export function treatDisease(world, a, b, now, base = 'remedio_de_hierbas') {
   if (!isPlayer(world, b) || hasComponent(world, b, Ghost)) return 'Ahí no hay nadie a quien curar.';
   const s = Actor.stats[b], d = s.disease;
   if (!d) return a === b ? 'No estás enfermo.' : `${label(world, b)} no está enfermo.`;
-  const t = TRAITS[d.key], roll = dnd.d20(), bonus = dnd.skillBonus(Actor.stats[a], gear(world, a), 'supervivencia'), ok = roll + bonus >= t.dc;
-  const events = [], ev = { type: 'treat', a, b, aName: label(world, a), bName: label(world, b), name: t.name, roll, bonus, dc: t.dc, ok };
+  const it = ITEMS[base], sure = it.cure === 'sure', t = TRAITS[d.key];
+  const roll = sure ? 0 : dnd.d20(), bonus = dnd.skillBonus(Actor.stats[a], gear(world, a), 'supervivencia') + (it.treat ?? 0), ok = sure || roll + bonus >= t.dc;
+  const events = [], ev = { type: 'treat', a, b, aName: label(world, a), bName: label(world, b), name: t.name, remedy: it.name, sure, roll, bonus, dc: t.dc, ok };
   events.push(ev);
-  if (ok && ++d.streak >= t.cure) {
+  if (sure || (ok && ++d.streak >= t.cure)) {
     s.disease = null;
     ev.cured = true;
   }
   if (ok && !ev.cured) ev.left = t.cure - d.streak;
-  trainSkill(world, a, 'supervivencia', dnd.rollXp(t.dc - bonus, ok), events);
+  if (!sure) trainSkill(world, a, 'supervivencia', dnd.rollXp(t.dc - bonus, ok), events);
   tire(world, a, FATIGUE.treat, events);
   world.dirtySelf.add(b);
   world.dirty.add(b);
@@ -1214,6 +1241,18 @@ export function conditionSystem(world, now) {
     Actor.lastFight[e] = Actor.lastFight[by] = now;
     events.push({ type: 'crush', a: by, b: e, aName: label(world, by), bName: label(world, e), dmg });
     damage(world, e, dmg, by, now, events);
+  }
+  // Grados, fase 5.2b: la presa de una trampa intenta soltarse cada SNARE_ESCAPE_MS (Escapismo: Des contra la CD de la trampa);
+  // si la trampa ya no está, queda libre.
+  for (const e of [...query(world, [Snared])]) {
+    const tr = world.traps?.get(key(Snared.x[e], Snared.y[e]));
+    if (tr && now < Snared.next[e]) continue;
+    Snared.next[e] = now + SNARE_ESCAPE_MS;
+    const roll = tr ? dnd.d20() : 0, bonus = dexMod(world, e), dc = tr ? TRAPS[tr.kind].dc : 0;
+    if (tr && roll + bonus < dc) continue;
+    removeComponent(world, e, Snared);
+    world.dirty.add(e);
+    if (tr) events.push({ type: 'snareFree', a: e, aName: label(world, e), trap: TRAPS[tr.kind].item, roll, bonus, dc, at: [Position.x[e], Position.y[e]] });
   }
   for (const e of [...query(world, [Underwater])]) {
     if (!inWater(world, e) || !targetable(world, e)) {
@@ -1651,6 +1690,8 @@ function tryStep(world, eid, dx, dy, now, events) {
   Position.x[eid] = nx;
   Position.y[eid] = ny;
   if (solid) occupy(world, eid);
+  if (hasComponent(world, eid, Creature)) trapStep(world, eid, now, events); // grados, fase 5.2b: pisó una trampa
+  if (!hasComponent(world, eid, Ghost)) footprint(world, eid, nx - dx, ny - dy, now); // grados, fase 5.2c: deja una huella donde estaba
   if (cart >= 0) { // lo agarrado, a la casilla de cartStep (después de que eid dejó la suya: tirar de él o acomodarse la ocupa)
     const cx = Position.x[cart], cy = Position.y[cart], veh = hasComponent(world, cart, Vehicle), t = veh ? Vehicle.tail[cart] : -1;
     if (hasComponent(world, cart, Pile)) world.piles.delete(key(cx, cy)); // un montón (fase 4): se lo busca por su casilla
@@ -2137,6 +2178,8 @@ const huntsMe = (world, o, c) => !!kindOf(world, o) && CREATURES[kindOf(world, o
 const BEHAVIOR = [
   // Issue #8: maniquí de práctica (/maniqui): quieto, siempre hostil (el ataque automático lo elige) y sin atacar ni huir.
   { name: 'maniqui', decide: (k) => (k.info.dummy ? { state: 'maniqui', mood: 'hostil', act: 'stay' } : null) },
+  // Grados, fase 5.2b: atrapada en una trampa (Snared): forcejea quieta (conditionSystem tira para soltarse).
+  { name: 'atrapada', decide: (k) => (hasComponent(k.world, k.c, Snared) ? { state: 'atrapada', mood: 'forcejea', act: 'stay' } : null) },
   { // Anzuelo (pesca, fase 2): el pez al que fishingSystem le asignó un anzuelo nada hasta él; al llegar, espera
     // (fishingSystem decide si pica). Va antes que huir: el pescador está en la orilla, a su lado.
     name: 'anzuelo',
@@ -2529,6 +2572,16 @@ const BEHAVIOR = [
       const lead = Math.min(k.c, ...k.allies);
       return lead === k.c || dist(k.c, lead) <= 3 ? null
         : { state: 'manada', x: Position.x[lead], y: Position.y[lead], mood: '', act: 'go' };
+    },
+  },
+  { // Trampa (grados, fase 5.2b): una presa salvaje que `fitsTrap` se acerca a veces a una trampa libre a ≤ TRAP_LURE_R
+    // (curiosidad, olor), como al anzuelo; al pisarla, `trapStep` decide si cae. Después del instinto (huir, comer).
+    name: 'trampa',
+    decide(k) {
+      const { world, c, info } = k;
+      if (Creature.owner[c] || info.npc || !world.traps?.size || (Creature.state[c] !== 'trampa' && Math.random() >= TRAP_LURE)) return null;
+      const t = trapNear(world, c, info);
+      return t ? { state: 'trampa', x: t[0], y: t[1], mood: '', act: 'go' } : null;
     },
   },
   { // Acecho: sin otra cosa que hacer, espera quieta y oculta (cocodrilo, víbora).
@@ -2960,7 +3013,7 @@ export function aiSystem(world, now) {
       world.dirty.add(c);
     }
     // Peces: en agua profunda se esconden, salvo yendo al anzuelo (así el pescador lo ve acercarse).
-    if (hasTrait(info, 'acuatico')) d.sneak = d.state !== 'anzuelo' && DEEP.has(tileAt(Position.x[c], Position.y[c]));
+    if (hasTrait(info, 'acuatico')) d.sneak = d.state !== 'anzuelo' && !hasComponent(world, c, Snared) && DEEP.has(tileAt(Position.x[c], Position.y[c]));
     if (hasComponent(world, c, ForcedSneak)) d.sneak = true; // /ocultar (arena): sigue en sigilo hasta que lo revelen
     // Emboscada y acecho: sigilo mientras la regla lo pida (stealthSystem la oculta); si no, se muestra.
     if (d.sneak && !hasComponent(world, c, Sneaking)) {
@@ -3345,7 +3398,8 @@ export function weatherSystem(world, now) {
     }
     s.expose ??= { at: now + EXPOSE_MS, n: 0 };
     if (now < s.expose.at) continue;
-    const bonus = dnd.saves(s).fort + (dnd.ranks(s, 'supervivencia') >= SURVIVAL_RANKS ? 2 : 0), roll = dnd.d20(), dc = EXPOSE_DC + s.expose.n;
+    const bonus = dnd.saves(s).fort + (dnd.ranks(s, 'supervivencia') >= SURVIVAL_RANKS ? 2 : 0) + (cold ? gear(world, eid).clothes?.cold ?? 0 : 0), // ropa de abrigo (5.3b)
+      roll = dnd.d20(), dc = EXPOSE_DC + s.expose.n;
     const ok = roll === 20 || (roll !== 1 && roll + bonus >= dc);
     s.expose = { at: now + EXPOSE_MS, n: s.expose.n + 1 };
     events.push({ type: 'expose', a: eid, cold, roll, bonus, dc, ok, private: true });
@@ -3369,21 +3423,21 @@ export function guardFire(world, eid, x, y) {
 // Tirada de Cervecería contra su CD (entrena, cansa); game.js gasta los ingredientes y empieza a fermentar si sale. Eventos;
 // el primero es `brew` con `ok`.
 export function brewCheck(world, eid, kind, x, y) {
-  const b = BREWS[kind], roll = dnd.d20(), bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'cerveceria'), ok = roll + bonus >= b.dc;
-  const events = [{ type: 'brew', a: eid, aName: label(world, eid), kind, roll, bonus, dc: b.dc, ok, at: [x, y], private: true }];
-  trainSkill(world, eid, 'cerveceria', dnd.rollXp(b.dc - bonus, ok), events);
+  const dc = dnd.GRADE_DC[BREWS[kind].grade], roll = dnd.d20(), bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'cerveceria'), ok = roll + bonus >= dc;
+  const events = [{ type: 'brew', a: eid, aName: label(world, eid), kind, roll, bonus, dc, ok, at: [x, y], private: true }];
+  trainSkill(world, eid, 'cerveceria', dnd.rollXp(dc - bonus, ok), events);
   tire(world, eid, FATIGUE.brew, events);
   return events;
 }
 
 // Cocina y cerveza (supervivencia y agricultura, fases 5 y 7): `eid` bebe un trago de cerveza o hidromiel (`beer`). Fortaleza
 // contra BEER_DC + BEER_STEP por cada trago de las últimas BEER_WINDOW (`stats.mugs`); si falla, sube un nivel de borrachera (1 ebrio, 2 mareado) y dura
-// DRUNK_MS desde ahora (`stats.drunk` = {level, until}; los efectos están en dnd.js: eff, saves, canRun, ataque). needsSystem
+// DRUNK_MS desde ahora; `strong` (LIQUIDS: cerveza fuerte, aguardiente) suma a la CD (`stats.drunk` = {level, until}; los efectos están en dnd.js: eff, saves, canRun, ataque). needsSystem
 // lo quita al vencer (evento `sober`). Evento `beer`.
-export function drinkBeer(world, eid, now, events) {
+export function drinkBeer(world, eid, now, events, strong = 0) {
   const s = Actor.stats[eid];
   s.mugs = (s.mugs ?? []).filter((t) => now - t < BEER_WINDOW);
-  const dc = BEER_DC + BEER_STEP * s.mugs.length, bonus = dnd.saves(s).fort, roll = dnd.d20();
+  const dc = BEER_DC + strong + BEER_STEP * s.mugs.length, bonus = dnd.saves(s).fort, roll = dnd.d20();
   const ok = roll === 20 || (roll !== 1 && roll + bonus >= dc);
   s.mugs.push(now);
   if (!ok) s.drunk = { level: Math.min(2, (s.drunk?.level ?? 0) + 1), until: now + DRUNK_MS };
@@ -3755,7 +3809,8 @@ const unseen = (world, o, a) => (hasComponent(world, a, Hidden) && !world.spotte
 // ¿El NPC e está ocupado hablando o comerciando con un jugador? (componente Busy: hasta cuándo; lo pone game.js.)
 export const isBusy = (world, e) => hasComponent(world, e, Busy) && Busy.until[e] > Date.now();
 
-// Robo de a a b (jugadores adyacentes): Robar contra CD 20 se lleva un objeto no equipado al azar.
+// Robo de a a b (jugadores adyacentes): se elige al azar un objeto no equipado y Robar tira contra la CD de su grado (grados,
+// fase 5.4: itemGrade → GRADE_DC; antes CD 20 fija); si sale, se lo lleva.
 // La víctima tira Avistar contra la tirada del ladrón: si la iguala, se da cuenta, el robo falla (decisión del usuario: le
 // retiene la mano) y el ladrón queda a la vista. Oculto: +2 a la mano y −5 a notarlo (sneakHand, unseen). Gasta el asalto. No mueve el objeto: devuelve { events, item } y game.js lo pasa de inventario.
 // from = de dónde se roba: el inventario de b o, si b es un vendedor de la ciudad (fase 4), lo de su cofre.
@@ -3767,9 +3822,11 @@ export function steal(world, a, b, now, from = Inventory.items[b]) {
   // Día y noche, fase 2: a oscuras la víctima tiene −5 a Avistar (−2 al amanecer o atardecer); si es jugador, entrena Percepción.
   const look = skill(world, b, 'avistar') + darkSpot(world, b, a) + unseen(world, b, a);
   const noticed = dnd.d20() + look >= roll;
-  const ok = roll >= 20 && !noticed;
-  const item = ok && loot.length ? loot[Math.floor(Math.random() * loot.length)] : null;
-  trainSkill(world, a, 'robar', dnd.rollXp(20 - bonus, ok), events);
+  const pick = loot.length ? loot[Math.floor(Math.random() * loot.length)] : null;
+  const grade = pick ? itemGrade(pick.base) : 'novato', dc = dnd.GRADE_DC[grade];
+  const ok = roll >= dc && !noticed;
+  const item = ok ? pick : null;
+  trainSkill(world, a, 'robar', dnd.rollXp(dc - bonus, ok), events);
   if (isPlayer(world, b)) trainSkill(world, b, 'percepcion', dnd.rollXp(roll - look, noticed), events);
   // Los demás que lo tienen a la vista (jugadores, testigos con Witness y guardias) tiran Avistar contra la misma tirada, como al
   // forzar (finishPick): los que lo notan van en `seen` (ven el texto; un testigo grita, un guardia lo busca).
@@ -3782,8 +3839,8 @@ export function steal(world, a, b, now, from = Inventory.items[b]) {
     if (spotted) seen.push(o);
   }
   events.push({
-    type: 'steal', a, b, aName: label(world, a), bName: label(world, b), ok, noticed, seen,
-    item: item ? itemName(item.base, item.qty) : null, private: true,
+    type: 'steal', a, b, aName: label(world, a), bName: label(world, b), ok, noticed, seen, dc, grade, empty: !pick,
+    item: item ? itemName(item.base, item.qty) : null, tried: pick && !ok && !noticed ? itemName(pick.base, pick.qty) : null, private: true,
   });
   if (noticed || seen.length) reveal(world, a);
   return { events, item };
@@ -3791,7 +3848,7 @@ export function steal(world, a, b, now, from = Inventory.items[b]) {
 
 // ---------- Oficios (trabajar tiles) ----------
 // Lo que se puede hacer en el tile (x, y): su `work` (world/tiles.js) o undefined.
-// Si hay un cadáver en el montón de (x, y), el trabajo es despiezarlo (Cazador, con cuchillo; fauna, fase 5).
+// Si hay un cadáver en el montón de (x, y), el trabajo es despiezarlo (Supervivencia, con cuchillo; antes Cazador; fauna, fase 5).
 // Lo construido por otro (world.builds) no se desmonta: se demuele por ciclos (Demolición, rules/structures.js).
 // ¿Lo construido en (x, y) es de los suyos para eid? Sí si no tiene dueño o si es de su cuenta. Única puerta de la
 // pertenencia: cuando haya facciones o ciudades, se suman acá (estructuras, fase 2).
@@ -3821,10 +3878,10 @@ export function workOf(world, x, y, eid = -1) {
       hp: maxHp(TILES[tileAt(x, y)]), into: w.built === 'piedra' ? '%' : 'x' };
   }
   const c = CREATURES[ITEMS[corpse.base].kind], b = BUTCHER[c.size];
-  return { skill: 'cazador', tool: 'cuchillo', verb: 'despiezar', dc: b.dc, ms: b.ms, corpse, name: ITEMS[corpse.base].name };
+  return { skill: 'supervivencia', tool: 'cuchillo', verb: 'despiezar', dc: b.dc, ms: b.ms, corpse, name: ITEMS[corpse.base].name };
 }
-// Inspeccionar la casilla (x, y) (tecla e, pesca fase 1): un trabajo sin herramienta que tira Buscar al terminar.
-const searchOf = () => ({ skill: 'buscar', verb: 'inspeccionar', ms: SEARCH_MS, search: true });
+// Inspeccionar la casilla (x, y) (tecla e, pesca fase 1): un trabajo sin herramienta que tira Supervivencia al terminar (antes Buscar).
+const searchOf = () => ({ skill: 'supervivencia', verb: 'inspeccionar', ms: SEARCH_MS, search: true });
 // Fabricar la receta `key` (tecla C, industria): un trabajo más, con la habilidad, verbo, herramienta y duración de la receta.
 const recipeWork = (key) => {
   const r = RECIPES[key];
@@ -3943,11 +4000,13 @@ export function workSystem(world, now) {
     tire(world, eid, dnd.workMs(w.ms, dnd.ranks(s, w.skill)) / 1000 / FATIGUE.workSecs, events); // trabajar cansa
     const tile = workName(w, x, y), check = free ? { free } : { roll, bonus, dc: w.dc };
     if (w.corpse) { // despiece: siempre consume el cadáver; si falla, la mitad de la carne y nada de cuero
-      const c = CREATURES[ITEMS[w.corpse.base].kind];
+      const c = CREATURES[ITEMS[w.corpse.base].kind], yields = butcherYields(c, ok, roll + bonus, ITEMS[w.corpse.base].kind);
+      const extra = ok && c.meat ? fieldExtra(roll + bonus, w.dc) : 0; // grados, fase 5.2c: botín del campo (más carne)
+      if (extra) yields[c.meatItem ?? 'carne'] += extra;
       events.push({
         type: 'butcher', a: eid, aName: label(world, eid), tile, ok, ...check, pile: pileAt(world, x, y), corpseId: w.corpse.id,
         px: Position.x[eid], py: Position.y[eid],
-        yields: butcherYields(c, ok),
+        yields, extra, hideDc: HIDE_DC[hideOf(ITEMS[w.corpse.base].kind)] || undefined,
       });
       continue;
     }
@@ -4081,7 +4140,7 @@ function weighted(list) {
 }
 
 // Inspección terminada de (x, y): busca a quien esté oculto ahí o al lado (Percepción + SEARCH_SPOT contra Esconderse) y carnada. Sale un critter de su lista
-// (forageList: por tile u orilla) o nada; si sale, d20 + Buscar contra su CD (XP antigrind). Lo encontrado lo da
+// (forageList: por tile u orilla) o nada; si sale, d20 + Supervivencia contra su CD (XP antigrind). Lo encontrado lo da
 // game.js (evento `forage` con `item`; `at` = casilla del destello).
 function search(world, eid, x, y) {
   const events = [], tile = TILES[tileAt(x, y)].name, at = [x, y];
@@ -4092,19 +4151,21 @@ function search(world, eid, x, y) {
     trainSkill(world, eid, 'percepcion', dnd.rollXp(r.need, r.seen), events);
     if (r.seen) spot(world, eid, o, events);
   }
-  const pick = weighted(forageList(tileAt, x, y));
+  let pick = weighted(forageList(tileAt, x, y));
+  if (NIGHT_FINDS.has(pick) && phaseOf(hourOf(Date.now(), world.clockShift)) !== 'noche') pick = null; // grados, 5.2b: la flor de luna, solo de noche
   if (!pick) {
     events.unshift({ type: 'forage', a: eid, tile, item: null, at, private: true });
     return events;
   }
-  const dc = BAIT[pick]?.dc ?? FIND[pick], bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'buscar'), roll = dnd.d20(), ok = roll + bonus >= dc;
-  trainSkill(world, eid, 'buscar', dnd.rollXp(dc - bonus, ok), events);
-  events.unshift({ type: 'forage', a: eid, tile, item: ok ? pick : null, missed: ok ? null : pick, live: !!BAIT[pick], roll, bonus, dc, at, private: true });
+  const dc = BAIT[pick]?.dc ?? FIND[pick], bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'supervivencia'), roll = dnd.d20(), ok = roll + bonus >= dc;
+  trainSkill(world, eid, 'supervivencia', dnd.rollXp(dc - bonus, ok), events);
+  const qty = ok ? 1 + fieldExtra(roll + bonus, dc) : 0; // grados, fase 5.2c: botín del campo
+  events.unshift({ type: 'forage', a: eid, tile, item: ok ? pick : null, qty, missed: ok ? null : pick, live: !!BAIT[pick], roll, bonus, dc, at, private: true });
   return events;
 }
 
 // Atrapar con las manos el critter de la casilla vecina (x, y) (chocando contra él sin modo combate, ver bump):
-// d20 + Pesca contra su CA de toque. Gasta el asalto y cansa. Si sale, evento `catch` (game.js lo quita del mundo y
+// d20 + Supervivencia contra su CA de toque. Gasta el asalto y cansa. Si sale, evento `catch` (game.js lo quita del mundo y
 // da su carnada); si no, huye. Devuelve los eventos o un texto de error.
 function catchCritter(world, eid, x, y, now) {
   const c = world.occupancy.get(key(x, y)), info = c !== undefined && hasComponent(world, c, Creature) ? CREATURES[Creature.kind[c]] : null;
@@ -4115,9 +4176,9 @@ function catchCritter(world, eid, x, y, now) {
   const events = [];
   stopWork(world, eid, events);
   reveal(world, eid);
-  const dc = info.ac.touch, bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'pescador');
+  const dc = info.ac.touch, bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'supervivencia');
   const roll = dnd.d20(), ok = roll + bonus >= dc;
-  trainSkill(world, eid, 'pescador', dnd.rollXp(dc - bonus, ok), events);
+  trainSkill(world, eid, 'supervivencia', dnd.rollXp(dc - bonus, ok), events);
   tire(world, eid, FATIGUE.catch, events);
   events.unshift({ type: ok ? 'catch' : 'catchFail', a: eid, b: c, aName: label(world, eid), bName: label(world, c), item: info.bait, roll, bonus, dc });
   if (!ok) { // se asusta: huye de quien quiso atraparlo (regla huir de BEHAVIOR)
@@ -4164,7 +4225,7 @@ export function feedAnimal(world, eid, dx, dy, itemId, now) {
   const roll = dnd.d20(), ok = roll + bonus >= dc;
   trainSkill(world, eid, 'trato_con_animales', dnd.rollXp(dc - bonus, ok), events);
   tire(world, eid, FATIGUE.tame, events);
-  const ev = { type: ok ? 'tame' : 'tameFail', a: eid, b: c, aName: label(world, eid), bName: label(world, c), item: it.base, itemId: it.id, roll, bonus, dc, mine };
+  const ev = { type: ok ? 'tame' : 'tameFail', a: eid, b: c, aName: label(world, eid), bName: label(world, c), item: it.base, itemId: it.id, roll, bonus, dc, mine, grade: tameGrade(info) };
   if (ok) {
     Creature.hunger[c] = Math.max(0, Creature.hunger[c] - FED_FOOD);
     world.dirty.add(c); // ya no pide comida (entView.hungry)
@@ -4208,7 +4269,7 @@ function goWild(world, c, events, o, freed = false) {
   dropCarried(world, c, Position.x[c], Position.y[c], events, o);
   // untied: estaba atada (la correa vuelve a quien la libera; si se asilvestra sola, la rompe).
   events.push({ type: freed ? 'release' : 'wild', a: o, b: c, bName: label(world, c), petId: Creature.petId[c], untied: freed && Creature.order[c] === 'atar', private: true });
-  Creature.owner[c] = Creature.tame[c] = Creature.petId[c] = 0;
+  Creature.owner[c] = Creature.tame[c] = Creature.petId[c] = Creature.bond[c] = 0;
   Creature.ownerName[c] = Creature.order[c] = '';
   Creature.aim[c] = -1;
   Creature.awayFrom[c] = 0; // vuelve a contar para faunaSystem desde ahora
@@ -4218,16 +4279,32 @@ function goWild(world, c, events, o, freed = false) {
   if (o >= 0) world.dirtySelf.add(o);
 }
 
-// Hambre y lealtad de una mascota que está en el mundo (aiSystem; o = dueño conectado o −1). Con hambre pierde 1 de lealtad
-// por LOYAL_DECAY_MS, también con el dueño desconectado (fase 2: para eso están los comederos), y a 0 se asilvestra. Avisa al
-// dueño conectado cuando le entra hambre.
+// Hambre y lealtad de una mascota que está en el mundo (aiSystem; o = dueño conectado o −1). Con hambre pierde LOYAL_LOSS de su
+// grado de lealtad por LOYAL_DECAY_MS, también con el dueño desconectado (fase 2: para eso están los comederos), y a 0 se
+// asilvestra, salvo que ya esté domesticada (grados, fase 5.2b: se queda con lealtad 0). Sin hambre y con lealtad ≥ OBEY_FREE
+// suma vínculo (`Creature.bond`, días) hasta BOND_DAYS; al cambiar de etapa avisa (`bond`). Avisa al dueño conectado cuando le
+// entra hambre.
 function petNeeds(world, c, o, before, dt, events) {
   if (o >= 0 && before < HUNGRY && Creature.hunger[c] >= HUNGRY) events.push({ type: 'petHungry', a: o, b: c, bName: label(world, c), private: true });
-  if (Creature.hunger[c] < HUNGRY) return;
+  const info = CREATURES[Creature.kind[c]], grade = tameGrade(info);
+  if (Creature.hunger[c] < HUNGRY) {
+    if (Creature.tame[c] < OBEY_FREE || Creature.bond[c] >= BOND_DAYS[grade]) return;
+    const stage = bondStage(info, Creature.bond[c]);
+    Creature.bond[c] = Math.min(BOND_DAYS[grade], Creature.bond[c] + dt / DAY_MS);
+    const now = bondStage(info, Creature.bond[c]);
+    if (now !== stage) {
+      events.push({ type: 'bond', a: o, b: c, bName: label(world, c), stage: now, petId: Creature.petId[c], private: true });
+      world.dirty.add(c);
+      if (o >= 0) world.dirtySelf.add(o);
+    }
+    return;
+  }
   const prev = Math.ceil(Creature.tame[c]);
-  Creature.tame[c] -= dt / LOYAL_DECAY_MS;
+  Creature.tame[c] -= (dt / LOYAL_DECAY_MS) * LOYAL_LOSS[grade];
   if (Math.ceil(Creature.tame[c]) !== prev) world.dirtySelf.add(o);
-  if (Creature.tame[c] <= 0) goWild(world, c, events, o);
+  if (Creature.tame[c] > 0) return;
+  if (domesticated(info, Creature.bond[c])) Creature.tame[c] = 0; // domesticada: deja de obedecer sin tirada, pero no se va
+  else goWild(world, c, events, o);
 }
 
 // Orden del dueño eid a su mascota c (ORDERS; t = objetivo de `atacar`). Con lealtad ≥ OBEY_FREE obedece sin tirada; si
@@ -4307,7 +4384,8 @@ export function setTame(world, eid, c, value) {
   if (Creature.owner[c]) {
     Creature.tame[c] = value;
     const o = query(world, [Player]).find((p) => Player.charId[p] === Creature.owner[c]) ?? -1;
-    if (value <= 0) goWild(world, c, events, o);
+    // Grados, fase 5.2b: una domesticada se queda a 0 (como con el hambre) y no se asilvestra; para soltarla, liberarla.
+    if (value <= 0 && !domesticated(info, Creature.bond[c])) goWild(world, c, events, o);
     else events.push({ type: 'tameSet', a: o, b: c, private: true });
     if (o >= 0) world.dirtySelf.add(o);
     return events;
@@ -4442,7 +4520,7 @@ export function mountPet(world, eid, c, now) {
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
   if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
   Actor.nextAttack[eid] = now + dnd.ROUND_MS;
-  const events = [], { roll, bonus, ok, take10 } = skillCheck(world, eid, 'montar', MOUNT_DC, now); // fuera de peligro, toma 10
+  const events = [], { roll, bonus, ok, take10 } = skillCheck(world, eid, 'montar', MOUNT_DC, now, rideOf(c)); // fuera de peligro, toma 10
   stopWork(world, eid, events);
   trainSkill(world, eid, 'montar', dnd.rollXp(MOUNT_DC - bonus, ok), events);
   events.unshift({ type: ok ? 'mount' : 'mountFail', a: eid, b: c, aName: label(world, eid), bName: label(world, c), roll, bonus, dc: MOUNT_DC, take10 });
@@ -4491,9 +4569,14 @@ export function dismount(world, eid, events, fall = false) {
   events.push({ type: 'dismount', a: eid, b: c, aName: label(world, eid), bName: label(world, c), fall });
 }
 
+// Grados, fase 5.3b: la silla que lleva una montura (`Creature.gear.silla` guarda su clave; un `true` viejo es la común) y lo
+// que suma a Montar (`ride`: la de depredador, +2).
+export const saddleOf = (g) => (g?.silla === true ? 'silla_de_montar' : g?.silla || null);
+const rideOf = (c) => ITEMS[saddleOf(Creature.gear[c])]?.ride ?? 0;
 // Montado y herido: tirada de Montar contra STAY_DC; si falla, se cae (derribado).
 function stayMounted(world, eid, now, events) {
-  const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'montar'), roll = dnd.d20(), ok = roll + bonus >= STAY_DC;
+  const ride = hasComponent(world, eid, Mounted) ? rideOf(Mounted.mount[eid]) : 0;
+  const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'montar') + ride, roll = dnd.d20(), ok = roll + bonus >= STAY_DC;
   trainSkill(world, eid, 'montar', dnd.rollXp(STAY_DC - bonus, ok), events);
   if (!ok && hasComponent(world, eid, Mounted)) dismount(world, eid, events, true);
   else if (!ok) undrive(world, eid, events, true); // del pescante (vehículos, fase 3)
@@ -4501,11 +4584,14 @@ function stayMounted(world, eid, now, events) {
 
 // Poner o quitar (on) la silla de montar o las alforjas (`what`) a la mascota c, a tu lado. No tira: game.js gasta o devuelve el
 // objeto (evento `petGear`). Quitar las alforjas exige que estén vacías; la silla, que nadie la monte.
-export function petGear(world, eid, c, what, on) {
+export function petGear(world, eid, c, what, on, base = null) {
   const why = ownPetNear(world, eid, c);
   if (why) return why;
   if (!['silla', 'alforjas'].includes(what)) return 'Eso no se le pone.';
-  const info = CREATURES[Creature.kind[c]], item = what === 'silla' ? 'silla_de_montar' : 'alforjas', g = Creature.gear[c];
+  const info = CREATURES[Creature.kind[c]], g = Creature.gear[c];
+  // La silla: al poner, la mejor que lleve (más `ride`); al quitar, la que tiene puesta.
+  const saddles = Inventory.items[eid].filter((i) => ITEMS[i.base]?.saddle).map((i) => i.base).sort((a, b) => (ITEMS[b].ride ?? 0) - (ITEMS[a].ride ?? 0));
+  const item = what === 'alforjas' ? 'alforjas' : on ? (saddles.includes(base) ? base : saddles[0] ?? 'silla_de_montar') : saddleOf(g) ?? 'silla_de_montar';
   if (on) {
     if (g[what]) return `${cap(label(world, c))} ya lleva ${ITEMS[item].name}.`;
     if (what === 'silla' && !mountable(info)) return `${cap(label(world, c))} es demasiado chico para montarlo.`;
@@ -4516,7 +4602,7 @@ export function petGear(world, eid, c, what, on) {
     if (what === 'silla' && Creature.rider[c] >= 0) return 'Alguien la va montando.';
     if (what === 'alforjas' && Creature.bag[c].length) return 'Vacía las alforjas primero (o).';
   }
-  Creature.gear[c] = { ...g, [what]: on };
+  Creature.gear[c] = { ...g, [what]: on && (what === 'silla' ? item : true) };
   world.dirtySelf.add(eid);
   world.dirty.add(c);
   return [{ type: 'petGear', a: eid, b: c, aName: label(world, eid), bName: label(world, c), what, item, on, private: true }];
@@ -4594,6 +4680,7 @@ export function farmSystem(world, now) {
     Creature.owner[kid] = Creature.owner[c];
     Creature.ownerName[kid] = Creature.ownerName[c];
     Creature.tame[kid] = Creature.owner[c] ? LOYAL_MAX : CALM_TAME; // la de un animal de corral sin dueño nace acostumbrada a la gente
+    Creature.bond[kid] = Creature.owner[c] ? BOND_DAYS[tameGrade(CREATURES[kind])] : 0; // grados, fase 5.2b: la cría de una mascota nace domesticada
     Creature.order[kid] = Creature.owner[c] ? 'quedarse' : '';
     Creature.homeX[kid] = Position.x[c];
     Creature.homeY[kid] = Position.y[c];
@@ -4693,13 +4780,56 @@ export function survey(world, eid, pop, now) {
       .map((k) => [CREATURES[k].name, abundance(a.n[k] / a.K[k])]);
     bait = [...new Set(forageList(tileAt, x, y).map(([k]) => k).filter((k) => BAIT[k]))].map((k) => BAIT[k].plural);
   }
+  // Grados, fase 5.2c: huellas de lo que no ves a ≤ TRACKS_R[grado], con la misma tirada (total contra trackDc de cada una).
+  const tracks = trackList(world, eid, roll + bonus, now);
   events.unshift({
-    type: 'survey', a: eid, biome: b == null ? null : BIOME_NAMES[b], waters: [...waters], ok, roll, bonus, dc: SURVEY_DC, life, bait, seen, found, heard, private: true,
+    type: 'survey', a: eid, biome: b == null ? null : BIOME_NAMES[b], waters: [...waters], ok, roll, bonus, dc: SURVEY_DC, life, bait, seen, found, heard, tracks, private: true,
     weather: weatherAt(world, Position.x[eid], Position.y[eid], now), // clima, fase 4
   });
   return events;
 }
 
+// ---------- Grados, fase 5.2c: huellas (Supervivencia) ----------
+// Pisada de eid en (x, y): las últimas TRAIL_KEEP casillas que dejó, con la hora (componente Trail; el arreglo se crea nuevo al
+// agregarlo, así un eid reciclado no hereda huellas ajenas).
+function footprint(world, eid, x, y, now) {
+  if (!hasComponent(world, eid, Trail)) {
+    addComponent(world, eid, Trail);
+    Trail.steps[eid] = [];
+  }
+  const steps = Trail.steps[eid];
+  steps.push([x, y, now]);
+  if (steps.length > TRAIL_KEEP) steps.shift();
+}
+const trackRange = (world, eid) => TRACKS_R[dnd.gradeOf(dnd.ranks(Actor.stats[eid], 'supervivencia'))];
+// ¿Deja huellas o (actor vivo, en tierra, que no es un bicho de carnada ni un pez ni un fantasma)?
+function leavesTracks(world, o) {
+  if (!hasComponent(world, o, Actor) || hasComponent(world, o, Ghost) || !targetable(world, o)) return false;
+  if (WATER[tileAt(Position.x[o], Position.y[o])] !== undefined || hasComponent(world, o, Aboard)) return false;
+  const info = hasComponent(world, o, Creature) ? CREATURES[Creature.kind[o]] : null;
+  return !info || (!info.bait && !hasTrait(info, 'acuatico') && !info.dummy);
+}
+// CD de leer las huellas de o desde eid: suelo donde pisa + tamaño + ⌊distancia / TRACK_PER⌋ (dote Rastrear, D&D 3.5).
+function trackDc(world, eid, o) {
+  const size = hasComponent(world, o, Creature) ? CREATURES[Creature.kind[o]].size : 'mediano';
+  return trackGround(tileAt(Position.x[o], Position.y[o])) + (TRACK_SIZE[size] ?? 0) + Math.floor(dist(eid, o) / TRACK_PER);
+}
+// Las huellas que eid lee con `total` (las que no ve), las TRACK_SHOW más cercanas: {name, dx, dy, d, danger, player, size,
+// trail: [[x, y, edad en ms]…]} (las últimas TRAIL_LEN[grado] pisadas de `Trail` en tierra y de menos de TRAIL_MS: el cliente
+// las dibuja en el mapa como comillas que se apagan con la edad).
+function trackList(world, eid, total, now) {
+  const r = trackRange(world, eid), len = TRAIL_LEN[dnd.gradeOf(dnd.ranks(Actor.stats[eid], 'supervivencia'))], out = [];
+  for (const o of query(world, [Actor, Position])) {
+    if (o === eid || dist(eid, o) > r || !leavesTracks(world, o) || perceives(world, eid, o) || total < trackDc(world, eid, o)) continue;
+    const info = hasComponent(world, o, Creature) ? CREATURES[Creature.kind[o]] : null;
+    const trail = (hasComponent(world, o, Trail) ? Trail.steps[o] : []).filter(([x, y, t]) => now - t <= TRAIL_MS && WATER[tileAt(x, y)] === undefined)
+      .slice(-len).map(([x, y, t]) => [x, y, now - t]);
+    const person = !info || !!info.npc; // jugadores y gente de la ciudad: «de qué», nunca «de quién» (decisión del usuario)
+    out.push({ name: person ? 'una persona' : info.name, player: person, size: info?.size ?? 'mediano', dx: Position.x[o] - Position.x[eid], dy: Position.y[o] - Position.y[eid], d: dist(eid, o),
+      danger: !!info && (info.temper === 'hostil' || info.temper === 'depredador' || !!info.huntsPeople), trail });
+  }
+  return out.sort((a, b) => a.d - b.d).slice(0, TRACK_SHOW);
+}
 // Fantasmas: sentir el altar más cercano (E, leer la zona, en vez de `survey`). Altares = el de cada ermita y el del templo
 // de la ciudad (su punto `sacerdote`, al lado). d20 + Percepción contra SENSE_DC + ⌊distancia / SENSE_PER⌋: si sale, el
 // rumbo (dx, dy) y, ganando por SENSE_FAR, también la distancia (`d`). Gasta el asalto, entrena Percepción y cansa.
@@ -4799,17 +4929,17 @@ function lure(world, hx, hy, bait, pop) {
   return -1;
 }
 
-// Pica: d20 + Pesca + bono de la caña contra el fishDc del pez (XP antigrind). La carnada se gasta salga o no (game.js
+// Pica: d20 + Supervivencia + bono de la caña contra el fishDc del pez (XP antigrind). La carnada se gasta salga o no (game.js
 // la descuenta). Si sale, `fishCatch` (game.js quita el pez y da su cadáver, el pez entero); si no, `fishLost` y huye.
 function bite(world, eid, f, now) {
   const events = [], info = CREATURES[Creature.kind[f]], rod = bestTool(Inventory.items[eid], 'cana') ?? {};
-  const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'pescador') + (rod.toolBonus ?? 0);
+  const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'supervivencia') + (rod.toolBonus ?? 0);
   const roll = dnd.d20(), ok = roll + bonus >= info.fishDc, bait = Fishing.bait[eid];
-  trainSkill(world, eid, 'pescador', dnd.rollXp(info.fishDc - bonus, ok), events);
+  trainSkill(world, eid, 'supervivencia', dnd.rollXp(info.fishDc - bonus, ok), events);
   stopFishing(world, eid, events, null);
   events.unshift({
     type: ok ? 'fishCatch' : 'fishLost', a: eid, b: f, aName: label(world, eid), bName: label(world, f), bait,
-    item: `cadaver_${Creature.kind[f]}`, roll, bonus, dc: info.fishDc,
+    item: `cadaver_${Creature.kind[f]}`, roll, bonus, dc: info.fishDc, grade: info.grade,
   });
   if (!ok) { // se suelta y huye (regla huir de BEHAVIOR)
     Creature.lastHit[f] = now;
@@ -4858,29 +4988,50 @@ export function fishingSystem(world, now, pop) {
   return events;
 }
 
-// Lo que atrapó la trampa `kind` (tile N/H, TRAPS) tendida `minutes` minutos en (x, y) sobre el agua `under`: cada
-// `everyMin` minutos (hasta `max`) cae algo con `chance`. La nasa, bichos de su agua; la red, peces del bioma que viven
-// en esa agua, sacados de la ecología del área (pop, como faunaSystem): no más de los que hay. No toca la DB: devuelve
-// { got: {objeto: cantidad}, kills: [especies], cx, cy } y game.js da los objetos y descuenta los peces.
+// Lo que atrapó por tiempo la trampa `kind` (TRAPS) tendida `minutes` minutos en (x, y) sobre el agua `under`: cada
+// `everyMin` minutos (hasta `max`) cae un bicho de carnada de su agua con `chance` (solo la nasa). No toca la DB: devuelve
+// { got: {objeto: cantidad}, kills: [], cx, cy } y game.js da los objetos. La presa viva (Snared) la busca `trapPrey`.
+// ---------- Grados, fase 5.2b: trampas que atrapan de verdad (componente Snared) ----------
+// La presa viva de la trampa de (x, y), o -1.
+export function trapPrey(world, x, y) {
+  for (const e of query(world, [Snared])) if (Snared.x[e] === x && Snared.y[e] === y) return e;
+  return -1;
+}
+// La criatura c pisó (Position) una casilla: si hay una trampa libre que le toca (`fitsTrap`) y es salvaje, tira Reflejos
+// contra su `dc`; si falla, queda presa (Snared, evento `snared`), y si sale, la esquiva (`snareDodge`).
+function trapStep(world, c, now, events) {
+  const x = Position.x[c], y = Position.y[c], tr = world.traps?.get(key(x, y)), info = CREATURES[Creature.kind[c]];
+  if (!tr || Creature.owner[c] || info.npc || hasComponent(world, c, Snared) || !fitsTrap(info, TRAPS[tr.kind]) || trapPrey(world, x, y) >= 0) return;
+  const t = TRAPS[tr.kind], roll = dnd.d20(), bonus = refOf(world, c), ok = roll + bonus >= t.dc;
+  const ev = { type: ok ? 'snareDodge' : 'snared', a: c, aName: label(world, c), trap: t.item, roll, bonus, dc: t.dc, at: [x, y] };
+  events.push(ev);
+  if (ok) return;
+  addComponent(world, c, Snared);
+  Snared.x[c] = x;
+  Snared.y[c] = y;
+  Snared.next[c] = now + SNARE_ESCAPE_MS;
+  world.dirty.add(c);
+}
+// La trampa libre más cercana a ≤ TRAP_LURE_R en la que podría caer c: [x, y] o null.
+function trapNear(world, c, info) {
+  let best = null, bd = Infinity;
+  for (const [k, tr] of world.traps) {
+    const [x, y] = k.split(',').map(Number), d = Math.max(Math.abs(x - Position.x[c]), Math.abs(y - Position.y[c]));
+    if (d > TRAP_LURE_R || d >= bd || !fitsTrap(info, TRAPS[tr.kind]) || trapPrey(world, x, y) >= 0) continue;
+    best = [x, y];
+    bd = d;
+  }
+  return best;
+}
+
 export function trapHaul(kind, under, x, y, minutes, pop) {
   const t = TRAPS[kind], cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK), got = {}, kills = [];
-  let rows = SEA.has(under) ? t.sea : t.fresh, left = null;
-  if (t.fish) {
-    const area = pop(cx, cy);
-    left = Object.fromEntries((FISH[biomeAt(x, y)] ?? []).filter((r) => CREATURES[r.kind].waters.includes(under))
-      .map((r) => [r.kind, Math.floor(area.n[r.kind] ?? 0)]));
-  }
-  for (let i = Math.min(t.max, Math.floor(minutes / t.everyMin)); i > 0; i--) {
+  // Solo los bichos de carnada de la nasa caen por tiempo (sea/fresh); los peces y la caza caen de verdad (trapStep, Snared).
+  const rows = SEA.has(under) ? t.sea : t.fresh;
+  for (let i = t.everyMin ? Math.min(t.max, Math.floor(minutes / t.everyMin)) : 0; i > 0; i--) {
     if (Math.random() >= t.chance) continue;
-    if (left) rows = Object.entries(left).filter(([, n]) => n > 0); // sorteo por cuántos quedan de cada especie
     const k = rows?.length ? weighted(rows) : null;
-    if (!k) continue;
-    const base = left ? `cadaver_${k}` : k;
-    if (left) {
-      left[k]--;
-      kills.push(k);
-    }
-    got[base] = (got[base] ?? 0) + 1;
+    if (k) got[k] = (got[k] ?? 0) + 1;
   }
   return { got, kills, cx, cy };
 }
@@ -5015,7 +5166,6 @@ function stationNear(x, y, ids) {
 // (pudo soltar materiales, alguien pudo pisar la casilla o desmontarse la estación).
 function craftCheck(world, eid, r, x, y) {
   const items = nearItems(world, eid), px = Position.x[eid], py = Position.y[eid];
-  if (r.rank && dnd.ranks(Actor.stats[eid], r.skill) < r.rank) return `Necesitas ${SKILLS[r.skill].name} ${r.rank} para ${r.name.toLowerCase()}.`;
   const missing = Object.entries(r.needs).filter(([base, n]) => count(items, base) < n);
   if (missing.length) return `Te falta: ${missing.map(([base, n]) => needName(base, n - count(items, base))).join(', ')}.`;
   const dry = Object.entries(r.liquid ?? {}).filter(([l, n]) => tragosIn(world, Inventory.items[eid], l) < n); // fase 7: el agua del pan
@@ -5056,7 +5206,7 @@ function finishCraft(world, eid, key, x, y, tool) {
   tire(world, eid, dnd.workMs(r.ms ?? dnd.ROUND_MS, dnd.ranks(s, r.skill)) / 1000 / FATIGUE.workSecs, events); // fabricar cansa
   const check = { roll, bonus, dc: r.dc, key, name: r.name, at: [x, y] };
   if (!ok) {
-    events.unshift({ type: 'craftFail', a: eid, ...check, lost: r.lose ?? null, spend: r.lose ?? {}, private: true });
+    events.unshift({ type: 'craftFail', a: eid, ...check, lost: r.lose ?? null, spend: r.lose ?? {}, liquid: r.loseLiquid ?? null, private: true });
     return events;
   }
   events.unshift({

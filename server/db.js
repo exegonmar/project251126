@@ -294,6 +294,12 @@ if (!db.prepare('PRAGMA table_info(vehicles)').all().some((c) => c.name === 'x2'
 if (!db.prepare('PRAGMA table_info(vehicles)').all().some((c) => c.name === 'trail')) {
   db.exec('ALTER TABLE vehicles ADD COLUMN trail TEXT');
 }
+// Migración (grados, fase 5.3a): contenedores que se llevan con lo de adentro. `inside` = id del cofre, armario o estante
+// (objeto) que lo guarda (owner, x, y, pet y vehicle NULL); `seal` = su cerradura, JSON {lvl, code}, en la fila del contenedor.
+if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'inside')) {
+  db.exec('ALTER TABLE items ADD COLUMN inside INTEGER');
+  db.exec('ALTER TABLE items ADD COLUMN seal TEXT');
+}
 // Migración (granja silvestre, fase 1): cuidados del cultivo (siembra y riegos bien hechos).
 if (!db.prepare('PRAGMA table_info(crops)').all().some((c) => c.name === 'care')) {
   db.exec('ALTER TABLE crops ADD COLUMN care INTEGER NOT NULL DEFAULT 0');
@@ -327,7 +333,11 @@ const q = {
   setBan: db.prepare('UPDATE users SET banned_until = ?, ban_reason = ? WHERE id = ?'),
   insertItem: db.prepare('INSERT INTO items (owner, x, y, base, equipped, qty, born) VALUES (?, ?, ?, ?, ?, ?, ?)'),
   inventory: db.prepare('SELECT id, base, equipped, qty, born, fill FROM items WHERE owner = ? ORDER BY id'),
-  ground: db.prepare('SELECT id, x, y, base, qty, born, fill FROM items WHERE owner IS NULL AND pet IS NULL AND vehicle IS NULL ORDER BY id'),
+  ground: db.prepare('SELECT id, x, y, base, qty, born, fill FROM items WHERE owner IS NULL AND pet IS NULL AND vehicle IS NULL AND inside IS NULL ORDER BY id'),
+  inner: db.prepare('SELECT id, base, qty, born, fill, inside FROM items WHERE inside IS NOT NULL ORDER BY id'),
+  seals: db.prepare('SELECT id, seal FROM items WHERE seal IS NOT NULL'),
+  setInside: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = NULL, vehicle = NULL, inside = ? WHERE id = ?'),
+  setSeal: db.prepare('UPDATE items SET seal = ? WHERE id = ?'),
   bag: db.prepare('SELECT id, base, qty, born, fill FROM items WHERE pet = ? ORDER BY id'),
   setFill: db.prepare('UPDATE items SET fill = ? WHERE id = ?'),
   setBarrel: db.prepare('INSERT OR REPLACE INTO barrels (x, y, liquid, n, brew, until) VALUES (?, ?, ?, ?, ?, ?)'),
@@ -336,9 +346,9 @@ const q = {
   setLight: db.prepare('INSERT OR REPLACE INTO lights (x, y, kind, fuel, until, owner) VALUES (?, ?, ?, ?, ?, ?)'),
   deleteLight: db.prepare('DELETE FROM lights WHERE x = ? AND y = ?'),
   lights: db.prepare('SELECT x, y, kind, fuel, until, owner FROM lights'),
-  bagItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = ?, vehicle = NULL WHERE id = ?'),
+  bagItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = ?, vehicle = NULL, inside = NULL WHERE id = ?'),
   cart: db.prepare('SELECT id, base, qty, born, fill FROM items WHERE vehicle = ? ORDER BY id'),
-  cartItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = NULL, vehicle = ? WHERE id = ?'),
+  cartItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = NULL, vehicle = ?, inside = NULL WHERE id = ?'),
   createVehicle: db.prepare('INSERT INTO vehicles (kind, owner, x, y, x2, y2, trail) VALUES (?, ?, ?, ?, ?, ?, ?)'),
   moveVehicle: db.prepare('UPDATE vehicles SET x = ?, y = ?, x2 = ?, y2 = ?, trail = ? WHERE id = ?'),
   vehicles: db.prepare('SELECT id, kind, owner, x, y, x2, y2, trail FROM vehicles ORDER BY id'),
@@ -347,8 +357,8 @@ const q = {
   setQty: db.prepare('UPDATE items SET qty = ? WHERE id = ?'),
   deleteItem: db.prepare('DELETE FROM items WHERE id = ?'),
   deleteInventory: db.prepare('DELETE FROM items WHERE owner = ?'),
-  giveItem: db.prepare('UPDATE items SET owner = ?, x = NULL, y = NULL, equipped = 0, pet = NULL, vehicle = NULL WHERE id = ?'),
-  groundItem: db.prepare('UPDATE items SET owner = NULL, x = ?, y = ?, equipped = 0, pet = NULL, vehicle = NULL WHERE id = ?'),
+  giveItem: db.prepare('UPDATE items SET owner = ?, x = NULL, y = NULL, equipped = 0, pet = NULL, vehicle = NULL, inside = NULL WHERE id = ?'),
+  groundItem: db.prepare('UPDATE items SET owner = NULL, x = ?, y = ?, equipped = 0, pet = NULL, vehicle = NULL, inside = NULL WHERE id = ?'),
   setEquipped: db.prepare('UPDATE items SET equipped = ? WHERE id = ?'),
   setFire: db.prepare('INSERT OR REPLACE INTO fires (x, y, until) VALUES (?, ?, ?)'),
   deleteFire: db.prepare('DELETE FROM fires WHERE x = ? AND y = ?'),
@@ -403,7 +413,7 @@ export function saveWorld(w) {
         deflateSync(JSON.stringify(w.features)), w.spawn.x, w.spawn.y);
     db.exec('DELETE FROM chunks');
     db.exec('UPDATE characters SET x = NULL, y = NULL');
-    db.exec('DELETE FROM items WHERE owner IS NULL AND pet IS NULL'); // los objetos del suelo quedaban en el mundo viejo (no las alforjas; sí la carga de los vehículos)
+    db.exec('DELETE FROM items WHERE owner IS NULL AND pet IS NULL AND inside IS NULL'); // (lo guardado dentro de un contenedor se va con él: huérfano, no se carga) los objetos del suelo quedaban en el mundo viejo (no las alforjas; sí la carga de los vehículos)
     db.exec('DELETE FROM vehicles'); // vehículos, fase 1: estaban en el mundo viejo
     db.exec('DELETE FROM fires');
     db.exec('DELETE FROM traps');
@@ -495,7 +505,12 @@ function tx(fn) {
 export const giveItems = (ids, owner) => tx(() => ids.forEach((id) => q.giveItem.run(owner, id)));
 export const groundItems = (ids, x, y) => tx(() => ids.forEach((id) => q.groundItem.run(x, y, id)));
 export const saveEquipped = (items) => tx(() => items.forEach((i) => q.setEquipped.run(i.equipped ? 1 : 0, i.id)));
-export const deleteGroundItems = () => db.exec('DELETE FROM items WHERE owner IS NULL AND pet IS NULL AND vehicle IS NULL');
+export const deleteGroundItems = () => db.exec('DELETE FROM items WHERE owner IS NULL AND pet IS NULL AND vehicle IS NULL AND inside IS NULL');
+// Grados, fase 5.3a: lo guardado dentro de un contenedor llevable (items.inside) y su cerradura (items.seal, JSON).
+export const loadInner = () => q.inner.all();
+export const loadSeals = () => q.seals.all().map((r) => ({ id: r.id, lock: JSON.parse(r.seal) }));
+export const setInside = (ids, box) => tx(() => ids.forEach((id) => q.setInside.run(box, id)));
+export const setSeal = (id, lock) => q.setSeal.run(lock ? JSON.stringify(lock) : null, id);
 // Alforjas (mascotas, fase 4): objetos que lleva la mascota `petId`.
 export const loadBag = (petId) => q.bag.all(petId);
 export const bagItems = (ids, petId) => tx(() => ids.forEach((id) => q.bagItem.run(petId, id)));

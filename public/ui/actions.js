@@ -26,7 +26,7 @@
 //               como `goto` (el servidor va y la hace al llegar). Lo que pide elegir algo (la comida, qué recoger) se elige
 //               antes de caminar.
 // c = contexto de la casilla (tileCtx de client.js): {x, y, dx, dy, d, id, t, seen, pile, who, corpse, damaged, mine,
-//     pet (tu mascota de self.pets, si es la de la casilla), myName, self, recipes, catalog, ui}.
+//     pet (tu mascota de self.pets, si es la de la casilla), myName, self, recipes, catalog, brews, ui}.
 // Las acciones de tu mascota están en PET_ACTIONS (las ofrecen mirar sobre ella, Enter en m y las mayúsculas de m).
 import { pickupMenu, dropMenu, throwMenu } from './items.js';
 
@@ -46,13 +46,17 @@ const shooter = (c) => { const w = wielded(c); return w && items(c).some((i) => 
 const quiverThrown = (c) => (wielded(c) ? items(c).find((i) => i.base === c.self?.quiver && c.catalog[i.base] && c.catalog[i.base].cat !== 'municion') : null);
 const quiverAmmo = (c) => items(c).find((i) => i.base === c.self?.quiver && c.catalog[i.base]?.ammo === shooter(c)?.ammo);
 const lassoOf = (c) => items(c).find((i) => c.catalog[i.base]?.lasso);
-const remedy = (c) => items(c).find((i) => c.catalog[i.base]?.cure); // supervivencia, fase 2
+// Supervivencia, fase 2; grados, fase 5.2b: el mejor que lleves (el elixir, que cura sin tirada; si no, el de más `treat`).
+const cureRank = (it) => (it.cure === 'sure' ? 100 : it.treat ?? 0);
+const remedy = (c) => items(c).filter((i) => c.catalog[i.base]?.cure).sort((a, b) => cureRank(c.catalog[b.base]) - cureRank(c.catalog[a.base]))[0];
 // Supervivencia, fase 7 (líquidos): los líquidos que hay (`holds` del catálogo: agua, leche, cerveza, hidromiel), los tragos de
 // `l` que llevas (odres y baldes; `fill` = los que le quedan) y cuántos recipientes podrías llenar de él (vacíos o a medias).
 const liquids = (c) => [...new Set(Object.values(c.catalog).map((it) => it.holds).filter(Boolean))];
 const tragos = (c, l) => items(c).reduce((t, i) => t + (c.catalog[i.base]?.holds === l ? i.fill ?? c.catalog[i.base].cap : 0), 0);
 const refillable = (c, l) => items(c).reduce((t, i) => t + (c.catalog[i.base]?.vessel ? i.qty
   : c.catalog[i.base]?.holds === l && (i.fill ?? c.catalog[i.base].cap) < c.catalog[i.base].cap ? 1 : 0), 0);
+// Nombre de un líquido (grados, fase 5.1: «cerveza fuerte» y no la clave cerveza_fuerte), del catálogo de su odre.
+const liqName = (c, l) => c.catalog[`odre_de_${l}`]?.name.replace(/^odre de /, '') ?? l;
 const throwMax = (c) => Math.max(1, ...items(c).map((i) => c.catalog[i.base]?.throwTiles ?? 1));
 
 export const TILE_ACTIONS = [
@@ -89,7 +93,7 @@ export const TILE_ACTIONS = [
   },
   {
     options: (c) => c.recipes.filter((r) => r.station?.includes(c.id))
-      .map((r) => ({ name: `${r.name.toLowerCase()} (${r.skill}${r.rank ? ` ${r.rank}` : ''})`, msg: { t: 'craft', key: r.key } })),
+      .map((r) => ({ name: `${r.name.toLowerCase()} (${r.skill}, ${r.grade})`, msg: { t: 'craft', key: r.key } })),
     when: () => true, reach: [1, 1],
   },
   // Construir o colocar algo en esa casilla libre (fogata, trampa, muro, cofre…): el menú de construir (B) sin pedir dirección.
@@ -189,16 +193,17 @@ export const TILE_ACTIONS = [
   // Fase 7: el barril (40 galones, un solo líquido): echarle lo que llevas, llenar de él tus recipientes y, al dueño, prepararlo.
   {
     options: (c) => liquids(c).filter((l) => tragos(c, l) > 0 && !c.catalog[`odre_de_${l}`]?.rotMin && (!c.barrel || c.barrel.liquid === l))
-      .map((l) => ({ name: `echar tu ${l} al barril (${tragos(c, l)} tragos)`, msg: { t: 'pour', liquid: l } })),
+      .map((l) => ({ name: `echar tu ${liqName(c, l)} al barril (${tragos(c, l)} tragos)`, msg: { t: 'pour', liquid: l } })),
     when: (c) => c.id === '}', reach: [1, 1],
   },
   {
-    name: (c) => `${c.barrel.tav ? 'robar del barril de la taberna (es delito): llenar' : 'llenar'} tus odres y baldes del barril (${c.barrel.n} tragos de ${c.barrel.liquid})`,
+    name: (c) => `${c.barrel.tav ? 'robar del barril de la taberna (es delito): llenar' : 'llenar'} tus odres y baldes del barril (${c.barrel.n} tragos de ${liqName(c, c.barrel.liquid)})`,
     when: (c) => c.id === '}' && c.barrel && refillable(c, c.barrel.liquid) > 0, reach: [1, 1], run: (c, go) => go({ t: 'draw' }),
   },
   {
-    options: (c) => [['cerveza', 'cebada'], ['hidromiel', 'miel']].filter(([, need]) => items(c).some((i) => i.base === need))
-      .map(([kind, need]) => ({ name: `preparar ${kind} con su agua (Cervecería; 1 ${c.catalog[need].name} cada 8 tragos)`, msg: { t: 'brew', kind } })),
+    // Grados, fase 5.1: lo que se prepara viene del servidor (BREWS en init: ingrediente, `per` y grado).
+    options: (c) => Object.entries(c.brews ?? {}).filter(([, b]) => items(c).some((i) => i.base === b.needs))
+      .map(([kind, b]) => ({ name: `preparar ${liqName(c, kind)} con su agua (Cervecería de ${b.grade}; ${b.per} ${c.catalog[b.needs].name} cada 8 tragos)`, msg: { t: 'brew', kind } })),
     when: (c) => c.id === '}' && c.barrel?.liquid === 'agua', reach: [1, 1],
   },
   // Día y noche, fase 4: colocar una luz (colgada de un muro o en el suelo) y, sobre una colocada (de cualquiera: el trabajo

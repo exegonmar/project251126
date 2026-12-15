@@ -116,18 +116,18 @@ Al crear el personaje eliges un punto de partida. Se tiran 6 veces 4 dados de 6 
 | Comienzo | Características, de la más alta a la más baja | Equipo | Empiezas con rango 1 en |
 |---|---|---|---|
 | Guerrero | Fuerza, Constitución, Destreza, Sabiduría, Inteligencia, Carisma | maza ligera, escudo ligero de madera, armadura de cuero | Cuerpo a cuerpo |
-| Arquero | Destreza, Sabiduría, Constitución, Fuerza, Inteligencia, Carisma | arco corto, 20 flechas, daga, armadura de cuero | Tiro con arco |
+| Arquero | Destreza, Sabiduría, Constitución, Fuerza, Inteligencia, Carisma | ballesta ligera, 20 virotes, daga, armadura de cuero | Tiro con arco |
 | Pícaro | Destreza, Inteligencia, Carisma, Constitución, Sabiduría, Fuerza | daga, armadura de cuero | Juego de manos y Esconderse |
 | Asesino | Destreza, Fuerza, Inteligencia, Constitución, Sabiduría, Carisma | daga, armadura de cuero | Apuñalar y Esconderse |
 | Leñador | Fuerza, Constitución, Destreza, Sabiduría, Inteligencia, Carisma | hacha de batalla, armadura de cuero | Leñador |
 | Minero | Fuerza, Constitución, Sabiduría, Destreza, Inteligencia, Carisma | pico pesado, armadura de cuero | Minero |
-| Cazador | Sabiduría, Destreza, Constitución, Fuerza, Inteligencia, Carisma | 3 jabalinas (empuñada una), cuchillo de cazador, armadura de cuero | Cazador |
-| Pescador | Sabiduría, Destreza, Constitución, Inteligencia, Fuerza, Carisma | caña de pescar, 6 gusanos, daga, armadura acolchada | Pesca |
-| Reciario | Destreza, Fuerza, Constitución, Sabiduría, Inteligencia, Carisma | tridente (empuñado), red, daga, armadura acolchada | Cuerpo a cuerpo y Lanzar |
+| Cazador | Sabiduría, Destreza, Constitución, Fuerza, Inteligencia, Carisma | 3 jabalinas (empuñada una), cuchillo de cazador, armadura de cuero | Supervivencia |
+| Pescador | Sabiduría, Destreza, Constitución, Inteligencia, Fuerza, Carisma | caña de pescar, 6 gusanos, daga, armadura acolchada | Supervivencia |
+| Reciario | Destreza, Fuerza, Constitución, Sabiduría, Inteligencia, Carisma | lanza corta (empuñada), red, daga, armadura acolchada | Cuerpo a cuerpo y Lanzar |
 | Carpintero | Inteligencia, Fuerza, Constitución, Destreza, Sabiduría, Carisma | serrucho, martillo, hachuela, armadura de cuero | Carpintero |
 | Mampostero | Inteligencia, Fuerza, Constitución, Sabiduría, Destreza, Carisma | cincel, martillo, pico ligero, armadura de cuero | Mampostero |
 | Herrero | Inteligencia, Fuerza, Constitución, Destreza, Sabiduría, Carisma | martillo, cincel, maza ligera, armadura de cuero | Herrero |
-| Flechero | Inteligencia, Destreza, Sabiduría, Constitución, Fuerza, Carisma | arco corto, 20 flechas de hierro, cuchillo de cazador, 10 plumas, armadura de cuero | Flechero |
+| Flechero | Inteligencia, Destreza, Sabiduría, Constitución, Fuerza, Carisma | ballesta ligera, 20 virotes, cuchillo de cazador, 10 plumas, armadura de cuero | Flechero |
 | Pastor | Carisma, Sabiduría, Constitución, Destreza, Fuerza, Inteligencia | 8 manojos de forraje, cuchillo de cazador, jabalina, armadura de cuero | Trato con animales |
 
 Todos empiezan además con **Armadura 1**, una **bolsa de 5 po** (2 monedas de oro, 20 de plata y 100 de cobre; ver §7, Monedas) y un **kit común**: un **odre vacío** (llénalo de agua en un río o lago), un **saco de dormir** de cuero (tiéndelo en el suelo para descansar en cualquier lado; ver §5, Descansar) y una **daga**, el cuchillo básico (quien ya trae daga o cuchillo de cazador no recibe otra). El cazador usa armas sencillas (jabalinas para arrojar con `F`, cuchillo de cerca): no tiene el −4 de las marciales, a diferencia de un arco sin práctica. Las **herramientas** de oficio vienen solo con su comienzo: el hacha con el leñador, el pico con el minero, el cuchillo de cazador con el cazador y la caña con el pescador (la daga que todos llevan también despieza y corta, peor que el cuchillo de cazador). El hacha de batalla y el pico pesado son armas marciales: para pelear bien con ellas hace falta practicar Cuerpo a cuerpo.
@@ -145,28 +145,28 @@ Tu título dice **quién eres según tus habilidades**, y sube a medida que te v
 | Pícaro | Juego de manos (Esconderse) | Ratero, Pícaro, Sombra, Maestro ladrón, Príncipe de los ladrones |
 | Asesino | Apuñalar (Esconderse) | Matón a sueldo, Asesino, Daga silenciosa, Segador, La muerte misma |
 | Corredor | Correr (y algo de Nadar y Trepar) | Andariego, Corredor, Mensajero veloz, Pies alados, Viento del camino |
-| Cazador | Cazador (y algo de Tiro con arco y Supervivencia) | Trampero, Cazador, Rastreador, Montero, Señor de la caza |
-| Pescador | Pesca (y algo de Buscar y Supervivencia) | Pescador de caña, Pescador, Pescador de altura, Maestro pescador, Señor de las aguas |
+| Cazador | Supervivencia (y algo de Tiro con arco y Lanzar) | Trampero, Cazador, Rastreador, Montero, Señor de la caza |
+| Pescador | Supervivencia (y algo de Nadar y Marinero) | Pescador de caña, Pescador, Pescador de altura, Maestro pescador, Señor de las aguas |
 | Nadador | Nadar (y algo de Correr) | Chapoteador, Nadador, Bracista, Hijo del río, Señor de las mareas |
 | Explorador | Trepar (y algo de Nadar y Correr) | Caminante, Explorador, Batidor, Pionero, Señor de los caminos |
 | Leñador | Leñador | Hachero, Leñador, Talador, Señor del bosque, Gigante de los bosques |
 | Minero | Minero | Picapedrero, Minero, Cantero, Maestro minero, Corazón de la montaña |
 | Superviviente | Supervivencia (y algo de Leñador) | Acampante, Superviviente, Guardián del fuego, Hijo de la intemperie, Señor de lo salvaje |
-| Curtidor | Curtidor (y algo de Cazador) | Desollador, Curtidor, Talabartero, Maestro curtidor, Señor del cuero |
-| Carpintero | Carpintero (y algo de Leñador) | Aprendiz de carpintero, Carpintero, Ebanista, Maestro carpintero, Señor de la madera |
+| Curtidor | Curtidor (y algo de Supervivencia) | Desollador, Curtidor, Talabartero, Maestro curtidor, Señor del cuero |
+| Carpintero | Carpintero (y algo de Leñador) | Ayudante de carpintero, Carpintero, Ebanista, Maestro carpintero, Señor de la madera |
 | Demoledor | Demolición (y algo de Minero y Leñador) | Picador, Demoledor, Derribador, Maestro de asedio, Azote de murallas |
 | Mampostero | Mampostero (y algo de Minero) | Peón, Mampostero, Albañil, Maestro de obras, Señor de la piedra |
 | Jinete | Montar (y algo de Trato con animales) | Jinete novato, Jinete, Caballista, Señor de los caballos, Centauro |
 | Pastor | Trato con animales (y algo de Supervivencia) | Pastorcillo, Pastor, Domador, Señor de las bestias, Voz de la manada |
-| Herrero | Herrero (y algo de Minero) | Aprendiz de herrero, Herrero, Forjador, Maestro herrero, Señor del yunque |
+| Herrero | Herrero (y algo de Minero) | Fuellero, Herrero, Forjador, Maestro herrero, Señor del yunque |
 | Flechero | Flechero (y algo de Tiro con arco) | Tallador de astiles, Flechero, Arquero artesano, Maestro flechero, Señor del arco |
 
-- Gana el estilo en el que más rangos tienes (contando la principal el doble). El título sube con el rango de la habilidad principal: 1, 5, 10, 15 y 20.
+- Gana el estilo en el que más rangos tienes (contando la principal el doble). El título sube con el rango de la habilidad principal: 1, 5, 10, 15 y 20. Los cuatro primeros son los **grados** (novato, aprendiz, experto, maestro) y el quinto, el rango 20: la hoja (`@`) y el aviso de título muestran el grado («Ahora te conocen como «Cerrajero» (aprendiz)»).
 - Sin rangos en ninguna habilidad principal, el título sale de tu característica más alta y cambia cada 5 niveles (por ejemplo, con Fuerza: Camorrista, Combatiente, Azote del campo, Coloso, Leyenda de acero).
 
 ### Hoja de personaje (`@`)
 Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa, velocidad, percepción, salvaciones, características, habilidades (rango, bono y avance) y dotes. Las competencias de armadura y escudo no se muestran: salen solas de tus rangos de Armadura y Escudo (ver §5).
-- Flechas, numpad `8`/`2` o `Ctrl+j`/`Ctrl+k`: elegir una habilidad. **`L`**: bloquearla o desbloquearla (ver §5).
+- Flechas, numpad `8`/`2` o `Ctrl+j`/`Ctrl+k`: elegir una habilidad (bajando más, el cursor recorre también las dotes). **`L`**: bloquear o desbloquear su aprendizaje (ver §5). **`M`**: entrenamiento automático o manual; **`T`**: en manual, habilitar o no la elegida.
 - **`M`**: entrenamiento automático o manual; **`T`**: en manual, habilitar o no la habilidad elegida (ver §5).
 - **`+`**: gastar un punto de característica, si tienes.
 
@@ -195,12 +195,9 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Juego de manos | Destreza | quitarle cosas a otro jugador (tecla `r`, robar) | robando |
 | Leñador | Fuerza | talar árboles más rápido y con menos fallos | talando |
 | Minero | Fuerza | picar roca y montaña más rápido y con menos fallos | picando |
-| Supervivencia | Sabiduría | fabricar pedernal, fogatas, remedios; recolectar miel | fabricando (`C`), recolectando (`c`) |
+| Supervivencia | Sabiduría | vivir del campo: fabricar a mano (pedernal, fogatas, remedios, caña, trampas), encontrar carnada, plumas, semillas y hierbas al inspeccionar una casilla, despiezar cadáveres, pescar, atrapar bichos para carnada, revisar trampas, curar, recolectar miel | fabricando (`C`), inspeccionando (`e`), despiezando y recolectando (`c`), pescando (caña empuñada + `f`), atrapando bichos (moverte contra ellos), revisando trampas |
 | Cocina | Sabiduría | asar, moler grano, hornear pan, cocer arroz, guiso | cocinando (`C`) |
 | Cervecería | Sabiduría | preparar cerveza e hidromiel en el barril | preparando el barril (mirar → `Enter`) |
-| Cazador | Sabiduría | despiezar cadáveres más rápido y con menos fallos | despiezando (`c`) |
-| Pesca | Sabiduría | pescar y atrapar bichos para carnada | pescando (caña empuñada + `f`) y atrapando bichos (moverte contra ellos) |
-| Buscar | Inteligencia | encontrar carnada y lo escondido al inspeccionar una casilla | inspeccionando (`e`) |
 | Percepción | Sabiduría | ver y oír al que se esconde, notar al ladrón y ver más lejos a oscuras | tirando para descubrir a alguien escondido o que te roba |
 | Curtidor | Inteligencia | curtir pieles y hacer cosas de cuero (correas, honda, armadura de cuero) | fabricando sus recetas (`C`) |
 | Carpintero | Inteligencia | tablas, muebles, cofres, puertas, muros y suelos de madera | fabricando y construyendo (`C`), desmontando lo de madera (`c`) |
@@ -219,28 +216,34 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 ### Oficios: talar y picar
 - Pulsa **`c`** y una dirección junto a un árbol (`T`, `A`), una roca (`O`), la montaña (`^`) o una veta (`%`, `$`, `*`). Necesitas **llevar** la herramienta (no hace falta empuñarla): un **hacha** (hachuela o hacha de batalla) para talar y un **pico** (ligero o pesado) para picar.
 - El trabajo lleva un tiempo que se ve en la barra (`[TALANDO 12 s]`). **Moverte o pelear lo interrumpe.** Cuantos más rangos tengas en el oficio, más rápido: con rango 5 tardas la mitad, con rango 20 la quinta parte.
-- Al terminar tiras d20 + rango + Fuerza contra la dificultad. Si sale, lo obtenido **cae a tus pies** (recógelo con `g`); si falla, puedes volver a intentarlo.
+- Al terminar tiras d20 + rango + Fuerza contra la dificultad. Si sale, lo obtenido **cae a tus pies** (recógelo con `g`); si falla, puedes volver a intentarlo (no pierdes nada, solo el tiempo y el cansancio).
+- Cada recurso es de un **grado** (su dificultad, como al fabricar): de novato lo fácil (pino, acacia, piedra, carbón, cobre), de aprendiz el roble, el hierro y la cumbre, de experto la plata y el oro, de maestro las gemas. Lo de un grado más alto que el tuyo casi nunca sale.
 
 | Qué | Oficio | Dificultad | Tiempo (sin rangos) | Obtienes | Queda |
 |---|---|---|---|---|---|
-| Conífera (`A`, verde) | Leñador | 10 | 12 s | 3 troncos de pino (madera blanda) | musgo |
-| Roble (`T`, verde oscuro) | Leñador | 14 | 15 s | 3 troncos de roble (madera dura) | hierba |
-| Acacia (`T`, verde amarillento) | Leñador | 13 | 12 s | 2 troncos de acacia (madera dura) | pasto seco |
-| Roca | Minero | 12 | 8 s | 1 piedra | la roca aguanta unas 3 extracciones |
-| Montaña / cumbre nevada | Minero | 15 / 18 | 15 s | 2 piedras | suelo de piedra: **abres un túnel** |
-| Veta de carbón (`%` gris) | Minero | 14 | 18 s | 2 trozos de carbón | aguanta unas 6 extracciones |
-| Veta de cobre (`%` verde) / de hierro (`%` óxido) | Minero | 15 / 17 | 18 s | 1 mineral | unas 5 extracciones |
-| Veta de oro (`$` amarillo) | Minero | 20 | 18 s | 1 mineral de oro | unas 3 extracciones |
-| Vena de gemas (`*` rosa) | Minero | 22 | 18 s | 1 gema en bruto (granate, esmeralda o, rara vez, diamante) | unas 2 extracciones |
+| Conífera (`A`, verde) | Leñador | 10 (novato) | 12 s | 3 troncos de pino (madera blanda) | musgo |
+| Roble (`T`, verde oscuro) | Leñador | 17 (aprendiz) | 15 s | 3 troncos de roble (madera dura) | hierba |
+| Acacia (`T`, verde amarillento) | Leñador | 10 (novato) | 12 s | 2 troncos de acacia (madera dura) | pasto seco |
+| Roca | Minero | 10 (novato) | 8 s | 1 piedra | la roca aguanta unas 3 extracciones |
+| Montaña / cumbre nevada | Minero | 10 / 17 (novato / aprendiz) | 15 s | 2 piedras | suelo de piedra: **abres un túnel** |
+| Veta de carbón (`%` gris) | Minero | 10 (novato) | 18 s | 2 trozos de carbón | aguanta unas 6 extracciones |
+| Veta de cobre (`%` verde) / de hierro (`%` óxido) | Minero | 10 / 17 (novato / aprendiz) | 18 s | 1 mineral | unas 5 extracciones |
+| Veta de plata (`%` blanco) | Minero | 22 (experto) | 18 s | 1 mineral de plata | unas 4 extracciones |
+| Veta de oro (`$` amarillo) | Minero | 22 (experto) | 18 s | 1 mineral de oro | unas 3 extracciones |
+| Veta de mithral (`%` celeste) / de adamantina (`%` verde azulado) | Minero | 27 (maestro) | 18 s | 1 mineral | solo en las cumbres nevadas, muy raras; unas 3 y 2 extracciones |
+| Tejo (`♠` verde, entre las coníferas de la taiga) / fresno (`T` verde claro, entre los robles del bosque) | Leñador | 22 (experto) | 15 s | 2 troncos de tejo / 3 de fresno | sus suelos |
+| Madera oscura (`♣` morado, rara, en los bosques viejos) | Leñador | 27 (maestro) | 18 s | 2 troncos de madera oscura | hierba |
+| Granito (`^` rosado) / mármol (`^` crema), en manchas grandes dentro de montañas y cumbres | Minero | 22 / 27 (experto / maestro) | 18 / 20 s | 2 trozos | suelo de piedra |
+| Vena de gemas (`*` rosa) | Minero | 27 (maestro) | 18 s | 1 gema en bruto (granate, esmeralda o, rara vez, diamante) | unas 2 extracciones |
 
 - **Vetas**: están **dentro de las montañas**, así que para encontrarlas hay que abrir túneles. El carbón es lo más común; el oro abunda más en las cumbres nevadas y las gemas solo están ahí.
 - **Madera**: cualquier tronco sirve donde una receta pide "troncos" (fogata, caña, carbón…). El roble y la acacia son **madera dura**, más difícil de talar: más adelante algunas recetas la pedirán.
 
 - Lo talado y lo picado **no vuelve a crecer**. Como siempre, lo fácil deja de enseñar: cuando los árboles ya no te dan XP, toca picar montaña.
 
-### Cazador: despiezar
+### Despiezar (Supervivencia)
 - Un animal muerto deja su **cadáver**. Pulsa **`c`** y la dirección del cadáver (o `.` si está a tus pies) para **despiezarlo**; si lo llevas encima (un pez que pescaste, por ejemplo), ábrelo en el inventario y pulsa `c` en su ficha: necesitas llevar un **cuchillo de cazador** (+2) o una **daga** (más lenta y −2).
-- Tarda según su tamaño (diminuto 3 s, pequeño 6 s, mediano 15 s, grande 30 s, menos con más rangos) y tiras d20 + Cazador + Sabiduría contra 8 / 10 / 12 / 15. Si sale, a tus pies caen la **carne** de la especie, **piel** y **hueso**; si falla, la mitad de la carne y la piel se arruina.
+- Tarda según su tamaño (diminuto 3 s, pequeño 6 s, mediano 15 s, grande 30 s, menos con más rangos) y tiras d20 + Supervivencia + Sabiduría contra 8 / 10 / 12 / 15. Si sale, a tus pies caen la **carne** de la especie, **piel** y **hueso**; si falla, la mitad de la carne y la piel se arruina.
 - Los cadáveres grandes pesan mucho (un oso, 600 lb): despiézalos donde caen.
 
 ### Mirar, leer la zona e inspeccionar
@@ -253,7 +256,12 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 - **Autoexplorar** (`O`): como en DCSS, tu personaje camina solo hacia lo que todavía no has visto, rodeando lo que no se pisa. El destino parpadea y la barra dice `[EXPLORANDO]`. **Se detiene** si ves un animal hostil, si te atacan, si aparece algo interesante que no habías visto (objetos en el suelo, gente, la ciudad, una ermita, algo construido, una veta), si empeora tu estado (te da hambre o sed, te cansas, enfermas o te quedan menos de la mitad de los PG), a los 200 pasos o si no queda nada por explorar a tu alcance; también si te mueves, haces otra cosa o pulsas `O` otra vez. Lo que ya veías al pulsar `O` no te detiene. Recuerda lo que exploraste mientras sigas conectado (y solo cerca: lo muy lejano lo olvida). Cansa un poco por paso, además de la carga.
 - **Mascotas lejos**: en `m`, lo que pide estar a su lado (montarla, la silla, las alforjas, ordeñar o esquilar, atarla, entrenarla) ya no hace falta hacerlo a su lado: vas hasta ella y lo haces.
 - **Leer la zona** (`E`, antes `X`): siempre te dice el **bioma**, el clima y el **agua cercana** (mar, lago, río, arroyo, charco), y te cuenta en palabras **qué hay a tu alrededor** (hasta 8 casillas): a quién ves y hacia dónde ("al norte (desde 6 m): el ciervo (×3)"). Además usas tu **Percepción**: por cada animal o persona **oculta** a la vista tiras Percepción **+5** contra su Esconderse (como en el sigilo, pero prestando atención) y, si ganas, **lo descubres** ("¡Descubres a la víbora, que se ocultaba al noreste, a unos 4 m!") y desde entonces lo ves; y por cada uno que **no ves** (detrás de un muro, a oscuras) tiras Percepción +5 contra 10 (más su Moverse sigilosamente si va en sigilo): si sale, lo **oyes** sin saber qué es ("Oyes algo grande al este, a unos 7 m"; "pasos de alguien" si es una persona). Cada tirada entrena Percepción. Y tiras d20 + Supervivencia + Sabiduría contra 10: si sale, sabes qué animales y bichos viven aquí y si **abundan**, **hay**, **escasean** o **casi no queda** ninguno (lo que se ha cazado se nota), y qué **carnada** se encuentra en tu casilla. Gasta un asalto y cansa un poco.
-- **Inspeccionar** (`e` y una dirección, o `.`/`5` para tu casilla): pasas unos segundos (6 s sin práctica, menos con rangos de Buscar) revisando la casilla. Moverte o pelear lo interrumpe. Si alguien está **escondido** ahí o en una casilla de al lado, tiras Percepción contra su Esconderse con **+10** (buscas a fondo, más fácil que leyendo la zona) y, si ganas, lo descubres; entrena Percepción. Y quizá encuentras **carnada** o algún **material** (una pluma, una rama que sirve de tronco, una piedra): tiras d20 + Buscar + Inteligencia contra la dificultad de lo que haya.
+- **Inspeccionar** (`e` y una dirección, o `.`/`5` para tu casilla): pasas unos segundos (6 s sin práctica, menos con rangos de Supervivencia) revisando la casilla. Moverte o pelear lo interrumpe. Si alguien está **escondido** ahí o en una casilla de al lado, tiras Percepción contra su Esconderse con **+10** (buscas a fondo, más fácil que leyendo la zona) y, si ganas, lo descubres; entrena Percepción. Y quizá encuentras **carnada** o algún **material** (una pluma, una rama que sirve de tronco, una piedra): tiras d20 + Buscar + Inteligencia contra la dificultad de lo que haya.
+- **Supervivencia de campo** (grados):
+  - **Botín**: si tu tirada de Supervivencia al inspeccionar o al despiezar **supera la dificultad por 5 o más**, sacas **1 más** de lo encontrado o de carne por cada 5 (hasta +3).
+  - **Huellas** (como el rastreo del modo aventura de Dwarf Fortress): leer la zona (`E`) también lee las **huellas de lo que no ves**, con la misma tirada: el registro dice qué es (la especie; de la gente, solo «una persona», nunca quién), hacia dónde queda, a qué distancia aproximada y si es peligroso. Llegas más lejos cuanto mejor es tu grado: 12 casillas de novato, 20 de aprendiz, 28 de experto, 36 de maestro. Es más fácil en **barro, nieve, arena o musgo**, más difícil en **piedra o hielo**, con bichos pequeños o lejos.
+  - **Las pisadas se dibujan en el suelo**: `'` las de los bichos pequeños, `"` las de los demás, en **amarillo**, más vivo cuanto más frescas (más apagado cuanto más viejas). Se ven las últimas 6 pisadas de novato, 10 de aprendiz, 15 de experto y 20 de maestro (de la última media hora), y se borran a los 2 minutos: **síguelas** y vuelve a leer la zona para ver las nuevas. **Mirar** una (`x`) dice de quién es, hacia dónde iba y si es fresca, reciente, vieja o muy vieja. En el agua no quedan huellas, ni de los peces ni de los bichos de carnada.
+  - **Leer animales**: al mirar (`x`) un animal salvaje ves su **grado de doma**; con Supervivencia 5 o más (tomando 10: 15) también su **temperamento** (asustadizo, territorial, depredador…), y con 10 o más (20) si está **hambriento**.
 
 | Dónde | Qué puedes encontrar |
 |---|---|
@@ -281,41 +289,48 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | rana, cangrejo | 13 |
 | mosca, mariposa | 14 |
 
-- **Atrapar**: algunos bichos andan a la vista y huyen si te acercas: **ranas** (`'` verde, junto al agua dulce y en el pantano), **cangrejos** (`x` rojo, en la costa), **mariposas** (`` ` `` rosa, en praderas y bosques) , **moscas** (`` ` `` gris, en pantanos y sabanas) y **abejas** (`` ` `` amarillo, junto a los panales de bosques y praderas). Acércate y **muévete contra él** (sin modo combate; con el modo combate lo atacas): tiras d20 + Pesca + Sabiduría contra su CA de toque (ranas y mariposas 16, cangrejos 14, moscas y abejas 18). Si sale, va a tu inventario como carnada; si no, se escapa. Gasta un asalto y cansa un poco.
+- **Atrapar**: algunos bichos andan a la vista y huyen si te acercas: **ranas** (`'` verde, junto al agua dulce y en el pantano), **cangrejos** (`x` rojo, en la costa), **mariposas** (`` ` `` rosa, en praderas y bosques) , **moscas** (`` ` `` gris, en pantanos y sabanas) y **abejas** (`` ` `` amarillo, junto a los panales de bosques y praderas). Acércate y **muévete contra él** (sin modo combate; con el modo combate lo atacas): tiras d20 + Supervivencia + Sabiduría contra su CA de toque (ranas y mariposas 16, cangrejos 14, moscas y abejas 18). Si sale, va a tu inventario como carnada; si no, se escapa. Gasta un asalto y cansa un poco.
 - La **carnada** no se pudre y se apila. Sirve para pescar (ver abajo).
 
 ### Pesca
 - Necesitas una **caña de pescar** (viene con el pescador, o fabrícala con `C`: 1 tronco y 2 fibras) y **carnada**. También puedes pescar sin empuñarla, con solo llevarla: mira el agua (`x`) → `Enter` → pescar ahí. Pegar con la caña en la mano es un arma improvisada (−4 al ataque, 1d6).
 - **Empuña la caña** (`w`; ocupa las dos manos) y pulsa **`f`**: si llevas varias carnadas, eliges cuál; después apuntas el anzuelo a una casilla de **agua** que veas, a **6 casillas o menos** (el cursor empieza en la más cercana). Se pesca en el mar, lagos, ríos, arroyos, vados y charcos.
-- Espera. La barra muestra `[PESCANDO · carnada]` y el anzuelo parpadea. Si a un pez le gusta tu carnada, **lo ves salir de su escondite y nadar hasta el anzuelo** (`[PESCANDO · ¡ALGO SE ACERCA!]`). Al llegar, **pica**: tiras d20 + Pesca + Sabiduría contra la dificultad del pez.
+- Espera. La barra muestra `[PESCANDO · carnada]` y el anzuelo parpadea. Si a un pez le gusta tu carnada, **lo ves salir de su escondite y nadar hasta el anzuelo** (`[PESCANDO · ¡ALGO SE ACERCA!]`). Al llegar, **pica**: tiras d20 + Supervivencia + Sabiduría contra la dificultad del pez.
   - Si sale, el pez va a tu inventario (entero: **despiézalo** con un cuchillo, `c`, para sacar pescado).
   - Si falla, se suelta y huye. **La carnada se gasta** en los dos casos.
   - Si en un minuto no pica nada, recoges el sedal y **conservas la carnada**: prueba otra carnada u otra agua.
 - **Moverte, pelear o trabajar recoge el sedal.** Pescar cansa poco.
 - **Cada pez tiene sus gustos y su agua**:
 
-| Pez | Dónde vive | Carnada que le gusta | Dificultad | Tamaño |
+Cada pez es de un **grado** y su dificultad es la del grado: novato 10, aprendiz 17, experto 22, maestro 27. El mensaje de la picada dice de qué grado era.
+
+| Pez | Dónde vive | Carnada que le gusta | Grado (dificultad) | Tamaño |
 |---|---|---|---|---|
-| Trucha | ríos y arroyos (bosque, pradera, taiga, tundra, pasos) | gusano, mosca, mariposa, abeja | 12 | diminuto |
-| Salmón | ríos y arroyos fríos (taiga, tundra, glaciar, pasos) | camarón, mosca | 15 | pequeño |
-| Carpa | lagos, charcos y ríos (lagos, bosque, pradera, sabana, pantano) | gusano, caracol | 12 | pequeño |
-| Bagre | lagos, charcos y ríos (lagos, pradera, sabana, desierto, pantano) | gusano, rana, camarón | 13 | pequeño |
-| Anguila | lagos, charcos y ríos (lagos, bosque, pantano) | gusano, camarón | 14 | diminuto |
-| Perca | lagos y ríos (lagos, bosque, pradera) | gusano, mosca, camarón | 10 | diminuto |
-| Lucio | lagos y ríos (lagos, taiga, pantano) | rana, mosca | 16 | pequeño |
-| Caballa | mar | camarón, mejillón | 11 | diminuto |
-| Lubina | mar | cangrejo, camarón | 14 | pequeño |
-| Bacalao | mar | mejillón, cangrejo | 15 | pequeño |
+| Perca | lagos y ríos (lagos, bosque, pradera) | gusano, mosca, camarón | novato (10) | diminuto |
+| Trucha | ríos y arroyos (bosque, pradera, taiga, tundra, pasos) | gusano, mosca, mariposa, abeja | novato (10) | diminuto |
+| Carpa | lagos, charcos y ríos (lagos, bosque, pradera, sabana, pantano) | gusano, caracol | novato (10) | pequeño |
+| Caballa | mar | camarón, mejillón | novato (10) | diminuto |
+| Salmón | ríos y arroyos fríos (taiga, tundra, glaciar, pasos) | camarón, mosca | aprendiz (17) | pequeño |
+| Bagre | lagos, charcos y ríos (lagos, pradera, sabana, desierto, pantano) | gusano, rana, camarón | aprendiz (17) | pequeño |
+| Anguila | lagos, charcos y ríos (lagos, bosque, pantano) | gusano, camarón | aprendiz (17) | diminuto |
+| Lucio | lagos y ríos (lagos, taiga, pantano) | rana, mosca | aprendiz (17) | pequeño |
+| Lubina | mar | cangrejo, camarón | aprendiz (17) | pequeño |
+| Bacalao | mar | mejillón, cangrejo | aprendiz (17) | pequeño |
+| **Esturión** | lagos y ríos (lagos, taiga, tundra) | gusano, caracol, camarón | experto (22) | pequeño: 3 pescados y un **tarro de caviar** (un manjar caro) |
+| **Atún** | mar, escaso | camarón, cangrejo | maestro (27) | mediano: 4 pescados |
 
 - Los peces se ven en el agua poco profunda (arroyos, vados, charcos); en la profunda (mar, lagos, ríos) se esconden y solo los descubres si tienes buen ojo. **Leer la zona** (`E`) junto al agua te dice qué peces hay y si abundan.
 - **Sobrepescar se nota**: cada zona tiene sus peces. Si sacas muchos, pican menos hasta que se recuperan.
 - **Fibra**: corta **juncos** (`|`) con un cuchillo (`c` hacia ellos): 2 fibras, 4 s, dificultad 8 con Supervivencia. Queda barro. Fuera del pantano, de los **arbustos** y los **cactus** (ver «Cosas sueltas en el suelo» y «Qué hay en cada bioma»).
 
-### Trampas: nasa y red
-- Fabrica una **nasa** (2 troncos + 2 fibras) o una **red** (6 fibras) con `C`. Después, con `C` → **Tender una nasa / Tender la red** (o desde su ficha del inventario, `C`), elige una casilla de **agua al lado tuyo** (mar, lago, río, arroyo o charco; no un vado, que es el paso del río). Tiendes con d20 + Pesca contra 5.
-- La trampa queda en el agua (`0` la nasa, `#` celeste la red) y **sigue pescando mientras no estás**. Vuelve cuando quieras y **revísala** con `c` (3 s, Pesca contra 8): recoges lo atrapado y la trampa, y el agua queda libre.
-- **Nasa**: cada 5 minutos tendida puede caer algo (60 %), hasta 6: en el mar, mejillones, cangrejos y camarones; en agua dulce, camarones, caracoles y ranas. Es la forma de juntar **carnada** sin buscarla.
-- **Red tendida**: cada 8 minutos puede caer un **pez** (50 %), hasta 4: los que viven en esa agua y en ese bioma. Saca peces de la zona igual que pescar: si se pescó mucho, cae menos.
+### Trampas: nasa, red y lazo
+- Fabrica una **nasa** (2 troncos + 2 fibras) o una **red** (6 fibras) con `C` (las dos de aprendiz, dificultad 17). Después, con `C` → **Tender una nasa / Tender la red** (o desde su ficha del inventario, `C`), elige una casilla de **agua al lado tuyo** (mar, lago, río, arroyo o charco; no un vado, que es el paso del río). Tiendes con d20 + Supervivencia contra 5.
+- La trampa queda en el agua (`0` la nasa, `#` celeste la red) y **sigue pescando mientras no estás**. Vuelve cuando quieras y **revísala** con `c` (3 s, Supervivencia contra 8): recoges lo atrapado y la trampa, y el agua queda libre.
+- **Nasa**, además: cada 5 minutos tendida puede caer un **bicho de carnada** (60 %), hasta 6: en el mar, mejillones, cangrejos y camarones; en agua dulce, camarones, caracoles y ranas. Es la forma de juntar **carnada** sin buscarla.
+- **Las trampas atrapan de verdad**: un pez o un animal que puede caer en ella tiene que **pasar por la casilla**. Las trampas los atraen (se acercan a veces si andan a 6 casillas o menos). Al pisarla, la presa tira **Reflejos** contra la dificultad de la trampa: si falla, **queda presa viva** (se la ve forcejear, `#`), y cada 5 minutos intenta soltarse (Destreza contra la misma dificultad). Cabe una presa por trampa. Al revisarla con `c` te llevas su cadáver.
+  - **Nasa** (dificultad 10): peces de **novato** (perca, trucha, carpa, caballa).
+  - **Red tendida** (dificultad 17): peces hasta **experto** (también el salmón, el bagre, el lucio o el esturión). El atún solo se saca con caña.
+- **Trampa de lazo** (aprendiz, dificultad 17): 3 fibras + 1 tronco. Se tiende **en tierra** (`B` → Trampas: hierba, pasto, pasto seco, musgo, flores, tierra o nieve) y se ve como `^`; se puede pisar (a las personas no las atrapa). Caen **conejos y aves pequeñas** (gorrión, paloma, perdiz, cuervo, gallina; a veces un halcón o un búho).
 - Cualquiera puede revisar una trampa ajena… y quedarse lo que haya.
 
 ### Supervivencia: fabricar, fogata y descanso
@@ -333,9 +348,15 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Asar carne | 1 carne cruda, junto a una fogata | 5 | 1 carne asada | se quema la carne |
 | Caña de pescar | 1 tronco + 2 fibras | 10 | 1 caña al inventario | pierdes 1 fibra |
 | Asar pescado | 1 pescado crudo, junto a una fogata | 5 | 1 pescado asado | se quema el pescado |
-| Nasa | 2 troncos + 2 fibras | 12 | 1 nasa al inventario | pierdes 1 fibra |
-| Red | 6 fibras | 14 | 1 red al inventario | pierdes 2 fibras |
-| Tender una nasa / la red (Pesca) | 1 nasa / 1 red, junto al agua | 5 | queda tendida en el agua (§5, Trampas) | no pierdes nada |
+| Nasa | 2 troncos + 2 fibras | 17 (aprendiz) | 1 nasa al inventario | pierdes 1 fibra |
+| Red | 6 fibras | 17 (aprendiz) | 1 red al inventario | pierdes 2 fibras |
+| Cuerda | 8 fibras | 10 (novato) | 1 cuerda de 50 pies (10 lb; la pide el pozo) | pierdes 2 fibras |
+| Tender una nasa / la red (Supervivencia) | 1 nasa / 1 red, junto al agua | 5 | queda tendida en el agua (§5, Trampas) | no pierdes nada |
+| Trampa de lazo | 3 fibras + 1 tronco | 17 (aprendiz) | 1 trampa de lazo al inventario | pierdes 1 fibra |
+| Tender una trampa de lazo | 1 trampa de lazo, en tierra | 5 | queda tendida en el suelo (§5, Trampas) | no pierdes nada |
+| Red de cáñamo | 6 haces de cáñamo | 22 (experto) | 1 red arrojadiza más fuerte: escapar CD 24, romperla CD 29 (la común, 20 y 25) | pierdes 3 haces |
+| Remedio fuerte | 2 hierbas de sangre + 1 hierba medicinal, junto a una fogata | 22 (experto) | 1 remedio que suma +4 a la tirada de tratar | pierdes 1 hierba de sangre |
+| Elixir de flor de luna | 1 flor de luna + 1 hierba medicinal, junto a una fogata | 27 (maestro) | 1 elixir que **cura sin tirada** | pierdes la flor de luna |
 
 - Una fogata **arde 30 minutos** y queda en ceniza; avívala con un tronco para que siga. No se puede pisar.
 - **Descansar** (`z`): en **cualquier lado** te sientas o te acuestas y **se te pasa el agotamiento**; **moverte, pelear o trabajar lo interrumpe**. Cuánto rinde depende de la **comodidad** del lugar, que también ayuda **sin apretar `z`** (estando quieto) y se ve en el panel (`COMODIDAD n (fuego, silla…)`). Cada punto suma: con 1 punto te recuperas el doble, con 2 el triple…
@@ -362,13 +383,17 @@ Tu personaje **pasa hambre y sed** mientras juegas (desconectado no corre). Las 
 - **Pan**: junto a una fogata, `C` → *Pan*: 2 sacos de harina y **1 trago de agua** (de un odre o balde que lleves) dan 2 hogazas. El pan quita mucha hambre y **tarda días en ponerse feo**: es la comida para viajar lejos.
 - **Guiso**: junto a una fogata, `C` → *Guiso* (Cocina, dificultad 12): 1 trozo de carne, 1 nabo, 1 manojo de hierbas y **2 tragos de agua** dan 2 cuencos de guiso. Es lo que más llena y además quita algo de sed, pero se pone feo en pocas horas. El tabernero también lo cocina y lo vende.
 - **Arroz cocido**: junto a una fogata, 1 saco de arroz y 1 trago de agua dan 2 cuencos.
+- **La cocina por grados**: lo de arriba es de **novato**. Junto a una fogata:
+  - **Pastel de carne** (aprendiz, dificultad 17): 2 sacos de harina, 1 trozo de carne y 1 trago de agua dan 2 pasteles; llenan más que el pan y duran un día de juego.
+  - **Queso** (experto, 22): **4 tragos de leche** (de tus odres) dan 2 quesos, que casi no se pudren. Si fallas, se te cortan 2 tragos.
+  - **Banquete** (maestro, 27): 2 trozos de carne asada, 2 hogazas de pan, 1 queso y 1 pizca de **azafrán** dan **4 platos** que quitan casi toda el hambre y bastante sed. Si fallas, pierdes el queso y el azafrán.
 - **Barril**: lo hace el Carpintero (mesa de carpintero) y lo colocas (`B` → *Colocar barril*). Guarda **160 tragos** (40 galones) de **un solo líquido**. Mirándolo (`x` → `Enter`, también de lejos):
   - **echar tu agua (o tu cerveza, tu hidromiel) al barril**: vacía en él tus odres y baldes de ese líquido (la leche no: se agria);
   - **llenar tus odres y baldes del barril**: los vacíos y los que tienen lo mismo a medias.
   - Cualquiera puede echar y sacar, como de un cofre. Mirar el barril dice qué tiene y cuánto (y se ve del color del líquido). Si lo desmontas, se derrama.
-- **Cerveza e hidromiel**: con agua en el barril (de cualquiera: el trabajo es libre) → mirar → *preparar cerveza* (1 haz de **cebada** cada 8 tragos de agua) o *preparar hidromiel* (1 tarro de **miel** cada 8 tragos). Tiras **Cervecería** (cerveza 12, hidromiel 14): si sale, el barril **fermenta dos días de juego** (parpadea) y queda lleno de la bebida; si falla, pierdes 1 cebada o 1 miel y el agua sigue ahí.
+- **Cerveza e hidromiel**: con agua en el barril (de cualquiera: el trabajo es libre) → mirar → *preparar cerveza* (1 haz de **cebada** cada 8 tragos de agua) o *preparar hidromiel* (1 tarro de **miel** cada 8 tragos). Cada bebida es de un grado: **cerveza** de novato (10), **hidromiel** de aprendiz (17), **cerveza fuerte** de experto (22: **2** haces de cebada cada 8 tragos) y **aguardiente** de maestro (27: **3** haces de **trigo** cada 8 tragos). Tiras **Cervecería** contra su dificultad: si sale, el barril **fermenta dos días de juego** (parpadea) y queda lleno de la bebida; si falla, pierdes 1 cebada o 1 miel y el agua sigue ahí.
 - **Miel**: hay **panales** silvestres (`¤` amarillo, con **abejas** volando alrededor) en algunos bosques y praderas. Junto a uno, `c` → **recolectar** (Supervivencia contra 12): 2 tarros de miel, y el panal queda vacío dos días de juego. La miel se come (quita poca hambre) y no se pudre.
-- **Beber cerveza o hidromiel** (`e`, de a un trago): quita la sed, pero cada trago pide una tirada de **Fortaleza** (contra 10, +2 por cada trago que tomaste en la última hora). Si fallas quedas **ebrio** (−2 a Destreza, Sabiduría e Inteligencia, pero +2 a la Voluntad: el coraje de taberna). Si vuelves a fallar, **mareado**: además no puedes correr y tienes −2 al ataque. Se te pasa a la media hora del último fallo. Se ve: `[EBRIO]`/`[MAREADO]` en la barra y tu `@` alterna con `¿`.
+- **Beber cerveza o hidromiel** (`e`, de a un trago): quita la sed, pero cada trago pide una tirada de **Fortaleza** (contra 10, +2 por cada trago que tomaste en la última hora; la **cerveza fuerte** suma +3 y el **aguardiente** +6: emborrachan mucho más). Si fallas quedas **ebrio** (−2 a Destreza, Sabiduría e Inteligencia, pero +2 a la Voluntad: el coraje de taberna). Si vuelves a fallar, **mareado**: además no puedes correr y tienes −2 al ataque. Se te pasa a la media hora del último fallo. Se ve: `[EBRIO]`/`[MAREADO]` en la barra y tu `@` alterna con `¿`.
 - **La taberna** vende pan y arroz cocido, y compra trigo, cebada, arroz, harina, miel y odres o baldes de cerveza e hidromiel (el agua no): con lo que le vendes hornea el pan y cuece el arroz.
 - **Los barriles del tabernero**: junto a su cofre hay dos barriles, uno de **cerveza** y otro de **hidromiel**. La bebida que le vendes la vacía en ellos (te paga el recipiente y cada trago; él se queda el recipiente vacío). Mirando al tabernero (`x` → `Enter`):
   - **pedir un trago en la barra**: lo bebes ahí mismo, sin recipiente;
@@ -406,13 +431,16 @@ Con **Agricultura** (Sabiduría, un oficio) cultivas tu propia comida y la de tu
 | Arroz | pantano | 4 | 3 sacos de arroz + 2 semillas |
 | Alfalfa | pradera, sabana | 2 | 3 manojos de alfalfa + 1 semilla + 2 manojos de forraje; vuelve a brotar sin resembrar |
 | Hierbas medicinales | pradera, sabana, bosque, taiga, pantano | 2 | 3 hierbas (se siembra una hierba) |
+| Lino (aprendiz) | pradera, bosque | 3 | 3 haces de lino (sirven como fibra) + 2 semillas |
+| Cáñamo (experto) | pradera, bosque, taiga | 4 | 3 haces de cáñamo (sirven como fibra) + 2 semillas |
+| Azafrán (maestro) | sabana, desierto | 5 | 2 pizcas de azafrán (especia cara: el banquete) + 1 bulbo |
 
-- **Semillas**: el buhonero vende las de trigo, cebada y nabo. Todas salen de cortar las **plantas silvestres** de su tierra (ver *Plantas silvestres*, en §Flechero → «Qué hay en cada bioma») y también se encuentran inspeccionando (`e`) el suelo de su tierra: hierba (trigo), pasto (cebada, alfalfa), pasto seco (alfalfa), musgo (nabo), barro (arroz).
+- **Semillas**: el buhonero vende las de trigo, cebada y nabo. Todas salen de cortar las **plantas silvestres** de su tierra (ver *Plantas silvestres*, en §Flechero → «Qué hay en cada bioma») y también se encuentran inspeccionando (`e`) el suelo de su tierra: hierba (trigo), pasto (cebada, alfalfa), pasto seco (alfalfa), musgo (nabo), barro (arroz). Las de los cultivos de grado son más raras y difíciles de ver: **lino** en el pasto, **cáñamo** en la hierba y bulbos de **azafrán** en el pasto seco.
 - **Regar**: lo sembrado **solo crece mientras tiene agua**. Regar (ficha del odre o balde de agua → `R`, o mirar → *regar*) gasta **2 tragos de agua** y moja esa casilla y sus 8 vecinas por un día de juego. Si alguno **tenía sed**, tiras Agricultura contra 5 (10 si alguno está fuera de su tierra): si sale, cada uno de los que tenían sed suma **+1 de cuidado**. Regar lo que todavía está mojado no cuenta. Si el agua dulce (río, lago, arroyo, fuente) está a 2 casillas o menos, **tiene riego**: nunca pasa sed y cuenta como **+2 de cuidado**. Conviene vivir junto al río.
 - **Cuidado**: suma a la tirada de cosecha (hasta **+3**). Mirar el surco lo muestra (`cuidado +2`).
 - **Sed**: un cultivo sin agua parpadea en ocre y no crece. Si pasa **dos días de juego** sin agua, se seca y se pierde (lo maduro espera a que lo cosechen).
 - **Crecer**: brote (`,`) → creciendo (`"`) → maduro (el glifo del cultivo). Mirar el surco dice el cultivo, su etapa, el porcentaje y si tiene agua.
-- **Cosechar**: mirar → *cosechar* cuando está maduro. Tiras Agricultura (más la azada de acero y el cuidado) contra la dificultad del cultivo (nabo y alfalfa 8, trigo y cebada 10, arroz 12, hierbas 14; +5 fuera de su tierra). Si sale, te llevas todo; si no, la mitad y una semilla. El surco queda listo para volver a sembrar.
+- **Cosechar**: mirar → *cosechar* cuando está maduro. Tiras Agricultura (más la azada de acero y el cuidado) contra la dificultad del cultivo (nabo y alfalfa 8, trigo y cebada 10, arroz 12, hierbas 14, lino 17, cáñamo 22, azafrán 27; +5 fuera de su tierra). Si sale, te llevas todo; si no, la mitad y una semilla. El surco queda listo para volver a sembrar.
 - **Los animales se comen lo sembrado** (y lo que dejes tirado): ciervos, cabras y todo herbívoro u omnívoro sin dueño (también el ganado suelto) que tenga hambre y vea tu campo va y se lo come; también la verdura, las semillas, el grano y las hierbas que queden en el suelo. **Cerca el campo** (cercas y tranqueras: no las cruzan). Tus mascotas no lo tocan. Si te comen algo, te enteras.
 - **Las aves** (gorrión, paloma, perdiz, gallina, pato) buscan **semillas y granos** —lo sembrado de trigo, cebada, arroz y alfalfa, y las semillas o el grano tirados— y los ven desde el doble de lejos. Por ahora las cercas también las frenan, pero el espantapájaros las aleja de un campo abierto.
 - **Espantapájaros** (`Ω`): `B` → pestaña **Campo** → *Espantapájaros* (Agricultura, dificultad 5: 2 troncos y 3 haces de paja, o 3 manojos de forraje en vez de la paja). Cuando un animal salvaje viene a comer algo a **3 casillas o menos** de él, se enfrentan: el espantapájaros tira d20 + 5 y el animal d20 + su **Voluntad** + su **tamaño** (diminuto −4, pequeño 0, mediano +2, grande +4, enorme +6). Si pierde el animal, **huye** y por un rato no vuelve; si gana, **le pierde el miedo** a ese espantapájaros por un día de juego. Un gorrión huye casi siempre; un bisonte, casi nunca. Se desmonta con martillo.
@@ -421,21 +449,21 @@ Con **Agricultura** (Sabiduría, un oficio) cultivas tu propia comida y la de tu
 - **Arquetipo Granjero**: empieza con azada, semillas de trigo y de nabo, un balde de agua (12 tragos) y armadura acolchada.
 
 ### Industria: carbón y curtido
-- **Carbón vegetal** (Leñador): con **rango 3 en Leñador** puedes construir una **carbonera** (`O` anaranjado que titila) y, a su lado, convertir troncos en carbón. También se saca carbón de las vetas.
+- **Carbón vegetal** (Leñador): puedes construir una **carbonera** (`O` anaranjado que titila) y, a su lado, convertir troncos en carbón. También se saca carbón de las vetas.
 - **Curtir** (Curtidor): construye una **tina de curtido** (`u`) y, a su lado, curte las **pieles** del despiece. Con el cuero curtido y un **cuchillo** cortas correas y coses una honda, un odre, un saco de dormir o una armadura de cuero.
 - Desde **mirar** (`x`) → `Enter` sobre una carbonera o una tina te ofrece sus recetas.
 
 | Receta | Habilidad | Materiales | Dónde / con qué | Dificultad | Tiempo (sin rangos) | Si sale | Si falla |
 |---|---|---|---|---|---|---|---|
-| Carbonera | Leñador 3 | 6 piedras + 2 troncos | en la casilla que elijas | 12 | 10 s | queda construida | no pierdes nada |
-| Carbón vegetal | Leñador 3 | 3 troncos | junto a una carbonera | 12 | 20 s | 2 trozos de carbón | pierdes 1 tronco |
+| Carbonera | Leñador | 6 piedras + 2 troncos | en la casilla que elijas | 10 | 10 s | queda construida | pierdes todo |
+| Carbón vegetal | Leñador | 3 troncos | junto a una carbonera | 10 | 20 s | 2 trozos de carbón | pierdes 1 tronco |
 | Tina de curtido | Curtidor | 3 troncos + 2 piedras | en la casilla que elijas | 10 | 8 s | queda construida | no pierdes nada |
 | Cuero curtido | Curtidor | 2 pieles | junto a una tina | 10 | 30 s | 1 cuero curtido | pierdes 1 piel |
 | Correas | Curtidor | 1 cuero curtido | con cuchillo | 8 | 5 s | 4 correas | no pierdes nada |
 | Honda | Curtidor | 1 cuero curtido + 1 correa | con cuchillo | 8 | 6 s | 1 honda | no pierdes nada |
 | Odre | Curtidor | 1 cuero curtido + 1 correa | con cuchillo | 8 | 8 s | 1 odre (vacío) | no pierdes nada |
 | Saco de dormir | Curtidor | 2 cueros curtidos + 1 correa | con cuchillo | 8 | 10 s | 1 saco de dormir | no pierdes nada |
-| Armadura de cuero | Curtidor 2 | 4 cueros curtidos + 2 correas | con cuchillo | 14 | 20 s | 1 armadura de cuero | pierdes 1 correa |
+| Armadura de cuero | Curtidor | 4 cueros curtidos + 2 correas | con cuchillo | 10 | 20 s | 1 armadura de cuero | pierdes 1 correa |
 
 - Los minerales y las gemas los aprovecha la herrería.
 
@@ -447,19 +475,30 @@ Con **Agricultura** (Sabiduría, un oficio) cultivas tu propia comida y la de tu
 - **Muros y suelos** se construyen directamente en la casilla de al lado (libre y sin objetos). Los muros tapan la vista.
 - **Puertas**: el carpintero hace la puerta y el **mampostero la coloca** (en el hueco de un muro, por ejemplo). Para **abrirla, camina contra ella**; para **cerrarla, `o`** y la dirección (tiene que estar libre). Se coloca sin cerradura; se le puede **poner una** después (ver *Cerrajería*) y entonces solo la abre quien lleva su llave. **Los animales** no abren ninguna puerta: una casa cerrada te protege de la fauna.
 - **Cofres**: colócalo y ábrelo con `o` (o mirar → `Enter`). Ves lo que tiene; **Tab** cambia a tu inventario para **guardar**. Marca varias cosas con su letra y confirma con `Enter`. Caben 30 cosas (las pilas cuentan como una). Desde la ficha de un objeto, `s` lo guarda en el cofre de al lado. Se le puede **poner una cerradura** (ver *Cerrajería*): entonces solo lo abre quien lleva su llave. Lo que se pudre, se pudre también dentro.
-- **Lo que construyes es tuyo.** **Desmontar**: con un **martillo**, `c` hacia algo que construiste (estaciones, muebles, muros, suelos, puertas, columnas): recuperas parte del material (los muebles y las puertas, enteros). Desmontar un cofre deja su contenido a tus pies. Desmontar enseña mucho menos que construir (¼ de la experiencia): construir y desmontar una y otra vez no sirve para subir el oficio.
+- **Muebles finos** (por grado): la **silla de roble** (+2 de comodidad sentado), la **cama de roble** (+4 acostado) y la **mesa de roble** (aprendiz, con tablas de roble); la **cama de fresno** (+5) y el **sillón de fresno** (+3 sentado, sin acostarse; experto, con tablas de fresno y cuero curtido). La silla común da +1 y la cama +3.
+- **Estante y armario** (aprendiz, tablas de pino): el **estante** guarda 30 cosas, como el cofre, pero no lleva cerradura; el **armario** guarda **60** y admite cerradura. El **cofre de madera oscura** (maestro) pesa la mitad, aguanta el doble y trae **cerradura excelente**: al colocarlo por primera vez recibes su llave.
+- **Llevarte un cofre lleno**: al **desmontar** tu cofre, armario o estante (martillo, `c`) vuelve a tu mochila **con todo lo que tiene dentro y su cerradura** (sigue cerrado con llave). Pesa lo suyo más lo de adentro: uno lleno se lleva mejor en un carro, una carreta, unas alforjas o arrastrándolo. Desde su ficha, `P` lo **coloca** de nuevo con su contenido (dice cuántas cosas lleva y cuánto pesan). Lleno no se puede vender a los vendedores; adentro no se abre hasta colocarlo y lo de comer no se pudre mientras viaja. Si te lo demuelen, el contenido cae al suelo.
+- **Pozo** (mampostero aprendiz: 6 bloques de piedra, un balde y una cuerda): agua dulce donde lo construyas. Se bebe, se llenan odres y baldes, y **riega** los cultivos a 2 casillas como un río.
+- **Granito y mármol**: además de los muros, **suelos** (1 bloque) y **columnas** (4 bloques) de granito (experto) y de mármol (maestro). Las columnas aguantan más que la de piedra (350 y 450).
+- **Lo que construyes es tuyo.** **Desmontar**: con un **martillo**, `c` hacia algo que construiste (estaciones, muebles, muros, suelos, puertas, columnas): recuperas parte del material (los muebles y las puertas, enteros). Desmontar un cofre, armario o estante te lo da con su contenido (ver arriba). Desmontar enseña mucho menos que construir (¼ de la experiencia): construir y desmontar una y otra vez no sirve para subir el oficio.
 - **Demoler** lo de otro: `c` hacia ello (o mirar → `Enter`) con una herramienta de demolición. Usa la habilidad **Demolición** (Fuerza; quien la sube se gana el título de *demoledor*). Es un trabajo **por golpes**: cada 6 s (menos con rangos) tiras contra la dificultad del material; si sale, le quitas **integridad** según tu herramienta y tu Fuerza, y si falla, solo te cansas. Sigue golpeando solo hasta que **caiga**, te muevas, pelees o te **agotes** (cansa más que cualquier oficio). **El daño queda**: si te vas a descansar, al volver la estructura sigue igual de dañada. Al caer **no te deja nada**: la madera y las puertas dejan el paso libre y la piedra deja **escombros** (`;`), que se pisan y se recogen con `c` (2 piedras). Un cofre demolido tira su contenido al suelo.
 - **Se oye**: cada golpe lo oye en el chat quien esté a **15 casillas** o menos, aunque no te vea («Oyes golpes al noreste…»), y quien te ve, ve cuánto le queda a la estructura. El dueño tiene tiempo de reaccionar.
 
 | Material | Integridad | Dificultad por golpe |
 |---|---|---|
-| Puerta | 30 | 10 |
-| Madera (muros, cercas, muebles, estaciones de madera) | 50 | 12 |
-| Piedra (muros, estaciones de piedra) | 150 | 18 |
-| Columna | 200 | 18 |
-| Puerta reforzada | 60 | 14 |
-| Reja de hierro | 100 | 20 |
-| Puerta de hierro | 180 | 20 |
+| Puerta | 30 | 10 (novato) |
+| Madera (muros, cercas, muebles, estaciones de madera) | 50 | 10 (novato) |
+| Piedra (muros, estaciones de piedra) | 150 | 17 (aprendiz) |
+| Columna | 200 | 17 (aprendiz) |
+| Puerta reforzada | 60 | 17 (aprendiz) |
+| Reja de hierro | 100 | 22 (experto) |
+| Puerta de hierro | 180 | 22 (experto) |
+| Muro de granito | 250 | 22 (experto) |
+| Muro de mármol | 350 | 27 (maestro) |
+| Columna de granito / de mármol | 350 / 450 | 22 / 27 |
+| Cofre de madera oscura | 100 | 10 (novato) |
+
+La dificultad es la del grado del material: un demoledor novato tira abajo madera, uno aprendiz piedra, uno experto metal y granito, y el mármol pide un maestro (o mucha paciencia). El pico y la maza son lo mejor contra la piedra fina; un arma de adamantina demuele el doble.
 
 | Herramienta | Contra madera y puertas | Contra piedra | Contra puerta reforzada | Contra metal (reja, puerta de hierro) |
 |---|---|---|---|---|
@@ -479,16 +518,23 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 | Tablas | Carpintero | 1 tronco → 3 tablas | junto al banco de sierra | 8 |
 | Tablas de roble | Carpintero | 1 tronco de roble → 3 tablas de roble | junto al banco de sierra | 12 |
 | Mesa de carpintero | Carpintero | 4 tablas | martillo; se construye | 10 |
-| Mangos de roble | Carpintero 2 | 1 tabla de roble → 2 mangos | mesa de carpintero, serrucho | 12 |
+| Mangos de roble | Carpintero | 1 tabla de roble → 2 mangos | mesa de carpintero, serrucho | 10 |
 | Silla / Mesa | Carpintero | 3 / 5 tablas | mesa de carpintero, martillo | 10 / 12 |
-| Cama | Carpintero 2 | 4 tablas + 2 pieles | mesa de carpintero, martillo | 12 |
-| Cofre | Carpintero 2 | 5 tablas + 2 correas | mesa de carpintero, martillo | 12 |
-| Puerta | Carpintero 3 | 4 tablas + 2 correas | mesa de carpintero, martillo | 14 |
+| Cama | Carpintero | 4 tablas + 2 pieles | mesa de carpintero, martillo | 10 |
+| Cofre | Carpintero | 5 tablas + 2 correas | mesa de carpintero, martillo | 10 |
+| Puerta | Carpintero | 4 tablas + 2 correas | mesa de carpintero, martillo | 10 |
 | Muro / Suelo de madera | Carpintero | 4 / 2 tablas | martillo; en la casilla de al lado | 8 / 5 |
 | Banco de cantero | Mampostero | 4 piedras + 2 troncos | cincel; se construye | 10 |
 | Bloque de piedra | Mampostero | 2 piedras → 1 bloque | junto al banco de cantero, cincel | 10 |
 | Muro / Suelo de piedra | Mampostero | 3 / 1 bloques | martillo; en la casilla de al lado | 10 / 5 |
-| Columna | Mampostero 3 | 4 bloques | martillo | 14 |
+| Columna | Mampostero | 4 bloques | martillo | 10 |
+| Silla / Mesa / Cama de roble | Carpintero | 3 / 5 / 4 tablas de roble (la cama, + 2 pieles) | mesa de carpintero, martillo | 17 (aprendiz) |
+| Estante / Armario | Carpintero | 3 tablas / 8 tablas + 2 correas | mesa de carpintero, martillo | 17 (aprendiz) |
+| Cama / Sillón de fresno | Carpintero | 4 / 3 tablas de fresno + 2 / 1 cuero curtido | mesa de carpintero, martillo | 22 (experto) |
+| Cofre de madera oscura | Carpintero | 5 tablas de madera oscura + 2 correas | mesa de carpintero, martillo | 27 (maestro) |
+| Pozo | Mampostero | 6 bloques de piedra + 1 balde + 1 cuerda | martillo; en la casilla de al lado | 17 (aprendiz) |
+| Suelo / Columna de granito | Mampostero | 1 / 4 bloques de granito | martillo | 22 (experto) |
+| Suelo / Columna de mármol | Mampostero | 1 / 4 bloques de mármol | martillo | 27 (maestro) |
 | Colocar una puerta | Mampostero | 1 puerta | martillo; en la casilla de al lado | 8 |
 | Colocar un mueble | Carpintero | el mueble | en la casilla de al lado | 5 |
 
@@ -498,24 +544,30 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 - El herrero necesita un **horno de fundición** (`0` rojo) y una **fragua** (`&` roja), las dos titilan. Se construyen con `C` y **bloques de piedra** del mampostero. Para forjar hace falta un **martillo**; para las joyas, un **cincel**.
 - **Fundir** (junto al horno): minerales y carbón dan **barras**. Si falla, se pierde carbón.
 
-| Barra | Materiales | Rango | Dificultad |
+| Barra | Materiales | Grado | Dificultad |
 |---|---|---|---|
-| Cobre | 2 minerales de cobre + 1 carbón | — | 10 |
-| Hierro | 2 minerales de hierro + 2 carbones | — | 13 |
-| Plata | 2 minerales de plata + 1 carbón | Herrero 1 | 12 |
-| Oro | 2 minerales de oro + 1 carbón | Herrero 2 | 14 |
-| **Acero** | 1 barra de hierro + 2 carbones | Herrero 4 | 16 |
+| Cobre | 2 minerales de cobre + 1 carbón | novato | 10 |
+| Hierro | 2 minerales de hierro + 2 carbones | aprendiz | 17 |
+| Plata | 2 minerales de plata + 1 carbón | experto | 22 |
+| Oro | 2 minerales de oro + 1 carbón | experto | 22 |
+| **Acero** | 1 barra de hierro + 2 carbones | experto | 22 |
 
-- **Monedas** (ver §7): en la fragua con martillo, **1 barra se acuña en 50 monedas** de su metal (cobre sin rango, CD 10; plata Herrero 1, CD 12; oro Herrero 2, CD 14; si falla no pierdes la barra). En el horno, **50 monedas + 1 carbón se funden** de vuelta en una barra (CD 8). Pestañas *Monedas* y *Fundir* de `C`.
+- **Monedas** (ver §7): en la fragua con martillo, **1 barra se acuña en 50 monedas** de su metal (cobre novato, CD 10; plata y oro aprendiz, CD 17; si falla no pierdes la barra). En el horno, **50 monedas + 1 carbón se funden** de vuelta en una barra (CD 8). Pestañas *Monedas* y *Fundir* de `C`.
 - **Fundir lo forjado** (horno + 1 carbón, CD 8, pestaña *Fundir*): toda arma, herramienta, armadura, escudo o puerta de metal hecha en la fragua, y las joyas sin gema, se funden y **devuelven las barras de su receta** (una espada larga, 3 barras de hierro; la de acero, 3 de acero). Los mangos, correas y cuero se queman. Se funde primero lo que no tienes equipado.
-- **Forjar** (junto a la fragua): herramientas (martillo, cincel, serrucho, cuchillo de cazador, hachuela, picos), armas (daga, maza ligera, lanza, tridente, hacha de batalla, espadas, espadón), escudos de hierro y armaduras de metal (camisote, cota de mallas, armadura de bandas). Cada cosa pide **barras de hierro** y, según qué, **mangos de roble** (del carpintero), **tablas de roble**, **correas** o **cuero curtido** (del curtidor). Las mejores piden más rango (la armadura de bandas, Herrero 7). El menú `C` te dice qué pide cada una.
-- **Acero = obra maestra**: cada pieza se puede forjar también **de acero** (barras de acero, 3 rangos más y más difícil). Las **armas de acero dan +1 al ataque**, las **armaduras y escudos de acero penalizan 1 menos** y las **herramientas de acero dan +2** a su oficio.
-- **Cuero tachonado**: una armadura de cuero + 1 barra de hierro (Herrero 2).
+- **Forjar** (junto a la fragua): herramientas (martillo, cincel, serrucho, cuchillo de cazador, hachuela, picos, azada), armas sencillas (daga, maza ligera y pesada, lucero del alba, hoz, lanza, lanza corta, jabalina, 10 dardos por barra), marciales (espadas, estoque, cimitarra, hachas, martillos, manguales, alabarda, tridente, espadón) y exóticas (espada bastarda, hacha de guerra enana, cadena armada; de experto), escudos de hierro y armaduras de metal (camisote, cota de mallas, armadura de bandas). Cada cosa pide **barras** y, según qué, **mangos de roble** (del carpintero), **tablas de roble**, **correas** o **cuero curtido** (del curtidor). El menú `C` te dice qué pide cada una, su **grado** y su dificultad.
+- **Pieles por grado** (Supervivencia y Curtidor): cada animal da su piel. **Piel** (novato: conejo, rata, ciervo, perro, serpiente), **piel gruesa** (aprendiz: jabalí, lobo, hiena, bisonte, caballo, camello) y **piel de depredador** (experto: oso, oso polar, león, cocodrilo). Al despiezar, la carne sale con la dificultad de siempre, pero **la piel solo se salva si superas su grado** (17 la gruesa, 22 la de depredador). Cada una se curte en su cuero en la tina (cuero curtido novato, **cuero grueso** aprendiz, **cuero de depredador** experto). La armadura de pieles pide piel gruesa; la silla de montar y el arnés, cuero grueso; con cuero o piel de depredador se hacen las armaduras de cuero, tachonado y pieles **de depredador** (Curtidor, experto; el tachonado lleva además una barra de hierro): obra maestra, 1 menos de penalizador y **+1 a la Des máxima** (cuero más flexible: lo ideal para quien vive de su Destreza). El **oso** y el **oso polar** dan **piel de oso**: se salva como la de depredador (22), pero **curtirla es de maestro** (27) y da **cuero de oso**, con el que se hacen las armaduras de cuero, tachonado y pieles **de oso** (Curtidor, maestro): como las de depredador y **+1 a la CA**. El resto de las pieles de maestro llegará con los monstruos.
+- **Piedras por grado** (Mampostero, en el banco de cantero): piedra (novato), **granito** (experto) y **mármol** (maestro). Sus bloques sirven donde sirve cualquier bloque de piedra y levantan sus propios muros: el **muro de granito** (experto) aguanta 250 de integridad y el **de mármol** (maestro) 350, contra 150 del de piedra. Repararlos cuesta 2 de sus bloques.
+- **Maderas por grado**: pino y acacia (novato), roble (aprendiz), tejo y fresno (experto), madera oscura (maestro). Se aserran en el banco de sierra con el grado de la madera. Lo de experto pide la suya: los **arcos compuestos**, tejo; la **carreta**, el **bote** y el **escudo torre**, fresno. Con **madera oscura** (maestro) se hacen escudos, arcos, bastón y gran clava que **pesan la mitad** y son obra maestra (armas +1 al ataque, escudos 2 menos de penalizador).
+- **Mithral y adamantina** (maestro): sus barras se funden en el horno (2 minerales + carbón) y con ellas se forja de maestro casi todo lo de metal (armas, armaduras; escudos solo de mithral). **Mithral**: pesa la mitad, la armadura cuenta como una categoría más ligera (una cota de mallas se usa como ligera), 3 menos de penalizador y +2 a la Des máxima; armas +1 al ataque. **Adamantina**: armas +1 al ataque y el doble de eficaces para demoler; armaduras con **reducción de daño** (ligera 1, media 2, pesada 3: se resta a cada golpe que recibes; la hoja la muestra).
+- **Por grados, según el metal**: lo **sencillo es de cobre** y es de **novato** (dificultad 10): las herramientas y las armas sencillas (daga, cuchillo de cazador, maza ligera, lanza, jabalina) se llaman como siempre y se forjan con **barras de cobre**; son un poco peores (**−1 al ataque y al daño**, **−1 como herramienta**) y cuestan la mitad. **De hierro** son de **aprendiz** (dificultad 17): las mismas herramientas y armas sencillas «de hierro» (la ficha normal), y todo lo marcial (espadas, hacha de batalla, tridente), los escudos y las armaduras de metal; la armadura de bandas es de **experto** (22). **De acero** todo es de **experto** (22).
+- **Sin rango mínimo**: puedes intentar cualquier cosa, pero lo de un grado superior al tuyo es casi imposible y, si fallas, **pierdes el material** (el menú dice qué pierdes). Fallar algo imposible no enseña nada.
+- **Acero = obra maestra**: cada pieza se puede forjar también **de acero** (barras de acero). Las **armas de acero dan +1 al ataque**, las **armaduras y escudos de acero penalizan 1 menos** y las **herramientas de acero dan +2** a su oficio.
+- **Cuero tachonado**: una armadura de cuero + 1 barra de hierro (Herrero, aprendiz).
 - **Defensas de metal** (el material de lo que construyes es una decisión defensiva):
-  - **Puerta reforzada** (Herrero 2, en la fragua con martillo): una puerta de madera + 2 barras de hierro. Aguanta el doble que una de madera y el hacha le cuesta más.
-  - **Puerta de hierro** (Herrero 4, en la fragua): 6 barras de hierro. La más dura (180): contra ella hace falta una **maza** o un **pico**; el hacha casi no le hace nada.
+  - **Puerta reforzada** (Herrero, aprendiz, en la fragua con martillo): una puerta de madera + 2 barras de hierro. Aguanta el doble que una de madera y el hacha le cuesta más.
+  - **Puerta de hierro** (Herrero, aprendiz, en la fragua): 6 barras de hierro. La más dura (180): contra ella hace falta una **maza** o un **pico**; el hacha casi no le hace nada.
   - Las dos se **colocan** como la de madera (Mampostero, `B` → *Puertas*) y se abren igual: chocando contra ellas o con `o`. Los animales no las abren.
-  - **Reja de hierro** (Herrero 3, `B` → *Muros y suelos*, en su sitio con martillo): 4 barras de hierro. **Deja ver** a través pero no pasar.
+  - **Reja de hierro** (Herrero, aprendiz, `B` → *Muros y suelos*, en su sitio con martillo): 4 barras de hierro. **Deja ver** a través pero no pasar.
   - Se reparan con **barras de hierro** (de cero: 1 la puerta reforzada, 2 la reja, 3 la puerta de hierro).
 - **Joyería** (fragua + cincel): brazalete de cobre; anillo y collar de oro; anillos con granate, esmeralda o diamante. Por ahora **solo valen su precio**, para comerciar.
 
@@ -593,13 +645,14 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 | Flechas / virotes de madera | −2 | Supervivencia (5 flechas: tronco + pluma) o Carpintero en la mesa de carpintero (10 flechas: tabla + 2 plumas; 10 virotes: tabla) |
 | Flechas de piedra | −1 | Supervivencia (5: tronco + piedra + pluma) |
 | Flechas / virotes de hueso | −1 | Flechero (10: tabla + 2 huesos; las flechas, + 2 plumas) |
-| Flechas / virotes de hierro | 0 | Flechero 1 (10: tabla + 10 puntas de hierro; las flechas, + 2 plumas) |
-| Flechas / virotes de acero | +1 (obra maestra) | Flechero 4 (10: tabla + 10 puntas de acero; las flechas, + 2 plumas) |
+| Flechas / virotes de hierro | 0 | Flechero, aprendiz (10: tabla + 10 puntas de hierro; las flechas, + 2 plumas) |
+| Flechas de caza | 0, y **+1 al daño contra animales** (punta ancha) | Flechero, aprendiz (10: tabla + 10 puntas de hierro + 2 plumas) |
+| Flechas / virotes de acero | +1 (obra maestra) | Flechero, experto (10: tabla + 10 puntas de acero; las flechas, + 2 plumas) |
 | Piedras de honda | −1 y daño 1d3 | Supervivencia (10 por piedra) |
-| Balas de honda | 0 | Herrero (10 por barra de hierro, en la fragua) |
+| Balas de honda | 0 | Herrero, aprendiz (10 por barra de hierro, en la fragua) |
 
-- El **herrero** forja las **puntas de flecha** (10 por barra: de hierro con Herrero 1, de acero con Herrero 4) y la **jabalina** (barra de hierro + tabla de roble; también de acero).
-- **Arcos y ballesta** (Flechero, en la mesa de carpintero con cuchillo): **arco corto** (tabla de roble + 2 fibras), **arco largo** (Flechero 3: 2 tablas de roble + 3 fibras), **ballesta ligera** (Flechero 2: tabla de roble + barra de hierro + 2 fibras; con martillo).
+- El **herrero** forja las **puntas de flecha** (10 por barra: de hierro, aprendiz; de acero, experto) y la **jabalina** (barra de cobre + tabla de roble, novato; también de hierro y de acero).
+- **Arcos y ballesta** (Flechero, en la mesa de carpintero con cuchillo): **arco corto** (tabla de roble + cuerda de arco), **arco largo** (aprendiz: 2 tablas de roble + cuerda de arco), **ballesta ligera** (tabla de roble + 2 fibras + una barra; con martillo) y **ballesta pesada** (2 tablas de roble + 3 fibras + una barra): como lo forjado, la de **cobre** es de novato (−1 al ataque y al daño), la **de hierro** de aprendiz y la **de acero** de experto; al fallar solo pierdes fibra. También **ballesta de mano** (experto: tabla de roble + barra de hierro + fibra) y los **arcos compuestos** (experto: tejo, hueso, correa y cuerda de arco; suman tu Fuerza al daño). **Todos los arcos del Flechero piden una cuerda de arco**: se trenza con 2 haces de cáñamo (Flechero aprendiz, sin estación); al fallar un arco pierdes una tabla. El arco rústico de Supervivencia sigue siendo de fibra, y las ballestas también. El **bastón** (novato, 1 tabla de roble) y la **gran clava** (aprendiz, 2) los hace el Carpintero; las **boleadoras** (experto: 3 piedras + 3 correas), el Curtidor.
 - **Arco rústico** (Supervivencia, sin estación, con cuchillo: tronco + 2 fibras): como el arco corto pero con −1 al ataque.
 - Todo esto aparece en `C`: arcos y ballesta en la pestaña Armas, flechas, virotes, piedras y balas en **Munición**, las puntas en Materiales.
 
@@ -612,6 +665,7 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 - **Los ariscos se ganan de lejos**: un conejo o un ciervo huyen antes de que llegues. **Tírales comida** (suéltala con `d` o arrójala con `F` cerca de ellos) y quédate mirando a cierta distancia: con un poco de hambre se acercan a comerla (si te acercas, huyen). Cada vez que comen mirándote (estando a 8 casillas o menos) tiras Trato con animales, pero **más difícil que de la mano** (5 más): si sale, ganan confianza. Con más confianza **te dejan acercarte más**, y los que defienden su territorio dejan de echarte. Desde lejos solo llegas a **60**: lo que falta hasta 100, de tu mano.
 - Al llegar a **100 de confianza** pasa a ser **tu mascota** (te sigue), si puedes ocuparte de ella: con Trato con animales en rango 0 tienes **1 mascota** de hasta 2 dados de golpe; ganas una más cada 5 rangos, y la suma de sus dados de golpe no puede pasar de tu rango (mínimo 2). Un oso o un bisonte piden mucha práctica.
 - **Lealtad**: una mascota empieza con 100. Si **pasa hambre** (te avisa en el registro) pierde 1 punto por día de juego; si llega a 0, **vuelve a ser salvaje**. Las que te siguen no cambian mientras estás fuera del mundo, pero las que dejaste quietas o atadas **siguen teniendo hambre**: déjales un comedero lleno. Darle de comer de tu mano le quita el hambre y le sube la lealtad. Los carnívoros cazan y comen carne del suelo, y los herbívoros pastan solos, pero no siempre alcanza.
+- **Grado de doma y vínculo**: cada animal es de un **grado** según lo difícil que es domesticarlo (mirarlo lo dice: *se domestica: aprendiz*). Novato (dificultad < 17: conejo, aves, rata), aprendiz (17–21: perro, cabra, caballo, ciervo), experto (22–26: lobo, jabalí, osos, felinos) y maestro (27 o más). Con hambre, una mascota pierde por día **1 punto de lealtad si es de novato, 2 de aprendiz, 3 de experto y 4 de maestro**: una fiera mal cuidada se va antes. Cada día de juego que pasa **sin hambre y con 75 de lealtad o más** suma un día de **vínculo**: primero está *amansada*, a la mitad *mansa* y con **3 / 5 / 7 / 10 días** (según su grado) queda **domesticada** (te avisa el registro). Una mascota domesticada **ya no vuelve a ser salvaje**: si pasa hambre su lealtad baja hasta 0 (y solo te obedece con tirada), pero se queda contigo (liberarla sigue siendo posible). **Las crías de tus mascotas nacen domesticadas.** El menú `m` muestra la etapa y los días de vínculo.
 - **Nombre**: en el menú de mascotas (`m`) o mirándola → `Enter`, `N` le pone nombre: lo escribes en el campo del chat y `Enter` lo guarda (vacío se lo quita; `Esc` cancela). Desde entonces se ve como «Firulais - perro» y el registro la llama por su nombre.
 - **Órdenes** (`m`, o mirándola → `Enter`): **seguirte**, **quedarse** donde está (deambula a su alrededor), **atacar** a quien elijas (hasta que caiga o lo pierda de vista; hay que enseñárselo) y **liberarla** (vuelve a ser salvaje). Con 75 de lealtad o más obedece siempre; si no, se tira Trato con animales contra 10. Tiene que verte para obedecerte. Dar una orden gasta el asalto.
 - Si le enseñaste a **defenderte**, siguiéndote ataca a quien te ataque. No ataca a tu gente ni a tus otras mascotas, y si chocas contra ella sin modo combate **cambian de lugar**.
@@ -632,7 +686,7 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 
 - **El instinto manda**: aunque no sepa trucos, toda mascota **se defiende** si la atacan (o huye, si es asustadiza), por más órdenes que le des. Si tiene **hambre** o está **cansada** y no hay peligro, deja lo que le mandaste: los carnívoros cazan, comen lo que haya en el suelo o en un comedero, los herbívoros pastan, y la cansada se echa a descansar hasta recuperarse. Si no encuentra qué comer, **viene a tu lado a pedirte** (su símbolo alterna con `?`): dale de comer y vuelve a obedecer.
 - **Lazo** (de fibra: Supervivencia, 4 fibras; de cuero: Curtidor, mejor): se **arroja** como la red (`F`, hasta 3 casillas) y, si acierta, el animal (o una persona) queda **atado a tu mano**: no puede alejarse de ti más de 3 casillas. Si caminas más lejos, lo **arrastras**: cada paso es una tirada de fuerza enfrentada (Cuerpo a cuerpo + Fuerza contra la fuerza del animal; un oso cuesta mucho); si pierdes, no avanzas. Cada 3 asaltos (4,5 s) el animal intenta soltarse contra la dificultad del lazo **más tu agarre** (Cuerpo a cuerpo + Fuerza). El **material importa**: el de cuero es bastante más difícil de soltar (dificultad 18 contra 14 del de fibra, más tu agarre) y agarra mejor al arrastrar (+2). Sirve para llevar un animal arisco al corral o tenerlo quieto mientras le das de comer. Para soltarlo: **`D`**, la ficha del lazo (`u`) o mirándolo → `Enter`. En el mapa, el enlazado alterna con `&`.
-- **Montar** (habilidad Montar, Destreza): una mascota **adulta y Grande** (caballo, camello, bisonte, oso, león) con **silla de montar** (Curtidor 2) se monta a su lado con `M` en `m` (tirada fácil, dificultad 10; sin peligro cerca *tomas 10*: si tu bonificador llega, sale seguro). Montado vas a **su velocidad** (galopando con `R`, la que se cansa es ella), solo por donde ella puede ir, y tu símbolo alterna con el suyo. Si te hieren montado, tiras Montar (fácil) para no **caerte**. `M` otra vez para bajar. Si **sales del juego** montado, al volver apareces **montado** en ella (si sigue ensillada).
+- **Montar** (habilidad Montar, Destreza): una mascota **adulta y Grande** (caballo, camello, bisonte, oso, león) con **silla de montar** (Curtidor, aprendiz) se monta a su lado con `M` en `m` (tirada fácil, dificultad 10; sin peligro cerca *tomas 10*: si tu bonificador llega, sale seguro). Montado vas a **su velocidad** (galopando con `R`, la que se cansa es ella), solo por donde ella puede ir, y tu símbolo alterna con el suyo. Si te hieren montado, tiras Montar (fácil) para no **caerte**. `M` otra vez para bajar. Si **sales del juego** montado, al volver apareces **montado** en ella (si sigue ensillada).
 - **Alforjas** (Curtidor): pónselas a una mascota mediana o grande y ábrelas con `o` (o desde `m` → `Enter`): son un **inventario propio** que carga según su Fuerza y su tamaño (un caballo, cientos de libras). Si muere o la liberas, lo que llevaba queda en el suelo.
 - **Ponerle o quitarle** la silla o las alforjas: `m` → `Enter` sobre la mascota, o desde la ficha del objeto (`P`, pide la dirección).
 - **Crías**: cada animal es **macho o hembra** (`m` y mirar lo dicen). Una hembra adulta sin hambre, con un macho de su especie cerca (3 casillas) y un **comedero con su comida** al lado, tiene crías cada tanto (una gallina, más o menos cada día de juego; un caballo, cada 5). Si son tus mascotas tienen que estar quietas o atadas y con lealtad alta, y la cría es tuya. **También el ganado que no es tuyo** se cría en un corral con comedero (su cría nace menos arisca). Las crías son más débiles y crecen en 3 días de juego (no se montan ni dan productos hasta entonces).
@@ -651,7 +705,7 @@ Las espadas y demás armas no sirven para demoler: hay que ir preparado. Las de 
 
 ### Vehículos: la carretilla
 El mundo es grande y cargar todo a cuestas cansa. La **carretilla** (`w`) lleva hasta **250 lb** y empujarla pesa mucho menos que cargarlo: cuenta como la décima parte de lo que pesa con su carga (40 lb vacía). Es la regla de D&D 3.5: se puede empujar o arrastrar 5 veces tu carga máxima, y las ruedas lo duplican.
-- **Fabricarla**: Carpintero 3, en la mesa de carpintero, con martillo: 6 tablas y 2 mangos (dificultad 14). No va al inventario: aparece en una casilla libre a tu lado.
+- **Fabricarla**: Carpintero (novato), en la mesa de carpintero, con martillo: 6 tablas y 2 mangos (dificultad 10). No va al inventario: aparece en una casilla libre a tu lado.
 - **Agarrarla** (`G` y la dirección, o mirar → `Enter`): mientras la agarras se mueve contigo, con el mismo paso que das. Si caminas hacia ella la empujas, si te alejas tiras de ella y si vas de costado la corres. `G` otra vez la suelta. Para darla vuelta, suéltala y agárrala del otro lado.
 - **Por dónde va**: no entra al agua ni a los árboles, y mientras la agarras tú tampoco. Si algo le tapa el paso (un muro, alguien), **se acomoda detrás de ti** (va a la casilla que dejaste); solo empujándola de frente contra algo no avanzas.
 - **Cargarla** (`o` hacia ella, o mirar → `Enter`): se abre como un cofre. Lo que llevas en ella se suma a tu carga dividido por 10, así que te frena y te cansa según el peso, como siempre (ver Carga y agotamiento). Si pesa más de 10 veces tu carga máxima, no se mueve: sácale algo.
@@ -660,7 +714,7 @@ El mundo es grande y cargar todo a cuestas cansa. La **carretilla** (`w`) lleva 
 
 ### Vehículos: el carro
 El **carro** (`W`) lleva hasta **800 lb** y lo tira un animal: un caballo, un bisonte, un camello… (una mascota adulta Grande, las mismas que se montan). El animal camina y el carro va detrás, ocupando la casilla que deja (`uW`).
-- **Fabricarlo** es trabajo de tres oficios: el **herrero** hace las ruedas (Herrero 6, en la fragua: 2 tablas de roble y una barra de hierro para el aro), el **curtidor** el arnés con riendas (Curtidor 5, con cuchillo: 2 cueros curtidos, 4 correas y una barra de hierro para las hebillas) y el **carpintero** lo arma (Carpintero 7, en la mesa: 8 tablas de roble, 2 ruedas y el arnés). Como la carretilla, aparece a tu lado.
+- **Fabricarlo** es trabajo de tres oficios: el **herrero** hace las ruedas (Herrero, aprendiz, en la fragua: 2 tablas de roble y una barra de hierro para el aro), el **curtidor** el arnés con riendas (Curtidor, aprendiz, con cuchillo: 2 cueros curtidos, 4 correas y una barra de hierro para las hebillas) y el **carpintero** lo arma (Carpintero, aprendiz, en la mesa: 8 tablas de roble, 2 ruedas y el arnés). Como la carretilla, aparece a tu lado.
 - **Engancharlo**: con tu mascota cerca del carro (a 3 casillas o menos: si te sigue, llega contigo y se arrima sola), elige *enganchar* en mirar → `Enter` (sobre el carro o sobre ella) o en `m` → `Enter`. Es una prueba de **Trato con animales** (dificultad 10; sin peligro cerca, *tomas 10*: si tu bonificador llega, sale seguro): si falla, pierdes el asalto y puedes volver a intentarlo. Sube Trato con animales. La misma acción la desengancha.
 - **Moverlo**: el animal enganchado sigue tus órdenes de siempre (`seguirme`, `quedarse`…) y el carro va detrás. No entra al agua ni a los árboles, y el animal no puede pasar por encima de su carro: para dar la vuelta, rodea.
 - **El animal hace la fuerza**: tú caminas sin carga. Lo que puede tirar depende de su Fuerza y su tamaño (un caballo, unas 4500 lb). Con mucha carga va más lento y **se cansa** (y le sigue dando hambre): el instinto manda, así que si se agota o tiene hambre, para a descansar o comer, con el carro detrás.
@@ -669,7 +723,7 @@ El **carro** (`W`) lleva hasta **800 lb** y lo tira un animal: un caballo, un bi
 
 ### Vehículos: la carreta
 La **carreta** ocupa **dos casillas** (`WW`: el pescante adelante y la caja atrás), lleva hasta **1600 lb** y se **conduce**: el animal tira, tú vas sentado en el pescante (`u@W`) y lo guías.
-- **Fabricarla**: Carpintero 10, en la mesa, con martillo: 16 tablas de roble, 4 ruedas y un arnés (dificultad 24). Aparece a tu lado.
+- **Fabricarla**: Carpintero (experto), en la mesa, con martillo: 16 tablas de fresno, 4 ruedas y un arnés (dificultad 22). Aparece a tu lado.
 - **Engancharle el animal**: como al carro (mirar → `Enter` o `m` → `Enter`, Trato con animales); se arrima solo junto al pescante (la pieza de adelante).
 - **Subir al pescante**: mirar → `Enter` sobre el pescante, a su lado: prueba de **Montar** (dificultad 10; sin peligro cerca, *tomas 10*; si falla, pierdes el asalto). Arriba la barra dice `[CONDUCIENDO · carreta]`. `G` (o mirar tu casilla → `Enter`) te baja.
 - **Conducir**: tus direcciones mueven al **animal** y la carreta va detrás, en fila. Vas a su paso; con `R` **galopa** (mucho más rápido, pero lo cansa y entrena tu Montar). Si choca contra algo, se detiene y te avisa. No puede pasar por encima de su carreta: para dar la vuelta, gira de a poco. Mientras conduces no se usa ir y hacer (mirar a distancia).
@@ -679,7 +733,7 @@ La **carreta** ocupa **dos casillas** (`WW`: el pescante adelante y la caja atr�
 
 ### Embarcaciones: la canoa y el bote de remos
 La **canoa** (`==`) ocupa **dos casillas** (la proa y la popa), lleva hasta **300 lb** de carga y va **por el agua**: mar, ríos, lagos, pantanos y el foso (los vados son demasiado bajos).
-- **Hacerla**: Carpintero 4, con 8 tablas y 2 correas y un martillo; **no hace falta estación**: ármala en la orilla y sale a tu lado, en tierra o directamente en el agua. Para remar necesitas un **remo** (Carpintero 1, en la mesa de carpintero; el carpintero de la ciudad los hace y los vende).
+- **Hacerla**: Carpintero (aprendiz), con 8 tablas y 2 correas y un martillo; **no hace falta estación**: ármala en la orilla y sale a tu lado, en tierra o directamente en el agua. Para remar necesitas un **remo** (Carpintero, novato, en la mesa de carpintero; el carpintero de la ciudad los hace y los vende).
 - **Botarla**: en tierra se **empuja con `G`** como la carretilla hasta meterla en el agua (tú te quedas en la orilla); también se saca a la playa tirando de ella.
 - **Subir**: mirar → `Enter` sobre una parte libre de la canoa, a su lado (también nadando). Si está en el agua es una prueba de **Marinero** (dificultad 5; sin peligro cerca, *tomas 10*). En la **proa** remas; en la **popa** vas de pasajero. Una persona por casilla.
 - **Remar**: con el **remo empuñado** (`w`), tus direcciones mueven la proa y la popa la sigue, en fila. Hacia atrás no se puede: hay que girar. Con `R` remas a toda fuerza (el doble de rápido, cansa como correr). Remar cansa un poco por paso; la carga la hace más lenta. Si te agotas, no remas hasta descansar.
@@ -688,7 +742,7 @@ La **canoa** (`==`) ocupa **dos casillas** (la proa y la popa), lleva hasta **30
 - **Pasajeros**: van sentados y se mueven con la canoa; no la guían, pero si llevan un **remo empuñado** **ayudan a remar** (la barra dice `[AYUDANDO A REMAR]`): cada uno ayuda 1, más su modificador de Fuerza (si es positivo), más 1 por cada 4 rangos de Marinero. Esa ayuda se suma a la prueba de Fuerza contra la corriente y da 2 pies más de velocidad por punto (hasta 15 pies entre todos). Ayudar a remar cansa como remar. A bordo **no se nada** ni se cansa uno como nadando.
 - **Todos aprenden**: cuando el de la proa tiene que hacer una prueba de Marinero por el oleaje, los demás a bordo también ganan Marinero, la mitad, mirando (en agua tranquila, nadie).
 - La carga se abre con `o` (desde a bordo, tu casilla). Cualquiera puede usar una canoa ajena; no se puede empujar mientras alguien va a bordo.
-- **El bote de remos** (`====`) funciona igual, pero ocupa **cuatro casillas** (la proa y tres asientos de pasajero, en fila), lleva hasta **1000 lb** y es algo más lento. Se hace con Carpintero 7: 12 tablas de roble, 4 correas y un martillo, también en la orilla. Rema uno (el de la proa); los demás van de pasajeros. Es largo: para girar necesita espacio.
+- **El bote de remos** (`====`) funciona igual, pero ocupa **cuatro casillas** (la proa y tres asientos de pasajero, en fila), lleva hasta **1000 lb** y es algo más lento. Se hace con Carpintero (experto): 12 tablas de fresno, 4 correas y un martillo, también en la orilla. Rema uno (el de la proa); los demás van de pasajeros. Es largo: para girar necesita espacio.
 
 
 ### Arrastrar y atar
@@ -720,10 +774,10 @@ Con `G` (y la dirección, o mirar → `Enter`) también se **arrastra** lo que n
 - **Recuperarte**: **descansando** (`z`) se pasa rápido, y más con **comodidad** (fuego, silla, saco, cama, paredes: ver *Descansar*). Sin descansar también baja, pero muy lento (1 punto por minuto, multiplicado por la comodidad), y solo si estás quieto, fuera de combate y con carga ligera. Antes de una jornada larga lejos de todo, lleva un pedernal (no se gasta), troncos y fibra.
 
 ### Tope total: especializarse
-- La suma de los rangos de todas tus habilidades no puede pasar de **60**. Cuando una habilidad sube y te pasarías, **baja un rango la habilidad que llevas más tiempo sin usar** (nunca la que estás entrenando). El registro te avisa.
-- **Bloquear** (`L` en la hoja): una habilidad bloqueada nunca baja. Si todas las demás están bloqueadas, la que entrenas no sube: su barra queda llena (“esperando: tope total”) hasta que desbloquees alguna.
-- **Entrenamiento automático o manual** (`M` en la hoja): en **automático** (al empezar) sube todo lo que haces. En **manual** solo suben las habilidades que habilitas con `T` (al pasar a manual quedan habilitadas las que ya tienen rangos); las demás no ganan experiencia ni te suben de nivel aunque las uses. Habilitar y bloquear son cosas distintas: una habilidad que no entrena y no está bloqueada puede bajar por el tope.
-- Así puedes cambiar de camino: un guerrero que empieza a entrenar sigilo va perdiendo lo que no usa, salvo lo que bloquee.
+- La suma de los rangos de todas tus habilidades no puede pasar de **80** (cuatro habilidades al máximo: lo que pide el nivel 20). Al llegar, **no aprendes nada más**: la habilidad que ibas a subir queda con la barra llena (“esperando: tope total”) y el registro te avisa. Nada se olvida y **no se puede desaprender**: elige bien en qué gastas tus 60 rangos.
+- **Bloquear** (`L` en la hoja): una habilidad bloqueada **no aprende** (dice “no aprende”), aunque la uses. Sirve para guardar el tope para las que te importan. `L` otra vez la desbloquea.
+- **Entrenamiento automático o manual** (`M` en la hoja): en **automático** (al empezar) sube todo lo que haces. En **manual** solo suben las habilidades que habilitas con `T` (al pasar a manual quedan habilitadas las que ya tienen rangos); las demás no ganan experiencia ni te suben de nivel aunque las uses. Bloquear vale en los dos modos: una habilidad aprende solo si no está bloqueada y, en manual, además está habilitada.
+- El tope define a tu personaje: un guerrero que llena sus 80 rangos con combate ya no aprende sigilo.
 
 ### Dotes
 Capacidades especiales que tienes mientras cumplas sus requisitos (si pierdes rangos por debajo, la pierdes; el registro te avisa).
@@ -741,14 +795,18 @@ Ya no son competencias aparte: son dos **habilidades**, **Armadura** y **Escudo*
 
 | Competencia | Hace falta |
 |---|---|
-| Armadura ligera | Armadura 1 (se empieza con ella) |
-| Armadura media | Armadura 4 |
-| Armadura pesada | Armadura 8 |
-| Escudos | Escudo 1 |
+| Armadura ligera | nada (novato) |
+| Armadura media | Armadura 5 (aprendiz) |
+| Armadura pesada | Armadura 10 (experto) |
+| Escudo ligero (también la rodela) | nada (novato) |
+| Escudo pesado | Escudo 5 (aprendiz) |
+| Escudo torre | Escudo 10 (experto) |
+
+Así cada uno sube Armadura y Escudo hasta donde le conviene: un arquero o un ladrón con armadura ligera no necesita más, y el penalizador de la armadura resta además a Sigilo, Robar, Trepar y Nadar.
 
 - **Sin competencia**, el penalizador de la armadura o el escudo se resta a tu ataque. El registro avisa al ganarla.
 - **Entrenamiento**: cada 4 rangos, la armadura te estorba menos: su penalizador baja 1 (hasta 0) y su Destreza máxima sube 1. Con Escudo, baja 1 el penalizador del escudo. La hoja (`@`) lo muestra.
-- Las **armas** no tienen competencia: cualquiera sabe usar las sencillas. Las **marciales** (espadas, hacha, arcos) dan −4 si no tienes ningún rango en su habilidad (Cuerpo a cuerpo para las de mano, Tiro con arco para los arcos).
+- Las **armas** van por grados: cualquiera sabe usar las **sencillas** (todos los comienzos empiezan con armas sencillas; las hachas y picos de los oficios son herramientas). Las **marciales** (espadas, hachas, arcos) dan −4 al ataque hasta que llegas a **aprendiz** (rango 5) en su habilidad, y las **exóticas** (espada bastarda, hacha de guerra enana, cadena armada, boleadoras, ballesta de mano) hasta **experto** (rango 10). La habilidad es Cuerpo a cuerpo para las de mano, Tiro con arco para arcos y ballestas, y Lanzar para lo que se arroja. La ficha del arma lo dice.
 
 ## 6. Combate
 - **Tiempo real**: un **asalto** dura 1,5 segundos. Cada uno ataca como mucho una vez por asalto.
@@ -803,7 +861,7 @@ Míralo (`x`) y `Enter` → **comerciar (trueque)** (si está lejos, vas hasta �
 - **De noche**, si estás **a oscuras** (`[A OSCURAS]` en el panel: ninguna luz te alumbra), no necesitas nada opaco al lado para esconderte y quien te busca tiene **−5** a Avistar (−2 al amanecer o al atardecer). Quien ve en la oscuridad (el kobold) no sufre esto.
 - Quien no te ha descubierto **no te ve**: no apareces en su pantalla, las criaturas no te persiguen y no lee lo que haces.
 - **Atacar sin ser visto**: el objetivo está desprevenido: +2 a tu ataque y no suma su Destreza a la CA. Atacar o recibir un ataque te deja a la vista; si sigues en sigilo, al asalto siguiente vuelves a intentar ocultarte.
-- **Robar** (`r` + dirección): solo a otro jugador que tengas al lado. Tiras **Juego de manos** (+2 si estás oculto en sigilo): con 20 o más te llevas un objeto al azar de los que no lleva puestos. La víctima tira su percepción contra tu tirada (−5 si estás a oscuras de noche, −2 al amanecer o al atardecer y otros −5 si estás oculto y no te había descubierto): **si la iguala, te retiene la mano**: no te llevas nada y quedas a la vista. Si no se da cuenta, ni se entera. Robar gasta tu acción del asalto. La víctima entrena Percepción.
+- **Robar** (`r` + dirección): solo a otro jugador que tengas al lado. Tu mano toca **un objeto al azar** de los que no lleva puestos y tiras **Juego de manos** (+2 si estás oculto en sigilo) contra la **dificultad de su grado**: monedas y baratijas (materiales, carnada) **novato, 10**; herramientas (también las llaves), comida, ropa, luces y munición **aprendiz, 17**; armas, armaduras y escudos **experto, 22**; joyas y lo de mithral, adamantina, madera oscura u oso **maestro, 27**. Si sale, te lo llevas; si fallas sin que te noten, el registro te dice qué tocaste y su dificultad. La víctima tira su percepción contra tu tirada (−5 si estás a oscuras de noche, −2 al amanecer o al atardecer y otros −5 si estás oculto y no te había descubierto): **si la iguala, te retiene la mano**: no te llevas nada y quedas a la vista. Si no se da cuenta, ni se entera. Robar gasta tu acción del asalto. La víctima entrena Percepción.
 
 ### Apuñalar: pícaro y asesino
 - **Ataque furtivo**: si impactas a alguien **desprevenido** (no te descubrió) o **flanqueado** (tienes a otro enemigo suyo justo del lado opuesto: una criatura que lo persigue o un jugador en modo combate), le haces +1d6 de daño por cada 2 rangos de **Apuñalar** (redondeando hacia arriba). A distancia solo vale a 6 casillas o menos, y no hay flanqueo. El log lo muestra: "(ataque furtivo +2d6: 7)".
@@ -830,6 +888,7 @@ Míralo (`x`) y `Enter` → **comerciar (trueque)** (si está lejos, vas hasta �
 - **Curarse**: la fiebre se pasa sola con dos salvaciones seguidas (un día de juego dura 2 horas: son varias horas de juego). Para no esperar:
   - **El sacerdote del templo** (un `@` amarillo pálido junto al altar): míralo (`x`) → `Enter` → *pedirle que te quite la enfermedad*. Cuesta **150 po** (el precio de la plegaria). Lo que ya perdiste de Destreza y Constitución no te lo devuelve: eso vuelve descansando.
   - **Remedio de hierbas** (gratis, con Supervivencia): busca **hierbas medicinales** cortando **flores** con cuchillo (`c`) o inspeccionando (`e`) hierba, pasto, flores o musgo. Con 2 hierbas, junto a una fogata, prepara un **remedio** (`C`). Aplícalo desde su ficha (`i` → el remedio → `u`, y `.` para ti o la dirección de otro jugador) o mirando a un compañero enfermo → `Enter`. Quien lo aplica tira **Supervivencia** contra 12: si sale, cuenta como **una salvación superada** (dos seguidas curan: dos remedios bien aplicados te curan ya). Salga o no, el remedio se gasta.
+  - **Remedios mejores** (grados): el **remedio fuerte** (experto: 2 **hierbas de sangre**, que se encuentran inspeccionando musgo o barro, + 1 hierba medicinal) suma **+4** a la tirada; el **elixir de flor de luna** (maestro: 1 **flor de luna**, que solo se encuentra **de noche** inspeccionando flores, + 1 hierba medicinal) **cura sin tirada**. Mirar a alguien → `Enter` usa el mejor que lleves.
 - **Asa lo que comes**: es la forma más barata de no enfermarte.
 - Lo perdido es **temporal**: recuperas 1 punto de cada característica por día de juego, **5 veces más rápido descansando** (`z`), y solo **sin hambre ni sed**. Bajar la Constitución también baja tus PG máximos. **Si tu Constitución llega a 0, mueres.**
 
@@ -862,6 +921,23 @@ Míralo (`x`) y `Enter` → **comerciar (trueque)** (si está lejos, vas hasta �
 | Pico ligero | marcial | 1 | 1d4 | 20/×4 |
 | Pico pesado | marcial | 1 | 1d6 | 20/×4 |
 | Tridente | marcial | 1 | 1d8 | 20/×2 |
+| Maza pesada | sencilla | 1 | 1d8 | 20/×2 |
+| Lucero del alba | sencilla | 1 | 1d8 | 20/×2 |
+| Hoz | sencilla | 1 | 1d6 | 20/×2 |
+| Bastón | sencilla | 2 | 1d6 | 20/×2 |
+| Estoque | marcial | 1 | 1d6 | 18–20/×2 |
+| Cimitarra | marcial | 1 | 1d6 | 18–20/×2 |
+| Martillo de guerra | marcial | 1 | 1d8 | 20/×3 |
+| Mangual ligero | marcial | 1 | 1d8 | 20/×2 |
+| Mangual pesado | marcial | 2 | 1d10 | 19–20/×2 |
+| Gran hacha | marcial | 2 | 1d12 | 20/×3 |
+| Alabarda | marcial | 2 | 1d10 | 20/×3 |
+| Gran clava | marcial | 2 | 1d10 | 20/×2 |
+| Espada bastarda | exótica | 1 | 1d10 | 19–20/×2 |
+| Hacha de guerra enana | exótica | 1 | 1d10 | 20/×3 |
+| Cadena armada | exótica | 2 | 2d4 | 20/×2 |
+
+Las armas sencillas de metal (daga, maza ligera y pesada, lucero del alba, hoz, lanza, lanza corta, jabalina, dardos) y las herramientas son **de cobre** (−1 al ataque y al daño); las mismas **de hierro** no tienen ese −1 y las **de acero** dan +1 (ver §5, Herrería). El bastón y la gran clava son de madera (Carpintero).
 
 Las hachas (hachuela, hacha de batalla), los picos y los cuchillos (cuchillo de cazador; la daga también, peor) también son **herramientas** para los oficios: basta con llevarlas.
 
@@ -880,6 +956,17 @@ Las hachas (hachuela, hacha de batalla), los picos y los cuchillos (cuchillo de 
 | Arco rústico | marcial | 2 | 1d6 (−1 al ataque) | 20/×3 | 60 pies | flechas |
 | Arco corto | marcial | 2 | 1d6 | 20/×3 | 60 pies | flechas |
 | Arco largo | marcial | 2 | 1d8 | 20/×3 | 100 pies | flechas |
+| Lanza corta | sencilla | 1 | 1d6 | 20/×2 | 20 pies | se arroja |
+| Dardos | sencilla | 1 | 1d4 | 20/×2 | 20 pies | se arrojan (se apilan, van al carcaj) |
+| Ballesta pesada | sencilla | 2 | 1d10 | 19–20/×2 | 120 pies | virotes |
+
+Las ballestas ligera y pesada de cobre (las de los kits y las de novato) tienen −1 al ataque y al daño; las de hierro, la ficha de la tabla; las de acero, +1 al ataque.
+| Hacha arrojadiza | marcial | 1 | 1d6 | 20/×2 | 10 pies | se arroja |
+| Martillo ligero | marcial | 1 | 1d4 | 20/×2 | 20 pies | se arroja |
+| Arco corto compuesto | marcial | 2 | 1d6 + Fuerza | 20/×3 | 70 pies | flechas |
+| Arco largo compuesto | marcial | 2 | 1d8 + Fuerza | 20/×3 | 110 pies | flechas |
+| Boleadoras | exótica | 1 | 1d4 | 20/×2 | 10 pies | se arrojan (se apilan) |
+| Ballesta de mano | exótica | 1 | 1d4 | 19–20/×2 | 30 pies | virotes |
 
 La munición viene en pilas (`20 flechas de hierro`) y por material: madera, piedra, hueso, hierro y acero (ver §5, Flechero). Las de distinto material no se juntan.
 
@@ -887,13 +974,37 @@ La munición viene en pilas (`20 flechas de hierro`) y por material: madera, pie
 | Pieza | Tipo | CA | Des máx. | Penalizador | Velocidad |
 |---|---|---|---|---|---|
 | Armadura acolchada | ligera | +1 | 8 | 0 | 30 |
+| Acolchada de lino | ligera | +1 | 9 | 0 | 30 (obra maestra, pesa la mitad) |
 | Armadura de cuero | ligera | +2 | 6 | 0 | 30 |
 | Cuero tachonado | ligera | +3 | 5 | −1 | 30 |
 | Camisote de mallas | ligera | +4 | 4 | −2 | 30 |
 | Cota de mallas | media | +5 | 2 | −5 | 20 |
+| Armadura de pieles | media | +3 | 4 | −3 | 20 |
+| Cota de escamas | media | +4 | 3 | −4 | 20 |
+| Coraza | media | +5 | 3 | −4 | 20 |
 | Armadura de bandas | pesada | +6 | 1 | −6 | 20 |
-| Escudo ligero de madera | escudo | +1 | — | −1 | — |
-| Escudo pesado de madera | escudo | +2 | — | −2 | — |
+| Armadura laminada | pesada | +6 | 0 | −7 | 20 |
+| Media armadura | pesada | +7 | 0 | −7 | 20 |
+| Armadura completa | pesada | +8 | 1 | −6 | 20 |
+| Rodela | escudo ligero | +1 | — | −1 | — (se lleva con arco o ballesta) |
+| Escudo ligero de madera o de hierro | escudo ligero | +1 | — | −1 | — |
+| Escudo pesado de madera o de hierro | escudo pesado | +2 | — | −2 | — |
+| Escudo torre | escudo torre | +4 | 2 | −10 | — (−2 al ataque siempre) |
+
+**Qué te cuesta llevarla**: el **penalizador** de la armadura y del escudo (o el de la carga, si es peor) resta a **Trepar, Esconderse y Juego de manos** (robar), y el doble a **Nadar**; sin la competencia (rangos de Armadura o Escudo) resta también al **ataque, incluido el del arco**. La **Des máxima** limita cuánto suma tu Destreza a la CA. El **fallo arcano** contará cuando llegue la magia. Por eso cuero y arco rinde más que armadura pesada y arco, y quien roba o se esconde prefiere ir ligero.
+
+**Ropa** (ranura propia, se pone con `W` **debajo de la armadura**; no tiene penalizador ni fallo arcano). La cose el Curtidor con cuchillo:
+
+| Ropa | Grado | Pide | Efecto |
+|---|---|---|---|
+| Harapos | novato (5) | 3 fibras | ninguno |
+| Ropa de campesino | aprendiz | 4 haces de lino + 1 correa | ninguno |
+| Ropa de abrigo | aprendiz | 3 pieles + 1 correa | **+5 a Fortaleza contra el frío** |
+| Ropa de explorador | experto | 2 cueros + 3 haces de lino | **+2 a Supervivencia** |
+
+**Equipo de cuero** (Curtidor, con cuchillo): **mochila de cuero** (aprendiz: 2 cueros + 2 correas): llevándola, lo que cargas **pesa 10 lb menos**; **carcaj de cuero** (aprendiz: 2 cueros + 1 correa): llevándolo, **la munición pesa la mitad**; **silla de montar de depredador** (experto: 3 cueros de depredador + 2 correas): **+2 a Montar** al subir y al mantenerte en la silla (se pone como la común, `P` desde su ficha o `m` → `Enter`).
+
+**Fabricarlas**: el Curtidor hace la acolchada y la de cuero (novato), la de pieles (aprendiz: 3 pieles + 2 correas) y la **acolchada de lino** (aprendiz: 6 haces de lino + 1 correa); el Carpintero, los escudos de madera (ligero novato, pesado aprendiz) y el torre (experto, de fresno); el Herrero, lo de metal: tachonado, camisote, rodela, escudos de hierro, escamas y mallas de aprendiz; coraza, bandas, laminada y media armadura de experto; la **armadura completa de maestro** (12 barras de hierro, 4 correas, 2 cueros curtidos). Todo lo de metal tiene su versión de acero (1 menos de penalizador).
 
 ### Monedas
 Hay monedas de **cobre** (pc), **plata** (pp) y **oro** (po): **1 po = 10 pp = 100 pc**. 50 monedas pesan 1 lb. El inventario dice arriba cuánto llevas en la bolsa (`bolsa 4 po 5 pp`), y la ficha de cada objeto, su **coste** en monedas.
@@ -1031,7 +1142,7 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 - **Las personas no son su presa normal**: un lobo o un perro con hambre solo va por ti si estás **herido** (menos de la mitad de tus PG), **en el suelo**, o si su **manada** es de 3 o más.
 - **Territorio**: el oso avisa con un gruñido cuando entras en su zona. Si te alejas en unos segundos, no pasa nada; si te quedas, ataca. Más allá de su zona deja de perseguirte.
 - **Defensa**: si atacas a un animal, se defiende o huye según su carácter. Con pocos PG casi todos huyen (el jabalí no). En manada aguantan más.
-- **Comida**: un animal muerto deja su **cadáver** (`%`), que los carnívoros y los carroñeros se comen entero. Tú puedes **despiezarlo** (ver §5, Cazador). Los cadáveres se pudren a los 20 minutos.
+- **Comida**: un animal muerto deja su **cadáver** (`%`), que los carnívoros y los carroñeros se comen entero. Tú puedes **despiezarlo** (ver §5, Despiezar). Los cadáveres se pudren a los 20 minutos.
 - **Cansancio**: los animales también se cansan al correr y pelear; cansados no corren y dejan de perseguir.
 - Si te pierden de vista, dejan de perseguirte: las columnas, los juncos y los árboles sirven para escapar.
 
@@ -1080,7 +1191,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/cadaver <especie> [n]` | mod | deja cadáveres (1–5) junto a ti, para despiezarlos con `c` |
 | `/xp <n> [@j]` | mod | experiencia general sin habilidad (sube de nivel) |
 | `/set <car> <valor> [@j]` | mod | cambia una característica (`fue des con int sab car`) |
-| `/hab <habilidad> <rango> [@j]` | mod | fija el rango de una habilidad (`cuerpo_a_cuerpo tiro_con_arco lanzar apunalar correr esconderse robar lenador minero supervivencia nadar trepar armadura escudo`, 0 a 20); al subir respeta el tope total. Las competencias de armadura salen de `armadura` (1, 4, 8) y `escudo` (1) |
+| `/hab <habilidad> <rango> [@j]` | mod | fija el rango de una habilidad (`cuerpo_a_cuerpo tiro_con_arco lanzar apunalar correr esconderse robar lenador minero supervivencia nadar trepar armadura escudo`, 0 a 20); al subir respeta el tope total (no baja otras); bajar libera tope (solo para probar). Las competencias de armadura salen de `armadura` (1, 4, 8) y `escudo` (1) |
 | `/ecologia [@j]` | mod | cuántos animales de cada especie quedan en la zona y cuántos caben |
 | `/ecologia avanzar <horas> [@j]` | admin | adelanta el tiempo de esa zona (1–72 h) para ver cómo se recupera |
 | `/maniqui [grado] [n]` | mod | **maniquí de práctica** junto a ti (máx. 10): no se mueve, no ataca ni huye y siempre está hostil (el ataque automático lo elige); grados `principiante`, `novato`, `experto`, `maestro`, `gran_maestro`, para los niveles 1, 5, 10, 15 y 20 (más vida y más CA). No deja cadáver |
@@ -1111,6 +1222,8 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/renombrar_npc <criatura>` | admin | le sortea otro nombre (y sexo) a los NPC de ese tipo, como si hubiera aparecido otro |
 | `/confianza <0-100> [criatura]` | admin | fija la confianza del animal más cercano a ≤ 8 casillas (o la lealtad, si es mascota de alguien); 100 a uno salvaje lo hace tuyo (sin mirar el límite), 0 a una mascota la asilvestra |
 | `/domar [criatura]` | admin | domestica al animal más cercano (igual que `/confianza 100`) |
+| `/vinculo <días> [criatura]` | admin | fija los días de vínculo de tu mascota más cercana (≤ 8 casillas): con 3 / 5 / 7 / 10 según su grado queda domesticada y ya no se asilvestra |
+| `/trampas [min] [@j]` | admin | las trampas tendidas a 10 casillas o menos (nasa, red, lazo) llevan esos minutos más tendidas (60 por defecto): revísalas con `c` |
 | `/sexo <m\|h> [criatura]` | admin | fija el sexo del animal más cercano (para probar la crianza) |
 | `/truco <truco\|todos> [no] [criatura]` | admin | enseña al instante a tu mascota más cercana un truco (atacar, defender, guardar, traer, rastrear) o todos los que puede aprender; con `no` lo olvida |
 | `/ciudad [@j]` | admin | a la ciudad de arranque (dentro del portón) |
@@ -1145,7 +1258,7 @@ Si te expulsan, el juego te muestra el motivo; puedes volver a entrar.
 - **Modificador**: lo que aporta una característica: (valor − 10) / 2, redondeado hacia abajo. Con 14, +2; con 8, −1.
 - **Competencia**: saber llevar un tipo de armadura o escudo.
 - **Rango**: lo que sabes de una habilidad; se suma a su tirada. Sube con la XP de la habilidad.
-- **Tope total**: la suma de todos tus rangos (60 como mucho).
+- **Tope total**: la suma de todos tus rangos (80 como mucho).
 - **Desprevenido**: no te ve venir: no suma su Destreza a la CA.
 - **Flanquear**: atacar a alguien que tiene a otro enemigo suyo justo del lado opuesto.
 - **Dote**: una capacidad especial que tienes mientras cumplas sus requisitos (Correr, Aguante, Golpe mortal).

@@ -57,8 +57,9 @@ export function petsView(ctx) {
         info = '<div class="menu-group">Estado</div>'
           + line(p.hp < p.hpMax / 3 ? 'craft-missing' : 'craft-ok', `PG ${p.hp}/${p.hpMax} · DG ${p.hd}`)
           + line(p.tame < 25 ? 'craft-missing' : 'craft-ok', `Lealtad ${p.tame}/100${p.tame >= 75 ? ' (obedece sin dudar)' : ''}`)
+          + line(p.bond === 'domesticada' ? 'craft-ok' : '', `${p.bond === 'domesticada' ? 'Domesticada: ya no vuelve a ser salvaje' : `${p.bond[0].toUpperCase()}${p.bond.slice(1)}: ${p.bondDays}/${p.bondMax} días de vínculo (sin hambre y con lealtad 75 o más)`} · grado ${p.grade}, con hambre pierde ${p.loss} de lealtad por día`)
           + line(p.hunger >= 50 ? 'craft-missing' : 'craft-ok', `Hambre ${p.hunger}/100${p.hunger >= 50 ? ': ¡dale de comer o perderá la lealtad!' : ''}`)
-          + line('', `${p.sex === 'h' ? 'Hembra ♀' : 'Macho ♂'}${p.young ? ' · cría' : ''}${p.gear?.silla ? ' · ensillada' : ''}${p.gear?.alforjas ? ` · alforjas ${p.bag} cosas, ${Math.round(p.bagLb)}/${p.packLb} lb` : ''}${p.ridden ? ' · la montas' : ''}`)
+          + line('', `${p.sex === 'h' ? 'Hembra ♀' : 'Macho ♂'}${p.young ? ' · cría' : ''}${p.gear?.silla ? ` · ensillada${p.gear.silla === 'silla_depredador' ? ' (de depredador)' : ''}` : ''}${p.gear?.alforjas ? ` · alforjas ${p.bag} cosas, ${Math.round(p.bagLb)}/${p.packLb} lb` : ''}${p.ridden ? ' · la montas' : ''}`)
           + line('', `Orden: ${ORDER_NAMES[p.order] ?? p.order} · en (${p.x},${p.y})`)
           + (p.carry ? line('', `Lleva: ${ctx.catalog()[p.carry]?.name ?? p.carry}`) : '')
           + '<div class="menu-group">Trucos</div>'

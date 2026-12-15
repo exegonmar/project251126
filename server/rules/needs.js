@@ -28,7 +28,14 @@ export const needy = (s) => needState(s.hunger) >= 1 || needState(s.thirst) >= 1
 export const BEER_DC = 10, BEER_STEP = 2, BEER_WINDOW = DAY_MS / 2, DRUNK_MS = DAY_MS / 4;
 export const BREW_MS = 2 * DAY_MS; // lo que fermenta el barril (tile `<`) hasta volver a `}` con la bebida
 // Fase 7 (Cervecería): el dueño de un barril con agua la hace fermentar en `kind` gastando 1 `needs` cada BREW_PER tragos (la
-// cerveza, cebada; el hidromiel, miel). Tirada de Cervecería contra `dc`; si falla, pierde 1 `needs` y el agua queda.
-export const BREWS = { cerveza: { needs: 'cebada', dc: 12 }, hidromiel: { needs: 'miel', dc: 14 } };
+// cerveza, cebada; el hidromiel, miel). Tirada de Cervecería contra la CD de su grado; si falla, pierde 1 `needs` y el agua queda.
+// Grados, fase 5.1: `grade` da la CD (GRADE_DC de dnd.js, que la lee brewCheck: dnd.js importa este módulo) y `per` multiplica los
+// ingredientes (la cerveza fuerte pide el doble de cebada). El líquido de cada una está en LIQUIDS (items.js).
+export const BREWS = {
+  cerveza: { needs: 'cebada', grade: 'novato', per: 1 },
+  hidromiel: { needs: 'miel', grade: 'aprendiz', per: 1 },
+  cerveza_fuerte: { needs: 'cebada', grade: 'experto', per: 2 },
+  aguardiente: { needs: 'trigo', grade: 'maestro', per: 3 },
+};
 export const BREW_PER = 8;
 export const NEED_FATIGUE = 2;   // multiplicador del cansancio con hambre o sed

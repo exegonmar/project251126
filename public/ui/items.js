@@ -3,8 +3,9 @@
 import { menu, letterFor } from './menu.js';
 import { esc } from './keys.js';
 
-const GROUPS = { moneda: 'Monedas', arma: 'Armas', armadura: 'Armaduras', escudo: 'Escudos', municion: 'Munición', luz: 'Luces', herramienta: 'Herramientas', mueble: 'Muebles', joya: 'Joyas', comida: 'Comida', remedio: 'Remedios', carnada: 'Carnada', material: 'Materiales', cadaver: 'Cadáveres', restos: 'Restos' };
-const ORDER = ['moneda', 'arma', 'armadura', 'escudo', 'municion', 'luz', 'herramienta', 'mueble', 'joya', 'comida', 'remedio', 'carnada', 'material', 'cadaver', 'restos'];
+const GROUPS = { moneda: 'Monedas', arma: 'Armas', armadura: 'Armaduras', ropa: 'Ropa', escudo: 'Escudos', municion: 'Munición', luz: 'Luces', herramienta: 'Herramientas', mueble: 'Muebles', joya: 'Joyas', comida: 'Comida', remedio: 'Remedios', carnada: 'Carnada', material: 'Materiales', cadaver: 'Cadáveres', restos: 'Restos' };
+const COMP_RANKS = { ligera: 0, media: 5, pesada: 10, ligero: 0, pesado: 5, torre: 10 }; // copia de ARMOR_RANKS/SHIELD_RANKS
+const ORDER = ['moneda', 'arma', 'armadura', 'ropa', 'escudo', 'municion', 'luz', 'herramienta', 'mueble', 'joya', 'comida', 'remedio', 'carnada', 'material', 'cadaver', 'restos'];
 const TOOLS = { hacha: 'talar árboles', pico: 'picar rocas y montaña', cuchillo: 'despiezar cadáveres y peces y cortar juncos', cana: 'pescar con carnada (empuñada, con f; o mirar el agua → Enter)',
   martillo: 'construir y desmontar lo construido (c)', serrucho: 'aserrar y tallar madera (recetas de carpintería)', cincel: 'labrar piedra (recetas de mampostería)',
   azada: 'arar un surco donde sembrar (B → Campo)' };
@@ -36,11 +37,15 @@ export function stats(it) {
   if (it.cat === 'arma') {
     const reach = it.ammo ? [`A distancia: incremento ${it.range} pies, alcance ${it.fireTiles} casillas; dispara ${it.ammo}s`]
       : it.thrown ? [`Arrojadiza: incremento ${it.range} pies, alcance ${it.throwTiles} casillas`] : [];
-    return [`Arma ${it.prof}, ${it.hands === 2 ? 'a dos manos' : it.light ? 'ligera' : 'a una mano'}`,
+    const prof = { sencilla: 'sencilla', marcial: 'marcial (−4 al ataque hasta el rango 5 de su habilidad)', exotica: 'exótica (−4 al ataque hasta el rango 10 de su habilidad)' }[it.prof] ?? it.prof;
+    return [`Arma ${prof}, ${it.hands === 2 ? 'a dos manos' : it.light ? 'ligera' : 'a una mano'}`,
       `Daño ${it.dmg} (${it.dmgType}), crítico ${crit(it.crit)}`, ...reach,
-      ...(it.mwAtk ? [it.mwAtk > 0 ? `Acero, obra maestra: ${sg(it.mwAtk)} al ataque` : `Mala calidad: ${sg(it.mwAtk)} al ataque`] : []),
+      ...(it.material === 'mithral' ? ['Mithral: obra maestra (+1 al ataque) y la mitad de peso'] : []),
+      ...(it.adamant ? ['Adamantina: obra maestra (+1 al ataque) y el doble para demoler'] : []),
+      ...(it.material === 'madera oscura' ? ['Madera oscura: obra maestra (+1 al ataque) y la mitad de peso'] : []),
+      ...(it.mwAtk && !it.material ? [it.mwAtk > 0 ? `Acero, obra maestra: ${sg(it.mwAtk)} al ataque` : it.copper ? `Cobre: ${sg(it.mwAtk)} al ataque y ${sg(it.mwDmg ?? 0)} al daño${it.tool ? `, ${sg(it.toolBonus ?? 0)} como herramienta` : ''}` : `Mala calidad: ${sg(it.mwAtk)} al ataque`] : []),
       ...(it.tool ? [`Herramienta (${it.tool}): sirve para ${TOOLS[it.tool]} con c, basta con llevarla`] : []),
-      ...(it.entangle ? ['Red: ataque de toque arrojado, sin daño; si impacta, el blanco queda enredado (no se mueve, −2 al ataque y a la CA). También se tiende en el agua (C) para pescar'] : []),
+      ...(it.entangle ? [`Red: ataque de toque arrojado, sin daño; si impacta, el blanco queda enredado (no se mueve, −2 al ataque y a la CA)${it.net ? `. De cáñamo: más difícil de soltarse (CD ${it.net.escapeDc}) y de romper (CD ${it.net.burstDc})` : '. También se tiende en el agua (C) para pescar'}`] : []),
       `Peso ${it.lb} lb, coste ${it.cost}`];
   }
   const rot = it.rotMin ? [`Se pudre a los ${it.rotMin >= 60 ? `${it.rotMin / 60} h` : `${it.rotMin} min`} (también encima)`] : [];
@@ -48,32 +53,54 @@ export function stats(it) {
   if (it.seed) return ['Semillas: se siembran (S) en un surco arado con una azada (B → Campo). Crece solo si se riega (2 tragos de agua de un odre o balde, R) o con agua dulce a 2 casillas; cada cultivo crece solo en ciertos biomas (mirar el surco lo dice al sembrar)', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'material') return [...(it.tool === 'pedernal' ? ['Herramienta: enciende fogatas (B), antorchas y lámparas; basta con llevarlo, no se gasta'] : []),
     `Material: se obtiene con los oficios (c) o fabricando (C)`, `Peso ${it.lb} lb, coste ${it.cost}`];
-  if (it.trap) return ['Trampa: tiéndela en el agua vecina (C, tender) y vuelve a revisarla con c: cuanto más tiempo, más atrapa', `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.trap) return [it.land ? 'Trampa: tiéndela en el suelo vecino (hierba, pasto, musgo, flores, tierra o nieve; B → Trampas) y vuelve a revisarla con c: atrapa al conejo o el ave pequeña que la pise (las trampas los atraen)' // grados, fase 5.2b
+    : `Trampa: tiéndela en el agua vecina (C, tender) y vuelve a revisarla con c: atrapa al pez ${it.trap === 'N' ? 'de novato' : 'hasta de experto'} que pase por ella${it.trap === 'N' ? ', y junta bichos de carnada con el tiempo' : ''}`, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.vessel) return [`Recipiente: le caben ${it.vessel} tragos (se beben 4 al día). Se llena de agua en un río, lago, arroyo o fuente (L, o mirar → Enter) o de un barril (mirar el barril → Enter); un solo líquido a la vez`, `Peso ${it.lb} lb vacío (cada trago, 2 lb más), coste ${it.cost}`];
   if (it.cat === 'herramienta') return [`Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`,
-    ...(it.wield ? [`Se empuña (w) ${it.oar ? 'para remar desde la proa de una embarcación' : 'para pescar con f'}; pegando con ella es un arma improvisada a dos manos (−4 al ataque, daño ${it.dmg} ${it.dmgType})`] : []), ...(it.mw ? [`Acero, obra maestra: ${sg(it.toolBonus)} a las tiradas`] : []), ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
+    ...(it.wield ? [`Se empuña (w) ${it.oar ? 'para remar desde la proa de una embarcación' : 'para pescar con f'}; pegando con ella es un arma improvisada a dos manos (−4 al ataque, daño ${it.dmg} ${it.dmgType})`] : []), ...(it.mw ? [`Acero, obra maestra: ${sg(it.toolBonus)} a las tiradas`] : []), ...(it.copper ? [`Cobre: ${sg(it.toolBonus ?? 0)} a las tiradas`] : []), ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'luz') return [`Luz: alumbra ${it.light} casillas. Se empuña en la mano del escudo (W o w) y se enciende con un pedernal (e; no se gasta). Encendida gasta combustible, también de día: apágala (e) o guárdala`,
     it.refuel ? `Combustible: ${hours(it.cap)} como mucho; se carga con carbón (4 h) o madera (2 h)` : `Arde ${hours(it.cap)} y se consume`, `Peso ${it.lb} lb, coste ${it.cost}`];
+  // Grados, fase 5.3b: ropa (ranura propia), equipo de cuero y sillas.
+  if (it.cat === 'ropa') return ['Ropa: se pone con W, debajo de la armadura; no tiene penalizador ni fallo arcano',
+    ...(it.cold ? [`Abriga: +${it.cold} a Fortaleza contra el frío`] : []),
+    ...Object.entries(it.skill ?? {}).map(([k, n]) => `+${n} a ${k === 'supervivencia' ? 'Supervivencia' : k}`), `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.pack) return [`Mochila: llevándola, lo que cargas pesa ${it.pack} lb menos (solo cuenta una)`, `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.quiverLb) return [`Carcaj: llevándolo, la munición pesa ${it.quiverLb === 0.5 ? 'la mitad' : `×${it.quiverLb}`}`, `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.saddle) return [`Silla de montar: póntela a una mascota montable (P, o m → Enter) para montarla${it.ride ? `; +${it.ride} a Montar` : ''}`, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'joya') return ['Joya: por ahora solo vale su coste (para comerciar)', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.rest) return ['Saco de dormir: tiéndelo en una casilla libre (B → tender, o desde aquí; fuera de la ciudad) y acuéstate encima con z: descansas mejor que en el suelo (menos que en una cama). Cualquiera lo levanta sin herramienta (mirar → Enter o c)', `Peso ${it.lb} lb, coste ${it.cost}`];
-  if (it.cat === 'mueble') return ['Mueble: colócalo en una casilla libre con B (colocar); se desmonta con martillo (c)', `Peso ${it.lb} lb, coste ${it.cost}`];
+  if (it.cat === 'mueble') return [it.carry ? 'Contenedor: colócalo con P (o B); desmontado con martillo (c) vuelve a tu mochila con lo que tenga dentro y su cerradura' : 'Mueble: colócalo en una casilla libre con B (colocar); se desmonta con martillo (c)',
+    ...(it.locked ? ['Trae una cerradura excelente: al colocarlo por primera vez recibes su llave'] : []), `Peso ${it.lb} lb${it.carry ? ' vacío' : ''}, coste ${it.cost}`];
   if (it.cat === 'carnada') return ['Carnada para pescar (f con la caña empuñada, o desde aquí): se encuentra inspeccionando (e) o atrapando bichos (chocando contra ellos). No se pudre', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'comida') return [
     `${it.drink ? 'Bebida' : 'Comida'}: quita ${[it.food ? `${it.food} de hambre` : '', it.water ? `${it.water} de sed` : ''].filter(Boolean).join(' y ')}${it.raw ? '; cruda, puede enfermarte (ásala en una fogata)' : ''}`,
     ...(it.holds ? [`Se bebe de a un trago; le caben ${it.cap}. Vacío te queda el ${it.empty}, que se vuelve a llenar. Se echa a un barril y se llena de él (mirar el barril → Enter)`] : []),
     ...(it.beer ? ['Alcohol: cada trago pide Fortaleza (más difícil con cada trago de la última hora). Si fallas, ebrio (−2 Des, Sab e Int; +2 Voluntad); si vuelves a fallar, mareado (no corres, −2 al ataque). Se pasa en media hora'] : ['Descansando junto a una fogata, una cama o un saco de dormir (z), con hambre o sed la comes o bebes sola']),
     ...rot, `Peso ${it.lb} lb${it.holds ? ' lleno' : ''}, coste ${it.cost}`];
-  if (it.cat === 'remedio') return ['Remedio contra una enfermedad (la fiebre): quien lo aplica tira Supervivencia contra su dificultad; si sale, cuenta como una salvación superada (dos seguidas curan). Se gasta salga o no', 'Se prepara con 2 hierbas medicinales junto a una fogata (C); las hierbas se encuentran inspeccionando (e) hierba, pasto, flores y musgo', `Peso ${it.lb} lb, coste ${it.cost}`];
+  // Grados, fase 5.2b: remedio fuerte (`treat`) y elixir (`cure: 'sure'`).
+  if (it.cat === 'remedio') return [it.cure === 'sure' ? 'Remedio contra una enfermedad: cura sin tirada (y no se aprende nada al aplicarlo)'
+    : `Remedio contra una enfermedad (la fiebre): quien lo aplica tira Supervivencia${it.treat ? ` +${it.treat}` : ''} contra su dificultad; si sale, cuenta como una salvación superada (dos seguidas curan). Se gasta salga o no`,
+  it.cure === 'sure' ? 'Se prepara con una flor de luna y hierbas medicinales junto a una fogata (C, maestro); la flor de luna solo se encuentra de noche inspeccionando (e) flores'
+    : it.treat ? 'Se prepara con 2 manojos de hierba de sangre y hierbas medicinales junto a una fogata (C, experto); la hierba de sangre se encuentra inspeccionando (e) musgo y barro'
+      : 'Se prepara con 2 hierbas medicinales junto a una fogata (C); las hierbas se encuentran inspeccionando (e) hierba, pasto, flores y musgo', `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'restos') return ['Cadáver de una persona: no se despieza. Al pudrirse desaparece; lo que llevaba queda en el suelo', ...rot, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'cadaver') return ['Cadáver: despiézalo con un cuchillo (c hacia él) para sacar carne, piel y hueso', ...rot, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'municion') return [`Munición (${it.ammo}): se dispara con f (desde aquí, con esta)`,
     ...(it.ammoAtk ? [`${it.mw ? 'Acero, obra maestra' : 'Material'}: ${sg(it.ammoAtk)} al ataque`] : []),
-    ...(it.ammoDmg ? [`Daño ${it.ammoDmg} (en lugar del del arma)`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
+    ...(it.ammoDmg ? [`Daño ${it.ammoDmg} (en lugar del del arma)`] : []), ...(it.ammoVs?.animal ? [`Punta de caza: +${it.ammoVs.animal} al daño contra animales`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
   return [
-    it.cat === 'armadura' ? `Armadura ${it.weight}` : 'Escudo',
+    // Grados, fase 3: rangos para no llevar su penalizador al ataque (ARMOR_RANKS / SHIELD_RANKS de progression.js).
+    it.cat === 'armadura' ? `Armadura ${it.weight}${COMP_RANKS[it.weight] ? ` (su penalizador resta al ataque hasta Armadura ${COMP_RANKS[it.weight]})` : ''}`
+      : `Escudo ${it.weight}${COMP_RANKS[it.weight] ? ` (su penalizador resta al ataque hasta Escudo ${COMP_RANKS[it.weight]})` : ''}`,
+    ...(it.buckler ? ['Rodela: se lleva con arco o ballesta'] : []),
+    ...(it.atk ? [`${sg(it.atk)} al ataque siempre (estorba)`] : []),
     `Bono a la CA ${sg(it.ac)}, Des máx. ${it.maxDex ?? '—'}, penalizador ${it.penalty}, fallo arcano ${it.arcane} %`,
     ...(it.speed ? [`Velocidad ${it.speed} pies`] : []),
-    ...(it.mw ? ['Acero, obra maestra: 1 menos de penalizador'] : []),
+    ...(it.material === 'mithral' ? [`Mithral: ${it.heavy ? `cuenta como armadura ${it.weight} (era ${it.heavy}) para la competencia y la velocidad, ` : ''}3 menos de penalizador${it.heavy ? ', Des máx. +2' : ''} y la mitad de peso`]
+      : it.material === 'depredador' ? ['Cuero de depredador: obra maestra, 1 menos de penalizador y +1 a la Des máx.']
+      : it.material === 'madera oscura' ? ['Madera oscura: 2 menos de penalizador y la mitad de peso']
+      : it.material === 'adamantina' ? [`Adamantina: reducción de daño ${it.dr} (resta a cada golpe) y 1 menos de penalizador`]
+      : it.mw ? ['Acero, obra maestra: 1 menos de penalizador'] : []),
     `Peso ${it.lb} lb, coste ${it.cost}`,
   ];
 }
@@ -101,7 +128,7 @@ export function inventoryMenu(ctx) {
 const ACTIONS = [
   { key: 'w', label: (c, it) => (it.equipped ? 'guardar' : c.wield ? `empuñar (${c.oar ? 'para remar' : 'para pescar con f'}; pegando es improvisada)` : 'empuñar'), when: (c) => c.cat === 'arma' || !!c.wield,
     run: (ctx, it) => void ctx.send({ t: 'equip', id: it.id }) },
-  { key: 'W', label: (c, it) => (it.equipped ? 'quitarse' : 'ponerse'), when: (c) => c.cat === 'armadura' || c.cat === 'escudo',
+  { key: 'W', label: (c, it) => (it.equipped ? 'quitarse' : 'ponerse'), when: (c) => c.cat === 'armadura' || c.cat === 'escudo' || c.cat === 'ropa',
     run: (ctx, it) => void ctx.send({ t: 'equip', id: it.id }) },
   // Día y noche, fase 3: la luz se empuña en la mano del escudo (encendida) y las lámparas se cargan con carbón o madera.
   { key: 'e', label: (c, it) => (it.lit ? 'apagar' : 'encender (con pedernal)'), when: (c, it) => c.cat === 'luz' && (it.lit || it.equipped),
@@ -117,8 +144,8 @@ const ACTIONS = [
   { key: 'e', label: (c) => `${c.holds ? 'beber un trago' : c.drink ? 'beber' : 'comer'} (${[c.food ? `−${c.food} hambre` : '', c.water ? `−${c.water} sed` : ''].filter(Boolean).join(', ')})`, when: (c) => c.cat === 'comida',
     run: (ctx, it) => void ctx.send({ t: 'eat', id: it.id }) },
   // Mascotas, fase 4: ponerle la silla o las alforjas a una mascota tuya de al lado; ordeñar con el odre vacío.
-  { key: 'P', label: (c) => `ponérsela a una mascota tuya de al lado (pide la dirección)`, when: (c, it) => it.base === 'silla_de_montar' || it.base === 'alforjas',
-    run: (ctx, it) => ctx.petAt(`¿A qué mascota le pones ${ctx.catalog()[it.base].name}?`, (p) => ctx.send({ t: 'petGear', pet: p.id, what: it.base === 'alforjas' ? 'alforjas' : 'silla', on: true })) },
+  { key: 'P', label: (c) => `ponérsela a una mascota tuya de al lado (pide la dirección)`, when: (c, it) => !!c.saddle || it.base === 'alforjas',
+    run: (ctx, it) => ctx.petAt(`¿A qué mascota le pones ${ctx.catalog()[it.base].name}?`, (p) => ctx.send({ t: 'petGear', pet: p.id, what: it.base === 'alforjas' ? 'alforjas' : 'silla', base: it.base, on: true })) },
   // Agricultura (supervivencia y agricultura, fase 3): sembrar las semillas (y las hierbas medicinales) en un surco y regar con
   // el odre de agua (piden la dirección; también mirar → Enter sobre el surco o el cultivo).
   { key: 'S', label: () => 'sembrar en un surco (. / 5: el que pisas; pide la dirección)', when: (c, it) => !!c.seed || it.base === 'hierbas', run: (ctx, it) => ctx.sow(it.id) },
@@ -137,6 +164,9 @@ const ACTIONS = [
   // (fogata, estaciones, muros, colocar muebles, tender trampas). Abren los menús de C / B filtrados.
   { key: 'C', label: (c, it, ctx) => `${made(ctx, it).some((r) => r.fire) ? 'cocinar / fabricar' : 'fabricar'}: ${few(made(ctx, it))}`,
     when: (c, it, ctx) => made(ctx, it).length > 0, run: (ctx, it) => ctx.craft((r) => made(ctx, it).includes(r)) },
+  // Grados, fase 5.3a: el contenedor elegido (con lo que tiene dentro) se coloca tal cual.
+  { key: 'P', label: (c, it) => `colocarlo${it.inner ? ` con lo que lleva (${it.inner} cosas, ${it.innerLb} lb)` : ''}${it.locked ? ', cerrado con llave' : ''} (pide la dirección)`,
+    when: (c) => !!c.carry, run: (ctx, it) => ctx.placeBox(it) },
   { key: 'B', label: (c, it, ctx) => `construir / colocar: ${few(built(ctx, it))}`,
     when: (c, it, ctx) => built(ctx, it).length > 0, run: (ctx, it) => ctx.build((r) => built(ctx, it).includes(r)) },
   // Cerrajería: duplicar esta llave en el torno de cerrajero de al lado (Cerrajería; gasta una barra de cobre).

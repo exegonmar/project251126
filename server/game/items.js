@@ -5,14 +5,14 @@ import * as db from '../db.js';
 import * as ecology from '../ecology.js';
 import { Actor, Creature, Entangled, Ghost, Inventory, Look, Pile, Player, Position, Resting, Vehicle } from '../ecs/components.js';
 import {
-  addToPile, catchDisease, craft, craftSources, drinkBeer, fillOf, opensLock, petsOf, setNeed, takeFromPile, trapHaul,
+  addToPile, catchDisease, craft, craftSources, lbOf, drinkBeer, fillOf, opensLock, petsOf, setNeed, takeFromPile, trapHaul, trapPrey,
   updatePileLook, vehicleIn, vesselsOf,
 } from '../ecs/systems.js';
 import { CHEST_MAX } from '../ecs/town.js';
 import { INVENTORY_MAX, changeTile, chests, despawn, handleEvents, here, log, rotting, send, since, sockets, traps, views } from '../game.js';
 import { CREATURES } from '../rules/creatures.js';
 import { TRAPS } from '../rules/fishing.js';
-import { ITEMS, LIQUIDS, TRAGO_LB, equipped, filled, itemName, matches, quiverable, weightOf } from '../rules/items.js';
+import { ITEMS, LIQUIDS, TRAGO_LB, equipped, filled, itemName, matches, quiverable } from '../rules/items.js';
 import { limits } from '../rules/load.js';
 import { newCode } from '../rules/locks.js';
 import { packLb } from '../rules/pets.js';
@@ -30,7 +30,7 @@ import { cargoChanged, newVehicle } from './vehicles.js';
 export const itemIds = (v) => (Array.isArray(v) ? [...new Set(v.filter(Number.isInteger))].slice(0, INVENTORY_MAX) : []);
 export const names = (items) => items.map((i) => itemName(i.base, i.qty)).join(', ');
 // ¿Puede cargar `extra` lb más sin pasar de su carga pesada máxima (D&D 3.5, por Fuerza)?
-export const fits = (eid, extra) => weightOf(Inventory.items[eid]) + extra <= limits(Actor.stats[eid].ab.fue).heavy;
+export const fits = (eid, extra) => lbOf(world, Inventory.items[eid]) + extra <= limits(Actor.stats[eid].ab.fue).heavy;
 
 // Suma objetos al inventario: los apilables (munición) se juntan con la pila del mismo tipo que ya tenga
 // (la fila recogida se borra); el resto se agrega tal cual. items = [{id, base, qty}] que ya son suyos o del suelo.
@@ -160,13 +160,24 @@ export function consumeNear(eid, needs) {
 export function crafted(ev) {
   if (!entityExists(world, ev.a) || !hasComponent(world, ev.a, Player)) return;
   const copy = ev.type === 'craft' && RECIPES[ev.key]?.copyKey && keyToCopy(ev.a); // cerrajería: el código, antes de gastar
+  // Grados, fase 5.3a: colocar un contenedor llevable usa ese objeto (con lo que tiene dentro), no uno cualquiera.
+  const carry = ev.type === 'craft' && ev.place && TILES[ev.place.id]?.chest && Object.keys(ev.spend ?? {}).find((b) => ITEMS[b]?.carry);
+  const box = carry ? takeContainer(ev.a, carry) : null;
+  if (box) ev.spend = { ...ev.spend, [carry]: ev.spend[carry] - 1 };
   consumeNear(ev.a, ev.spend);
+  for (const [l, n] of Object.entries(ev.liquid ?? {})) spendLiquid(ev.a, l, n); // fase 7: el agua del pan (de los odres y baldes); al fallar, `loseLiquid`
   if (ev.type !== 'craft') return;
-  for (const [l, n] of Object.entries(ev.liquid ?? {})) spendLiquid(ev.a, l, n); // fase 7: el agua del pan (de los odres y baldes)
   if (RECIPES[ev.key]?.copyKey) { if (copy) giveKey(ev.a, copy); } // la copia lleva el código de la original
   else if (ev.item) giveOrDrop(ev.a, ev.item, ev.qty);
   if (ev.vehicle && !newVehicle(ev.vehicle, ...here(ev.a), Player.charId[ev.a])) log(ev.a, 'warn', 'No hay sitio libre a tu lado para dejarlo: no se hizo.');
   if (ev.place) place(ev.place.x, ev.place.y, ev.place.id, Player.userId[ev.a]);
+  if (box) {
+    unpackChest(box.id, ev.place.x, ev.place.y);
+    db.deleteItem(box.id);
+  }
+  // El cofre de madera oscura trae cerradura excelente (`locked`): la primera vez que se coloca, con su llave para quien lo pone.
+  const lvl = carry && ITEMS[carry].locked;
+  if (lvl && !locks.has(`${ev.place.x},${ev.place.y}`)) lockUp(ev.a, ev.place.x, ev.place.y, lvl);
 }
 // Cerrajería: el código de la llave que eid va a copiar (la que eligió en su ficha, si aún la lleva; si no, la primera).
 export const copyFrom = new Map(); // eid → id del objeto llave (se borra al terminar y en leavePlayer)
@@ -265,6 +276,62 @@ export function giveKey(eid, code) {
   world.dirtySelf.add(eid);
 }
 
+// ---------- Grados, fase 5.3a: contenedores que se llevan con lo de adentro ----------
+// world.inner: id del objeto (cofre, armario, estante desmontado) → {items, lock}. Solo lo escriben packChest y unpackChest; en la
+// DB, items.inside (lo guardado) e items.seal (la cerradura). Lo de adentro no se abre ni se pudre mientras viaja.
+export const inner = (world.inner = new Map());
+export const placeFrom = new Map(); // eid → id del contenedor elegido en su ficha para colocar (como copyFrom)
+// El contenido y la cerradura del cofre de (x, y) pasan al objeto `id` (al desmontarlo).
+export function packChest(x, y, id) {
+  const k = `${x},${y}`, items = chests.get(k) ?? [], lock = locks.get(k);
+  chests.delete(k);
+  if (lock) setLock(x, y, null);
+  if (!items.length && !lock) return;
+  const seal = lock ? { lvl: lock.lvl, code: lock.code } : null; // forzada o no, viaja trancada
+  inner.set(id, { items, lock: seal });
+  db.setInside(items.map((i) => i.id), id);
+  db.setSeal(id, seal);
+}
+// Lo que llevaba el objeto `id` vuelve al cofre colocado en (x, y), con su cerradura.
+export function unpackChest(id, x, y) {
+  const box = inner.get(id);
+  if (!box) return;
+  inner.delete(id);
+  if (box.items.length) {
+    chestAt(x, y).push(...box.items);
+    db.groundItems(box.items.map((i) => i.id), x, y);
+  }
+  if (box.lock) setLock(x, y, box.lock);
+  db.setSeal(id, null);
+}
+// Da a eid un objeto ya creado (fila de la DB) o, si no le cabe (con lo que lleve dentro), lo deja a sus pies.
+export function giveOrDropItem(eid, it) {
+  if (Inventory.items[eid].length < INVENTORY_MAX && fits(eid, lbOf(world, [it]))) return addToInventory(eid, [it]);
+  const [x, y] = here(eid);
+  db.groundItems([it.id], x, y);
+  addToPile(world, x, y, [it]);
+  log(eid, 'warn', `No te cabe: ${itemName(it.base, it.qty)} queda a tus pies.`);
+}
+// Saca de lo cercano (craftSources) el contenedor `base` que eid va a colocar: el elegido en su ficha si sigue ahí, si no el
+// primero. No borra la fila (crafted la vacía con unpackChest y después la borra). Devuelve el objeto o null.
+function takeContainer(eid, base) {
+  const want = placeFrom.get(eid);
+  placeFrom.delete(eid);
+  let got = null;
+  for (const src of craftSources(world, eid)) {
+    for (const it of src.items) if (it.base === base && it.qty > 0 && (!got || it.id === want)) got = { src, it };
+  }
+  if (!got) return null;
+  const { src, it } = got;
+  if (src.pile !== undefined) {
+    takeFromPile(world, src.pile, [it.id]);
+    if (!Pile.items[src.pile].length) despawn(src.pile);
+    else updatePileLook(world, src.pile);
+  } else src.items.splice(src.items.indexOf(it), 1);
+  world.dirtySelf.add(eid);
+  return it;
+}
+
 // Contenido del cofre de (x, y) (lo crea vacío si no existía).
 export function chestAt(x, y) {
   const k = `${x},${y}`;
@@ -322,7 +389,7 @@ export function wearItem(eid, id, left) {
 
 // Manda el contenido del cofre de la casilla vecina (dx, dy) (ventana del cofre del cliente).
 export function sendChest(eid, box) {
-  send(sockets.get(eid), { t: 'chest', dx: box.dx, dy: box.dy, name: box.name, items: box.list.map(({ id, base, qty }) => withFill({ id, base, qty })), max: CHEST_MAX, maxLb: box.maxLb ?? null });
+  send(sockets.get(eid), { t: 'chest', dx: box.dx, dy: box.dy, name: box.name, items: box.list.map(({ id, base, qty }) => withFill({ id, base, qty })), max: box.max ?? CHEST_MAX, maxLb: box.maxLb ?? null });
 }
 
 // Contenedor de la casilla vecina {dx, dy} de un mensaje (o la propia): las alforjas de una mascota tuya que esté ahí (fase 4,
@@ -341,7 +408,7 @@ export function chestDir(eid, msg) {
   }
   if (!TILES[tileAt(x, y)]?.chest) return log(eid, 'warn', 'Ahí no hay ningún cofre ni bolsa (ni una mascota tuya con alforjas, ni un vehículo).'), null;
   if (!opensLock(world, eid, x, y)) return handleEvents([{ type: 'locked', a: eid, x, y, what: TILES[tileAt(x, y)].name, at: [x, y], private: true }]), null; // cerrajería
-  return { dx, dy, x, y, name: TILES[tileAt(x, y)].name, list: chestAt(x, y), store: (ids) => db.groundItems(ids, x, y) };
+  return { dx, dy, x, y, name: TILES[tileAt(x, y)].name, list: chestAt(x, y), max: TILES[tileAt(x, y)].chestMax ?? CHEST_MAX, store: (ids) => db.groundItems(ids, x, y) }; // grados, fase 5.3a: el armario guarda más (chestMax)
 }
 
 // Tiende la trampa `kind` (tile N/H) en (x, y): guarda el agua que tapa para devolverla al revisarla.
@@ -362,6 +429,14 @@ export function checkTrap(ev, now) {
   changeTile(ev.x, ev.y, t.under);
   const haul = trapHaul(t.kind, t.under, ev.x, ev.y, (now - t.since) / 60_000, (cx, cy) => ecology.area(cx, cy, now));
   for (const kind of haul.kills) ecology.kill(haul.cx, haul.cy, kind, now);
+  // Grados, fase 5.2b: la presa viva (Snared) sale muerta de la trampa: uno menos en la ecología y su cadáver al que la revisa.
+  const prey = trapPrey(world, ev.x, ev.y);
+  if (prey >= 0) {
+    const kind = Creature.kind[prey];
+    if (Creature.areaX[prey] >= 0) ecology.kill(Creature.areaX[prey], Creature.areaY[prey], kind, now);
+    despawn(prey);
+    haul.got[`cadaver_${kind}`] = (haul.got[`cadaver_${kind}`] ?? 0) + 1;
+  }
   if (!entityExists(world, ev.a) || !hasComponent(world, ev.a, Player)) return;
   for (const [base, qty] of Object.entries(haul.got)) giveOrDrop(ev.a, base, qty);
   giveOrDrop(ev.a, TRAPS[t.kind].item, 1);
@@ -446,7 +521,7 @@ export function eatMeal(eid, item, now, events) {
   const ev = { type: 'meal', a: eid, base, sip: it.holds ? LIQUIDS[it.holds].name : null, left, bar: !!item.bar, drink: !!it.drink, hunger: Math.floor(s.hunger), thirst: Math.floor(s.thirst), raw: !!it.raw, resting: hasComponent(world, eid, Resting), private: true };
   events.push(ev);
   if (it.raw) ev.sick = catchDisease(world, eid, 'fiebre', now, events);
-  if (it.beer) drinkBeer(world, eid, now, events); // cocina y cerveza (fase 5): Fortaleza o ebrio
+  if (it.beer) drinkBeer(world, eid, now, events, LIQUIDS[it.holds]?.strong ?? 0); // cocina y cerveza (fase 5): Fortaleza o ebrio
   world.dirtySelf.add(eid);
 }
 
@@ -457,7 +532,10 @@ export const fills = (world.fills = new Map());
 export function noteFill(r) {
   if (r.fill !== null && r.fill !== undefined) fills.set(r.id, r.fill);
 }
-export const withFill = (i) => (ITEMS[i.base]?.holds || ITEMS[i.base]?.uses ? { ...i, fill: fillOf(world, i) } : ITEMS[i.base]?.key ? { ...i, fill: fills.get(i.id) ?? null } : ITEMS[i.base]?.cat === 'luz' ? { ...i, fill: fillOf(world, i), lit: litItems.has(i.id) } : i); // para el cliente (luces: minutos de combustible y si está encendida)
+// Grados, fase 5.3a: un contenedor llevable dice cuántas cosas lleva, cuánto pesan y si va trancado (nivel de la cerradura).
+const withBox = (i) => { const b = inner.get(i.id); return b ? { ...i, inner: b.items.length, innerLb: Math.round(lbOf(world, b.items)), locked: b.lock?.lvl ?? 0 } : i; };
+export const withFill = (i) => withBox(fillView(i));
+const fillView = (i) => (ITEMS[i.base]?.holds || ITEMS[i.base]?.uses ? { ...i, fill: fillOf(world, i) } : ITEMS[i.base]?.key ? { ...i, fill: fills.get(i.id) ?? null } : ITEMS[i.base]?.cat === 'luz' ? { ...i, fill: fillOf(world, i), lit: litItems.has(i.id) } : i); // para el cliente (luces: minutos de combustible y si está encendida)
 // Cerrajería, fase 2: ¿el objeto está entero (sin entrada en world.fills)? Solo los enteros se apilan: una ganzúa gastada va
 // suelta (pickWorn la separa de su pila) y no se junta con las nuevas.
 export const plain = (i) => !fills.has(i.id);
@@ -494,7 +572,7 @@ export function spendLiquid(eid, liquid, n) {
 // `max` tragos y lo que pueda cargar (TRAGO_LB lb por trago). Devuelve {n: tragos, k: recipientes, of: los que había}.
 export function fillVessels(eid, liquid, max) {
   const inv = Inventory.items[eid];
-  let room = limits(Actor.stats[eid].ab.fue).heavy - weightOf(inv), n = 0, k = 0, of = 0;
+  let room = limits(Actor.stats[eid].ab.fue).heavy - lbOf(world, inv), n = 0, k = 0, of = 0;
   const take = (want) => Math.max(0, Math.min(want, max - n, Math.floor(room / TRAGO_LB)));
   for (const it of vessels(eid, (i) => ITEMS[i.base].holds === liquid && fillOf(world, i) < ITEMS[i.base].cap)) {
     of++;

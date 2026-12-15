@@ -7,9 +7,10 @@ import { DAY_MS } from './time.js';
 import { hasTrait } from './traits.js';
 import { ITEMS } from './items.js';
 import { limits } from './load.js';
+import { gradeOfDc } from './dnd.js';
 
 export const LOYAL_MAX = 100;
-export const LOYAL_DECAY_MS = DAY_MS; // −1 de lealtad por día de juego con hambre (de 100 a 0: 100 días de juego sin comer; a balancear)
+export const LOYAL_DECAY_MS = DAY_MS; // −1 de lealtad (× LOYAL_LOSS de su grado) por día de juego con hambre (a balancear)
 export const OBEY_DC = 10;            // "manejar" un animal (3.5: Trato con animales CD 10)
 export const OBEY_FREE = 75;          // con esta lealtad obedece sin tirada
 export const FOLLOW_R = 2;            // siguiendo, se acerca al dueño si está más lejos que esto
@@ -105,6 +106,18 @@ export const hdOf = (c) => parseInt(c.hd, 10) || 1;
 
 // CD de alimentar: 15 + DG (+5 si es depredador u hostil; −5 si ya es tuyo).
 export const tameDc = (c, mine) => 15 + hdOf(c) + (['depredador', 'hostil'].includes(c.temper) ? 5 : 0) - (mine ? 5 : 0);
+
+// Grados, fase 5.2b (decisión del usuario): el grado de doma de un animal es el de su tameDc de salvaje (gradeOfDc). Una
+// mascota de más grado pierde la lealtad más rápido con hambre (LOYAL_LOSS por LOYAL_DECAY_MS: un lobo mal cuidado se va
+// antes que una gallina) y tarda más en quedar domesticada: cada día de juego sin hambre y con lealtad ≥ OBEY_FREE suma un día
+// de vínculo (`Creature.bond`); con BOND_DAYS de su grado queda **domesticada** (a 0 de lealtad deja de obedecer sin tirada,
+// pero ya no se asilvestra; liberarla sigue siendo posible). Las crías de una mascota nacen domesticadas.
+export const tameGrade = (c) => gradeOfDc(tameDc(c, false));
+export const LOYAL_LOSS = { novato: 1, aprendiz: 2, experto: 3, maestro: 4 };
+export const BOND_DAYS = { novato: 3, aprendiz: 5, experto: 7, maestro: 10 };
+// Etapa del vínculo (para mirar y el menú m): amansada → mansa (la mitad) → domesticada.
+export const bondStage = (c, bond) => (bond >= BOND_DAYS[tameGrade(c)] ? 'domesticada' : bond >= BOND_DAYS[tameGrade(c)] / 2 ? 'mansa' : 'amansada');
+export const domesticated = (c, bond) => bond >= BOND_DAYS[tameGrade(c)];
 
 // Casillas a las que huye de una persona un animal asustadizo según su confianza (a GROUND_MAX ya te deja acercarte).
 export const waryOf = (c, tame) => Math.max(0, Math.round(c.wary * (1 - Math.min(tame, GROUND_MAX) / GROUND_MAX)));

@@ -34,7 +34,15 @@ const STATES = [
 ];
 const MOODS = { hostil: 'hostil', alerta: 'avisa', huye: 'huye' };
 
-function entText(p, catalog) {
+// read: Supervivencia de quien mira tomando 10 (grados, fase 5.2c: leer animales; temperamento con 15, hambre con 20).
+const PRINT_DIRS = ['este', 'noreste', 'norte', 'noroeste', 'oeste', 'suroeste', 'sur', 'sureste'];
+const printText = (pr) => {
+  const age = pr.age + Date.now() - pr.at, fresh = age < 2 * 60_000 ? 'frescas' : age < 10 * 60_000 ? 'recientes' : age < 20 * 60_000 ? 'viejas' : 'muy viejas';
+  const dir = pr.dx || pr.dy ? `, hacia el ${PRINT_DIRS[(Math.round(Math.atan2(-pr.dy, pr.dx) / (Math.PI / 4)) + 8) % 8]}` : '';
+  return `huellas ${fresh} de ${pr.name}${dir}`;
+};
+const TEMPERS = { asustadizo: 'asustadizo: huye', defensivo: 'se defiende si lo atacan', territorial: 'territorial: echa a quien se acerca', depredador: 'depredador: caza', hostil: 'hostil: ataca' };
+function entText(p, catalog, read = 10) {
   if (p.kind === 'pile') {
     const it = (p.items ?? []).map((i) => (i.qty > 1 ? `${i.qty} ${catalog[i.base]?.plural ?? catalog[i.base]?.name}` : catalog[i.base]?.name));
     return `en el suelo: ${it.join(', ')}`;
@@ -48,7 +56,10 @@ function entText(p, catalog) {
   }
   const st = STATES.filter(([k]) => p[k]).map(([, t]) => t);
   if (p.mood) st.unshift(MOODS[p.mood] ?? p.mood);
-  if (p.owner) st.unshift(`mascota de ${p.owner}`); // domesticada (mascotas)
+  if (p.owner) st.unshift(`mascota de ${p.owner}${p.bond ? `, ${p.bond}` : ''}`); // domesticada (mascotas); bond: etapa del vínculo (grados, fase 5.2b)
+  if (p.tameGrade) st.push(`se domestica: ${p.tameGrade}`);
+  if (p.temper && read >= 15) st.push(TEMPERS[p.temper] ?? p.temper);
+  if (p.starving && read >= 20) st.push('hambriento');
   if (p.hungry) st.push('con hambre');
   if (p.drunk) st.push(p.drunk >= 2 ? 'mareado' : 'ebrio'); // cerveza (supervivencia, fase 5)
   // Mascotas, fase 4: sexo, cría, equipo y jinete.
@@ -101,10 +112,12 @@ export function lookView(ctx, { camera = false } = {}) {
     if (crop) parts.push(crop);
     const lock = ctx.lock?.(x, y); // cerrajería
     if (lock) parts.push(lock);
+    const pr = ctx.print?.(x, y); // grados, fase 5.2c: huellas leídas con E (como el modo aventura de DF)
+    if (pr) parts.push(printText(pr));
     if (!ctx.seen(x, y)) return `${parts[0]} (de memoria)`;
     const me = ctx.me();
     if (x === me.x && y === me.y) parts.unshift('tú');
-    for (const p of ctx.things()) if (p.x === x && p.y === y) parts.push(entText(p, ctx.catalog()));
+    for (const p of ctx.things()) if (p.x === x && p.y === y) parts.push(entText(p, ctx.catalog(), ctx.read?.()));
     return parts.join(' · ');
   };
 
@@ -169,7 +182,7 @@ export function lookView(ctx, { camera = false } = {}) {
       const rows = list().map((p) => {
         const here = p.x === cur.x && p.y === cur.y;
         const glyph = `<span style="color:${esc(p.color)}">${esc(p.glyph)}</span>`;
-        const line = `${glyph} ${esc(p.tile ? tileText(p.tile) : entText(p, ctx.catalog()))} — ${dist(me, p)} m ${towards(me, p)}`; // recursos: el tile
+        const line = `${glyph} ${esc(p.tile ? tileText(p.tile) : entText(p, ctx.catalog(), ctx.read?.()))} — ${dist(me, p)} m ${towards(me, p)}`; // recursos: el tile
         return `<div class="${here ? 'look-sel' : ''}">${p.id === sel ? '>' : ' '} ${line}</div>`;
       });
       // Arriba, lo que hay en la casilla del cursor (antes iba en la barra de abajo).

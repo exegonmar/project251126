@@ -5,7 +5,7 @@
 // Tipos de log: sys, info, warn, combat, hit, miss, hurt, dodge, kill, death, xp, level.
 import { signed, ABILITY_NAMES } from './rules/dnd.js';
 import { COMPETENCE_NAMES, SKILLS, FEATS, STUDY_ROUNDS, SKILL_CAP } from './rules/progression.js';
-import { itemName, needName, money } from './rules/items.js';
+import { ITEMS, itemName, needName, money, LIQUIDS } from './rules/items.js';
 import { ORDERS, LOYAL_MAX } from './rules/pets.js';
 import { STAGES, stage } from './rules/structures.js';
 
@@ -15,7 +15,7 @@ const SKY = { despejado: 'despejado', lluvia: 'llueve', nieve: 'nieva' }; // cli
 const al = (e) => (e.art === 'el' ? 'al' : `a ${e.art}`);
 const del = (e) => (e.art === 'el' ? 'del' : `de ${e.art}`);
 const un = (e) => (e.art === 'el' ? 'un' : 'una');
-const tirada = (e) => `${e.take10 ? 'toma 10: ' : ''}${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`; // take10: sin apuro (3.5)
+const tirada = (e) => `${e.take10 ? 'toma 10: ' : ''}${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}${e.grade ? `, ${e.grade}` : ''}`; // take10: sin apuro (3.5); grade: lo que es de un grado (grados, fase 5.2b)
 // Dirección aproximada (rastrear): "al noreste".
 const compass = (dx, dy) => {
   const a = Math.round(Math.atan2(-dy, dx) / (Math.PI / 4));
@@ -55,7 +55,7 @@ const EXPLORE_STOP = {
 const FORMAT = {
   attack(e, v) {
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.total} contra CA ${e.ac}${e.flat ? ' desprevenido' : ''}${e.roll === 20 ? ' (20 natural)' : e.roll === 1 ? ' (1 natural)' : ''}`;
-    const dmg = `${e.crit ? '¡Crítico! ' : ''}${e.dmg} de daño${e.sneak ? ` (ataque furtivo +${e.sneak}d6: ${e.sneakDmg})` : ''}`;
+    const dmg = `${e.crit ? '¡Crítico! ' : ''}${e.dmg} de daño${e.sneak ? ` (ataque furtivo +${e.sneak}d6: ${e.sneakDmg})` : ''}${e.dr ? ` (la armadura absorbe ${e.dr})` : ''}`;
     // A distancia: "Disparas con tu arco corto al lobo", "Arrojas tu daga al lobo" (posesivo: sin género).
     const mine = e.ranged === 'fire' ? `Disparas con tu ${e.weapon} ${toA(e.bName)}`
       : e.ranged === 'throw' ? `Arrojas tu ${e.weapon} ${toA(e.bName)}` : `Atacas ${toA(e.bName)} con ${e.weapon}`;
@@ -120,8 +120,7 @@ const FORMAT = {
     ? { kind: 'warn', text: `Ya no eres competente con ${COMPETENCE_NAMES[e.key]}: su penalizador vuelve a restar a tu ataque.` }
     : { kind: 'level', text: `Ahora eres competente con ${COMPETENCE_NAMES[e.key]}: su penalizador ya no resta a tu ataque.` }),
   skill: (e) => ({ kind: 'level', text: `Tu habilidad ${SKILLS[e.key].name} sube a ${e.value} ${e.value === 1 ? 'rango' : 'rangos'}.` }),
-  skillDown: (e) => ({ kind: 'warn', text: `Tu habilidad ${SKILLS[e.key].name} baja a ${e.value} ${e.value === 1 ? 'rango' : 'rangos'} (tope total de ${SKILL_CAP} rangos; bloquéala en la hoja con L para conservarla).` }),
-  skillCap: (e) => ({ kind: 'warn', text: `${SKILLS[e.key].name} no puede subir: llegaste al tope total de ${SKILL_CAP} rangos y las demás están bloqueadas. Desbloquea alguna en la hoja (@, L).` }),
+  skillCap: (e) => ({ kind: 'warn', text: `${SKILLS[e.key].name} no puede subir: llegaste al tope total de ${SKILL_CAP} rangos y ya no aprendes nada nuevo.` }),
   spotted: (e, v) => (v === e.b
     ? { kind: 'warn', text: `${cap(e.aName)} te descubre.` }
     : e.quiet ? null // leer la zona (E) ya lo cuenta
@@ -129,7 +128,9 @@ const FORMAT = {
   steal(e, v) {
     if (v === e.a) {
       const seen = (e.noticed ? ' ¡Se da cuenta!' : '') + (e.seen?.length ? ' ¡Alguien te vio!' : '');
-      if (!e.ok) return { kind: 'miss', text: `No consigues robarle nada ${toA(e.bName)}.${seen}` };
+      if (e.empty) return { kind: 'info', text: `${cap(e.bName)} no lleva nada suelto que puedas quitarle.${seen}` };
+      // Grados, fase 5.4: lo que intentó quitarle y su grado (si la víctima no lo notó, el ladrón sabe qué tocó).
+      if (!e.ok) return { kind: 'miss', text: `No consigues robarle nada ${toA(e.bName)}${e.tried ? ` (tocaste ${e.tried}: ${e.grade}, dificultad ${e.dc})` : ''}.${seen}` };
       if (!e.item) return { kind: 'info', text: `${cap(e.bName)} no lleva nada suelto que puedas quitarle.${seen}` };
       return { kind: 'hit', text: `Le robas ${e.item} ${toA(e.bName)}.${seen}` };
     }
@@ -161,7 +162,7 @@ const FORMAT = {
     }
     return e.saved ? null : { kind: 'kill', text: `${cap(e.aName)} asesta un golpe mortal ${toA(e.bName)}.` };
   },
-  title: (e) => ({ kind: 'level', text: `Ahora te conocen como «${e.title}».` }),
+  title: (e) => ({ kind: 'level', text: `Ahora te conocen como «${e.title}»${e.grade ? ` (${e.grade})` : ''}.` }),
   peaceful: (e) => ({ kind: 'warn', text: e.swimming ? 'Nadando no puedes atacar.' : e.running ? 'Corriendo no puedes atacar: pulsa R para parar.' : 'Modo combate desactivado: pulsa ! para atacar.' }),
   winded: (e, v) => (v === e.b
     ? { kind: 'warn', text: `Te quedas sin aliento (Con ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}): descansa ${e.secs} s antes de volver a correr.` }
@@ -384,7 +385,7 @@ const FORMAT = {
     if (v !== e.a) return { kind: 'info', text: `${cap(e.aName)} despieza ${what}.` };
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
     return e.ok
-      ? { kind: 'hit', text: `Despiezas ${what} (${tirada}): ${got}, a tus pies.` }
+      ? { kind: 'hit', text: `Despiezas ${what} (${tirada}): ${got}, a tus pies.${e.extra ? ` Buen corte: ${e.extra} más de carne.` : ''}` }
       : { kind: 'miss', text: `Despiezas mal ${what} (${tirada}): solo sacas ${got}.` };
   },
   // Supervivencia, fase 1: comer y beber (hambre y sed 0–100, rules/needs.js), las etapas y las tiradas de Con.
@@ -435,10 +436,11 @@ const FORMAT = {
   treat(e, v) {
     const what = e.cured ? `se cura de la ${e.name}` : e.ok ? `mejora (${e.left === 1 ? 'una salvación más' : `${e.left} salvaciones más`} y se cura)` : 'no hace efecto';
     const mine = e.cured ? `te curas de la ${e.name}` : e.ok ? `te sientes mejor (${e.left === 1 ? 'una salvación más' : `${e.left} salvaciones más`}, o otro remedio, y te curas)` : 'no hace efecto';
-    if (v === e.a && e.a === e.b) return { kind: e.ok ? 'hit' : 'miss', text: `Te aplicas un remedio de hierbas (Supervivencia ${tirada(e)}): ${mine}.` };
-    if (v === e.a) return { kind: e.ok ? 'hit' : 'miss', text: `Le aplicas un remedio de hierbas a ${e.bName} (Supervivencia ${tirada(e)}): ${what}.` };
-    if (v === e.b) return { kind: e.ok ? 'hit' : 'miss', text: `${cap(e.aName)} te aplica un remedio de hierbas: ${mine}.` };
-    return { kind: 'info', text: `${cap(e.aName)} le aplica un remedio de hierbas a ${e.bName}.` };
+    const rem = `un ${e.remedy ?? 'remedio de hierbas'}`, roll = e.sure ? 'cura sin tirada' : `Supervivencia ${tirada(e)}`; // grados, fase 5.2b: remedio fuerte y elixir
+    if (v === e.a && e.a === e.b) return { kind: e.ok ? 'hit' : 'miss', text: `Te aplicas ${rem} (${roll}): ${mine}.` };
+    if (v === e.a) return { kind: e.ok ? 'hit' : 'miss', text: `Le aplicas ${rem} a ${e.bName} (${roll}): ${what}.` };
+    if (v === e.b) return { kind: e.ok ? 'hit' : 'miss', text: `${cap(e.aName)} te aplica ${rem}: ${mine}.` };
+    return { kind: 'info', text: `${cap(e.aName)} le aplica ${rem} a ${e.bName}.` };
   },
   cure: (e, v) => (v === e.b
     ? { kind: 'hit', text: `Pagas ${money(e.pc)} y ${e.aName} reza sobre ti: la ${e.name} se va. Lo que perdiste de tus características lo recuperas descansando.` }
@@ -474,19 +476,19 @@ const FORMAT = {
   tavern: (e) => ({ kind: 'info', text: `Le pagas ${money(e.price)} a ${e.bName} por ${e.n === 1 ? 'un trago' : `${e.n} tragos`} de ${e.liquid}${e.sip ? '' : ` (te llena ${e.k === 1 ? 'un recipiente' : `${e.k} recipientes`})`}.` }),
   draw: (e) => ({ kind: 'info', text: `Sacas ${e.n} trago${e.n === 1 ? '' : 's'} de ${e.liquid} del barril (${e.k === 1 ? 'un recipiente' : `${e.k} recipientes`})${e.left ? `: quedan ${e.left}` : ': queda vacío'}.` }),
   brew: (e) => (e.ok
-    ? { kind: 'hit', text: `Preparas ${e.kind} con ${e.n} tragos de agua y ${e.need} (Cervecería ${tirada(e)}): fermenta dos días de juego.` }
+    ? { kind: 'hit', text: `Preparas ${LIQUIDS[e.kind].name} con ${e.n} tragos de agua y ${e.need} (Cervecería ${tirada(e)}): fermenta dos días de juego.` }
     : { kind: 'miss', text: `Se te arruina la mezcla (Cervecería ${tirada(e)}): pierdes ${e.need}; el agua sigue en el barril.` }),
-  // Pesca, fase 1: inspeccionar (tecla e, Buscar), atrapar critters (chocando contra ellos, Pesca) y leer la zona (tecla E, antes X).
+  // Pesca, fase 1: inspeccionar (tecla e, Supervivencia), atrapar critters (chocando contra ellos, Supervivencia) y leer la zona (tecla E, antes X).
   forage(e) {
-    if (e.item) return { kind: 'hit', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): encuentras ${itemName(e.item)}.` };
-    if (e.missed) return { kind: 'miss', text: `Inspeccionas (${e.tile}, Buscar ${tirada(e)}): ${e.live ? 'algo se mueve, pero se te escapa' : 'te parece ver algo, pero no lo encuentras'}.` };
+    if (e.item) return { kind: 'hit', text: `Inspeccionas (${e.tile}, Supervivencia ${tirada(e)}): encuentras ${itemName(e.item, e.qty ?? 1)}${e.qty > 1 ? ' (buen ojo: más de lo común)' : ''}.` };
+    if (e.missed) return { kind: 'miss', text: `Inspeccionas (${e.tile}, Supervivencia ${tirada(e)}): ${e.live ? 'algo se mueve, pero se te escapa' : 'te parece ver algo, pero no lo encuentras'}.` };
     return { kind: 'info', text: `Inspeccionas (${e.tile}): no encuentras nada que sirva.` };
   },
   catch: (e, v) => (v === e.a
-    ? { kind: 'hit', text: `Atrapas ${e.bName} (Pesca ${tirada(e)}): tienes ${itemName(e.item)} para carnada.` }
+    ? { kind: 'hit', text: `Atrapas ${e.bName} (Supervivencia ${tirada(e)}): tienes ${itemName(e.item)} para carnada.` }
     : { kind: 'info', text: `${cap(e.aName)} atrapa ${e.bName}.` }),
   catchFail: (e, v) => (v === e.a
-    ? { kind: 'miss', text: `Se te escapa ${e.bName} (Pesca ${tirada(e)}).` }
+    ? { kind: 'miss', text: `Se te escapa ${e.bName} (Supervivencia ${tirada(e)}).` }
     : null),
   // Fantasmas: sentir el altar más cercano (E; senseAltar de systems.js). Distancia en palabras solo ganando por SENSE_FAR.
   sense(e) {
@@ -504,9 +506,11 @@ const FORMAT = {
       const life = e.life.length ? e.life.map(([n, a]) => `${n}: ${a}`).join(', ') : 'nada que se note';
       out.push(`Fauna (Supervivencia ${tirada(e)}): ${life}. Carnada aquí: ${e.bait.length ? e.bait.join(', ') : 'ninguna'}.`);
     }
+    // Grados, fase 5.2c: huellas de lo que no ves (la distancia, redondeada a 5 m: es una estimación).
+    if (e.tracks?.length) out.push(`Huellas: ${e.tracks.map((t) => `${t.name}${t.danger ? ' (¡peligro!)' : ''} ${compass(t.dx, t.dy)}, a unos ${Math.max(5, Math.round(t.d / 5) * 5)} m`).join('; ')}. Sus pisadas quedan marcadas en el suelo (mira una con x).`);
     return { kind: e.ok ? 'info' : 'miss', text: out.join(' ') };
   },
-  // Pesca, fase 2 (caña empuñada + f, o mirar → Enter; antes tecla p): anzuelo, picada y captura. La tirada: d20 + Pesca + caña contra la CD del pez.
+  // Pesca, fase 2 (caña empuñada + f, o mirar → Enter; antes tecla p): anzuelo, picada y captura. La tirada: d20 + Supervivencia + caña contra la CD del pez.
   cast: (e, v) => (v === e.a
     ? { kind: 'info', text: `Lanzas el anzuelo con ${itemName(e.bait)}. Espera a que algo pique; moverte o pelear recoge el sedal.` }
     : { kind: 'info', text: `${cap(e.aName)} lanza el anzuelo.` }),
@@ -514,19 +518,23 @@ const FORMAT = {
   reelIn: () => ({ kind: 'info', text: 'Recoges el sedal.' }),
   noBite: () => ({ kind: 'miss', text: 'No pica nada. Recoges el sedal (conservas la carnada). Prueba en otra agua o con otra carnada.' }),
   fishCatch: (e, v) => (v === e.a
-    ? { kind: 'hit', text: `¡Pica! Sacas ${e.bName} del agua (Pesca ${tirada(e)}). Despiézalo con un cuchillo para sacar pescado.` }
+    ? { kind: 'hit', text: `¡Pica! Sacas ${e.bName} del agua (Supervivencia ${tirada(e)}). Despiézalo con un cuchillo para sacar pescado.` }
     : { kind: 'info', text: `${cap(e.aName)} saca ${e.bName} del agua.` }),
   fishLost: (e, v) => (v === e.a
-    ? { kind: 'miss', text: `¡Pica! Pero ${e.bName} se suelta y se lleva la carnada (Pesca ${tirada(e)}).` }
+    ? { kind: 'miss', text: `¡Pica! Pero ${e.bName} se suelta y se lleva la carnada (Supervivencia ${tirada(e)}).` }
     : null),
   // Pesca, fase 3: trampas tendidas (revisar con c) y red arrojadiza (enredado).
   trapCheck: (e, v) => (v === e.a ? null : { kind: 'info', text: `${cap(e.aName)} recoge una ${e.tile}.` }),
   trapHaul(e) {
     const got = Object.entries(e.got).map(([b, n]) => itemName(b, n)).join(', ');
     return got
-      ? { kind: 'hit', text: `Recoges la ${e.trap} (${e.mins} min tendida): ${got}.` }
-      : { kind: 'miss', text: `Recoges la ${e.trap} (${e.mins} min tendida): no cayó nada. Déjala más tiempo.` };
+      ? { kind: 'hit', text: `Recoges la ${ITEMS[e.trap]?.name ?? e.trap} (${e.mins} min tendida): ${got}.` }
+      : { kind: 'miss', text: `Recoges la ${ITEMS[e.trap]?.name ?? e.trap} (${e.mins} min tendida): no cayó nada. Déjala más tiempo.` };
   },
+  // Grados, fase 5.2b: las trampas atrapan de verdad (la presa tira Reflejos al pisarla y Escapismo para soltarse).
+  snared: (e) => ({ kind: 'hit', text: `${cap(e.aName)} cae en la ${ITEMS[e.trap]?.name ?? e.trap} (Reflejos ${e.roll}${signed(e.bonus)} contra CD ${e.dc}).` }),
+  snareDodge: (e) => ({ kind: 'info', text: `${cap(e.aName)} pisa la ${ITEMS[e.trap]?.name ?? e.trap} y se escabulle (Reflejos ${e.roll}${signed(e.bonus)} contra CD ${e.dc}).` }),
+  snareFree: (e) => ({ kind: 'miss', text: `${cap(e.aName)} se suelta de la ${ITEMS[e.trap]?.name ?? e.trap} y escapa.` }),
   netFree: (e, v) => (v === e.a
     ? { kind: 'hit', text: `${e.burst ? 'Rompes la red' : 'Te zafas de la red'} (${e.burst ? 'Fue' : 'Des'} ${tirada(e)}).` }
     : { kind: 'info', text: `${cap(e.aName)} se suelta de la red.` }),
@@ -596,6 +604,10 @@ const FORMAT = {
   herdFail: (e) => ({ kind: 'miss', text: `El rebaño no te hace caso (Trato con animales ${tirada(e)}).` }),
   petHungry: (e) => ({ kind: 'warn', text: `${cap(e.bName)} tiene hambre: dale de comer o irá perdiendo la lealtad.` }),
   wild: (e) => ({ kind: 'warn', text: `${cap(e.bName)} ha pasado demasiada hambre y ya no confía en ti: vuelve a ser salvaje.` }),
+  // Grados, fase 5.2b: el vínculo de una mascota sube de etapa (amansada → mansa → domesticada).
+  bond: (e) => ({ kind: 'level', text: e.stage === 'domesticada'
+    ? `${cap(e.bName)} está domesticada: aunque pase hambre y pierda la lealtad, ya no volverá a ser salvaje.`
+    : `${cap(e.bName)} está ${e.stage}: bien cuidada, un tiempo más y quedará domesticada.` }),
   release: (e) => ({ kind: 'info', text: `Liberas ${toA(e.bName)}: vuelve a ser salvaje.${e.untied ? ' Recuperas la correa.' : ''}` }),
   petDied: (e) => ({ kind: 'death', text: `Ha muerto tu mascota: ${e.bName}.` }),
   petName: (e) => ({ kind: 'info', text: e.name ? `Ahora ${e.before} se llama ${e.name}.` : `${cap(e.before)} ya no tiene nombre.` }),

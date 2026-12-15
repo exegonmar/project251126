@@ -366,7 +366,7 @@ export const COMMANDS = {
     },
   },
   hab: {
-    role: 'mod', target: true, args: '<habilidad> <rango>', help: `fija el rango de una habilidad (${Object.keys(SKILLS).join(', ')}; 0 a ${MAX_LEVEL}). Subir respeta el tope total`,
+    role: 'mod', target: true, args: '<habilidad> <rango>', help: `fija el rango de una habilidad (${Object.keys(SKILLS).join(', ')}; 0 a ${MAX_LEVEL}). Subir respeta el tope total (no baja otras)`,
     run: (ctx, [key, n]) => {
       const rank = int(n, undefined, 0, MAX_LEVEL);
       if (!Object.hasOwn(SKILLS, key ?? '') || rank === null) return ctx.reply('warn', `Uso: /hab <${Object.keys(SKILLS).join('|')}> <0-${MAX_LEVEL}> [@jugador].`);
@@ -733,6 +733,33 @@ export const COMMANDS = {
       if (days === null || care === null) return ctx.reply('warn', 'Uso: /crecer [días 0-30] [cuidado 0-3] [@jugador].');
       const n = ctx.growCrops(Position.x[ctx.target], Position.y[ctx.target], 10, days, care);
       ctx.reply('sys', n ? `${n} cultivo${n === 1 ? '' : 's'} crece${n === 1 ? '' : 'n'} ${days} día${days === 1 ? '' : 's'} de juego y queda${n === 1 ? '' : 'n'} regado${n === 1 ? '' : 's'}.` : 'No hay nada sembrado a 10 casillas.');
+    },
+  },
+  // Grados, fase 5.2b: probar las trampas (nasa, red, lazo) sin esperar.
+  trampas: {
+    role: 'admin', target: true, args: '[minutos] [@jugador]', help: 'las trampas tendidas a 10 casillas o menos llevan esos minutos más tendidas (por defecto 60): revísalas con c',
+    run: (ctx, [m]) => {
+      const min = int(m, 60, 1, 1440);
+      if (min === null) return ctx.reply('warn', 'Uso: /trampas [minutos 1-1440] [@jugador].');
+      const n = ctx.ageTraps(Position.x[ctx.target], Position.y[ctx.target], 10, min);
+      ctx.reply('sys', n ? `${n} trampa${n === 1 ? '' : 's'}: ${min} min más tendida${n === 1 ? '' : 's'}.` : 'No hay trampas tendidas a 10 casillas.');
+    },
+  },
+  // Grados, fase 5.2b: el vínculo de una mascota (días; con los de su grado queda domesticada y ya no se asilvestra).
+  vinculo: {
+    role: 'admin', args: '<días> [criatura]', help: 'fija los días de vínculo de tu mascota más cercana (con los de su grado queda domesticada: novato 3, aprendiz 5, experto 7, maestro 10)',
+    run: (ctx, [n, kind]) => {
+      const days = int(n, undefined, 0, 30);
+      if (days === null || (kind && !Object.hasOwn(CREATURES, kind))) return ctx.reply('warn', 'Uso: /vinculo <días 0-30> [criatura].');
+      const me = ctx.eid, d = (e) => Math.max(Math.abs(Position.x[e] - Position.x[me]), Math.abs(Position.y[e] - Position.y[me]));
+      const c = query(ctx.world, [Creature, Position]).filter((e) => Creature.owner[e] === Player.charId[me] && (!kind || Creature.kind[e] === kind) && d(e) <= 8)
+        .sort((a, b) => d(a) - d(b))[0];
+      if (c === undefined) return ctx.reply('warn', 'No tienes ninguna mascota a 8 casillas o menos.');
+      Creature.bond[c] = days;
+      ctx.world.dirty.add(c);
+      ctx.world.dirtySelf.add(ctx.eid);
+      ctx.emit([{ type: 'tameSet', a: ctx.eid, b: c, private: true }]); // guarda la fila de la mascota
+      ctx.reply('sys', `${CREATURES[Creature.kind[c]].name}: ${days} día${days === 1 ? '' : 's'} de vínculo.`);
     },
   },
   // Supervivencia, fase 1: la sed de un jugador (la del hambre, en /hambre con un solo número).

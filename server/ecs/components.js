@@ -38,6 +38,7 @@ export const Creature = {
   sex: [], born: [], bred: [], prod: [], gear: [], bag: [], rider: [],
   tricks: [], carry: [], // fase 3: trucos aprendidos ({truco: sesiones}) y lo que lleva en la boca (traer: {id, base, qty} o null)
   nick: [], // vida de los NPC, fase 2: nombre propio (NPC: de rules/names.js; mascota: el que le puso su dueño); '' = sin nombre
+  bond: [], // grados, fase 5.2b: días de juego de vínculo de una mascota (rules/pets.js: BOND_DAYS → domesticada; 0 = salvaje)
   mealAt: [], // vida de los NPC, fase 1: cuándo termina de comer en la taberna (o vuelve a pedir); 0 = no está comiendo
 };
 export const AttackIntent = { target: [] };
@@ -62,6 +63,13 @@ export const Resting = {};                          // descansando (tecla z): re
 // Enredado por una red (pesca, fase 3): no se mueve; al intentarlo, una vez por asalto (nextEscape), prueba soltarse.
 // item = la red que lo envuelve ({id, base, qty} o null): viaja con él (si lo arrastran) y cae a sus pies al soltarse (freeNet, issue #29).
 export const Entangled = { nextEscape: [], item: [] };
+// Atrapada en una trampa (grados, fase 5.2b): la criatura que pisó la trampa de (x, y) y falló Reflejos; no se mueve. next =
+// próximo intento de soltarse (SNARE_ESCAPE_MS). Revisar la trampa con c la mata y da su cadáver (checkTrap). Cualquier
+// criatura puede tenerlo (lo pone `trapStep`).
+export const Snared = { x: [], y: [], next: [] };
+// Huellas (grados, fase 5.2c): las últimas pisadas de una entidad, steps[eid] = [[x, y, hora]…] (TRAIL_KEEP); las lee
+// leer la zona (E). Lo agrega `footprint` en tryStep (con un arreglo nuevo). Cualquier entidad que camine lo tiene.
+export const Trail = { steps: [] };
 // Arreando (mascotas, fase 2): tus mascotas cercanas se alejan de ti. ok = la última tirada salió (el rebaño obedece);
 // next = próxima tirada (una por asalto).
 export const Herding = { ok: [], next: [] };

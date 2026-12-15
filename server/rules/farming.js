@@ -14,6 +14,7 @@ import { DAY_MS } from './time.js';
 
 // biomes: códigos de bioma (B de world/generate.js, como letras) naturales del cultivo (fuera, crece lento y cuesta más);
 // en la arena (sin bioma) todos son naturales.
+// grade: grado del cultivo (da `dc`, la CD de sembrar y cosechar; sin grade, `dc` a mano: los de novato).
 // item/qty: lo que da al cosechar (la mitad, mínimo 1, si sale mal la tirada); seeds: semillas que devuelve (1 si sale mal).
 // hardy: aguanta la helada (clima, fase 4). regrow: al cosecharlo vuelve a brotar (no hay que resembrar). extra: lo que da
 // además al cosecharlo (fase 6: la paja del trigo y la cebada, para los animales).
@@ -24,7 +25,15 @@ export const CROPS = {
   arroz:   { name: 'arroz', grain: true, seed: 'semillas_de_arroz', item: 'arroz', qty: 3, seeds: 2, days: 4, dc: 12, biomes: 'W', glyph: '"', color: '#efe' },
   alfalfa: { name: 'alfalfa', grain: true, seed: 'semillas_de_alfalfa', item: 'alfalfa', qty: 3, seeds: 1, days: 2, dc: 8, biomes: 'PS', glyph: '"', color: '#8c5', regrow: true, extra: { forraje: 2 } },
   hierbas: { name: 'hierbas medicinales', seed: 'hierbas', item: 'hierbas', qty: 3, seeds: 0, days: 2, dc: 14, biomes: 'PSFTW', glyph: '*', color: '#6c8' },
+  // Grados, fase 5.1: lino (aprendiz) y cáñamo (experto) dan fibras mejores; el azafrán (maestro), la especia del banquete.
+  lino:    { name: 'lino', seed: 'semillas_de_lino', item: 'lino', qty: 3, seeds: 2, days: 3, grade: 'aprendiz', biomes: 'PF', glyph: '"', color: '#cce' },
+  canamo:  { name: 'cáñamo', seed: 'semillas_de_canamo', item: 'canamo', qty: 3, seeds: 2, days: 4, grade: 'experto', biomes: 'PFT', glyph: '"', color: '#ac6' },
+  azafran: { name: 'azafrán', seed: 'semillas_de_azafran', item: 'azafran', qty: 2, seeds: 1, days: 5, grade: 'maestro', biomes: 'SD', glyph: '*', color: '#c6f' },
 };
+// Grados, fase 5.1: la CD de sembrar y cosechar sale del grado del cultivo (los de siempre son de novato: su `dc` queda). Los
+// valores son los de GRADE_DC de dnd.js, copiados: dnd.js importa (por items.js) este módulo y no se puede importar al revés.
+const GRADE_DC = { novato: 10, aprendiz: 17, experto: 22, maestro: 27 };
+for (const c of Object.values(CROPS)) c.dc ??= GRADE_DC[c.grade];
 // Semilla → cultivo.
 export const SEEDS = Object.fromEntries(Object.entries(CROPS).map(([k, c]) => [c.seed, k]));
 

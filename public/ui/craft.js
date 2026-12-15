@@ -19,8 +19,10 @@ export function craftMenu(ctx, mode, list, pick) {
   };
   // ¿Hay una herramienta de tipo `tool` encima o cerca?
   const hasTool = (tool) => [...(ctx.self()?.items ?? []).map((i) => i.base), ...Object.keys(ctx.near() ?? {})].some((b) => cat()[b]?.tool === tool);
-  const rank = (r) => ctx.self()?.sheet?.skills?.find((k) => k.key === r.skillKey)?.ranks ?? 0;
-  const locked = (r) => rank(r) < (r.rank ?? 0);
+  // Grados (épica #44): no hay rango mínimo; «imposible» = ni con un 20 llega a la CD (bono de la hoja + 20 < CD).
+  const bonus = (r) => ctx.self()?.sheet?.skills?.find((k) => k.key === r.skillKey)?.total ?? 0;
+  const locked = (r) => bonus(r) + 20 < r.dc;
+  const sg = (n) => (n >= 0 ? `+${n}` : `${n}`);
   // Supervivencia, fase 7: tragos de `l` en los odres y baldes que llevas (el agua del pan).
   const tragos = (l) => (ctx.self()?.items ?? []).reduce((t, i) => t + (cat()[i.base]?.holds === l ? i.fill ?? cat()[i.base].cap : 0), 0);
   const wet = (r) => Object.entries(r.liquid ?? {}).every(([l, n]) => tragos(l) >= n);
@@ -79,13 +81,14 @@ export function craftMenu(ctx, mode, list, pick) {
       let left = list2.length ? '' : '<div class="menu-empty">(nada)</div>', info = '';
       list2.forEach((r, i) => {
         const cls = [i === cursor ? 'cur' : '', ready(r) ? 'craft-ok' : locked(r) ? 'craft-locked' : 'craft-missing'].join(' ');
-        left += `<div class="${cls}">${letterFor(i)} - ${esc(r.name)} <span class="craft-skill">(${esc(r.skill)}${r.rank ? ` ${r.rank}` : ''})</span></div>`;
+        left += `<div class="${cls}">${letterFor(i)} - ${esc(r.name)} <span class="craft-skill">(${esc(r.skill)}, ${esc(r.grade)})</span></div>`;
       });
       const r = list2[cursor];
       if (r) {
         const line = (ok, text) => `<div class="${ok ? 'craft-ok' : 'craft-missing'}">${esc(text)}</div>`;
         let d = '<div class="menu-group">Detalle</div>';
-        d += line(!locked(r), `Habilidad: ${r.skill}${r.rank ? ` (necesitas rango ${r.rank}, tienes ${rank(r)})` : ''} · dificultad ${r.dc}`);
+        d += line(!locked(r), `Habilidad: ${r.skill} · grado ${r.grade} · CD ${r.dc} · tu bono ${sg(bonus(r))}${locked(r) ? ' (imposible: ni con un 20)' : ''}`);
+        if (Object.keys(r.lose ?? {}).length) d += line(true, `Si fallas pierdes: ${Object.entries(r.lose).map(([b, n]) => named(b, n)).join(', ')}`);
         if (r.item) d += line(true, `Obtienes: ${cat()[r.item]?.name ?? r.item}`);
         if (r.vehicle) d += line(true, `Obtienes: ${r.vehicle} (aparece a tu lado; G la agarra)`);
         if (r.place) d += line(true, 'Se construye en una casilla vecina (pide la dirección)');

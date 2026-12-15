@@ -3,9 +3,9 @@
 import { entityExists, hasComponent } from 'bitecs';
 import * as db from '../db.js';
 import { Actor, Dying, Ghost, Inventory, Look, Position } from '../ecs/components.js';
-import { tire } from '../ecs/systems.js';
+import { lbOf, tire } from '../ecs/systems.js';
 import { INVENTORY_MAX, handleEvents, log, send, sockets } from '../game.js';
-import { ITEMS, itemName, priceOf, weightOf } from '../rules/items.js';
+import { ITEMS, itemName, priceOf } from '../rules/items.js';
 import { FATIGUE, limits } from '../rules/load.js';
 import { addToInventory, plain } from './items.js';
 import { world } from './state.js';
@@ -66,10 +66,10 @@ export function doBarter(s) {
     }
   }
   for (const p of [s.a, s.b]) {
-    const q = other(s, p), inLb = weightOf(give[q]), outLb = weightOf(give[p]);
+    const q = other(s, p), inLb = lbOf(world, give[q]), outLb = lbOf(world, give[p]);
     const rows = give[q].filter((i) => !(ITEMS[i.base].stack && !ITEMS[i.base].rotMin && plain(i) && Inventory.items[p].some((x) => x.base === i.base && plain(x)))).length;
     const freed = give[p].filter((i) => Inventory.items[p].find((x) => x.id === i.id).qty === i.qty).length;
-    const why = Inventory.items[p].length - freed + rows > INVENTORY_MAX ? 'no le caben tantas cosas' : weightOf(Inventory.items[p]) - outLb + inLb > limits(Actor.stats[p].ab.fue).heavy ? 'no puede cargar tanto peso' : null;
+    const why = Inventory.items[p].length - freed + rows > INVENTORY_MAX ? 'no le caben tantas cosas' : lbOf(world, Inventory.items[p]) - outLb + inLb > limits(Actor.stats[p].ab.fue).heavy ? 'no puede cargar tanto peso' : null;
     if (why) {
       s.ok.clear();
       sendBarter(s);

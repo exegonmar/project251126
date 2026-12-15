@@ -18,8 +18,10 @@
 // drink: agua dulce (supervivencia, fase 1): se bebe y se llenan odres (handlers drink/fill de game.js). El mar y el charco turbio no.
 // Madera por especie (industria, fase 1): la conífera da pino (blanda, fácil), el árbol roble y la acacia madera dura (más CD).
 import { DAY_MS } from '../rules/time.js';
+// Grados, fase 4.1 (#52): la CD de cada recurso es la de su grado (GRADE_DC de rules/dnd.js: novato 10, aprendiz 17, experto 22,
+// maestro 27): pino, acacia, piedra, carbón y cobre novato; roble, hierro y la cumbre aprendiz; plata y oro experto; gemas maestro.
 const TREE = { skill: 'lenador', tool: 'hacha', verb: 'talar', dc: 10, ms: 12000, item: 'tronco', qty: 3 };
-const ROCK = { skill: 'minero', tool: 'pico', verb: 'picar', dc: 15, ms: 15000, item: 'piedra', qty: 2, into: 'S' };
+const ROCK = { skill: 'minero', tool: 'pico', verb: 'picar', dc: 10, ms: 15000, item: 'piedra', qty: 2, into: 'S' };
 // Vetas (industria, fase 1): manchas dentro de las montañas (world/chunk.js, VEINS). Dan varias extracciones (left) y al
 // agotarse quedan como suelo de piedra. Se ven al abrir túnel picando la montaña.
 const VEIN = (dc, item, left, qty = 1) => ({ ...ROCK, dc, ms: 18000, item, qty, left, vein: true }); // vein: el autoexplorar se detiene al verla
@@ -46,7 +48,7 @@ const WILD = (seed, grain, dc) => ({ skill: 'supervivencia', tool: 'cuchillo', v
 const FLOWERS = { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 10, ms: 4000, item: 'hierbas', qty: 1, into: 'suelo', regrow: 3 * DAY_MS };
 // Trampas tendidas (pesca, fase 3): se revisan con c (sin herramienta); lo atrapado y la trampa vuelven al jugador y el
 // agua de debajo (tabla `traps`) reaparece. trap: es una trampa de TRAPS (rules/fishing.js).
-const CHECK = { skill: 'pescador', verb: 'revisar', dc: 8, ms: 3000, trap: true };
+const CHECK = { skill: 'supervivencia', verb: 'revisar', dc: 8, ms: 3000, trap: true };
 // Lo construido (industria, fase 2) lo desmonta su dueño con martillo (c): devuelve `item` × `qty` y queda `into` (tierra `x`
 // salvo la piedra, que deja suelo de piedra). Un cofre desmontado vuelca su contenido a los pies (game.js). `built` = material.
 const BUILT = (skill, item, qty, built, into = built === 'piedra' ? 'S' : 'x') =>
@@ -68,7 +70,7 @@ export const TILES = {
   v: { name: 'vado',           glyph: ':', color: '#9df', walkable: true, fish: true, drink: true },
   x: { name: 'paso',           glyph: '.', color: '#a74', walkable: true },
   m: { name: 'montaña',        glyph: '^', color: '#888', walkable: false, opaque: true, work: ROCK },
-  K: { name: 'cumbre nevada',  glyph: '^', color: '#fff', walkable: false, opaque: true, work: { ...ROCK, dc: 18 } },
+  K: { name: 'cumbre nevada',  glyph: '^', color: '#fff', walkable: false, opaque: true, work: { ...ROCK, dc: 17 } },
   L: { name: 'lava',           glyph: '~', color: '#f40', walkable: false },
   s: { name: 'arena',          glyph: '.', color: '#cb4', walkable: true },
   // Recursos por bioma: el cactus se corta con cuchillo (fibra del desierto) y vuelve a crecer.
@@ -76,16 +78,21 @@ export const TILES = {
        work: { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 10, ms: 5000, item: 'fibra', qty: 2, into: 's', regrow: 3 * DAY_MS } },
   n: { name: 'nieve',          glyph: '.', color: '#eee', walkable: true },
   o: { name: 'roca',           glyph: 'O', color: '#aaa', walkable: false, opaque: true,
-       work: { ...ROCK, dc: 12, ms: 8000, qty: 1, into: 'n', left: 3 } },
+       work: { ...ROCK, ms: 8000, qty: 1, into: 'n', left: 3 } },
   i: { name: 'hielo',          glyph: '_', color: '#aef', walkable: true },
   j: { name: 'musgo',          glyph: '.', color: '#596', walkable: true },
   A: { name: 'conífera',       glyph: 'A', color: '#2a6', walkable: false, opaque: true, work: { ...TREE, into: 'j' } },
   g: { name: 'hierba',         glyph: '"', color: '#2a2', walkable: true, work: MOW },
-  t: { name: 'roble',          glyph: 'T', color: '#161', walkable: false, opaque: true, work: { ...TREE, dc: 14, ms: 15000, item: 'tronco_roble', into: 'g' } },
+  t: { name: 'roble',          glyph: 'T', color: '#161', walkable: false, opaque: true, work: { ...TREE, dc: 17, ms: 15000, item: 'tronco_roble', into: 'g' } },
   p: { name: 'pasto',          glyph: ',', color: '#7d4', walkable: true, work: MOW },
   f: { name: 'flores',         glyph: '*', color: '#d4d', walkable: true, work: FLOWERS },
   y: { name: 'pasto seco',     glyph: ',', color: '#cc6', walkable: true },
-  q: { name: 'acacia',         glyph: 'T', color: '#9a3', walkable: false, tall: true, work: { ...TREE, dc: 13, item: 'tronco_acacia', qty: 2, into: 'y' } },
+  // Grados, fase 4.3 (#54): maderas de experto (tejo en la taiga, fresno en el bosque) y de maestro (madera oscura, la
+  // darkwood de D&D: rara, en los bosques viejos). Ids CP437 241/242/243 (chunk.js las reparte entre las coníferas y los robles).
+  '\u00f1': { name: 'tejo',          glyph: '♠', color: '#3a5', walkable: false, opaque: true, work: { ...TREE, dc: 22, ms: 15000, item: 'tronco_tejo', qty: 2, into: 'j' } }, // 241
+  '\u00f2': { name: 'fresno',        glyph: 'T', color: '#8b6', walkable: false, opaque: true, work: { ...TREE, dc: 22, ms: 15000, item: 'tronco_fresno', into: 'g' } }, // 242
+  '\u00f3': { name: 'madera oscura', glyph: '♣', color: '#646', walkable: false, opaque: true, work: { ...TREE, dc: 27, ms: 18000, item: 'tronco_oscuro', qty: 2, into: 'g' } }, // 243
+  q: { name: 'acacia',         glyph: 'T', color: '#9a3', walkable: false, tall: true, work: { ...TREE, item: 'tronco_acacia', qty: 2, into: 'y' } },
   b: { name: 'barro',          glyph: '.', color: '#864', walkable: true },
   // Supervivencia y agricultura, fases 5 y 7: el barril (`}`, se coloca y desmonta como un mueble) guarda hasta BARREL_CAP tragos
   // de un líquido (Map `barrels` de game.js, tabla `barrels`): se le echa lo de los odres y baldes y se llenan de él (mirar →
@@ -140,6 +147,12 @@ export const TILES = {
   z: { name: 'charco turbio',  glyph: '~', color: '#574', walkable: false, fish: true },
   // Construidos (la arena, server/world/arena.js) o excavados (S: montaña picada)
   S: { name: 'suelo de piedra', glyph: '.', color: '#999', walkable: true },
+  // Grados, fase 4.4 (#55): piedras de experto y de maestro. Las rocas salen en manchas grandes dentro de la montaña y la
+  // cumbre (VEINS de chunk.js, después de los minerales); sus muros aguantan más (STRUCT de rules/structures.js). Ids 246–250.
+  '\u00f6': { name: 'granito',           glyph: '^', color: '#b98', walkable: false, opaque: true, work: { ...ROCK, dc: 22, ms: 18000, item: 'granito' } }, // 246
+  '\u00f7': { name: 'mármol',            glyph: '^', color: '#edc', walkable: false, opaque: true, work: { ...ROCK, dc: 27, ms: 20000, item: 'marmol' } }, // 247
+  '\u00f8': { name: 'muro de granito',   glyph: '#', color: '#b98', walkable: false, opaque: true, art: 'un', work: BUILT('mampostero', 'bloque_granito', 2, 'granito', 'S') }, // 248
+  '\u00fa': { name: 'muro de mármol',    glyph: '#', color: '#edc', walkable: false, opaque: true, art: 'un', work: BUILT('mampostero', 'bloque_marmol', 2, 'marmol', 'S') }, // 250
   M: { name: 'muro de piedra',  glyph: '#', color: '#ccc', walkable: false, opaque: true, art: 'un', work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
   // Día y noche, fase 4: alumbrado de la ciudad (solo en su plano, town.js): no gastan combustible y arden toda la noche.
   '?': { name: 'muro de piedra con farol', glyph: '¤', color: '#fd6', walkable: false, opaque: true, art: 'un', light: 5, anim: ['#fd6', '#fb4'], work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
@@ -151,14 +164,20 @@ export const TILES = {
   // Pesca, fase 3: trampas tendidas en el agua (tabla `traps`); solo con setTrap/takeTrap de game.js.
   N: { name: 'nasa',            glyph: '0', color: '#c96', walkable: false, trap: true, work: CHECK },
   H: { name: 'red tendida',     glyph: '#', color: '#9bd', walkable: false, trap: true, work: CHECK },
+  // Grados, fase 5.2b: trampa de lazo tendida en tierra (CP437 252; tabla `traps` como la nasa; no va en `LOOK`). Se pisa: el
+  // lazo es para bichos pequeños (una persona pasa por encima).
+  '\u00fc': { name: 'trampa de lazo', glyph: '^', color: '#a86', walkable: true, trap: true, work: CHECK },
   // Industria, fase 1: vetas (chunk.js) y estaciones de trabajo (se colocan fabricando: `station` de rules/recipes.js).
-  k: { name: 'veta de carbón',  glyph: '%', color: '#777', walkable: false, opaque: true, work: VEIN(14, 'carbon', 6, 2) },
-  d: { name: 'veta de cobre',   glyph: '%', color: '#4b9', walkable: false, opaque: true, work: VEIN(15, 'mineral_cobre', 5) },
+  k: { name: 'veta de carbón',  glyph: '%', color: '#777', walkable: false, opaque: true, work: VEIN(10, 'carbon', 6, 2) },
+  d: { name: 'veta de cobre',   glyph: '%', color: '#4b9', walkable: false, opaque: true, work: VEIN(10, 'mineral_cobre', 5) },
   I: { name: 'veta de hierro',  glyph: '%', color: '#c64', walkable: false, opaque: true, work: VEIN(17, 'mineral_hierro', 5) },
-  '^': { name: 'veta de plata',  glyph: '%', color: '#ccd', walkable: false, opaque: true, work: VEIN(18, 'mineral_plata', 4) }, // ciudad, fase 2
-  G: { name: 'veta de oro',     glyph: '$', color: '#fd0', walkable: false, opaque: true, work: VEIN(20, 'mineral_oro', 3) },
+  '^': { name: 'veta de plata',  glyph: '%', color: '#ccd', walkable: false, opaque: true, work: VEIN(22, 'mineral_plata', 4) }, // ciudad, fase 2
+  // Grados, fase 4.2 (#53): los metales del maestro, solo en las cumbres y muy raros (VEINS de chunk.js). Ids CP437 238/239.
+  '\u00ee': { name: 'veta de mithral',    glyph: '%', color: '#9cf', walkable: false, opaque: true, work: VEIN(27, 'mineral_mithral', 3) }, // 238
+  '\u00ef': { name: 'veta de adamantina', glyph: '%', color: '#3c9', walkable: false, opaque: true, work: VEIN(27, 'mineral_adamantina', 2) }, // 239
+  G: { name: 'veta de oro',     glyph: '$', color: '#fd0', walkable: false, opaque: true, work: VEIN(22, 'mineral_oro', 3) },
   J: { name: 'vena de gemas',   glyph: '*', color: '#f6f', walkable: false, opaque: true,
-       work: VEIN(22, [['granate', 6], ['esmeralda', 3], ['diamante', 1]], 2) },
+       work: VEIN(27, [['granate', 6], ['esmeralda', 3], ['diamante', 1]], 2) },
   B: { name: 'carbonera',       glyph: 'O', color: '#a52', walkable: false, light: 2, tall: true, anim: ['#a52', '#c63', '#e84', '#c63'], work: BUILT('lenador', 'piedra', 3, 'piedra', 'x') },
   U: { name: 'tina de curtido', glyph: 'u', color: '#a86', walkable: false, drag: true, work: BUILT('curtidor', 'tronco', 2, 'madera') },
   // Industria, fase 2: estaciones, muebles y construcción (carpintería y mampostería). Todo se desmonta con martillo.
@@ -173,6 +192,21 @@ export const TILES = {
   // lo levanta sin herramienta (dc 0: no falla ni da XP) y el saco cae a sus pies.
   _: { name: 'saco de dormir',    glyph: '=', color: '#a75', walkable: true, rest: 2, lie: true, art: 'un', work: { skill: 'supervivencia', verb: 'levantar', dc: 0, ms: 2000, item: 'saco_de_dormir', qty: 1, into: 'x' } },
   X: { name: 'cofre',             glyph: '=', color: '#b85', walkable: false, chest: true, lock: true, art: 'un', drag: true, work: BUILT('carpintero', 'cofre', 1, 'madera') },
+  // Grados, fase 5.3a (CP437 161–173): muebles de roble (aprendiz) y fresno (experto), estante y armario (aprendiz) y cofre de
+  // madera oscura (maestro); `chestMax`: filas que caben (por defecto CHEST_MAX de town.js). Pozo, suelos y columnas de granito y mármol.
+  '\u00a1': { name: 'silla de roble',    glyph: 'h', color: '#a74', walkable: true, rest: 2, drag: true, work: BUILT('carpintero', 'silla_roble', 1, 'madera') },
+  '\u00a2': { name: 'mesa de roble',     glyph: 'n', color: '#a74', walkable: false, drag: true, work: BUILT('carpintero', 'mesa_roble', 1, 'madera') },
+  '\u00a3': { name: 'cama de roble',     glyph: '8', color: '#c75', walkable: true, rest: 4, lie: true, drag: true, work: BUILT('carpintero', 'cama_roble', 1, 'madera') },
+  '\u00a4': { name: 'cama de fresno',    glyph: '8', color: '#dc8', walkable: true, rest: 5, lie: true, drag: true, work: BUILT('carpintero', 'cama_fresno', 1, 'madera') },
+  '\u00a5': { name: 'sillón de fresno',  glyph: 'h', color: '#dc8', walkable: true, rest: 3, art: 'un', drag: true, work: BUILT('carpintero', 'sillon_fresno', 1, 'madera') },
+  '\u00a6': { name: 'estante',           glyph: '=', color: '#da6', walkable: false, chest: true, art: 'un', drag: true, work: BUILT('carpintero', 'estante', 1, 'madera') },
+  '\u00a7': { name: 'armario',           glyph: '=', color: '#a74', walkable: false, chest: true, chestMax: 60, lock: true, art: 'un', drag: true, work: BUILT('carpintero', 'armario', 1, 'madera') },
+  '\u00a8': { name: 'cofre de madera oscura', glyph: '=', color: '#757', walkable: false, chest: true, lock: true, hp: 100, art: 'un', drag: true, work: BUILT('carpintero', 'cofre_oscuro', 1, 'madera') },
+  '\u00a9': { name: 'pozo',              glyph: 'o', color: '#5af', walkable: false, tall: true, drink: true, art: 'un', work: BUILT('mampostero', 'bloque_piedra', 3, 'piedra', 'x') },
+  '\u00aa': { name: 'suelo de granito',  glyph: '.', color: '#b98', walkable: true, art: 'un' },
+  '\u00ab': { name: 'suelo de mármol',   glyph: '.', color: '#edc', walkable: true, art: 'un' },
+  '\u00ac': { name: 'columna de granito', glyph: '#', color: '#b98', walkable: false, opaque: true, hp: 350, work: BUILT('mampostero', 'bloque_granito', 2, 'granito', '\u00aa') },
+  '\u00ad': { name: 'columna de mármol', glyph: '#', color: '#edc', walkable: false, opaque: true, hp: 450, work: BUILT('mampostero', 'bloque_marmol', 2, 'marmol', '\u00ab') },
   V: { name: 'muro de madera',    glyph: '#', color: '#a73', walkable: false, opaque: true, art: 'un', work: BUILT('carpintero', 'tabla', 2, 'madera') },
   P: { name: 'suelo de madera',   glyph: '.', color: '#a73', walkable: true, art: 'un', work: BUILT('carpintero', 'tabla', 1, 'madera') },
   D: { name: 'puerta',            glyph: '+', color: '#a73', walkable: false, opaque: true, door: 'O', lock: true, work: BUILT('mampostero', 'puerta', 1, 'puerta') },

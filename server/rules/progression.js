@@ -16,12 +16,16 @@ export const CLASS = {
 // Competencias de armadura y escudo: salen de los rangos de las habilidades Armadura y Escudo (se entrenan
 // recibiendo ataques con el equipo puesto). Sin competencia, el penalizador del equipo va al ataque.
 // Cada TRAINING_EVERY rangos, el penalizador baja 1 y la Des máxima sube 1 (entrenamiento en armadura de 3.5).
-// Las armas no tienen competencia: las marciales piden algún rango en la habilidad del arma (MARTIAL_RANKS).
-export const ARMOR_RANKS = { ligera: 1, media: 4, pesada: 8 }; // rango de Armadura para cada peso (= armadura.weight)
-export const SHIELD_RANKS = 1;                                  // rango de Escudo para usar escudos sin penalizador
+// Las armas no tienen competencia: las marciales y las exóticas piden rangos en la habilidad del arma (grados, fase 2:
+// las marciales desde aprendiz, las exóticas desde experto; las sencillas, nada).
+// Grados, fase 3 (decisión del usuario): ligera/ligero novato, media/pesado aprendiz, pesada/torre experto.
+export const ARMOR_RANKS = { ligera: 0, media: 5, pesada: 10 };   // rango de Armadura para cada peso (= armadura.weight)
+export const SHIELD_RANKS = { ligero: 0, pesado: 5, torre: 10 };  // rango de Escudo para cada escudo (= escudo.weight)
 export const TRAINING_EVERY = 4;
-export const COMPETENCE_NAMES = { ligera: 'armadura ligera', media: 'armadura media', pesada: 'armadura pesada', escudo: 'escudos' };
-export const MARTIAL_RANKS = 1; // sin este rango en la habilidad del arma, un arma marcial da −4
+export const COMPETENCE_NAMES = { ligera: 'armadura ligera', media: 'armadura media', pesada: 'armadura pesada',
+  escudo_ligero: 'escudos ligeros', escudo_pesado: 'escudos pesados', escudo_torre: 'escudos torre' };
+export const MARTIAL_RANKS = 5;  // sin este rango en la habilidad del arma, un arma marcial da −4
+export const EXOTIC_RANKS = 10;  // ídem, un arma exótica
 
 // Habilidades. ab: característica que suma a sus tiradas; armor: aplica el penalizador de armadura y escudo (2 = doble).
 // Para agregar una (oficios, magia…) basta una fila y llamar a trainSkill donde se use.
@@ -38,16 +42,17 @@ export const SKILLS = {
   trepar:          { name: 'Trepar', ab: 'fue', armor: true, group: 'Movimiento' },
   esconderse:      { name: 'Esconderse', ab: 'des', armor: true, group: 'Sigilo' },
   robar:           { name: 'Juego de manos', ab: 'des', armor: true, group: 'Criminalidad' }, // clave estable: robar (skillXp)
-  buscar:          { name: 'Buscar', ab: 'int', group: 'Percepción' },     // inspeccionar casillas (tecla e): carnada y ocultos
   // Día y noche, fase 2 (pedido del usuario): Avistar y Escuchar de 3.5 en una sola. Ver y oír al que se esconde, notar al
   // ladrón y ver más lejos a oscuras (rules/light.js). Se entrena al tirar para detectar a alguien (sigilo, robo).
   percepcion:      { name: 'Percepción', ab: 'sab', group: 'Percepción' },
   // Oficios: se usan trabajando el mundo (tecla c) con la herramienta del tile (`work` en world/tiles.js).
   lenador:         { name: 'Leñador', ab: 'fue', group: 'Oficios' },
   minero:          { name: 'Minero', ab: 'fue', group: 'Oficios' },
-  supervivencia:   { name: 'Supervivencia', ab: 'sab', group: 'Oficios' }, // fabricar (tecla C, RECIPES)
-  cazador:         { name: 'Cazador', ab: 'sab', group: 'Oficios' },       // despiezar cadáveres (tecla c, con cuchillo)
-  pescador:        { name: 'Pesca', ab: 'sab', group: 'Oficios' },         // atrapar critters (chocando); pescar (fase 2)
+  // Fabricar a mano (tecla C, RECIPES), despiezar cadáveres (tecla c, con cuchillo), atrapar critters (chocando), pescar, tender
+  // y revisar trampas, curar con remedios, leer la zona, inspeccionar casillas (tecla e). Grados, fase 5.2a (decisión del usuario):
+  // Cazador, Pesca y Buscar se fusionaron aquí (las claves `cazador`, `pescador` y `buscar` de skillXp quedan huérfanas: totalRanks
+  // solo cuenta SKILLS). Buscar puede volver con las trampas (encontrarlas) si el usuario lo decide.
+  supervivencia:   { name: 'Supervivencia', ab: 'sab', group: 'Oficios' },
   curtidor:        { name: 'Curtidor', ab: 'int', group: 'Oficios' },      // curtir pieles y trabajar el cuero (industria, fase 1)
   carpintero:      { name: 'Carpintero', ab: 'int', group: 'Oficios' },    // tablas, muebles, muros de madera (industria, fase 2)
   mampostero:      { name: 'Mampostero', ab: 'int', group: 'Oficios' },    // bloques, muros de piedra, puertas (industria, fase 2)
@@ -68,9 +73,10 @@ export const SKILLS = {
   // Forzar una cerradura es Juego de manos (robar), no esta.
   cerrajeria:      { name: 'Cerrajería', ab: 'int', group: 'Oficios' },
 };
-// Tope total: la suma de rangos de todas las habilidades. Al pasarlo baja la habilidad no bloqueada que
-// lleva más tiempo sin usarse; si todas están bloqueadas, la que se entrena no sube (su barra espera llena).
-export const SKILL_CAP = 60;
+// Tope total: la suma de rangos de todas las habilidades. Al llegar no se aprende nada más (grados, fase 0: sin olvido);
+// la barra de la que iba a subir espera llena. = LEVEL_SKILLS (dnd.js) × MAX_LEVEL: 4 habilidades al máximo, lo que pide
+// el nivel 20 (con 60 el nivel máximo alcanzable era 17).
+export const SKILL_CAP = 80;
 export const RUN_XP = 5; // XP de Correr por asalto corriendo en peligro
 
 // Dotes: se tienen mientras se cumplen los requisitos (no se guardan). Una dote nueva = una fila.
@@ -112,8 +118,8 @@ export const ARCHETYPES = {
     order: ['fue', 'con', 'des', 'sab', 'int', 'car'], kit: ['maza_ligera', 'escudo_ligero_de_madera', 'cuero'], skills: ['cuerpo_a_cuerpo'],
   },
   arquero: {
-    name: 'Arquero', text: 'arco corto, flechas, daga y armadura de cuero',
-    order: ['des', 'sab', 'con', 'fue', 'int', 'car'], kit: ['arco_corto', 'flechas', 'daga', 'cuero'], skills: ['tiro_con_arco'],
+    name: 'Arquero', text: 'ballesta ligera, virotes, daga y armadura de cuero',
+    order: ['des', 'sab', 'con', 'fue', 'int', 'car'], kit: ['ballesta_ligera', 'virotes', 'daga', 'cuero'], skills: ['tiro_con_arco'],
   },
   picaro: {
     name: 'Pícaro', text: 'daga y armadura de cuero; sabe esconderse y robar',
@@ -136,17 +142,18 @@ export const ARCHETYPES = {
   cazador: {
     // Armas sencillas (sin −4 por arma marcial): caza de cerca o arrojando jabalinas (Lanzar).
     name: 'Cazador', text: '3 jabalinas, cuchillo de cazador y armadura de cuero; sabe despiezar presas',
-    order: ['sab', 'des', 'con', 'fue', 'int', 'car'], kit: ['jabalina', 'jabalina', 'jabalina', 'cuchillo_de_cazador', 'cuero'], skills: ['cazador'],
+    order: ['sab', 'des', 'con', 'fue', 'int', 'car'], kit: ['jabalina', 'jabalina', 'jabalina', 'cuchillo_de_cazador', 'cuero'], skills: ['supervivencia'],
   },
   pescador: {
     // Pesca (fase 2): caña, carnada para empezar y daga para limpiar el pescado (y cortar juncos).
     name: 'Pescador', text: 'caña de pescar, 6 gusanos, daga y armadura acolchada; sabe pescar y atrapar carnada',
-    order: ['sab', 'des', 'con', 'int', 'fue', 'car'], kit: ['cana_de_pescar', ['gusano', 6], 'daga', 'acolchada'], skills: ['pescador'],
+    order: ['sab', 'des', 'con', 'int', 'fue', 'car'], kit: ['cana_de_pescar', ['gusano', 6], 'daga', 'acolchada'], skills: ['supervivencia'],
   },
   reciario: {
-    // Pesca, fase 3: el gladiador romano de la red y el tridente. Empuña el tridente; arroja la red (Lanzar) para enredar.
-    name: 'Reciario', text: 'tridente, red, daga y armadura acolchada; enreda con la red y remata con el tridente',
-    order: ['des', 'fue', 'con', 'sab', 'int', 'car'], kit: ['tridente', 'red', 'daga', 'acolchada'], skills: ['cuerpo_a_cuerpo', 'lanzar'],
+    // Pesca, fase 3: el gladiador romano de la red y el tridente. Grados, fase 2: empieza con la lanza corta (sencilla); el
+    // tridente y la red son marciales (−4 hasta el rango 5). Arroja la red (Lanzar) para enredar.
+    name: 'Reciario', text: 'lanza corta, red, daga y armadura acolchada; enreda con la red y remata con la lanza (el tridente, cuando aprenda)',
+    order: ['des', 'fue', 'con', 'sab', 'int', 'car'], kit: ['lanza_corta', 'red', 'daga', 'acolchada'], skills: ['cuerpo_a_cuerpo', 'lanzar'],
   },
   // Industria, fase 2: traen sus herramientas (la hachuela y el pico ligero son marciales: −4 en combate hasta tener rango).
   carpintero: {
@@ -162,10 +169,10 @@ export const ARCHETYPES = {
     name: 'Herrero', text: 'martillo, cincel, maza ligera y armadura de cuero; sabe fundir y forjar metal',
     order: ['int', 'fue', 'con', 'des', 'sab', 'car'], kit: ['martillo', 'cincel', 'maza_ligera', 'cuero'], skills: ['herrero'],
   },
-  // Armas a distancia: arco corto para cazar aves (plumas) y cuchillo para tallar; el arco es marcial (−4 sin rango).
+  // Armas a distancia: ballesta ligera para cazar aves (plumas; grados, fase 2: los kits llevan armas sencillas) y cuchillo para tallar.
   flechero: {
-    name: 'Flechero', text: 'arco corto, flechas, cuchillo de cazador, plumas y armadura de cuero; sabe hacer arcos y flechas',
-    order: ['int', 'des', 'sab', 'con', 'fue', 'car'], kit: ['arco_corto', 'flechas', 'cuchillo_de_cazador', ['pluma', 10], 'cuero'], skills: ['flechero'],
+    name: 'Flechero', text: 'ballesta ligera, virotes, cuchillo de cazador, plumas y armadura de cuero; sabe hacer arcos y flechas',
+    order: ['int', 'des', 'sab', 'con', 'fue', 'car'], kit: ['ballesta_ligera', 'virotes', 'cuchillo_de_cazador', ['pluma', 10], 'cuero'], skills: ['flechero'],
   },
   // Mascotas (fase 1): forraje y cuchillo para segar más; la jabalina para defenderse (sencilla, sin −4).
   granjero: {

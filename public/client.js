@@ -89,6 +89,7 @@ let shopWin = null;  // su ventana
 let barter = null;   // trueque en curso con otro jugador (ciudad, fase 6): el último `barter`
 let barterWin = null; // su ventana
 let recipes = [];
+let brews = {};       // lo que se prepara en el barril (init; grados, fase 5.1)
 let tabs = { craft: [], build: [] }; // pestañas de los menús de fabricar y construir (init)
 let near = {};       // lo que hay cerca para fabricar (montones y cofres a la vista): {base: n} (mensaje `near`)
 let craftWin = null; // ventana de construir/fabricar abierta (para pedir `near` de nuevo cuando cambia algo)
@@ -108,6 +109,16 @@ const skyAt = (x, y, sky, ph) => (((Math.imul(x, 73856093) ^ Math.imul(y, 193496
 const blink = () => phase() % 2 === 1;
 // Destellos en una casilla (golpe, fallo, caída, muerte; mensaje fx.flash): "x,y" -> {cls, until}.
 const flashes = new Map();
+// Huellas leídas con E (grados, fase 5.2c): "x,y" → {glyph, name, dx, dy, age (ms al leerlas), at}. Color: amarillo que se apaga
+// con la edad de la pisada (TRAIL_AGE) y con el tiempo desde que se leyó (PRINT_MS).
+const prints = new Map(), PRINT_MS = 120_000, TRAIL_AGE = 30 * 60_000;
+function printColor(pr, now) {
+  const shown = 1 - (now - pr.at) / PRINT_MS;
+  if (shown <= 0) return null;
+  const k = Math.max(0.3, 1 - (pr.age + now - pr.at) / TRAIL_AGE) * Math.min(1, shown * 2); // 1 = fresca y recién leída
+  const mix = (a, b) => Math.round(a + (b - a) * k).toString(16).padStart(2, '0');
+  return `#${mix(0x44, 0xff)}${mix(0x38, 0xdd)}${mix(0x10, 0x33)}`;
+}
 // Vida de los NPC, fase 5: globos de lo que dice alguien (mensaje `say`): Net.id → {text, until}. Se dibujan en render() en la
 // fila de arriba de quien habla (abajo si no entra), cortados a SAY_LEN; la frase entera está en el log.
 const says = new Map();
@@ -183,6 +194,7 @@ const ON = {
     tileset = msg.tileset;
     catalog = msg.items;
     recipes = msg.recipes ?? [];
+    brews = msg.brews ?? {};
     tabs = msg.tabs ?? tabs;
     selfId = msg.selfId;
     if (msg.clock) ON.clock(msg.clock);
@@ -269,6 +281,20 @@ const ON = {
   chest(msg) {
     chest = msg;
     if (overlay !== chestWin || !chestWin) ui.open(chestWin = chestView(ui));
+  },
+  // Grados, fase 5.2c: huellas al leer la zona (E), como el rastreo del modo aventura de DF: cada pisada se dibuja en el suelo
+  // (comilla simple los bichos pequeños, doble los demás) en amarillo que se apaga con su edad; mirarla dice de quién es,
+  // hacia dónde iba y si es fresca. Se borran solas a los PRINT_MS.
+  tracks(msg) {
+    const now = Date.now();
+    for (const t of msg.list) {
+      const glyph = t.size === 'diminuto' || t.size === 'pequeño' ? "'" : '"';
+      t.trail.forEach(([x, y, age], i) => {
+        const n = t.trail[i + 1] ?? null, p = t.trail[i - 1] ?? null;
+        const dx = n ? n[0] - x : p ? x - p[0] : 0, dy = n ? n[1] - y : p ? y - p[1] : 0; // hacia la siguiente pisada
+        prints.set(`${x},${y}`, { glyph, name: t.name, dx, dy, age, at: now });
+      });
+    }
   },
   // Lo que vende un vendedor de la ciudad (al comerciar o tras comprar): abre su ventana si no estaba abierta.
   shop(msg) {
@@ -414,7 +440,10 @@ function render() {
   const inCol = !!overlay?.col;
   $('col').hidden = !inCol;
   $('bar').hidden = inCol;
-  if (inCol) $('col').innerHTML = overlay.render();
+  if (inCol) {
+    $('col').innerHTML = overlay.render();
+    showCursor($('col'));
+  }
   else $('bar').innerHTML = barHtml();
   evictChunks(me);
   updateFov(me);
@@ -530,6 +559,16 @@ function render() {
         html += cls ? `<span class="${cls}">${cell}</span>` : cell;
         continue;
       }
+      const pr = known ? prints.get(key) : null; // grados, fase 5.2c: una pisada leída con E
+      if (pr) {
+        const pc = printColor(pr, now);
+        if (!pc) prints.delete(key);
+        else {
+          if (pc !== color) { flush(); color = pc; }
+          run += esc(pr.glyph);
+          continue;
+        }
+      }
       if (sky && seen && skyAt(x, y, sky, ph)) { // clima: una gota o un copo encima del suelo
         const sc = tint(shade(sky.color, lf, warm));
         if (sc !== color) { flush(); color = sc; }
@@ -624,7 +663,21 @@ function render() {
   const panel = overlay && !overlay.col && (!overlay.marks || overlay.side);
   $('overlay').hidden = !panel;
   $('overlay').className = overlay?.side ? 'side' : '';
-  if (panel) $('overlay').innerHTML = overlay.render();
+  if (panel) {
+    $('overlay').innerHTML = overlay.render();
+    showCursor($('overlay'));
+  }
+}
+// Toda ventana con lista: si el cursor (.cur, o .look-sel al mirar) cambió de fila, la desplaza hasta verla. Solo al cambiar,
+// para no pelear con la rueda del mouse en cada render.
+let lastCursor = null;
+function showCursor(box) {
+  const el = box.querySelector('.cur, .look-sel');
+  if (!el) return;
+  const key = `${[...el.parentNode.children].indexOf(el)}|${el.textContent}`;
+  if (lastCursor?.win === overlay && lastCursor.key === key) return;
+  lastCursor = { win: overlay, key };
+  el.scrollIntoView({ block: 'nearest' });
 }
 
 // ---------- Ventanas ----------
@@ -682,6 +735,8 @@ const ui = {
       help: 'letra o Enter: sembrar · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
     }));
   },
+  // Grados, fase 5.3a: colocar este cofre, armario o estante (con lo que lleva dentro; el servidor usa ese objeto, `id`).
+  placeBox: (it) => ui.open(directionPrompt(`¿Dónde colocas el ${catalog[it.base].name}?`, (dx, dy) => send({ t: 'craft', key: `colocar_${it.base}`, dx, dy, id: it.id }))),
   pick: () => ui.open(directionPrompt('¿Qué cerradura fuerzas? (una puerta o un cofre cerrado con llave de al lado)', (dx, dy) => send({ t: 'pick', dx, dy }))), // cerrajería, fase 2
   fill: () => ui.open(directionPrompt('¿Llenar los odres en qué agua? (río, lago, arroyo, vado, foso o fuente; . / 5: la que pisas)', (dx, dy) => send({ t: 'fill', dx, dy }), true)),
   // Fabricar (C): menú de recetas (solo las que cumplen `filter`, p. ej. las que usan un objeto); las que colocan algo
@@ -918,7 +973,7 @@ function tileCtx(x, y) {
     x, y, dx, dy, d: Math.max(Math.abs(dx), Math.abs(dy)), id, t, seen, pile, who,
     corpse: pile?.items?.some((i) => catalog[i.base]?.cat === 'cadaver'), damaged: damage.has(`${x},${y}`), crop: crops.get(`${x},${y}`), barrel: barrels.get(`${x},${y}`), lamp: lamps.get(`${x},${y}`),
     lock: locks.get(`${x},${y}`), key: locks.has(`${x},${y}`) && hasKey(locks.get(`${x},${y}`)), // cerrajería
-    mine: who?.kind === 'creature' && who.owner === me.name, myName: me.name, self, recipes, catalog, ui,
+    mine: who?.kind === 'creature' && who.owner === me.name, myName: me.name, self, recipes, catalog, brews, ui,
     pet: who && (self?.pets ?? []).find((p) => p.id === who.id),
   };
 }
@@ -952,6 +1007,8 @@ const lookCtx = {
   seen: (x, y) => visible.has(y * worldW + x),
   known: (x, y) => x >= 0 && y >= 0 && x < worldW && y < worldH && (visible.has(y * worldW + x) || memory.has(y * worldW + x)),
   catalog: () => catalog,
+  read: () => self?.read ?? 10, // grados, fase 5.2c: Supervivencia tomando 10 (leer animales)
+  print: (x, y) => { const pr = prints.get(`${x},${y}`); return pr && printColor(pr, Date.now()) ? pr : null; }, // y las huellas
   damage: (x, y) => damage.get(`${x},${y}`) ?? 0,
   lock: (x, y) => { const l = locks.get(`${x},${y}`); return l && `cerradura ${LOCK_NAMES[l.lvl]}${l.loose ? ' destrancada (forzada)' : ''}${hasKey(l) ? ' (tienes su llave)' : ''}`; }, // cerrajería
   crop: (x, y) => crops.get(`${x},${y}`)?.text ?? barrels.get(`${x},${y}`)?.text ?? lamps.get(`${x},${y}`)?.text, // agricultura; fase 7: lo que tiene el barril; día y noche: la luz colocada
@@ -1118,7 +1175,7 @@ const MAP_KEYS = {
   i: () => ui.open(inventoryMenu(ui)),
   d: () => ui.open(dropMenu(ui)),
   w: () => ui.open(equipMenu(ui, ['arma'], 'Empuñar (elegir el arma empuñada la guarda)')),
-  W: () => ui.open(equipMenu(ui, ['armadura', 'escudo', 'luz'], 'Ponerse / quitarse')), // día y noche, fase 3: también la antorcha o lámpara
+  W: () => ui.open(equipMenu(ui, ['armadura', 'ropa', 'escudo', 'luz'], 'Ponerse / quitarse')), // día y noche, fase 3: también la antorcha o lámpara
   g: () => ui.open(directionPrompt('¿Recoger de dónde? (también levanta una trampa tendida)', pickupAt, true)),
   ',': () => pickupAt(0, 0), // recoger lo que tienes a los pies, sin preguntar
   s: () => send({ t: 'sneak' }),

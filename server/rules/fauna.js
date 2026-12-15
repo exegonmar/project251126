@@ -40,11 +40,11 @@ export const CRITTERS = {
 // aparecen en agua de su `waters` (creatures.js): los de río en los biomas de tierra que cruza, los de lago en LAKE,
 // los de mar en OCEAN. El clima elige la especie (salmón en el frío, bagre en lo cálido).
 export const FISH = {
-  [B.OCEAN]: [f('caballa', 4, [2, 4]), f('lubina', 3, [1, 2]), f('bacalao', 2, [1, 3])],
-  [B.LAKE]: [f('carpa', 3, [1, 3]), f('perca', 3, [2, 4]), f('lucio', 2), f('bagre', 2), f('anguila', 1)],
+  [B.OCEAN]: [f('caballa', 4, [2, 4]), f('lubina', 3, [1, 2]), f('bacalao', 2, [1, 3]), f('atun', 1)], // grados, 5.2b: atún (maestro)
+  [B.LAKE]: [f('carpa', 3, [1, 3]), f('perca', 3, [2, 4]), f('lucio', 2), f('bagre', 2), f('anguila', 1), f('esturion', 1)], // esturión (experto)
   [B.FOREST]: [f('trucha', 3, [1, 3]), f('perca', 2, [1, 3]), f('carpa', 1), f('anguila', 1)],
-  [B.TAIGA]: [f('salmon', 3, [1, 3]), f('trucha', 3, [1, 3]), f('lucio', 2)],
-  [B.TUNDRA]: [f('salmon', 3, [1, 3]), f('trucha', 1)],
+  [B.TAIGA]: [f('salmon', 3, [1, 3]), f('trucha', 3, [1, 3]), f('lucio', 2), f('esturion', 1)],
+  [B.TUNDRA]: [f('salmon', 3, [1, 3]), f('trucha', 1), f('esturion', 1)],
   [B.GLACIER]: [f('salmon', 1)],
   [B.GRASS]: [f('carpa', 3, [1, 3]), f('trucha', 2), f('perca', 2, [1, 3]), f('bagre', 1)],
   [B.SAVANNA]: [f('bagre', 3), f('carpa', 2)],

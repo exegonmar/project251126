@@ -5,7 +5,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { createWorld, addComponent, removeComponent, hasComponent, query, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Net, Look, Actor, AttackIntent, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working,
-  Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
+  Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
   Busy, Robbed, Purse, Hunter, Bard, NpcJob, ClimbIntent,
 } from './ecs/components.js';
 import {
@@ -14,7 +14,7 @@ import {
 } from './ecs/town.js';
 import {
   movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove, stepQueued,
-  isOccupied, updateVision, raiseAbility, toggleLock, toggleTrainMode, toggleTrain,
+  isOccupied, lbOf, updateVision, raiseAbility, toggleLock, toggleTrainMode, toggleTrain,
   perceives, darkness, lightOf, heldLight, resetLight, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
   startWork, startRepair, startPick, isBusy, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
   conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, senseAltar, startFishing, fishingSystem, trapHaul,
@@ -35,9 +35,9 @@ import { hermitTile, HERMIT_W, HERMIT_H } from './world/hermitage.js';
 import { SHOPS, dailyOf, salePrice, buyPrice, tragoSale, tragoBuy, buys, PURSE_PC, salary, MAKER, PRODUCER, TARGETS, STARTING, NEEDS, HUNT_WANT, HUNT_SELL } from './rules/shops.js';
 import { maxHp, stage } from './rules/structures.js';
 import { LOCKS, lockName, newCode } from './rules/locks.js';
-import { ITEMS, equipped, toggleEquip, itemName, slotOf, quiverable, weightOf, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE, LIQUIDS, BARREL_CAP, TRAGO_LB, filled, FUELS } from './rules/items.js';
-import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks, hasFeat } from './rules/dnd.js';
-import { petLimit, hdOf, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
+import { ITEMS, equipped, toggleEquip, itemName, slotOf, quiverable, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE, LIQUIDS, BARREL_CAP, TRAGO_LB, filled, FUELS } from './rules/items.js';
+import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks, hasFeat, skillBonus } from './rules/dnd.js';
+import { petLimit, hdOf, tamable, tameGrade, bondStage, BOND_DAYS, LOYAL_LOSS, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
 import { DAY_MS, WEEK_MS, HOUR_MS } from './rules/time.js';
 import { MAX_LIGHT, HANG_WALLS, canHold } from './rules/light.js';
 import { limits, fatigueState, FATIGUE } from './rules/load.js';
@@ -66,7 +66,7 @@ import {
 } from './game/farm.js';
 import {
   addToInventory, checkTrap, chestAt, chestDir, consume, consumeNear, copyFrom, crafted, eatMeal, fillVessels, fills,
-  fits, giveKey, giveOrDrop, hasKeyFor, itemIds, launchOne, lockUp, locks, locksIn, names, noteFill, ownerNear, pickWorn,
+  fits, giveKey, giveOrDrop, giveOrDropItem, hasKeyFor, inner, packChest, placeFrom, itemIds, launchOne, lockUp, locks, locksIn, names, noteFill, ownerNear, pickWorn,
   picked, place, plain, rot, rotAt, sendChest, setFill, setIntegrity, setLock, setOwner, sip, spendLiquid, spillChest,
   withFill, rushRot
 } from './game/items.js';
@@ -111,7 +111,7 @@ const newChars = new Map(); // id de personaje -> {archetype, rolls}: tirada rec
 const muted = new Map();   // id de cuenta -> hasta cuándo no puede chatear (ms; /silenciar)
 export const rotting = new Map(); // id de objeto perecedero (suelo o inventario) -> cuándo se creó (items.born, ms)
 export const fires = new Map();   // "x,y" -> hasta cuándo arde la fogata (copia en memoria de la tabla `fires`)
-export const traps = new Map();   // "x,y" -> {kind, under, since}: trampas tendidas (copia en memoria de la tabla `traps`, pesca fase 3)
+export const traps = (world.traps = new Map()); // "x,y" -> {kind, under, since}: trampas tendidas (copia en memoria de la tabla `traps`, pesca fase 3); la IA lo lee (grados, 5.2b)
 // Cofres (industria, fase 2): "x,y" -> [{id, base, qty}]. En la DB son objetos del suelo (owner NULL) en la casilla del cofre:
 // al arrancar, los que caen sobre un tile con `chest` vienen aquí en vez de a un montón.
 export const chests = world.chests; // también lo leen los sistemas (fabricar con lo cercano)
@@ -159,7 +159,7 @@ function entView(eid) {
   if (hasComponent(world, eid, Dragged) && isDragged(world, eid)) v.dragged = true; // fase 4: lo arrastran (el cliente lo tiñe)
   if (hasComponent(world, eid, Vehicle)) { // vehículos: su carga (mirar) y si alguien lo empuja (el cliente lo tiñe)
     const m = mainOf(eid), k = VEHICLES[Vehicle.kind[m]]; // la caja de una carreta muestra lo de su pescante
-    v.cargo = Math.round(weightOf(Vehicle.items[m]));
+    v.cargo = Math.round(lbOf(world, Vehicle.items[m]));
     v.maxLb = k.maxLb;
     v.art = k.art;
     if (k.draft) v.draft = true; // se le engancha un animal (fase 2)
@@ -188,6 +188,14 @@ function entView(eid) {
   if (hasComponent(world, eid, Fishing)) v.hook = [Fishing.x[eid], Fishing.y[eid]]; // pesca: el anzuelo parpadea
   if (hasComponent(world, eid, Creature) && Creature.mood[eid]) v.mood = Creature.mood[eid]; // alerta / hostil / huye
   if (hasComponent(world, eid, Creature) && Creature.owner[eid]) v.owner = Creature.ownerName[eid]; // mascota de ese personaje
+  if (hasComponent(world, eid, Creature) && Creature.owner[eid]) v.bond = bondStage(CREATURES[Creature.kind[eid]], Creature.bond[eid]); // grados, fase 5.2b
+  else if (hasComponent(world, eid, Creature) && tamable(CREATURES[Creature.kind[eid]])) v.tameGrade = tameGrade(CREATURES[Creature.kind[eid]]); // se doma: de qué grado
+  // Grados, fase 5.2c (leer animales al mirar): temperamento y hambre de los animales salvajes; el cliente los muestra según
+  // la Supervivencia de quien mira (self.read = tomar 10). Es un dato de juego, no un secreto: el servidor no decide nada con él.
+  if (hasComponent(world, eid, Creature) && !Creature.owner[eid] && CREATURES[Creature.kind[eid]].type === 'animal') {
+    v.temper = CREATURES[Creature.kind[eid]].temper;
+    if (Creature.hunger[eid] >= 50) v.starving = true;
+  }
   if (hasComponent(world, eid, Creature) && Creature.order[eid] === 'atar') v.tied = true; // atada con una correa (fase 2)
   if (hasComponent(world, eid, Creature) && Creature.carry[eid]) v.carry = Creature.carry[eid].base; // lo que trae en la boca (fase 3)
   if (hasComponent(world, eid, Creature) && Creature.owner[eid] && Creature.hunger[eid] >= 50) v.hungry = true; // mascota con hambre (HUNGRY): deja las órdenes
@@ -217,7 +225,7 @@ function entView(eid) {
     if (hasComponent(world, eid, Underwater)) v.under = true;
     if (hasComponent(world, eid, Prone)) v.prone = true;
     if (hasComponent(world, eid, Grappled)) v.grappled = true;
-    if (hasComponent(world, eid, Entangled)) v.net = true; // enredado en una red (pesca, fase 3)
+    if (hasComponent(world, eid, Entangled) || hasComponent(world, eid, Snared)) v.net = true; // enredado en una red (pesca, fase 3) o presa de una trampa (grados, 5.2b)
     if (Actor.stats[eid].poison || Actor.stats[eid].disease) v.sick = true;
   }
   // Supervivencia, fase 1: famélico o deshidratado (rules/needs.js): los demás lo ven (STATUS del cliente).
@@ -259,12 +267,14 @@ function sendSelf(eid) {
       id: Net.id[c], kind: Creature.kind[c], name: Look.name[c], nick: Creature.nick[c], glyph: Look.glyph[c], color: Look.color[c], x: Position.x[c], y: Position.y[c],
       hp: Actor.stats[c].hp, hpMax: Actor.stats[c].hpMax, hd: hdOf(CREATURES[Creature.kind[c]]),
       tame: Math.ceil(Creature.tame[c]), hunger: Math.round(Creature.hunger[c]), order: Creature.order[c],
+      grade: tameGrade(CREATURES[Creature.kind[c]]), bond: bondStage(CREATURES[Creature.kind[c]], Creature.bond[c]), // grados, fase 5.2b
+      bondDays: Math.floor(Creature.bond[c]), bondMax: BOND_DAYS[tameGrade(CREATURES[Creature.kind[c]])], loss: LOYAL_LOSS[tameGrade(CREATURES[Creature.kind[c]])],
       carry: Creature.carry[c]?.base ?? null,
       // Fase 4: sexo, cría, equipo, alforjas (lo que lleva y su carga máxima), si se monta y qué productos da.
       sex: Creature.sex[c], young: !!Creature.born[c], gear: Creature.gear[c], ridden: Creature.rider[c] >= 0,
       hitched: grabbed(world, c) >= 0 ? Look.name[grabbed(world, c)] : null, // vehículos, fase 2: a qué está enganchada
       mountable: mountable(CREATURES[Creature.kind[c]]), packLb: packLb(CREATURES[Creature.kind[c]]),
-      bag: Creature.bag[c].length, bagLb: weightOf(Creature.bag[c]),
+      bag: Creature.bag[c].length, bagLb: lbOf(world, Creature.bag[c]),
       products: Object.entries(PRODUCTS).filter(([, p]) => !p.auto && p.who(CREATURES[Creature.kind[c]], Creature.kind[c]) && (!p.female || Creature.sex[c] === 'h'))
         .map(([key, p]) => ({ key, verb: p.verb, name: p.name, wait: Math.max(0, (Creature.prod[c][key] ?? 0) + productDays(key, Creature.kind[c]) * DAY_MS - Date.now()) })),
       tricks: Object.entries(TRICKS).map(([key, t]) => ({ // fase 3: qué sabe, qué puede aprender y cuánto le falta
@@ -283,6 +293,7 @@ function sendSelf(eid) {
     goal: hasComponent(world, eid, Travel) ? [Travel.x[eid], Travel.y[eid]] : null, // ir y hacer: el destino parpadea
     chase: hasComponent(world, eid, Travel) && Travel.chase[eid] ? Look.name[Travel.target[eid]] : null, // a quién persigue (fase 2)
     exploring: hasComponent(world, eid, Travel) && !!Travel.explore[eid], // autoexplorar (tecla O)
+    read: skillBonus(s, gear(world, eid), 'supervivencia') + 10, // fase 5.2c: Supervivencia tomando 10 (leer animales al mirar)
     area: areas.has(eid) ? { name: areas.get(eid).name, tiles: areas.get(eid).tiles } : null, // tarea en un área: las casillas que faltan
   });
 }
@@ -384,7 +395,7 @@ export function changeTile(x, y, id) {
 }
 
 // Un animal muerto deja carne (`meat` de su especie) donde cayó: comida de carnívoros y carroñeros.
-// Un animal muerto deja su cadáver (`cadaver_<especie>`, si tiene carne): se despieza con un cuchillo (Cazador) y
+// Un animal muerto deja su cadáver (`cadaver_<especie>`, si tiene carne): se despieza con un cuchillo (Supervivencia) y
 // lo comen carnívoros y carroñeros. La gente de la ciudad (npc) deja el de una persona (muerte y resurrección, fase 1).
 function dropCorpse(eid) {
   const kind = Actor.stats[eid].kind, base = ITEMS[`cadaver_${kind}`] ? `cadaver_${kind}` : CREATURES[kind]?.npc ? PERSON_CORPSE : null;
@@ -412,6 +423,18 @@ function butcher(ev) {
 
 // Un trabajo terminado (workSystem): el tile cambia y lo obtenido cae a los pies del jugador.
 function harvest(ev) {
+  // Grados, fase 5.3a: desmontar un cofre, armario o estante (`carry`) lo da con lo que tiene dentro y su cerradura (packChest).
+  const carry = ev.into && ev.item && TILES[tileAt(ev.x, ev.y)]?.chest && ITEMS[ev.item]?.carry;
+  if (carry) {
+    const it = { id: db.createItem(null, ev.item, { x: ev.px, y: ev.py }), base: ev.item, qty: 1 };
+    packChest(ev.x, ev.y, it.id);
+    setOwner(ev.x, ev.y, null);
+    setIntegrity(ev.x, ev.y, null);
+    changeTile(ev.x, ev.y, ev.into);
+    if (entityExists(world, ev.a) && hasComponent(world, ev.a, Player)) giveOrDropItem(ev.a, it);
+    else addToPile(world, ev.px, ev.py, [it]);
+    return;
+  }
   if (ev.into) {
     spillChest(ev.x, ev.y, ev.px, ev.py); // desmontar un cofre vuelca lo que tenía a los pies
     const lock = locks.get(`${ev.x},${ev.y}`);
@@ -576,6 +599,10 @@ const FLASH = {
   lay: () => 'found',
   lassoFree: (ev) => (ev.why === 'escaped' ? 'miss' : null), // el animal se suelta del lazo
   birth: () => 'found',
+  bond: () => 'found', // grados, fase 5.2b: la mascota sube de etapa de vínculo (en ella)
+  snared: () => 'found', // grados, fase 5.2b: una presa cae en la trampa (ev.at)
+  snareDodge: () => 'miss',
+  snareFree: () => 'miss',
   trust: () => 'found',
   trustFail: () => 'miss',
 };
@@ -689,7 +716,7 @@ export function handleEvents(events) {
     else if (ev.type === 'repair') repaired(ev);
     else if (ev.type === 'butcher') butcher(ev);
     else if (ev.type === 'haulPile' && entityExists(world, ev.pile) && hasComponent(world, ev.pile, Pile)) db.groundItems(Pile.items[ev.pile].map((i) => i.id), ev.x, ev.y); // fase 4: el montón arrastrado
-    else if (ev.type === 'forage' && ev.item) giveOrDrop(ev.a, ev.item, 1);
+    else if (ev.type === 'forage' && ev.item) giveOrDrop(ev.a, ev.item, ev.qty ?? 1);
     else if (ev.type === 'catch') caught(ev, now);
     else if (ev.type === 'fishCatch' || ev.type === 'fishLost') fished(ev, now);
     else if (ev.type === 'trapCheck') checkTrap(ev, now);
@@ -697,8 +724,8 @@ export function handleEvents(events) {
     else if (ev.type === 'door' && TILES[tileAt(ev.x, ev.y)]?.door) changeTile(ev.x, ev.y, ev.into); // chocar abre la puerta
     else if (ev.type === 'pick') picked(ev);
     else if (ev.type === 'pickFail') pickWorn(ev);
-    else if (['tame', 'tameSet', 'obey', 'wild', 'release', 'train', 'fetchTake', 'fetchDrop', 'petGear', 'produce', 'lay', 'birth', 'grown'].includes(ev.type)) petEvent(ev, now);
-    if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'skillDown', 'competence', 'feat', 'steal', 'raise', 'revive', 'harvest', 'demolish', 'repair', 'butcher', 'meal', 'need', 'starve', 'drink', 'treat', 'cure', 'sow', 'water', 'reap', 'beer', 'sober', 'tavern', 'expose', 'brew', 'pour', 'draw', 'fill', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
+    else if (['tame', 'tameSet', 'obey', 'wild', 'release', 'train', 'fetchTake', 'fetchDrop', 'petGear', 'produce', 'lay', 'birth', 'grown', 'bond'].includes(ev.type)) petEvent(ev, now);
+    if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'competence', 'feat', 'steal', 'raise', 'revive', 'harvest', 'demolish', 'repair', 'butcher', 'meal', 'need', 'starve', 'drink', 'treat', 'cure', 'sow', 'water', 'reap', 'beer', 'sober', 'tavern', 'expose', 'brew', 'pour', 'draw', 'fill', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
       for (const e of [ev.a, ev.b]) {
         if (e >= 0 && entityExists(world, e) && hasComponent(world, e, Player)) db.saveStats(Player.charId[e], Actor.stats[e]);
       }
@@ -837,9 +864,10 @@ export function joinPlayer(ws, user, char) {
   send(ws, {
     t: 'init', selfId: Net.id[eid], width: gameMap.width, height: gameMap.height,
     chunk: CHUNK, keep: KEEP_R, fov: FOV_RADIUS, tileset: TILES, items: ITEMS, arena: ARENA,
+    brews: BREWS, // grados, fase 5.1: lo que se prepara en el barril (mirar → Enter)
     recipes: Object.entries(RECIPES).map(([key, r]) => ({
       key, name: r.name, needs: r.needs, liquid: r.liquid ?? null, place: !!r.place, fire: !!r.fire, skill: SKILLS[r.skill].name, skillKey: r.skill, on: r.on ?? null,
-      rank: r.rank ?? 0, tool: r.tool ?? null, station: r.station ?? null, stationName: r.station?.map((id) => TILES[id].name).join(' o ') ?? null,
+      grade: r.grade, lose: r.lose ?? null, tool: r.tool ?? null, station: r.station ?? null, stationName: r.station?.map((id) => TILES[id].name).join(' o ') ?? null,
       tab: recipeTab(r), dc: r.dc, item: r.item ?? null, vehicle: r.vehicle ? VEHICLES[r.vehicle].name : null, verb: r.verb ?? 'fabricar', // menús de construir/fabricar (fase 4)
     })),
     tabs: TABS,
@@ -886,6 +914,7 @@ export function leavePlayer(eid, ws, silent = false) {
   endBarter(eid, 'se fue'); // ciudad, fase 6: el trueque en curso se cancela
   areas.delete(eid); // la tarea en un área se pierde
   copyFrom.delete(eid); // cerrajería: la llave que iba a copiar
+  placeFrom.delete(eid);
   for (const c of petsOf(world, charId)) { // se guardan; las que lo seguían se van con él, las que se quedaron siguen
     // La enganchada a un vehículo se queda con él (si no, al volver la carreta no tendría animal): pasa a «quedarse».
     if (grabbed(world, c) >= 0 && hasComponent(world, grabbed(world, c), Vehicle)) Creature.order[c] = 'quedarse';
@@ -1055,6 +1084,18 @@ function commandCtx(eid) {
     // Agricultura (supervivencia y agricultura, fase 3; comando /crecer): los cultivos a ≤ r casillas de (x, y) crecen `days`
     // días de juego regados (0 = solo se riegan) y quedan regados por un día; `care` (granja silvestre) fija sus cuidados. Devuelve cuántos.
     // Cervecería (fases 5 y 7; comando /fermentar): los barriles que fermentan a ≤ r casillas terminan en unos segundos. Devuelve cuántos.
+    // Grados, fase 5.2b (comando /trampas): las trampas tendidas a ≤ r casillas de (x, y) llevan `min` minutos más tendidas. Devuelve cuántas.
+    ageTraps: (x, y, r, min) => {
+      let n = 0;
+      for (const [k, t] of traps) {
+        const [tx, ty] = k.split(',').map(Number);
+        if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) > r) continue;
+        t.since -= min * 60_000;
+        db.setTrap(tx, ty, t.kind, t.under, t.since);
+        n++;
+      }
+      return n;
+    },
     brewNow: (x, y, r) => {
       let n = 0;
       for (const [k, b] of barrels) {
@@ -1353,13 +1394,13 @@ const HANDLERS = {
     const free = INVENTORY_MAX - Inventory.items[eid].length;
     if (free <= 0) return log(eid, 'warn', 'Llevas demasiadas cosas.');
     // Por peso: solo lo que quepa (en orden), sin pasar de la carga pesada.
-    let lb = weightOf(Inventory.items[eid]);
+    let lb = lbOf(world, Inventory.items[eid]);
     const max = limits(Actor.stats[eid].ab.fue).heavy, want = [], heavy = [];
     // Tarea en un área: `all` = todo el montón (las casillas no saben de antemano qué hay en cada una).
     for (const id of (msg.all === true ? Pile.items[pile].map((i) => i.id) : itemIds(msg.ids)).slice(0, free)) {
       const it = Pile.items[pile].find((i) => i.id === id);
       if (!it) continue;
-      const w = ITEMS[it.base].lb * it.qty;
+      const w = lbOf(world, [it]);
       if (lb + w <= max) {
         lb += w;
         want.push(id);
@@ -1461,11 +1502,11 @@ const HANDLERS = {
     handleEvents([{ type: 'raise', a: eid, ab: msg.ab, value, private: true }, ...events]);
   },
 
-  // Bloquear/desbloquear una habilidad (una bloqueada no pierde rangos por el tope total).
+  // Bloquear/desbloquear el aprendizaje de una habilidad (una bloqueada no sube, en ningún modo).
   lock(eid, msg) {
     if (typeof msg.skill !== 'string' || !Object.hasOwn(SKILLS, msg.skill)) return;
     const locked = toggleLock(world, eid, msg.skill);
-    log(eid, 'info', `${SKILLS[msg.skill].name}: ${locked ? 'bloqueada (no perderá rangos)' : 'desbloqueada'}.`);
+    log(eid, 'info', `${SKILLS[msg.skill].name}: ${locked ? 'bloqueada (no aprende)' : 'desbloqueada (aprende)'}.`);
     db.saveStats(Player.charId[eid], Actor.stats[eid]);
   },
 
@@ -1746,6 +1787,7 @@ const HANDLERS = {
     if (!s) return;
     const it = Inventory.items[eid].find((i) => i.id === msg.id), qty = Number(msg.qty ?? 1);
     if (!it || it.equipped || !buys(s.kind, it.base)) return sendShop(eid, s);
+    if (inner.has(it.id)) return log(eid, 'warn', `El ${itemName(it.base)} tiene cosas dentro: colócalo y vacíalo antes de venderlo.`); // grados, fase 5.3a
     if (!Number.isInteger(qty) || qty < 1 || qty > it.qty) return log(eid, 'warn', 'No tienes tantos.');
     if (s.kind === 'tabernero' && sellToBarrel(eid, s, it)) return;
     const total = buyPrice(it.base) * qty, name = CREATURES[s.kind].name;
@@ -1873,6 +1915,8 @@ const HANDLERS = {
     const now = Date.now(), r = ghost ? senseAltar(world, eid, now) : survey(world, eid, (cx, cy) => ecology.area(cx, cy, now), now);
     if (typeof r === 'string') return log(eid, 'warn', r);
     handleEvents(r);
+    const tracks = r.find((ev) => ev.type === 'survey')?.tracks; // grados, fase 5.2c: las huellas, para dibujarlas en el mapa
+    if (tracks?.length) send(sockets.get(eid), { t: 'tracks', list: tracks.map(({ name, size, trail }) => ({ name, size, trail })) });
   },
 
   // Comer o beber una comida o bebida del inventario {id} (acción de su ficha): gasta el asalto; lo crudo puede contagiar la
@@ -1969,7 +2013,7 @@ const HANDLERS = {
     if (b === undefined || !hasComponent(world, b, Player) || hasComponent(world, b, Ghost)) return log(eid, 'warn', 'Ahí no hay nadie a quien curar.');
     if (!Actor.stats[b].disease) return log(eid, 'warn', b === eid ? 'No estás enfermo.' : `${Player.name[b]} no está enfermo.`);
     if (!spendRound(eid)) return;
-    const r = treatDisease(world, eid, b, Date.now());
+    const r = treatDisease(world, eid, b, Date.now(), it.base);
     if (typeof r === 'string') return log(eid, 'warn', r);
     consume(eid, { [it.base]: 1 });
     handleEvents(r);
@@ -2115,10 +2159,10 @@ const HANDLERS = {
     if (!canHandle(eid) || !Object.hasOwn(BREWS, msg.kind ?? '')) return;
     const at = barrelNear(eid, msg);
     if (!at) return;
-    const b = at.b, need = BREWS[msg.kind].needs;
-    if (b?.liquid !== 'agua') return log(eid, 'warn', `Para ${msg.kind === 'cerveza' ? 'la cerveza' : 'el hidromiel'} el barril tiene que tener agua (échale la de tus odres o baldes).`);
-    const k = Math.ceil(b.n / BREW_PER), has = Inventory.items[eid].reduce((t, i) => t + (i.base === need ? i.qty : 0), 0);
-    if (has < k) return log(eid, 'warn', `Para ${b.n} tragos de agua necesitas ${itemName(need, k)} (1 cada ${BREW_PER} tragos); llevas ${has}.`);
+    const b = at.b, { needs: need, per } = BREWS[msg.kind];
+    if (b?.liquid !== 'agua') return log(eid, 'warn', `Para preparar ${LIQUIDS[msg.kind].name} el barril tiene que tener agua (échale la de tus odres o baldes).`);
+    const k = per * Math.ceil(b.n / BREW_PER), has = Inventory.items[eid].reduce((t, i) => t + (i.base === need ? i.qty : 0), 0);
+    if (has < k) return log(eid, 'warn', `Para ${b.n} tragos de agua necesitas ${itemName(need, k)} (${per} cada ${BREW_PER} tragos); llevas ${has}.`);
     if (!spendRound(eid)) return;
     const events = brewCheck(world, eid, msg.kind, at.x, at.y), ev = events[0];
     Object.assign(ev, { n: b.n, need: itemName(need, ev.ok ? k : 1) });
@@ -2252,7 +2296,7 @@ const HANDLERS = {
     if (!canHandle(eid) || typeof msg.what !== 'string') return;
     const c = byNet(msg.pet);
     if (c === undefined) return log(eid, 'warn', 'Esa mascota no está cerca.');
-    const r = petGear(world, eid, c, msg.what, !!msg.on);
+    const r = petGear(world, eid, c, msg.what, !!msg.on, typeof msg.base === 'string' ? msg.base : null); // base: qué silla (5.3b)
     if (typeof r === 'string') return log(eid, 'warn', r);
     handleEvents(r);
   },
@@ -2304,6 +2348,7 @@ const HANDLERS = {
     const x = Position.x[eid] + dx, y = Position.y[eid] + dy;
     if (RECIPES[msg.key].place && !inBounds(x, y)) return;
     if (RECIPES[msg.key].copyKey && Number.isInteger(msg.id)) copyFrom.set(eid, msg.id); // cerrajería: duplicar la llave de su ficha
+    else if (Number.isInteger(msg.id)) placeFrom.set(eid, msg.id); // grados, fase 5.3a: el contenedor elegido en su ficha (con lo de adentro)
     const r = craft(world, eid, msg.key, x, y, Date.now()); // empieza el trabajo; al terminar, crafted()
     if (typeof r === 'string') return log(eid, 'warn', r);
     handleEvents([r]);
@@ -2370,14 +2415,14 @@ const HANDLERS = {
     const put = Inventory.items[eid].filter((i) => want.has(i.id));
     if (!put.length) return;
     const stored = [];
-    let lb = weightOf(list);
+    let lb = lbOf(world, list);
     for (const it of put) {
       const same = ITEMS[it.base].stack && !ITEMS[it.base].rotMin && plain(it) && list.find((i) => i.base === it.base && plain(i)); // las pilas se juntan (lo gastado no)
-      if (!same && list.length >= CHEST_MAX) {
-        log(eid, 'warn', `${d.name} está lleno (${CHEST_MAX} cosas).`);
+      if (!same && list.length >= (d.max ?? CHEST_MAX)) {
+        log(eid, 'warn', `${d.name} está lleno (${d.max ?? CHEST_MAX} cosas).`);
         break;
       }
-      const w = ITEMS[it.base].lb * it.qty;
+      const w = lbOf(world, [it]);
       if (d.maxLb && lb + w > d.maxLb) { // alforjas: lo que aguanta el animal; vehículo: su carga máxima
         log(eid, 'warn', `No cabe en ${d.art ?? 'el'} ${d.name}: ${itemName(it.base, it.qty)} (carga ${Math.round(lb)}/${d.maxLb} lb).`);
         continue;
@@ -2405,12 +2450,12 @@ const HANDLERS = {
     const d = chestDir(eid, msg);
     if (!d) return;
     const list = d.list;
-    let free = INVENTORY_MAX - Inventory.items[eid].length, lb = weightOf(Inventory.items[eid]);
+    let free = INVENTORY_MAX - Inventory.items[eid].length, lb = lbOf(world, Inventory.items[eid]);
     const max = limits(Actor.stats[eid].ab.fue).heavy, taken = [];
     for (const id of itemIds(msg.ids)) {
       const it = list.find((i) => i.id === id);
       if (!it) continue;
-      const w = ITEMS[it.base].lb * it.qty, joins = ITEMS[it.base].stack && !ITEMS[it.base].rotMin && plain(it) && Inventory.items[eid].some((i) => i.base === it.base && plain(i));
+      const w = lbOf(world, [it]), joins = ITEMS[it.base].stack && !ITEMS[it.base].rotMin && plain(it) && Inventory.items[eid].some((i) => i.base === it.base && plain(i));
       if (lb + w > max) { log(eid, 'warn', `Demasiado peso: no puedes cargar ${itemName(it.base, it.qty)}.`); continue; }
       if (!joins && free <= 0) { log(eid, 'warn', 'Llevas demasiadas cosas.'); break; }
       lb += w;
@@ -2604,6 +2649,15 @@ export function startLoop() {
     else addToPile(world, r.x, r.y, [it]);
     if (r.born !== null) rotting.set(r.id, r.born); // lo perecedero sigue envejeciendo (rot)
   }
+  // Grados, fase 5.3a: lo guardado dentro de los contenedores llevables (items.inside) y sus cerraduras (items.seal).
+  const box = (id) => inner.get(id) ?? inner.set(id, { items: [], lock: null }).get(id);
+  for (const r of db.loadInner()) {
+    if (!ITEMS[r.base]) continue;
+    noteFill(r);
+    box(r.inside).items.push({ id: r.id, base: r.base, qty: r.qty });
+    if (r.born !== null) rotting.set(r.id, r.born);
+  }
+  for (const s of db.loadSeals()) box(s.id).lock = s.lock;
   for (const f of db.loadFires()) fires.set(`${f.x},${f.y}`, f.until); // las vencidas se apagan en el primer tick
   for (const t of db.loadTraps()) traps.set(`${t.x},${t.y}`, { kind: t.kind, under: t.under, since: t.since });
   for (const b of db.loadBuilds()) world.builds.set(`${b.x},${b.y}`, b.owner); // dueños de lo construido

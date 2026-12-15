@@ -17,7 +17,7 @@ import { DAY_MS } from './time.js';
 //   bait     critter (pesca, fase 1): se atrapa chocando contra él (sin modo combate) y da esa carnada (clave de BAIT en rules/fishing.js); no
 //            deja cadáver (meat 0). Dieta `insectivoro`: come lo que no se simula (no pasta ni come carne del suelo).
 //   pez (pesca, fase 2; rasgo `acuatico`): waters = tiles donde vive (con `fish` en world/tiles.js); eats = carnadas
-//            que lo atraen al anzuelo (no `bait`: eso marca a los critters atrapables); fishDc = CD de Pesca al picar; meatItem = lo que da al despiezarlo ('pescado');
+//            que lo atraen al anzuelo (no `bait`: eso marca a los critters atrapables); fishDc = CD de Supervivencia al picar; meatItem = lo que da al despiezarlo ('pescado');
 //            feathers = plumas al despiezar (aves); hide/bone = piel y hueso al despiezar (si no, los de BUTCHER por tamaño); corpse = [nombre, plural] de su
 //            cadáver (el pez entero) en lugar de "cadáver de …".
 
@@ -501,8 +501,11 @@ Object.assign(CREATURES, {
 // esconden en la profunda y huyen de la gente; con carnada de su `eats` se acercan al anzuelo (fishingSystem).
 // Aparecen por bioma con su propio cupo (FISH en fauna.js). Al pescarlos (o matarlos) dejan el pez entero (su cadáver),
 // que se despieza con cuchillo y da pescado.
-const fish = (name, plural, color, size, waters, eats, fishDc, extra) => ({
-  name, article: 'el', glyph: '<', color, perception: 8, traits: ['acuatico'], waters, eats, fishDc,
+// Grados, fase 5.2b: cada pez tiene su grado (`grade`) y su fishDc es la del grado (GRADE_DC de dnd.js, copiada: dnd.js importa
+// items.js, que importa este módulo; si cambia GRADE_DC, cambiar la copia, como en farming.js).
+const FISH_DC = { novato: 10, aprendiz: 17, experto: 22, maestro: 27 };
+const fish = (name, plural, color, size, waters, eats, grade, extra) => ({
+  name, article: 'el', glyph: '<', color, perception: 8, traits: ['acuatico'], waters, eats, grade, fishDc: FISH_DC[grade],
   diet: 'insectivoro', temper: 'asustadizo', wary: 3, prey: [], pack: false, courage: 1, hungerMin: 10,
   meat: size === 'pequeño' ? 2 : 1, meatItem: 'pescado', hide: 0, bone: 0, corpse: [name, plural],
   size, type: 'animal', hd: size === 'pequeño' ? '1d8' : '1d4', hpAvg: size === 'pequeño' ? 4 : 2, init: 3,
@@ -521,16 +524,28 @@ const fish = (name, plural, color, size, waters, eats, fishDc, extra) => ({
 const RIVER = ['r', 'a', 'v'], STILL = ['l', 'z'], SEA = ['w'];
 
 Object.assign(CREATURES, {
-  trucha: fish('trucha', 'truchas', '#c96', 'diminuto', RIVER, ['gusano', 'mosca', 'mariposa', 'abeja'], 12),
-  salmon: fish('salmón', 'salmones', '#f86', 'pequeño', RIVER, ['camaron', 'mosca'], 15),
-  carpa: fish('carpa', 'carpas', '#ca6', 'pequeño', [...STILL, 'r'], ['gusano', 'caracol'], 12),
-  bagre: fish('bagre', 'bagres', '#875', 'pequeño', [...STILL, 'r'], ['gusano', 'rana', 'camaron'], 13),
-  anguila: fish('anguila', 'anguilas', '#664', 'diminuto', [...STILL, 'r'], ['gusano', 'camaron'], 14),
-  perca: fish('perca', 'percas', '#9b5', 'diminuto', ['l', 'r'], ['gusano', 'mosca', 'camaron'], 10),
-  lucio: fish('lucio', 'lucios', '#7a6', 'pequeño', ['l', 'r'], ['rana', 'mosca'], 16),
-  caballa: fish('caballa', 'caballas', '#6ac', 'diminuto', SEA, ['camaron', 'mejillon'], 11),
-  lubina: fish('lubina', 'lubinas', '#abc', 'pequeño', SEA, ['cangrejo', 'camaron'], 14),
-  bacalao: fish('bacalao', 'bacalaos', '#998', 'pequeño', SEA, ['mejillon', 'cangrejo'], 15),
+  trucha: fish('trucha', 'truchas', '#c96', 'diminuto', RIVER, ['gusano', 'mosca', 'mariposa', 'abeja'], 'novato'),
+  salmon: fish('salmón', 'salmones', '#f86', 'pequeño', RIVER, ['camaron', 'mosca'], 'aprendiz'),
+  carpa: fish('carpa', 'carpas', '#ca6', 'pequeño', [...STILL, 'r'], ['gusano', 'caracol'], 'novato'),
+  bagre: fish('bagre', 'bagres', '#875', 'pequeño', [...STILL, 'r'], ['gusano', 'rana', 'camaron'], 'aprendiz'),
+  anguila: fish('anguila', 'anguilas', '#664', 'diminuto', [...STILL, 'r'], ['gusano', 'camaron'], 'aprendiz'),
+  perca: fish('perca', 'percas', '#9b5', 'diminuto', ['l', 'r'], ['gusano', 'mosca', 'camaron'], 'novato'),
+  lucio: fish('lucio', 'lucios', '#7a6', 'pequeño', ['l', 'r'], ['rana', 'mosca'], 'aprendiz'),
+  caballa: fish('caballa', 'caballas', '#6ac', 'diminuto', SEA, ['camaron', 'mejillon'], 'novato'),
+  lubina: fish('lubina', 'lubinas', '#abc', 'pequeño', SEA, ['cangrejo', 'camaron'], 'aprendiz'),
+  bacalao: fish('bacalao', 'bacalaos', '#998', 'pequeño', SEA, ['mejillon', 'cangrejo'], 'aprendiz'),
+  // Grados, fase 5.2b: el pez del experto y el del maestro. El esturión vive en lagos y ríos fríos, da más pescado y su
+  // caviar (`yields`, lo suma butcherYields). El atún, solo en el mar y escaso, es Mediano: adaptado de la ficha del tiburón
+  // Mediano del Manual de Monstruos 3.5 (3d8+3, CA 15, mordisco +4 1d6+1, nadar 60), sin atacar (asustadizo como todo pez).
+  esturion: fish('esturión', 'esturiones', '#889', 'pequeño', ['l', 'r'], ['gusano', 'caracol', 'camaron'], 'experto',
+    { meat: 3, yields: { caviar: 1 }, corpseCost: '2 po' }),
+  atun: fish('atún', 'atunes', '#46a', 'pequeño', SEA, ['camaron', 'cangrejo'], 'maestro', {
+    size: 'mediano', meat: 4, corpseCost: '3 po', hd: '3d8+3', hpAvg: 16, init: 6, speed: { land: 40, swim: 60 }, // land: lo que usa la IA para moverlo (en su agua)
+    ac: { total: 15, size: 0, dex: 2, natural: 3, touch: 12, flat: 13 }, grapple: 3, space: 5, reach: 5,
+    attacks: [{ name: 'mordisco', verb: 'muerde', bonus: 4, dmg: '1d6+1', crit: [20, 2], dmgType: 'perforante' }],
+    saves: { fort: 4, ref: 5, vol: 2 }, abilities: { fue: 13, des: 15, con: 13, int: 1, sab: 12, car: 2 },
+    skills: { esconderse: 6, avistar: 6, nadar: 8 }, cr: 1,
+  }),
 });
 
 // Ciudad, fase 3: vendedores de la ciudad de arranque. Adaptado: ficha del experto humano de nivel 6 (Guía del Dungeon

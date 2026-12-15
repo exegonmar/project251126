@@ -4,7 +4,7 @@ import { entityExists, hasComponent } from 'bitecs';
 import * as db from '../db.js';
 import * as ecology from '../ecology.js';
 import { Actor, Creature, Inventory, Player, Position } from '../ecs/components.js';
-import { addToPile, gear, petGear, petsOf, setNick, spawnCreature } from '../ecs/systems.js';
+import { addToPile, gear, petGear, petsOf, saddleOf, setNick, spawnCreature } from '../ecs/systems.js';
 import { despawn } from '../game.js';
 import { ITEMS } from '../rules/items.js';
 import { STAYS } from '../rules/pets.js';
@@ -19,7 +19,8 @@ export function petData(c) {
     owner: Creature.owner[c], kind: Creature.kind[c], tame: Creature.tame[c], hp: s.hp, hpMax: s.hpMax, hunger: Creature.hunger[c],
     order, x: Position.x[c], y: Position.y[c], loose: STAYS.includes(order), tricks: Creature.tricks[c],
     extra: { sex: Creature.sex[c], born: Creature.born[c], bred: Creature.bred[c], prod: Creature.prod[c], gear: Creature.gear[c], // fase 4
-      name: Creature.nick[c] }, // vida de los NPC, fase 2: el nombre que le puso su dueño (va en `extra`: sin migración)
+      name: Creature.nick[c], // vida de los NPC, fase 2: el nombre que le puso su dueño (va en `extra`: sin migración)
+      bond: Creature.bond[c] }, // grados, fase 5.2b: días de vínculo (domesticada con BOND_DAYS de su grado)
   };
 }
 export const storePet = (c) => Creature.petId[c] && db.savePet(Creature.petId[c], petData(c));
@@ -41,6 +42,7 @@ export function spawnPet(row, x, y) {
   Creature.bred[c] = ex.bred ?? 0;
   Creature.prod[c] = ex.prod ?? {};
   Creature.gear[c] = ex.gear ?? {};
+  Creature.bond[c] = ex.bond ?? 0;
   if (ex.name) setNick(world, c, ex.name);
   Creature.bag[c] = db.loadBag(row.id).filter((i) => ITEMS[i.base]).map((r) => (noteFill(r), { id: r.id, base: r.base, qty: r.qty }));
   return c;
@@ -49,7 +51,7 @@ export function spawnPet(row, x, y) {
 export function dropPetGear(c) {
   const x = Position.x[c], y = Position.y[c], out = Creature.bag[c].splice(0);
   if (out.length) db.groundItems(out.map((i) => i.id), x, y);
-  for (const [what, base] of [['silla', 'silla_de_montar'], ['alforjas', 'alforjas']]) {
+  for (const [what, base] of [['silla', saddleOf(Creature.gear[c])], ['alforjas', 'alforjas']]) {
     if (Creature.gear[c][what]) out.push({ id: db.createItem(null, base, { x, y }), base, qty: 1 });
   }
   Creature.gear[c] = {};
@@ -88,7 +90,7 @@ export function petEvent(ev, now) {
     db.deletePet(ev.petId);
   }
   else if (ev.type === 'birth' && entityExists(world, c) && Creature.owner[c]) Creature.petId[c] = db.createPet(petData(c)); // fase 4: nace una cría (la de ganado sin dueño no se guarda)
-  else if (ev.type === 'grown' || ev.type === 'produce') storePet(c);
+  else if (ev.type === 'grown' || ev.type === 'produce' || ev.type === 'bond') storePet(c); // bond: grados, fase 5.2b
   else if (ev.type === 'lay') addToPile(world, ev.x, ev.y, [{ id: db.createItem(null, ev.item, { x: ev.x, y: ev.y }), base: ev.item, qty: 1 }]);
   // Correa (fase 2): atar la gasta; desatar (otra orden o liberarla) la devuelve.
   const owner = ev.a >= 0 && entityExists(world, ev.a) && hasComponent(world, ev.a, Player) ? ev.a : -1;
