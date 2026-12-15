@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-15',
+    title: 'Trampas en su pestaña',
+    text: 'La nasa, la red y la trampa de lazo ahora están juntas en la pestaña Trampas del menú de fabricar (C), igual que en el de construir (B), donde se tienden. La red de cáñamo, que solo se arroja, sigue en Armas.',
+  },
+  {
+    date: '2026-12-15',
     title: 'Dotes en cada grado',
     text: 'Subir de grado ahora se nota: cada habilidad te da una dote al llegar a aprendiz, a experto y a maestro. Los guerreros pegan más y amplían el crítico, los arqueros aciertan mejor de cerca, los pícaros apuñalan a quien está peleando con otro y pueden elegir qué robar, los corredores esprintan (V), los nadadores aguantan más el aire, los jinetes protegen a su montura y cargan, y los marineros ya no vuelcan. Cada oficio tiene sus tres dotes con nombre propio: al fallar pierdes menos material, trabajas más rápido y sacas un producto más. En la hoja (@), pulsa Enter sobre una habilidad o una dote para ver qué hace y qué te falta; Disparo rápido y Lanzamiento rápido se pueden apagar con D. Ojo: disparar mientras te mueves montado, en una carreta o en un bote da −4, y trepar ahora cansa.',
   },

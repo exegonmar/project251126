@@ -435,10 +435,14 @@ const BUILD_TABS = { '}': 'Fuego y estaciones', '>': 'Fuego y estaciones', F: 'F
   '\u00a1': 'Muebles', '\u00a2': 'Muebles', '\u00a3': 'Muebles', '\u00a4': 'Muebles', '\u00a5': 'Muebles', '\u00a6': 'Muebles', '\u00a7': 'Muebles', '\u00a8': 'Muebles',
   '\u00a9': 'Fuego y estaciones', '\u00aa': 'Muros y suelos', '\u00ab': 'Muros y suelos', '\u00ac': 'Muros y suelos', '\u00ad': 'Muros y suelos',
   '#': 'Corrales', 9: 'Corrales', $: 'Corrales', ';': 'Campo', '\u00ea': 'Campo' };
+// Lo que se tiende como trampa (lo que gasta una receta de la pestaña Trampas de construir: nasa, red, trampa de lazo) va en
+// la pestaña Trampas de fabricar; una trampa nueva con su receta de tender entra sola.
+const TRAP_ITEMS = new Set(Object.values(RECIPES).filter((r) => BUILD_TABS[r.place] === 'Trampas').flatMap((r) => Object.keys(r.needs)));
 // `tab` en la receta la pisa (fundir: todas juntas en su pestaña).
-export const recipeTab = (r) => r.tab ?? (r.place ? BUILD_TABS[r.place] ?? 'Otros' : CRAFT_TABS[ITEMS[r.item]?.cat] ?? 'Otros');
+export const recipeTab = (r) => r.tab ?? (r.place ? BUILD_TABS[r.place] ?? 'Otros'
+  : TRAP_ITEMS.has(r.item) ? 'Trampas' : CRAFT_TABS[ITEMS[r.item]?.cat] ?? 'Otros');
 // Orden de las pestañas en el cliente.
-export const TABS = { craft: ['Herramientas', 'Armas', 'Munición', 'Armaduras', 'Comida', 'Materiales', 'Muebles', 'Vehículos', 'Cerrajería', 'Joyas', 'Monedas', 'Fundir', 'Otros'],
+export const TABS = { craft: ['Herramientas', 'Armas', 'Munición', 'Trampas', 'Armaduras', 'Comida', 'Materiales', 'Muebles', 'Vehículos', 'Cerrajería', 'Joyas', 'Monedas', 'Fundir', 'Otros'],
   build: ['Fuego y estaciones', 'Muebles', 'Muros y suelos', 'Puertas', 'Trampas', 'Corrales', 'Campo', 'Otros'] };
 
 export const FIRE_MS = 30 * 60_000; // lo que arde una fogata (avivarla la renueva)

@@ -49,7 +49,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `Q` | **carcaj**: elige qué munición, arma arrojadiza (jabalinas) o piedras usa el autodisparo |
 | `e` | **inspeccionar** una casilla al lado (o la tuya con `.` o `5`): buscas carnada y lo que esté escondido ahí o al lado (Percepción +10) |
 | `c` | **trabajar**: talar un árbol, picar roca y montaña, cortar juncos, arbustos o cactus, recoger lo suelto (ramas, piedras, huesos, madera a la deriva), segar pasto o hierba (forraje, con cuchillo), desmontar lo construido (martillo), o despiezar un cadáver o un pez al lado tuyo o **a tus pies** (pide la dirección; `.` o `5` = tu casilla) |
-| `C` | **fabricar**: tablas, barras, herramientas, armas, munición, armaduras, comida, joyas… por pestañas (§5) |
+| `C` | **fabricar**: tablas, barras, herramientas, armas, munición, trampas, armaduras, comida, joyas… por pestañas (§5) |
 | `B` | **construir**: fogata, estaciones, muebles, muros, suelos, puertas, trampas, por pestañas (§5) |
 | `-` / `_` | **repetir** lo último que fabricaste / construiste (construir: en la misma dirección) |
 | `T` | **hablar** con la gente de la ciudad que tienes al lado (pide la dirección): te da un consejo de su oficio. También desde mirar → `Enter` a cualquier distancia (vas hasta él). |
@@ -336,7 +336,7 @@ Cada pez es de un **grado** y su dificultad es la del grado: novato 10, aprendiz
 - Cualquiera puede revisar una trampa ajena… y quedarse lo que haya.
 
 ### Supervivencia: fabricar, fogata y descanso
-- **`C` fabricar** y **`B` construir** abren ventanas con **pestañas** (como en Cataclysm DDA): cámbialas con ←→, Tab o 4/6 del numpad; muévete con ↑↓ y elige con la letra o `Enter`. Arriba aparece primero lo que puedes hacer ya, después lo que te falta (en rojo) y al final lo que pide más rango (gris). A la **derecha** de la lista, el **detalle** de la receta marcada (en pantallas angostas pasa abajo): habilidad y dificultad, junto a qué hay que estar, la herramienta y cada material con **cuánto llevas y cuánto hay cerca**.
+- **`C` fabricar** y **`B` construir** abren ventanas con **pestañas** (como en Cataclysm DDA): cámbialas con ←→, Tab o 4/6 del numpad; muévete con ↑↓ y elige con la letra o `Enter`. Arriba aparece primero lo que puedes hacer ya, después lo que te falta (en rojo) y al final lo que pide más rango (gris). Las trampas que se tienden (nasa, red y trampa de lazo) tienen su pestaña **Trampas** en los dos menús: en `C` se fabrican y en `B` se tienden. A la **derecha** de la lista, el **detalle** de la receta marcada (en pantallas angostas pasa abajo): habilidad y dificultad, junto a qué hay que estar, la herramienta y cada material con **cuánto llevas y cuánto hay cerca**.
 - **Se usa lo que tengas cerca**: además de lo que llevas, valen los materiales y herramientas que estén **en el suelo o en cofres a 6 casillas o menos y a la vista** (se gasta primero lo tuyo). Así un taller con un cofre al lado funciona sin cargar nada.
 - **Repetir**: `-` vuelve a fabricar lo último y `_` vuelve a construir lo último en la misma dirección (sirve para levantar un muro: das un paso y pulsas `_`).
 - Fabricar o construir **lleva un rato** (la barra dice `[FABRICANDO n s]`, `[CURTIENDO n s]`…; más rangos, más rápido) y, como talar, **moverte o pelear lo interrumpe** y **cansa**. Al terminar tiras d20 + la habilidad de la receta contra la dificultad.
