@@ -16,7 +16,7 @@
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
-  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Trail, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
+  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Trail, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
   Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian,
 } from './components.js';
 import {
@@ -47,7 +47,7 @@ import { loadOf, FATIGUE, FATIGUED, fatigueState, conFactor, FATIGUE_PENALTY } f
 import { CREATURES } from '../rules/creatures.js';
 import { LOCKS, lockName, PICK_MS } from '../rules/locks.js';
 import * as dnd from '../rules/dnd.js';
-import { SNEAK_HAND, SNEAK_NOTICE, BUSY_NOTICE, SNEAK_RANGE, STUDY_ROUNDS, HEAR_R, HEAR_EVERY, WINDED_ROUNDS, RUN_XP, SKILLS } from '../rules/progression.js';
+import { SNEAK_HAND, SNEAK_NOTICE, BUSY_NOTICE, SNEAK_RANGE, STUDY_ROUNDS, HEAR_R, HEAR_EVERY, WINDED_ROUNDS, RUN_XP, SKILLS, FEATS, SPRINT_MULT, SPRINT_ROUNDS } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT, COMFORT, SHELTER_MAX, FIRE_LIGHT, CRAFT_R } from '../rules/recipes.js';
 import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, FENCES, FENCE_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD, SENSE_DC, SENSE_PER, SENSE_FAR } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, ACTIVE_R, SPAWN_MS, DESPAWN_MS, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
@@ -187,6 +187,7 @@ export function spawnCreature(world, kind, x, y) {
   Creature.chargedAt[eid] = 0;
   Creature.owner[eid] = Creature.tame[eid] = Creature.petId[eid] = 0; // salvaje (mascotas: rules/pets.js)
   Creature.bond[eid] = 0; // grados, fase 5.2b: vínculo (días)
+  Creature.keep[eid] = 1; // dotes, D4: Lealtad del dueño
   Creature.ownerName[eid] = Creature.order[eid] = '';
   Creature.aim[eid] = -1;
   Creature.tricks[eid] = {};
@@ -654,6 +655,13 @@ export function raiseAbility(world, eid, ab, events) {
   return v;
 }
 
+// Apaga o enciende una dote con `toggle` (dotes, D6; D en la hoja). Devuelve si quedó encendida, o null si no se puede apagar.
+export function toggleFeat(world, eid, key) {
+  if (!Object.hasOwn(FEATS, key) || !FEATS[key].toggle) return null;
+  world.dirtySelf.add(eid);
+  return dnd.toggleFeat(Actor.stats[eid], key);
+}
+
 // Entrenamiento automático/manual y qué habilidades entrena en manual (dnd.js). Devuelven el modo / si quedó habilitada.
 export function toggleTrainMode(world, eid) {
   world.dirtySelf.add(eid);
@@ -751,7 +759,21 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   const ac = (net ? touchAc(world, b, q) : flat ? q.flat : q.ac) - (hasComponent(world, b, Prone) && !extra.ranged ? 4 : 0)
     + (hasComponent(world, b, Entangled) ? NET.ac : 0);
   const roll = dnd.d20(), total = roll + atk;
-  const hit = roll === 20 || (roll !== 1 && total >= ac); // 20 natural siempre impacta, 1 siempre falla
+  let hit = roll === 20 || (roll !== 1 && total >= ac); // 20 natural siempre impacta, 1 siempre falla
+  // Combate montado (dotes, D3): una vez por asalto, el jinete tira Montar contra el ataque que golpea a su montura; si lo
+  // iguala, no la toca.
+  const rider = hit && !net && hasComponent(world, b, Creature) ? Creature.rider[b] : -1;
+  let parried = null;
+  if (rider >= 0 && entityExists(world, rider) && isPlayer(world, rider) && hasComponent(world, rider, Mounted) && Mounted.mount[rider] === b
+    && canAct(world, rider) && now >= Mounted.parry[rider] && dnd.featSum(Actor.stats[rider], 'mount', 'parry')) {
+    Mounted.parry[rider] = now + dnd.ROUND_MS;
+    const rb = dnd.skillBonus(Actor.stats[rider], gear(world, rider), 'montar'), rr = dnd.d20();
+    trainSkill(world, rider, 'montar', dnd.rollXp(total - rb, rr + rb >= total), events);
+    if (rr + rb >= total) {
+      hit = false;
+      parried = { name: label(world, rider), roll: rr, bonus: rb };
+    }
+  }
   let crit = false, dmg = 0;
   if (hit && !net) {
     crit = roll >= p.crit[0] && dnd.d20() + atk >= ac; // amenaza + tirada de confirmación
@@ -760,10 +782,16 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   // Ataque furtivo: jugador contra un objetivo desprevenido o flanqueado (a distancia, cerca y sin flanqueo).
   // Los dados extra no se multiplican por crítico (D&D 3.5).
   const ranged = !!extra.ranged, sa = Actor.stats[a];
-  const sneakOk = isPlayer(world, a) && (flat || (!ranged && flanked(world, a, b))) && (!ranged || dist(a, b) <= SNEAK_RANGE);
+  // Golpe a traición (dotes, D2): también contra quien pelea con otro (`busyWith`), aunque te vea.
+  const sneakOk = isPlayer(world, a) && (flat || (!ranged && flanked(world, a, b)) || (dnd.featSum(sa, 'sneak', 'engaged') && busyWith(world, a, b)))
+    && (!ranged || dist(a, b) <= SNEAK_RANGE);
   const sneak = hit && sneakOk && !net ? dnd.sneakDice(sa) : 0;
   const sneakDmg = sneak ? dnd.roll(`${sneak}d6`) : 0;
   dmg += sneakDmg;
+  // Carga (dotes, D3): montado y moviéndote en el asalto, + al daño cuerpo a cuerpo.
+  const charge = hit && !net && !ranged && isPlayer(world, a) && hasComponent(world, a, Mounted) && now - Actor.lastMove[a] < dnd.ROUND_MS
+    ? dnd.featSum(sa, 'mount', 'charge') : 0;
+  dmg += charge;
   // Armadura de adamantina: reducción de daño a cada golpe (3.5: puede dejarlo en 0). La lleva el perfil del defensor.
   const dr = hit && !net && q.dr ? Math.min(q.dr, dmg) : 0;
   dmg -= dr;
@@ -779,7 +807,7 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   }
   const ev = {
     type: 'attack', a, b, aName: label(world, a), bName: label(world, b), weapon: p.weapon, verb: p.verb,
-    roll, bonus: atk, total, ac, hit, crit, dmg, dr, unseen, flat, sneak, sneakDmg, ...extra,
+    roll, bonus: atk, total, ac, hit, crit, dmg, dr, unseen, flat, sneak, sneakDmg, charge, parried, ...extra,
   };
   events.push(ev);
   // XP según lo difícil que era impactar (lo que necesitaba el d20): la habilidad del arma y, si el
@@ -799,11 +827,27 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   if (hit && extra.lasso) lassoOn(world, a, b, extra.lasso, now, events);
   else if (hit && net) entangle(world, b, now, events);
   else if (hit) damage(world, b, dmg, a, now, events, sneak ? 'apunalar' : p.skill);
+  // Golpe incapacitante (dotes, D2): el furtivo además resta Fuerza (a una criatura, PG: harmAbility).
+  const cripple = sneak && targetable(world, b) ? dnd.featSum(sa, 'sneak', 'str') : 0;
+  if (cripple) Object.assign(ev, { crippleHp: !isPlayer(world, b), cripple: harmAbility(world, b, 'fue', cripple, a, now, events) });
   if (hit && !ranged && hasComponent(world, a, Creature) && targetable(world, b)) onHit(world, a, b, now, events); // veneno, derribo, agarrón…
   if (deadly && targetable(world, b)) deathAttack(world, a, b, now, events);
   ev.hp = Actor.stats[b].hp;
   ev.hpMax = hasComponent(world, b, Creature) ? Actor.stats[b].hpMax : dnd.hpMax(Actor.stats[b]);
   return ev;
+}
+
+// ¿o es enemigo de b? Una criatura que lo persigue (y no es de los suyos) o un jugador en modo combate.
+const foeOf = (world, o, b) => (hasComponent(world, o, Creature) ? Creature.target[o] === b && !friend(world, o, b) : hasComponent(world, o, CombatMode));
+// ¿b pelea cuerpo a cuerpo con otro que no es a (Golpe a traición, dotes D2)? Un enemigo suyo a su lado, o la criatura b persigue
+// a alguien que tiene al lado.
+function busyWith(world, a, b) {
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const o = world.occupancy.get(key(Position.x[b] + dx, Position.y[b] + dy));
+    if (o === undefined || o === a || o === b || !canAct(world, o)) continue;
+    if (foeOf(world, o, b) || (hasComponent(world, b, Creature) && Creature.target[b] === o)) return true;
+  }
+  return false;
 }
 
 // ¿b está flanqueado respecto de a? Otro enemigo de b (criatura que lo persigue o jugador en modo combate)
@@ -812,7 +856,7 @@ function flanked(world, a, b) {
   if (dist(a, b) !== 1) return false;
   const o = world.occupancy.get(key(2 * Position.x[b] - Position.x[a], 2 * Position.y[b] - Position.y[a]));
   if (o === undefined || o === a || !canAct(world, o)) return false;
-  return hasComponent(world, o, Creature) ? Creature.target[o] === b && !friend(world, o, b) : hasComponent(world, o, CombatMode);
+  return foeOf(world, o, b);
 }
 
 // Golpe mortal: el objetivo tira Fortaleza contra la CD del asesino; si falla, una criatura muere y un
@@ -908,6 +952,9 @@ export function rangedAttack(world, a, tx, ty, shot, now) {
   const precise = sa ? dnd.hasFeat(sa, 'disparo_preciso') : traitsOf(world, a)?.feats?.includes('Disparo preciso');
   if (engaged && !precise) p.atk -= 4; // la dote lo anula
   if (shot.rapid) p.atk -= 2;
+  // Disparar o arrojar desde algo que te lleva en movimiento (montura, pescante, embarcación): −4 (D&D 3.5); Disparo montado
+  // (dotes, D3) lo quita en todos (decisión del usuario).
+  if (sa && carriedMoving(world, a, now) && !dnd.featSum(sa, 'mount', 'shoot')) p.atk -= 4;
   // Grados, fase 5.3b: munición contra un tipo de criatura (flechas de caza: +1 al daño contra animales).
   const vs = shot.mode === 'fire' && hasComponent(world, b, Creature) ? look?.ammoVs?.[CREATURES[Creature.kind[b]].type] ?? 0 : 0;
   if (vs) p.dmg = String(p.dmg).replace(/^(\d+d\d+)([+-]\d+)?$/, (_, d, n) => `${d}${dnd.signed(Number(n ?? 0) + vs)}`);
@@ -916,6 +963,15 @@ export function rangedAttack(world, a, tx, ty, shot, now) {
   // mano (held): game.js no lo suelta.
   return { events, land, broke: ev.hit && shot.mode === 'fire' && Math.random() < 0.5, held: ev.hit && !!shot.weapon.lasso, b, // b: a quién (o −1)
     tangled: ev.hit && !!shot.weapon.entangle }; // la red que enreda va con el enredado (game.js: Entangled.item)
+}
+
+// ¿a va llevado por algo (montura, pescante de una carreta, a bordo de una embarcación) que se movió en el último asalto?
+// Lo usa el −4 de disparar en movimiento (dotes, D3). Un vehículo nuevo que lleve gente entra aquí con su componente.
+function carriedMoving(world, a, now) {
+  const moved = (e) => e >= 0 && entityExists(world, e) && now - Actor.lastMove[e] < dnd.ROUND_MS;
+  if (hasComponent(world, a, Mounted) || hasComponent(world, a, Driving)) return moved(a);
+  if (!hasComponent(world, a, Aboard)) return false;
+  return moved(a) || piecesOf(world, mainOf(Aboard.piece[a])).some((q) => moved(Vehicle.driver[q])); // el remero mueve a todos
 }
 
 // Choque: si corresponde, convierte el movimiento en ataque. Un jugador sin modo combate que choca contra un critter
@@ -1008,6 +1064,7 @@ function moveCheck(world, eid, nx, ny, now, events) {
   const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), key), roll = dnd.d20(), total = roll + bonus;
   trainSkill(world, eid, key, dnd.rollXp(dc - bonus, total >= dc), events);
   if (swim) tire(world, eid, FATIGUE.swim, events); // nadar cansa mucho
+  else tire(world, eid, FATIGUE.climb * (1 - Math.min(1, dnd.featSum(Actor.stats[eid], 'tire', 'climb'))), events); // trepar cansa (Trepador incansable: nada)
   const check = { roll, bonus, dc };
   if (total >= dc) {
     if (under) {
@@ -1022,13 +1079,13 @@ function moveCheck(world, eid, nx, ny, now, events) {
   const by = dc - total;
   if (swim && !under && WATER[here] !== undefined && by >= SINK_BY) {
     addComponent(world, eid, Underwater);
-    Underwater.air[eid] = Math.max(1, 2 * dnd.eff(Actor.stats[eid], 'con')); // Con × 2 asaltos de aire
+    Underwater.air[eid] = Math.max(1, 2 * dnd.eff(Actor.stats[eid], 'con') * dnd.featMult(Actor.stats[eid], 'air', 'hold')); // Con × 2 asaltos de aire (Pulmones: el doble)
     Underwater.extra[eid] = 0;
     Underwater.next[eid] = now + dnd.ROUND_MS;
     world.dirty.add(eid);
     world.dirtySelf.add(eid);
     events.push({ type: 'sink', a: eid, aName: label(world, eid), air: Underwater.air[eid], ...check });
-  } else if (climb && by >= SINK_BY) {
+  } else if (climb && by >= SINK_BY + dnd.featSum(Actor.stats[eid], 'climb', 'grip')) { // Agarre firme (dotes, D3)
     const dmg = dnd.roll('1d6');
     events.push({ type: 'fall', a: eid, aName: label(world, eid), dmg, ...check });
     damage(world, eid, dmg, -1, now, events);
@@ -1197,7 +1254,7 @@ export function farmCheck(world, eid, dc, events) {
 export function reapCrop(world, eid, crop, x, y) {
   const c = CROPS[crop.kind], bonus = farmBonus(world, eid) + careBonus(crop), dc = c.dc + (crop.off ? OFF_BIOME_DC : 0);
   const roll = dnd.d20(), ok = roll + bonus >= dc;
-  const qty = ok ? c.qty : Math.max(1, Math.floor(c.qty / 2)), seeds = ok ? c.seeds : Math.min(1, c.seeds);
+  const qty = ok ? c.qty + dnd.featSum(Actor.stats[eid], 'yield', 'agricultura') : Math.max(1, Math.floor(c.qty / 2)), seeds = ok ? c.seeds : Math.min(1, c.seeds);
   const extra = Object.entries(c.extra ?? {}).map(([b, n]) => itemName(b, n)).join(', ') || null;
   const events = [{ type: 'reap', a: eid, aName: label(world, eid), name: c.name, item: c.item, seed: c.seed, qty, seeds, extra, roll, bonus, dc, ok, at: [x, y], private: true }];
   trainSkill(world, eid, 'agricultura', dnd.rollXp(dc - bonus, ok), events);
@@ -1358,13 +1415,13 @@ function msPerStep(world, eid) {
     const m = mainOf(Aboard.piece[eid]), k = VEHICLES[Vehicle.kind[m]] ?? {};
     const aid = rowHelpers(world, m, eid).reduce((t, d) => t + helperAid(d), 0); // los pasajeros que reman con él
     const ms = dnd.msPerTile((k.speed ?? 15) + Math.min(HELM_SPEED, dnd.ranks(Actor.stats[eid], 'marinero')) + Math.min(AID_SPEED_MAX, AID_SPEED * aid)) * (rowTier(world, eid, m) ? 4 / 3 : 1);
-    return ms / (hasComponent(world, eid, Running) ? 2 : 1); // remar a toda fuerza (cansa como correr)
+    return ms / (hasComponent(world, eid, Running) ? 2 : 1) / dnd.featMult(Actor.stats[eid], 'boat', 'speed'); // remar a toda fuerza (cansa como correr); Buen rumbo (dotes, D4)
   }
   let ms = dnd.msPerTile(profile(world, eid).speed);
-  if (hasComponent(world, eid, Sneaking)) ms *= 2;
+  if (hasComponent(world, eid, Sneaking) && !(isPlayer(world, eid) && dnd.featSum(Actor.stats[eid], 'move', 'sneak'))) ms *= 2; // Paso sigiloso (dotes, D3)
   if (hasComponent(world, eid, Creature) && towTier(world, eid)) ms *= 4 / 3; // vehículos: un animal con carga media o pesada, a ¾ (3.5)
   if (hasComponent(world, eid, Running)) {
-    ms /= hasComponent(world, eid, Creature) ? 4 : dnd.runMultiplier(Actor.stats[eid], gear(world, eid));
+    ms /= hasComponent(world, eid, Creature) ? 4 : hasComponent(world, eid, Sprinting) ? SPRINT_MULT : dnd.runMultiplier(Actor.stats[eid], gear(world, eid)); // Sprint (dotes, D3)
   }
   return ms;
 }
@@ -1608,9 +1665,11 @@ function rowStep(world, eid, dx, dy, now, events) {
   if (WATER[t] === undefined) return stuck('land');
   if (isOccupied(world, nx, ny)) return stuck('blocked'); // alguien, otra embarcación o su propia fila (hay que girar)
   if (!canPull(pullCap(world, eid), haulLb(world, m))) return stuck('heavy');
-  tire(world, eid, FATIGUE.row, events); // remar (o intentarlo) cansa; la carga, más despacio (msPerStep)
+  // Remar (o intentarlo) cansa; la carga, más despacio (msPerStep). Remero (dotes, D4) ahorra la mitad, a cada uno la suya.
+  const rowTire = (e) => FATIGUE.row * (1 - Math.min(1, dnd.featSum(Actor.stats[e], 'tire', 'row')));
+  tire(world, eid, rowTire(eid), events);
   const helpers = rowHelpers(world, m, eid), aid = helpers.reduce((t, d) => t + helperAid(d), 0);
-  for (const d of helpers) tire(world, d, FATIGUE.row, events); // ayudar a remar también cansa
+  for (const d of helpers) tire(world, d, rowTire(d), events); // ayudar a remar también cansa
   const cur = ROW_DC[t] ?? 0; // la corriente: prueba de Fuerza (característica: sin XP) + lo que ayudan los demás
   if (cur) {
     const roll = dnd.d20(), bonus = dnd.mod(dnd.eff(Actor.stats[eid], 'fue')) + aid;
@@ -1624,7 +1683,7 @@ function rowStep(world, eid, dx, dy, now, events) {
       const b = dnd.skillBonus(Actor.stats[d], gear(world, d), 'marinero');
       trainSkill(world, d, 'marinero', Math.floor(dnd.rollXp(helm - b, r.ok) * PASSIVE_XP), events);
     }
-    if (!r.ok && helm - (r.roll + r.bonus) >= CAPSIZE_BY) return capsize(world, m, events), false;
+    if (!r.ok && helm - (r.roll + r.bonus) >= CAPSIZE_BY && !dnd.featSum(Actor.stats[eid], 'boat', 'steady')) return capsize(world, m, events), false; // Lobo de mar (dotes, D4)
     if (!r.ok) return stuck('waves', { roll: r.roll, bonus: r.bonus, dc: helm });
   }
   followChain(world, m, nx, ny);
@@ -3269,6 +3328,12 @@ export function runSystem(world, now) {
     if (now < Actor.nextBreath[eid]) continue;
     Actor.nextBreath[eid] = now + dnd.ROUND_MS;
     const player = isPlayer(world, eid);
+    if (hasComponent(world, eid, Sprinting) && now >= Sprinting.until[eid]) { // fin del sprint (dotes, D3)
+      removeComponent(world, eid, Sprinting);
+      world.dirty.add(eid);
+      world.dirtySelf.add(eid);
+      events.push({ type: 'sprintEnd', a: eid, private: true });
+    }
     if (!hasComponent(world, eid, Running) || now - Actor.lastMove[eid] >= dnd.ROUND_MS) {
       if (Actor.breath[eid] > 0) {
         Actor.breath[eid]--;
@@ -3278,7 +3343,8 @@ export function runSystem(world, now) {
     }
     const s = Actor.stats[eid], extra = ++Actor.breath[eid] - breathMax(world, eid);
     const ridden = hasComponent(world, eid, Mounted) ? Mounted.mount[eid] : drivenAnimal(world, eid); // galopar (fase 4; carreta, vehículos fase 3): cansa a la montura, entrena Montar
-    tire(world, ridden >= 0 ? ridden : eid, FATIGUE.run, events); // correr cansa (solo jugadores)
+    // Correr cansa (solo jugadores); Incansable (dotes, D3) ahorra la mitad al que corre, no a su montura.
+    tire(world, ridden >= 0 ? ridden : eid, FATIGUE.run * (ridden >= 0 || !player ? 1 : 1 - Math.min(1, dnd.featSum(s, 'tire', 'run'))), events);
     const danger = player && inDanger(world, eid, now), runSkill = ridden >= 0 ? 'montar' : 'correr';
     if (danger) trainSkill(world, eid, runSkill, RUN_XP, events);
     if (extra <= 0) continue;
@@ -3293,6 +3359,26 @@ export function runSystem(world, now) {
   }
   return events;
 }
+// Sprint (dote Sprint, tecla V; dotes D3): una vez por día de juego, ×10 corriendo durante SPRINT_ROUNDS asaltos. Decide si
+// puede (la dote y el día: `stats.sprintAt`, cuándo lo usó) y lo empieza; correr ya lo validó game.js (aliento, cansancio).
+// Devuelve el evento `sprint` ({ok, why, left: ms que faltan para el próximo}).
+export function startSprint(world, eid, now) {
+  const s = Actor.stats[eid], left = (s.sprintAt ?? -Infinity) + DAY_MS - now;
+  if (!dnd.featSum(s, 'sprint', 'run')) return [{ type: 'sprint', a: eid, ok: false, why: 'feat', private: true }];
+  if (left > 0) return [{ type: 'sprint', a: eid, ok: false, why: 'day', left, private: true }];
+  s.sprintAt = now;
+  addComponent(world, eid, Sprinting);
+  Sprinting.until[eid] = now + SPRINT_ROUNDS * dnd.ROUND_MS;
+  if (!hasComponent(world, eid, Running)) addComponent(world, eid, Running);
+  if (hasComponent(world, eid, Sneaking)) removeComponent(world, eid, Sneaking); // correr y sigilo se excluyen
+  reveal(world, eid);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  const events = [{ type: 'sprint', a: eid, aName: label(world, eid), ok: true, at: [Position.x[eid], Position.y[eid]], private: true }];
+  tire(world, eid, FATIGUE.run, events); // arrancar a fondo cansa como un asalto de carrera
+  return events;
+}
+
 // El animal que tira de la carreta que conduce eid (−1 si no conduce o no hay animal).
 function drivenAnimal(world, eid) {
   if (!hasComponent(world, eid, Driving)) return -1;
@@ -3422,9 +3508,12 @@ export function guardFire(world, eid, x, y) {
 // Cervecería (supervivencia y agricultura, fase 7): `eid` intenta que el agua del barril de (x, y) fermente en `kind` (BREWS).
 // Tirada de Cervecería contra su CD (entrena, cansa); game.js gasta los ingredientes y empieza a fermentar si sale. Eventos;
 // el primero es `brew` con `ok`.
+// Dotes, D5: `lost` = ingredientes que se pierden al fallar (1; con la dote de aprendiz, la mitad: 0) y `pace` = × al tiempo de
+// fermentar (la de experto: ¾).
 export function brewCheck(world, eid, kind, x, y) {
-  const dc = dnd.GRADE_DC[BREWS[kind].grade], roll = dnd.d20(), bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'cerveceria'), ok = roll + bonus >= dc;
-  const events = [{ type: 'brew', a: eid, aName: label(world, eid), kind, roll, bonus, dc, ok, at: [x, y], private: true }];
+  const s = Actor.stats[eid], dc = dnd.GRADE_DC[BREWS[kind].grade], roll = dnd.d20(), bonus = dnd.skillBonus(s, gear(world, eid), 'cerveceria'), ok = roll + bonus >= dc;
+  const lost = ok ? 0 : dnd.lostOf(s, 'cerveceria', { x: 1 }).x ?? 0, pace = dnd.featMult(s, 'pace', 'cerveceria');
+  const events = [{ type: 'brew', a: eid, aName: label(world, eid), kind, roll, bonus, dc, ok, lost, pace, at: [x, y], private: true }];
   trainSkill(world, eid, 'cerveceria', dnd.rollXp(dc - bonus, ok), events);
   tire(world, eid, FATIGUE.brew, events);
   return events;
@@ -3660,10 +3749,12 @@ const unseenBy = (world, a, b) => hasComponent(world, a, Hidden) && !(world.spot
 const observers = (world, eid) =>
   query(world, [Actor, Position]).filter((o) => o !== eid && canAct(world, o) && inView(world, o, eid) && visibleAt(world, o, eid));
 
-// Ocultarse: quien ya lo estaba mirando lo sigue viendo (hay que salir de su vista para perderlo).
+// Ocultarse: quien ya lo estaba mirando lo sigue viendo (hay que salir de su vista para perderlo). Con Esconderse a plena
+// vista (dotes, D3), nadie: los que miraban tienen que volver a descubrirlo.
 function hide(world, eid) {
   addComponent(world, eid, Hidden);
-  world.spotted.set(eid, new Set(observers(world, eid)));
+  const plain = isPlayer(world, eid) && dnd.featSum(Actor.stats[eid], 'hide', 'sight');
+  world.spotted.set(eid, new Set(plain ? [] : observers(world, eid)));
   world.dirty.add(eid);
   world.dirtySelf.add(eid);
 }
@@ -3734,7 +3825,7 @@ function hearSneak(world, eid, now, events) {
   world.heard.set(eid, next);
   for (const p of query(world, [Player, Position])) {
     const d = dist(p, eid);
-    if (p === eid || d > HEAR_R || now < (next.get(p) ?? 0) || !canAct(world, p) || hasComponent(world, p, Ghost)) continue;
+    if (p === eid || d > HEAR_R * dnd.featMult(Actor.stats[p], 'sense', 'hear') || now < (next.get(p) ?? 0) || !canAct(world, p) || hasComponent(world, p, Ghost)) continue;
     if (inView(world, p, eid) && visibleAt(world, p, eid)) continue; // lo tiene a la vista: ahí tira Avistar y Escuchar
     next.set(p, now + HEAR_EVERY);
     const look = skill(world, p, 'escuchar') - Math.floor(d / 2), sneak = skill(world, eid, 'moverse_sigilosamente');
@@ -3774,6 +3865,12 @@ export function stealthSystem(world, now) {
     }
     for (const o of observers(world, eid)) {
       if (spotted.has(o)) continue;
+      // Ojo de lince (dotes, D3): un jugador ve sin tirada al oculto que tiene al lado.
+      if (dist(o, eid) <= 1 && isPlayer(world, o) && dnd.featSum(Actor.stats[o], 'sense', 'near')) {
+        found = changed = true;
+        spot(world, o, eid, events);
+        continue;
+      }
       rolled = true;
       // Día y noche, fase 2: a oscuras para o no hace falta cobertura y o tiene −5 a Avistar (−2 al amanecer o atardecer).
       const r = spotRoll(world, o, eid), far = Math.floor(dist(o, eid) / 2);
@@ -3805,7 +3902,8 @@ export function stealthSystem(world, now) {
 // Sigilo: lo que suma estar oculto a la mano de a, y lo que resta a o para notarlo (si o no lo descubrió).
 const sneakHand = (world, a) => (hasComponent(world, a, Hidden) ? SNEAK_HAND : 0);
 const unseen = (world, o, a) => (hasComponent(world, a, Hidden) && !world.spotted.get(a)?.has(o) ? SNEAK_NOTICE : 0)
-  + (isBusy(world, o) ? BUSY_NOTICE : 0); // fase 3: o está hablando o comerciando con alguien
+  + (isBusy(world, o) ? BUSY_NOTICE : 0) // fase 3: o está hablando o comerciando con alguien
+  - (isPlayer(world, a) ? dnd.featSum(Actor.stats[a], 'hand', 'trace') : 0); // Sin rastro (dotes, D3): −5 a notar su robo o su ganzúa
 // ¿El NPC e está ocupado hablando o comerciando con un jugador? (componente Busy: hasta cuándo; lo pone game.js.)
 export const isBusy = (world, e) => hasComponent(world, e, Busy) && Busy.until[e] > Date.now();
 
@@ -3814,7 +3912,8 @@ export const isBusy = (world, e) => hasComponent(world, e, Busy) && Busy.until[e
 // La víctima tira Avistar contra la tirada del ladrón: si la iguala, se da cuenta, el robo falla (decisión del usuario: le
 // retiene la mano) y el ladrón queda a la vista. Oculto: +2 a la mano y −5 a notarlo (sneakHand, unseen). Gasta el asalto. No mueve el objeto: devuelve { events, item } y game.js lo pasa de inventario.
 // from = de dónde se roba: el inventario de b o, si b es un vendedor de la ciudad (fase 4), lo de su cofre.
-export function steal(world, a, b, now, from = Inventory.items[b]) {
+// want: el id que eligió el ladrón (Elegir qué robar, dotes D3: solo con la dote y si está en lo que se puede robar; si no, al azar).
+export function steal(world, a, b, now, from = Inventory.items[b], want = null) {
   const events = [];
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
   const bonus = skill(world, a, 'juego_de_manos') + sneakHand(world, a), roll = dnd.d20() + bonus;
@@ -3822,7 +3921,8 @@ export function steal(world, a, b, now, from = Inventory.items[b]) {
   // Día y noche, fase 2: a oscuras la víctima tiene −5 a Avistar (−2 al amanecer o atardecer); si es jugador, entrena Percepción.
   const look = skill(world, b, 'avistar') + darkSpot(world, b, a) + unseen(world, b, a);
   const noticed = dnd.d20() + look >= roll;
-  const pick = loot.length ? loot[Math.floor(Math.random() * loot.length)] : null;
+  const chosen = want !== null && stealChoices(world, a, from) ? loot.find((i) => i.id === want) : null;
+  const pick = chosen ?? (loot.length ? loot[Math.floor(Math.random() * loot.length)] : null);
   const grade = pick ? itemGrade(pick.base) : 'novato', dc = dnd.GRADE_DC[grade];
   const ok = roll >= dc && !noticed;
   const item = ok ? pick : null;
@@ -3845,6 +3945,9 @@ export function steal(world, a, b, now, from = Inventory.items[b]) {
   if (noticed || seen.length) reveal(world, a);
   return { events, item };
 }
+
+// Elegir qué robar (dotes, D3): lo que a puede elegir de `from` (lo que no está puesto) o null si no tiene la dote.
+export const stealChoices = (world, a, from) => (isPlayer(world, a) && dnd.featSum(Actor.stats[a], 'hand', 'choose') ? from.filter((i) => !i.equipped) : null);
 
 // ---------- Oficios (trabajar tiles) ----------
 // Lo que se puede hacer en el tile (x, y): su `work` (world/tiles.js) o undefined.
@@ -3929,7 +4032,7 @@ function beginWork(world, eid, x, y, w, now) {
   if (hasComponent(world, eid, MoveIntent)) removeComponent(world, eid, MoveIntent);
   removeComponent(world, eid, Resting); // trabajar deja de descansar
   stopFishing(world, eid, [], null);    // y de pescar
-  const ms = Math.round(dnd.workMs(w.ms, dnd.ranks(Actor.stats[eid], w.skill)) * (tool.toolSlow ?? 1)); // herramienta improvisada: más lento
+  const ms = Math.round(dnd.skillMs(Actor.stats[eid], w.ms, w.skill) * (tool.toolSlow ?? 1)); // herramienta improvisada: más lento
   addComponent(world, eid, Working);
   Working.x[eid] = x;
   Working.y[eid] = y;
@@ -3969,7 +4072,7 @@ export function workSystem(world, now) {
     const x = Working.x[eid], y = Working.y[eid], w = currentWork(world, eid), tool = w && toolFor(world, eid, w);
     if (!canAct(world, eid) || !w || !tool) continue;
     if (w.search) { // inspeccionar: la tirada depende de lo que haya (search)
-      tire(world, eid, dnd.workMs(w.ms, dnd.ranks(Actor.stats[eid], w.skill)) / 1000 / FATIGUE.workSecs, events);
+      tire(world, eid, dnd.skillMs(Actor.stats[eid], w.ms, w.skill) / 1000 / FATIGUE.workSecs, events);
       events.push(...search(world, eid, x, y));
       continue;
     }
@@ -3997,12 +4100,13 @@ export function workSystem(world, now) {
     const free = w.dc === 0 && !w.corpse && !w.trap; // recoger lo suelto (LOOSE): sin tirada ni XP, a la mochila (game.js)
     const roll = free ? 0 : dnd.d20(), ok = free || roll + bonus >= w.dc;
     if (!free) trainSkill(world, eid, w.skill, Math.round(dnd.rollXp(w.dc - bonus, ok) * (w.built ? DISMANTLE_XP : 1)), events); // desmantelar: XP reducida
-    tire(world, eid, dnd.workMs(w.ms, dnd.ranks(s, w.skill)) / 1000 / FATIGUE.workSecs, events); // trabajar cansa
+    tire(world, eid, dnd.skillMs(s, w.ms, w.skill) / 1000 / FATIGUE.workSecs, events); // trabajar cansa
     const tile = workName(w, x, y), check = free ? { free } : { roll, bonus, dc: w.dc };
     if (w.corpse) { // despiece: siempre consume el cadáver; si falla, la mitad de la carne y nada de cuero
       const c = CREATURES[ITEMS[w.corpse.base].kind], yields = butcherYields(c, ok, roll + bonus, ITEMS[w.corpse.base].kind);
       const extra = ok && c.meat ? fieldExtra(roll + bonus, w.dc) : 0; // grados, fase 5.2c: botín del campo (más carne)
       if (extra) yields[c.meatItem ?? 'carne'] += extra;
+      if (ok && c.meat) yields[c.meatItem ?? 'carne'] += dnd.featSum(s, 'yield', w.skill); // +1 producto (dotes, D5)
       events.push({
         type: 'butcher', a: eid, aName: label(world, eid), tile, ok, ...check, pile: pileAt(world, x, y), corpseId: w.corpse.id,
         px: Position.x[eid], py: Position.y[eid],
@@ -4021,7 +4125,8 @@ export function workSystem(world, now) {
     const spent = !w.left || Math.random() < 1 / w.left;
     events.push({
       type: 'harvest', a: eid, aName: label(world, eid), verb: w.verb, tile, x, y, ...check, at: [x, y],
-      item: Array.isArray(w.item) ? weighted(w.item) : w.item, qty: w.qty, into: !spent ? null : w.into === 'suelo' ? groundAt(x, y) : w.into, px: Position.x[eid], py: Position.y[eid],
+      // +1 producto (dotes, D5): no al desmontar lo construido (devolvería más de lo que costó) ni a lo suelto.
+      item: Array.isArray(w.item) ? weighted(w.item) : w.item, qty: w.qty + (w.built || free ? 0 : dnd.featSum(s, 'yield', w.skill)), into: !spent ? null : w.into === 'suelo' ? groundAt(x, y) : w.into, px: Position.x[eid], py: Position.y[eid],
       ...(spent && w.regrow ? { regrow: { from: tileAt(x, y), ms: w.regrow } } : {}), // rebrote (game.js, regrowth)
     });
   }
@@ -4074,12 +4179,12 @@ function finishPick(world, eid, x, y, w, tool) {
 // siempre. Evento `demolish` (se oye a NOISE_R casillas); game.js guarda la integridad o, a cero, cambia el tile a `into`.
 // Si queda en pie y eid puede seguir, vuelve a poner Working (el trabajo se repite solo hasta moverse, pelear o agotarse).
 function demolishHit(world, eid, x, y, w, tool, now) {
-  const events = [], s = Actor.stats[eid], ms = Math.round(dnd.workMs(w.ms, dnd.ranks(s, w.skill)) * (tool.toolSlow ?? 1));
+  const events = [], s = Actor.stats[eid], ms = Math.round(dnd.skillMs(s, w.ms, w.skill) * (tool.toolSlow ?? 1));
   const bonus = dnd.skillBonus(s, gear(world, eid), w.skill) + (tool.toolBonus ?? 0), roll = dnd.d20(), ok = roll + bonus >= w.dc;
   trainSkill(world, eid, w.skill, dnd.rollXp(w.dc - bonus, ok), events);
   tire(world, eid, ms / 1000 / FATIGUE.demolishSecs, events);
   const before = Math.min(world.integrity.get(key(x, y)) ?? w.hp, w.hp);
-  const dmg = ok ? Math.max(1, Math.round((dnd.roll(tool.dmg ?? DEMOLISH_DICE) + dnd.mod(s.ab.fue)) * tool.mult)) : 0;
+  const dmg = ok ? Math.max(1, Math.round((dnd.roll(tool.dmg ?? DEMOLISH_DICE) + dnd.mod(s.ab.fue)) * tool.mult) + dnd.featSum(s, 'siege', 'dmg')) : 0; // Golpe demoledor (dotes, D5)
   const hp = Math.max(0, before - dmg);
   events.push({
     type: 'demolish', a: eid, aName: label(world, eid), tile: TILES[tileAt(x, y)].name, x, y, at: [x, y], noise: NOISE_R,
@@ -4117,7 +4222,7 @@ function repairHit(world, eid, x, y, w, tool, now) {
   const before = Math.min(world.integrity.get(key(x, y)) ?? w.hp, w.hp);
   if (before >= w.hp) return events; // ya está entero (lo reparó otro)
   if (!have) return [{ type: 'repairStop', a: eid, tile: w.name, need: needName(w.need), private: true }];
-  const ms = Math.round(dnd.workMs(w.ms, dnd.ranks(s, w.skill)) * (tool.toolSlow ?? 1));
+  const ms = Math.round(dnd.skillMs(s, w.ms, w.skill) * (tool.toolSlow ?? 1));
   const bonus = dnd.skillBonus(s, gear(world, eid), w.skill) + (tool.toolBonus ?? 0), roll = dnd.d20(), ok = roll + bonus >= w.dc;
   trainSkill(world, eid, w.skill, dnd.rollXp(w.dc - bonus, ok), events);
   tire(world, eid, ms / 1000 / FATIGUE.workSecs, events);
@@ -4195,7 +4300,7 @@ export const petsOf = (world, charId) => query(world, [Creature]).filter((c) => 
 
 // ¿Le cabe a eid una mascota más como c (límite por rango de Trato con animales)?
 function fitsPet(world, eid, info) {
-  const lim = petLimit(dnd.ranks(Actor.stats[eid], 'trato_con_animales')), mine = petsOf(world, Player.charId[eid]);
+  const lim = petLimit(dnd.ranks(Actor.stats[eid], 'trato_con_animales'), dnd.featSum(Actor.stats[eid], 'pet', 'extra')), mine = petsOf(world, Player.charId[eid]);
   return mine.length < lim.count && mine.reduce((t, c) => t + hdOf(CREATURES[Creature.kind[c]]), 0) + hdOf(info) <= lim.hd;
 }
 
@@ -4300,7 +4405,8 @@ function petNeeds(world, c, o, before, dt, events) {
     return;
   }
   const prev = Math.ceil(Creature.tame[c]);
-  Creature.tame[c] -= (dt / LOYAL_DECAY_MS) * LOYAL_LOSS[grade];
+  if (o >= 0) Creature.keep[c] = dnd.featMult(Actor.stats[o], 'pet', 'keep'); // Lealtad (dotes, D4): la del dueño, aunque luego se vaya
+  Creature.tame[c] -= (dt / LOYAL_DECAY_MS) * LOYAL_LOSS[grade] * Creature.keep[c];
   if (Math.ceil(Creature.tame[c]) !== prev) world.dirtySelf.add(o);
   if (Creature.tame[c] > 0) return;
   if (domesticated(info, Creature.bond[c])) Creature.tame[c] = 0; // domesticada: deja de obedecer sin tirada, pero no se va
@@ -4427,11 +4533,21 @@ function finishTraining(world, eid, { pet: c, trick }) {
   const t = TRICKS[trick], s = Actor.stats[eid], bonus = dnd.skillBonus(s, gear(world, eid), 'trato_con_animales');
   const roll = dnd.d20(), ok = roll + bonus >= t.dc;
   trainSkill(world, eid, 'trato_con_animales', dnd.rollXp(t.dc - bonus, ok), events);
-  tire(world, eid, dnd.workMs(TRAIN_MS, dnd.ranks(s, 'trato_con_animales')) / 1000 / FATIGUE.workSecs, events);
-  if (ok) Creature.tricks[c] = { ...Creature.tricks[c], [trick]: (Creature.tricks[c][trick] ?? 0) + 1 };
+  tire(world, eid, dnd.skillMs(s, TRAIN_MS, 'trato_con_animales') / 1000 / FATIGUE.workSecs, events);
+  if (ok) Creature.tricks[c] = { ...Creature.tricks[c], [trick]: Math.min(t.sessions, (Creature.tricks[c][trick] ?? 0) + dnd.featMult(s, 'pet', 'train')) }; // Amansar (dotes, D4): ×2
   const n = Creature.tricks[c][trick] ?? 0;
   events.unshift({ type: ok ? 'train' : 'trainFail', a: eid, b: c, bName: label(world, c), trick, n, of: t.sessions, learned: n >= t.sessions, roll, bonus, dc: t.dc, private: true });
   world.dirtySelf.add(eid);
+  return events;
+}
+
+// Arena (/diasmascota, dotes D4): pasa `days` días de juego de hambre y lealtad (o vínculo) a la mascota c de o, de una vez,
+// con su hambre de ahora (petNeeds), para probar la lealtad sin esperar. Devuelve los eventos.
+export function petDays(world, o, c, days) {
+  const events = [];
+  petNeeds(world, c, o, Creature.hunger[c], days * DAY_MS, events);
+  world.dirty.add(c);
+  world.dirtySelf.add(o);
   return events;
 }
 
@@ -4541,6 +4657,7 @@ export function seatRider(world, eid, c) {
   Creature.order[c] = 'seguir';
   addComponent(world, eid, Mounted);
   Mounted.mount[eid] = c;
+  Mounted.parry[eid] = 0;
   world.dirty.add(c);
   world.dirty.add(eid);
   world.dirtySelf.add(eid);
@@ -5203,15 +5320,20 @@ function finishCraft(world, eid, key, x, y, tool) {
   const s = Actor.stats[eid], bonus = dnd.skillBonus(s, gear(world, eid), r.skill) + (tool.toolBonus ?? 0);
   const roll = dnd.d20(), ok = roll + bonus >= r.dc;
   trainSkill(world, eid, r.skill, dnd.rollXp(r.dc - bonus, ok), events);
-  tire(world, eid, dnd.workMs(r.ms ?? dnd.ROUND_MS, dnd.ranks(s, r.skill)) / 1000 / FATIGUE.workSecs, events); // fabricar cansa
+  tire(world, eid, dnd.skillMs(s, r.ms ?? dnd.ROUND_MS, r.skill) / 1000 / FATIGUE.workSecs, events); // fabricar cansa
   const check = { roll, bonus, dc: r.dc, key, name: r.name, at: [x, y] };
   if (!ok) {
-    events.unshift({ type: 'craftFail', a: eid, ...check, lost: r.lose ?? null, spend: r.lose ?? {}, liquid: r.loseLiquid ?? null, private: true });
+    // Dotes, D5: con la dote de aprendiz del oficio, al fallar se pierde la mitad (lostOf: hacia abajo).
+    const lost = dnd.lostOf(s, r.skill, r.lose), wet = r.loseLiquid ? dnd.lostOf(s, r.skill, r.loseLiquid) : null;
+    events.unshift({ type: 'craftFail', a: eid, ...check, lost: r.lose ? lost : null, spend: lost, liquid: wet && Object.keys(wet).length ? wet : null, private: true });
     return events;
   }
+  // +1 producto (dotes, D5); no a las monedas (solo nacen al acuñar) ni a las llaves (llevan su código).
+  const made = r.item ? r.qty ?? ITEMS[r.item].stack ?? 1 : 0;
+  const qty = r.item && !ITEMS[r.item].coin && !ITEMS[r.item].key ? dnd.craftYield(s, r.skill, made) : made;
   events.unshift({
     type: 'craft', a: eid, aName: label(world, eid), ...check, spend: r.needs, liquid: r.liquid ?? null,
-    item: r.item ?? null, qty: r.item ? r.qty ?? ITEMS[r.item].stack ?? 1 : 0,
+    item: r.item ?? null, qty,
     vehicle: r.vehicle ?? null, vehicleName: r.vehicle ? VEHICLES[r.vehicle].name : null, vehicleIndef: r.vehicle ? VEHICLES[r.vehicle].indef : null, // vehículos: game.js lo crea a su lado
     place: r.place ? { x, y, id: r.place } : null, placed: r.place ? TILES[r.place].name : null, art: TILES[r.place]?.art ?? 'una', trap: !!TILES[r.place]?.trap, fire: r.place === 'F', verb: r.verb ?? 'fabricar',
   });

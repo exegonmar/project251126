@@ -6,7 +6,7 @@ import { shade, quant, lightMap, sunShadow, MAX_LIGHT, ghostly, GHOST_AMB, ALTAR
 import { dirOf, esc } from './ui/keys.js';
 import { addLog } from './ui/log.js';
 import { sheetView } from './ui/sheet.js';
-import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu, baitMenu, hours, quiverMenu, quiverable, movesMenu } from './ui/items.js';
+import { inventoryMenu, dropMenu, pickupMenu, equipMenu, throwMenu, baitMenu, hours, quiverMenu, quiverable, movesMenu, stealMenu } from './ui/items.js';
 import { targetView } from './ui/target.js';
 import { menu, letterFor } from './ui/menu.js';
 import { craftMenu } from './ui/craft.js';
@@ -90,6 +90,7 @@ let barter = null;   // trueque en curso con otro jugador (ciudad, fase 6): el �
 let barterWin = null; // su ventana
 let recipes = [];
 let brews = {};       // lo que se prepara en el barril (init; grados, fase 5.1)
+let texts = { skills: {}, feats: {} }; // qué hace cada habilidad y dote (init; dotes, D1): la hoja @
 let tabs = { craft: [], build: [] }; // pestañas de los menús de fabricar y construir (init)
 let near = {};       // lo que hay cerca para fabricar (montones y cofres a la vista): {base: n} (mensaje `near`)
 let craftWin = null; // ventana de construir/fabricar abierta (para pedir `near` de nuevo cuando cambia algo)
@@ -134,6 +135,7 @@ const STATUS = [
   { when: (p) => p.net, glyph: '#', cls: 'st-net' }, // enredado en una red (pesca, fase 3)
   { when: (p) => p.lassoed, glyph: '&', cls: 'st-lassoed' }, // enlazado (lazo): alterna con &
   { when: (p) => p.prone, glyph: '_', cls: 'st-prone' },
+  { when: (p) => p.sprint, glyph: '»', cls: 'st-sprint' }, // dotes, D3: en sprint (×10), alterna con »
   // Ciudad, fase 4: preso (alterna con #, como tras la reja) y buscado por la guardia (alterna con !, rojo si es pena de muerte).
   { when: (p) => p.jailed, glyph: '#', cls: 'st-jailed' },
   { when: (p) => p.wanted, glyph: '!', cls: (p) => (p.wanted === 'muerte' ? 'st-hostile' : 'st-wanted') },
@@ -196,6 +198,7 @@ const ON = {
     recipes = msg.recipes ?? [];
     brews = msg.brews ?? {};
     tabs = msg.tabs ?? tabs;
+    texts = msg.texts ?? texts;
     selfId = msg.selfId;
     if (msg.clock) ON.clock(msg.clock);
     msg.ents.forEach((p) => ents.set(p.id, p));
@@ -296,6 +299,8 @@ const ON = {
       });
     }
   },
+  // Elegir qué robar (dotes, D3): el servidor manda lo que se le puede robar; elegir vuelve a mandar `steal` con el id.
+  stealList(msg) { ui.open(stealMenu(ui, msg)); },
   // Lo que vende un vendedor de la ciudad (al comerciar o tras comprar): abre su ventana si no estaba abierta.
   shop(msg) {
     shop = msg;
@@ -597,6 +602,7 @@ function render() {
   if (self?.moves?.swim) acts.push(tag('log-sys', 'NADAR')); // tecla ": nadar y trepar árboles activados
   if (self?.moves?.climb) acts.push(tag('log-sys', 'TREPAR'));
   const left = self ? Math.max(0, self.breath.max - self.breath.used) : 0;
+  if (self?.sprint) acts.push(tag('run-on', 'SPRINT ×10'));
   if (self?.running) acts.push(tag('run-on', `CORRIENDO · aliento ${left}/${self.breath.max}${left ? '' : ', tirando Con'}`));
   if (self?.chase) acts.push(tag('combat-on', `PERSIGUIENDO · ${esc(self.chase)}`));
   else if (self?.exploring) acts.push(tag('work-on', 'EXPLORANDO'));
@@ -684,6 +690,10 @@ function showCursor(box) {
 const ui = {
   self: () => self,
   recipes: () => recipes,
+  texts: () => texts,
+  // Alcance al arrojar `c` (catálogo), en casillas: Brazo fuerte (dotes, D2) suma `throwReach` incrementos (no a la red ni al lazo).
+  // Copia de throwMax (rules/dnd.js): throwTiles son 5 incrementos.
+  throwTiles: (c) => (c.throwTiles ?? 1) + (c.entangle || c.lasso ? 0 : (self?.sheet.throwReach ?? 0) * (c.throwTiles ?? 0) / 5),
   catalog: () => catalog,
   chest: () => chest,
   setTarget: (id) => { lastTarget.id = id; }, // issue #8: el objetivo recordado (atacar desde mirar)
@@ -708,7 +718,7 @@ const ui = {
     const ammo = mode === 'fire' && itemId !== undefined ? items.find((i) => i.id === itemId) : null;
     ui.open(targetView(aimCtx, {
       title: mode === 'fire' ? `Disparar con ${c.name}${ammo ? ` (${catalog[ammo.base].plural ?? catalog[ammo.base].name})` : ''}` : `Arrojar ${c.name}`,
-      max: mode === 'fire' ? c.fireTiles : c.throwTiles,
+      max: mode === 'fire' ? c.fireTiles : ui.throwTiles(c),
       onFire: (x, y) => send(mode === 'fire' ? { t: 'fire', x, y, ...(ammo ? { ammo: ammo.id } : {}) } : { t: 'throw', id: it.id, x, y }),
     }));
   },
@@ -1134,7 +1144,7 @@ const BAR = [
   ['Personaje', [['@', 'hoja'], ['i', 'inventario'], ['w', 'empuñar'], ['W', 'ponerse'], ['m', 'mascotas'], ['"', 'nadar / trepar']]],
   ['Mundo', [['x', 'mirar'], ['X', 'mirar lejos'], ['E', 'leer la zona'], ['e', 'inspeccionar'], ['c', 'trabajar'], ['p', 'pescar'], ['g', 'recoger'], ['d', 'soltar'], ['o', 'abrir / cerrar'], ['O', 'autoexplorar'], ['G', 'agarrar / soltar'], ['D', 'soltar el lazo'], ['z', 'descansar'], ['T', 'hablar']]],
   ['Hacer', [['C', 'fabricar'], ['B', 'construir'], ['-', 'repetir fabricar'], ['_', 'repetir construir']]],
-  ['Combate', [['!', 'modo combate'], ['a', 'auto-atacar'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['p', 'autodisparo'], ['Q', 'carcaj'], ['r', 'robar'], ['A', 'pedir auxilio']]],
+  ['Combate', [['!', 'modo combate'], ['a', 'auto-atacar'], ['f', 'disparar'], ['F', 'arrojar'], ['s', 'sigilo'], ['R', 'correr'], ['V', 'sprint'], ['p', 'autodisparo'], ['Q', 'carcaj'], ['r', 'robar'], ['A', 'pedir auxilio']]],
   ['Otros', [['?', 'ayuda'], ['t', 'chat'], ['S', 'salir del juego']]],
 ];
 function barHtml() {
@@ -1180,6 +1190,7 @@ const MAP_KEYS = {
   ',': () => pickupAt(0, 0), // recoger lo que tienes a los pies, sin preguntar
   s: () => send({ t: 'sneak' }),
   R: () => send({ t: 'run' }),
+  V: () => send({ t: 'sprint' }), // dotes, D3: Sprint (Correr 15), una vez por día de juego
   r: () => ui.open(directionPrompt('¿Robar en qué dirección?', (dx, dy) => send({ t: 'steal', dx, dy }))),
   c: () => ui.work(),
   p: () => autoFire(), // issue #8: autodisparo con lo del carcaj (como DCSS)

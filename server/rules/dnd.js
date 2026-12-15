@@ -153,12 +153,42 @@ export function hasFeat(s, key) {
     && level(s) >= (r.level ?? 0);
 }
 export const featsOf = (s) => Object.keys(FEATS).filter((k) => hasFeat(s, k));
+// Dotes, D2 (#65): suma el campo `field` de las dotes que tiene `s` para `sub` (el modo: melee/fire/throw, o armor/shield,
+// engaged/str). tiles: la distancia, para las que llevan `within`. Único lugar que lee los efectos de FEATS como dato.
+export const featSum = (s, field, sub, tiles = 1) => Object.entries(FEATS).reduce((t, [k, f]) =>
+  t + (f[field]?.[sub] && tiles <= (f.within ?? Infinity) && !featOff(s, k) && hasFeat(s, k) ? f[field][sub] : 0), 0);
+// ¿Apagó el jugador la dote `key` (solo las que tienen `toggle`)? Y apagarla o encenderla: devuelve si quedó encendida.
+export const featOff = (s, key) => !!FEATS[key].toggle && (s.featOff ?? []).includes(key);
+export function toggleFeat(s, key) {
+  s.featOff ??= [];
+  const i = s.featOff.indexOf(key);
+  if (i >= 0) s.featOff.splice(i, 1);
+  else s.featOff.push(key);
+  return i >= 0;
+}
+// Amenaza de crítico doble (dotes `keen`): 20 → 19, 19 → 17, 18 → 15.
+const keen = (s, crit, mode) => (featSum(s, 'keen', mode) ? [21 - 2 * (21 - crit[0]), crit[1]] : crit);
+// Dos tiros por asalto (Disparo rápido, Lanzamiento rápido).
+export const rapidShot = (s, mode) => featSum(s, 'rapid', mode) > 0;
+// Multiplicador de una dote (`air`, `sense.hear`): el valor de la fila o 1 sin la dote.
+export const featMult = (s, field, sub) => featSum(s, field, sub) || 1;
+// Alcance máximo al arrojar `it` (catálogo), en casillas: Brazo fuerte suma incrementos (no a la red ni al lazo).
+export const throwMax = (s, it) => it.throwTiles + (it.entangle || it.lasso ? 0 : featSum(s, 'reach', 'throw') * rangeIncrement(it, 'throw'));
 export function featRequires(key) {
   const r = FEATS[key].requires;
   return [
     ...Object.entries(r.skills ?? {}).map(([k, n]) => `${SKILLS[k].name} ${n}`),
-    ...Object.entries(r.ab ?? {}).map(([a, n]) => `${a.toUpperCase()} ${n}`),
+    ...Object.entries(r.ab ?? {}).map(([a, n]) => `${ABILITY_NAMES[a]} ${n}`),
     ...(r.level ? [`nivel ${r.level}`] : []),
+  ].join(', ');
+}
+// Lo que le falta a `s` para tener la dote (vacío si la tiene), con lo que tiene: "Apuñalar 8 (tienes 3)". Para la hoja.
+export function featMissing(s, key) {
+  const r = FEATS[key].requires;
+  return [
+    ...Object.entries(r.skills ?? {}).filter(([k, n]) => ranks(s, k) < n).map(([k, n]) => `${SKILLS[k].name} ${n} (tienes ${ranks(s, k)})`),
+    ...Object.entries(r.ab ?? {}).filter(([a, n]) => s.ab[a] < n).map(([a, n]) => `${ABILITY_NAMES[a]} ${n} (tienes ${s.ab[a]})`),
+    ...(r.level && level(s) < r.level ? [`nivel ${r.level} (tienes ${level(s)})`] : []),
   ].join(', ');
 }
 
@@ -181,11 +211,11 @@ export const competencesOf = (s) => [...Object.keys(ARMOR_RANKS), ...SHIELD_KEYS
 const training = (s, key) => Math.floor(ranks(s, key) / TRAINING_EVERY);
 // El equipo ajustado por el entrenamiento en Armadura y Escudo (penalizador hasta 0; Des máxima de la armadura).
 function fitted(s, eq) {
-  const a = training(s, 'armadura'), sh = training(s, 'escudo');
+  const a = training(s, 'armadura') + featSum(s, 'gear', 'armor'), sh = training(s, 'escudo'); // Segunda piel (dotes, D2)
   return {
     ...eq,
     armor: eq.armor && { ...eq.armor, penalty: Math.min(0, eq.armor.penalty + a), maxDex: eq.armor.maxDex + a },
-    shield: eq.shield && { ...eq.shield, penalty: Math.min(0, eq.shield.penalty + sh) },
+    shield: eq.shield && { ...eq.shield, penalty: Math.min(0, eq.shield.penalty + sh), ac: eq.shield.ac + featSum(s, 'gear', 'shield') }, // Escudo mejorado
   };
 }
 
@@ -348,7 +378,7 @@ export function skillBonus(s, eq, key) {
   // Armadura + escudo y carga no se suman: cuenta el peor penalizador. Nadar lo dobla (armor: 2) y además resta
   // 1 por cada 5 lb por encima de la carga ligera (3.5).
   const worst = Math.min((eq.armor?.penalty ?? 0) + (eq.shield?.penalty ?? 0), LOADS[eq.load ?? 0].penalty ?? 0);
-  const armor = sk.armor ? worst * (sk.armor === 2 ? 2 : 1) : 0;
+  const armor = sk.armor ? worst * (sk.armor === 2 && !featSum(s, 'gear', 'swim') ? 2 : 1) : 0; // Nadar con armadura (dotes, D3)
   const heavy = sk.armor === 2 ? -Math.floor(Math.max(0, (eq.lb ?? 0) - limits(s.ab.fue).light) / 5) : 0;
   // Dotes que suman a habilidades (`skill` en FEATS: Afinidad con los animales).
   const feat = Object.entries(FEATS).reduce((t, [k, f]) => t + (f.skill?.[key] && hasFeat(s, k) ? f.skill[key] : 0), 0);
@@ -357,6 +387,12 @@ export function skillBonus(s, eq, key) {
 }
 // Oficios: duración de un trabajo (ms) según el rango de su habilidad. Rango 5 = la mitad, 20 = la quinta parte.
 export const workMs = (base, rank) => Math.round(base / (1 + rank / 5));
+// La duración de un trabajo de la habilidad `key` para `s`: workMs por su rango y la dote del oficio (pace, dotes D5: ¾).
+export const skillMs = (s, base, key) => Math.round(workMs(base, ranks(s, key)) * featMult(s, 'pace', key));
+// Dotes, D5: lo que se pierde al fallar (`lose` de la receta, {objeto: n}) con la dote del oficio: la mitad, hacia abajo.
+export const lostOf = (s, key, lose) => Object.fromEntries(Object.entries(lose ?? {}).map(([b, n]) => [b, Math.floor(n * featMult(s, 'lose', key))]).filter(([, n]) => n > 0));
+// +1 producto (dotes, D5): de una receta que da `qty`, uno más o un 10 % más si da muchos (mínimo 1).
+export const craftYield = (s, key, qty) => (featSum(s, 'yield', key) && qty > 0 ? qty + Math.max(1, Math.floor(qty / 10)) : qty);
 // Percepción de un jugador (día y noche, fase 2): la habilidad Percepción (rango + Sab), que hace de Avistar y Escuchar.
 // Antes era Sab + ½ nivel: migrateCharacter da a los personajes viejos ese rango (`percMig`).
 export const perception = (s) => skillBonus(s, {}, 'percepcion');
@@ -381,7 +417,7 @@ export function characterProfile(s, eq) {
   const str = mod(eff(s, 'fue')), dex = mod(eff(s, 'des')), load = LOADS[eq.load ?? 0];
   const dexAc = Math.min(dex, armor?.maxDex ?? Infinity, shield?.maxDex ?? Infinity, load.maxDex ?? Infinity);
   const armorSpeed = armor && armor.weight !== 'ligera' ? armor.speed : BASE_SPEED;
-  const speed = Math.min(armorSpeed, load.speed ?? BASE_SPEED) / (fatigueState(s) === 2 ? 2 : 1);
+  const speed = (Math.min(armorSpeed, load.speed ?? BASE_SPEED) + featSum(s, 'speed', 'walk')) / (fatigueState(s) === 2 ? 2 : 1); // Pies ligeros (dotes, D3)
   const ac = 10 + (armor?.ac ?? 0) + (shield?.ac ?? 0) + dexAc;
   // Competencias de armadura/escudo que le faltan (rangos de Armadura / Escudo; se entrenan al ser atacado).
   const missing = {
@@ -390,17 +426,17 @@ export function characterProfile(s, eq) {
   };
   const skill = 'cuerpo_a_cuerpo', base = ranks(s, skill);
   // Sin competencia, el penalizador de armadura/escudo se aplica al ataque.
-  let atk = base + str + (w.mwAtk ?? 0); // arma de acero: obra maestra, +1 (industria, fase 3)
+  let atk = base + str + (w.mwAtk ?? 0) + featSum(s, 'atk', 'melee'); // Soltura (dotes, D2); arma de acero: obra maestra, +1 (industria, fase 3)
   if (untrained(s, w, skill)) atk -= 4;
   if (w.improvised) atk -= 4; // arma improvisada (la caña empuñada, issue #8)
   if (s.drunk?.level >= 2) atk -= 2; // mareado (cerveza, supervivencia fase 5)
   if (missing.armor) atk += armor.penalty;
   if (missing.shield) atk += shield.penalty;
   atk += shield?.atk ?? 0; // escudo torre: −2 al ataque siempre (3.5)
-  const strDmg = (w.hands === 2 && str > 0 ? Math.floor(str * 1.5) : str) + (w.mwDmg ?? 0); // cobre: −1 al daño (grados, fase 1)
+  const strDmg = (w.hands === 2 && str > 0 ? Math.floor(str * 1.5) : str) + (w.mwDmg ?? 0) + featSum(s, 'dmg', 'melee'); // Especialización; cobre: −1 al daño (grados, fase 1)
   return {
     ac, flat: ac - Math.max(0, dexAc), acParts: { armor: armor?.ac ?? 0, shield: shield?.ac ?? 0, dex: dexAc },
-    atk, base, skill, dmg: withBonus(w.dmg, strDmg), crit: w.crit, weapon: w.name, verb: null,
+    atk, base, skill, dmg: withBonus(w.dmg, strDmg), crit: keen(s, w.crit, 'melee'), weapon: w.name, verb: null,
     init: dex, speed, missing, dr: armor?.dr ?? 0, // adamantina: reducción de daño (grados, fase 4.2)
   };
 }
@@ -418,14 +454,15 @@ export function rangedProfile(s, eq, w, mode, tiles, ammo = null) {
   let atk = ranks(s, skill) + mod(eff(s, 'des')) - 2 * Math.floor((tiles - 1) / rangeIncrement(w, mode));
   if (improvised || untrained(s, w, skill)) atk -= 4;
   if (!improvised) atk += w.mwAtk ?? 0; // arma de acero: obra maestra (el arco rústico, −1)
-  atk += ammo?.ammoAtk ?? 0;            // munición: madera −2, piedra/hueso −1, acero +1
+  atk += (ammo?.ammoAtk ?? 0) + featSum(s, 'atk', mode, tiles); // munición; Disparo a bocajarro (dotes, D2): madera −2, piedra/hueso −1, acero +1
   if (s.drunk?.level >= 2) atk -= 2;    // mareado (cerveza)
   if (base.missing.armor) atk += eq.armor.penalty;
   if (base.missing.shield) atk += eq.shield.penalty;
   atk += eq.shield?.atk ?? 0;          // escudo torre
-  const strDmg = (w.strDmg === 'none' ? 0 : w.strDmg === 'penalty' ? Math.min(0, str) : str) + (improvised ? 0 : w.mwDmg ?? 0); // cobre: −1
+  const strDmg = (w.strDmg === 'none' ? 0 : w.strDmg === 'penalty' ? Math.min(0, str) : str) + (improvised ? 0 : w.mwDmg ?? 0) // cobre: −1
+    + featSum(s, 'dmg', mode, tiles);
   return {
-    atk, skill, dmg: withBonus(improvised ? '1d4' : ammo?.ammoDmg ?? w.dmg, strDmg), crit: improvised ? [20, 2] : w.crit,
+    atk, skill, dmg: withBonus(improvised ? '1d4' : ammo?.ammoDmg ?? w.dmg, strDmg), crit: improvised ? [20, 2] : keen(s, w.crit, mode),
     weapon: w.name, verb: null, missing: {},
   };
 }
@@ -483,13 +520,21 @@ export function sheet(s, eq) {
       const from = rankXp(r), to = r < MAX_LEVEL ? rankXp(r + 1) : null;
       return {
         key, name: k.name, group: k.group, ranks: r, grade: gradeOf(r), total: skillBonus(s, eq, key), xp,
+        ab: ABILITY_NAMES[k.ab], armor: k.armor ?? false, nextGrade: GRADES.find((g) => g.from > r) ?? null,
         progress: to ? Math.floor((100 * (xp - from)) / (to - from)) : null,
         locked: s.skillLock.includes(key), train: trains(s, key), waiting: to !== null && xp > 0 && xp >= to - 1, // tope total: espera llena
       };
     }),
     totalRanks: totalRanks(s), skillCap: SKILL_CAP, trainMode: s.trainMode,
     sneak: sneakDice(s), deathDC: deathAttackDC(s),
-    feats: Object.entries(FEATS).map(([key, f]) => ({ key, name: f.name, has: hasFeat(s, key), requires: featRequires(key) })),
+    throwReach: featSum(s, 'reach', 'throw'), // Brazo fuerte (dotes, D2): incrementos más al arrojar (el cliente apunta con ui.throwTiles)
+    // skill/at: la primera habilidad que pide y su rango (D1, épica de dotes #63: la hoja agrupa las dotes por habilidad);
+    // skills: todas las que pide, para listarla en cada una. Los textos de habilidades y dotes van una sola vez en init (`texts`).
+    feats: Object.entries(FEATS).map(([key, f]) => {
+      const [skill, at] = Object.entries(f.requires.skills ?? {})[0] ?? [null, null];
+      return { key, name: f.name, has: hasFeat(s, key), requires: featRequires(key), missing: featMissing(s, key),
+        skill, at, skills: f.requires.skills ?? {}, toggle: !!f.toggle, off: featOff(s, key) };
+    }),
     // Competencias que dan los rangos de Armadura y Escudo, y el entrenamiento actual de cada una.
     competences: [...Object.entries(ARMOR_RANKS).map(([w, r]) => ({ name: `Armadura ${w}`, known: knows(s, w), skill: 'Armadura', need: r })),
       ...Object.entries(SHIELD_RANKS).map(([w, r]) => ({ name: `Escudo ${w}`, known: knows(s, `escudo_${w}`), skill: 'Escudo', need: r }))],

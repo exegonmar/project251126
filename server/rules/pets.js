@@ -126,4 +126,5 @@ export const waryOf = (c, tame) => Math.max(0, Math.round(c.wary * (1 - Math.min
 export const feeds = (base, diet) => !!ITEMS[base]?.feeds?.includes(diet);
 
 // Cuántas mascotas y cuántos DG en total puede atender alguien con ese rango de Trato con animales.
-export const petLimit = (rank) => ({ count: 1 + Math.floor(rank / 5), hd: Math.max(2, rank) });
+// extra: mascotas de más (dote Señor de las bestias, dotes D4: dnd.featSum(s, 'pet', 'extra')).
+export const petLimit = (rank, extra = 0) => ({ count: 1 + Math.floor(rank / 5) + extra, hd: Math.max(2, rank) });

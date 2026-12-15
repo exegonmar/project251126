@@ -57,7 +57,7 @@ const refillable = (c, l) => items(c).reduce((t, i) => t + (c.catalog[i.base]?.v
   : c.catalog[i.base]?.holds === l && (i.fill ?? c.catalog[i.base].cap) < c.catalog[i.base].cap ? 1 : 0), 0);
 // Nombre de un líquido (grados, fase 5.1: «cerveza fuerte» y no la clave cerveza_fuerte), del catálogo de su odre.
 const liqName = (c, l) => c.catalog[`odre_de_${l}`]?.name.replace(/^odre de /, '') ?? l;
-const throwMax = (c) => Math.max(1, ...items(c).map((i) => c.catalog[i.base]?.throwTiles ?? 1));
+const throwMax = (c) => Math.max(1, ...items(c).map((i) => (c.catalog[i.base] ? c.ui.throwTiles(c.catalog[i.base]) : 1)));
 
 export const TILE_ACTIONS = [
   // Muerte y resurrección, fase 1: un fantasma junto al altar (o encima: lo atraviesa) vuelve a la vida.
@@ -238,7 +238,7 @@ export const TILE_ACTIONS = [
     id: 'attack', key: 'a',
     name: (c) => (quiverThrown(c) ? `atacar arrojándole ${c.catalog[quiverThrown(c).base].plural ?? `${c.catalog[quiverThrown(c).base].name}s`} del carcaj (lo persigues a tiro hasta que cae${c.catalog[quiverThrown(c).base].entangle || c.catalog[quiverThrown(c).base].lasso ? ' o lo atrapas' : ''})`
       : shooter(c) ? `atacar con ${shooter(c).name} (disparas y lo persigues a tiro hasta que cae)` : 'atacar (lo persigues hasta que cae; enciende el modo combate)'),
-    when: foe, reachOf: (c) => (quiverThrown(c) ? [1, c.catalog[quiverThrown(c).base].throwTiles] : shooter(c) ? [1, shooter(c).fireTiles] : [1, 1]),
+    when: foe, reachOf: (c) => (quiverThrown(c) ? [1, c.ui.throwTiles(c.catalog[quiverThrown(c).base])] : shooter(c) ? [1, shooter(c).fireTiles] : [1, 1]),
     follow: true, chase: true, sight: true,
     run: (c, go) => {
       c.ui.setTarget(c.who.id);
@@ -251,7 +251,7 @@ export const TILE_ACTIONS = [
     id: 'autofire', key: 'p',
     name: (c) => `${c.catalog[c.quiver.base].cat === 'municion' ? 'dispararle' : 'arrojarle'} ${c.catalog[c.quiver.base].plural ?? c.catalog[c.quiver.base].name}`,
     when: (c) => !!c.quiver && foe(c),
-    reachOf: (c) => [1, c.catalog[c.quiver.base].cat === 'municion' ? wielded(c)?.fireTiles ?? 1 : c.catalog[c.quiver.base].throwTiles],
+    reachOf: (c) => [1, c.catalog[c.quiver.base].cat === 'municion' ? wielded(c)?.fireTiles ?? 1 : c.ui.throwTiles(c.catalog[c.quiver.base])],
     follow: true, chase: true, sight: true,
     run: (c, go) => go(c.catalog[c.quiver.base].cat === 'municion' ? { t: 'fire', ammo: c.quiver.id } : { t: 'throw', id: c.quiver.id }),
   },
@@ -263,7 +263,7 @@ export const TILE_ACTIONS = [
   },
   {
     key: 'F', name: () => 'arrojar algo (elige qué)', when: (c) => items(c).length && c.d > 0, reachOf: (c) => [1, throwMax(c)], follow: true, sight: true,
-    run: (c, go) => c.ui.open(throwMenu(c.ui, (id) => go({ t: 'throw', id }, [1, c.catalog[items(c).find((i) => i.id === id).base].throwTiles ?? 1]))),
+    run: (c, go) => c.ui.open(throwMenu(c.ui, (id) => go({ t: 'throw', id }, [1, c.ui.throwTiles(c.catalog[items(c).find((i) => i.id === id).base])]))),
   },
   // Traer (mascotas, fase 3): mandar a una mascota tuya que sepa traer a buscar lo de este montón.
   {

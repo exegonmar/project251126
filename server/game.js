@@ -4,7 +4,7 @@
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { createWorld, addComponent, removeComponent, hasComponent, query, entityExists } from 'bitecs';
 import {
-  Position, Player, MoveIntent, Net, Look, Actor, AttackIntent, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Working,
+  Position, Player, MoveIntent, Net, Look, Actor, AttackIntent, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working,
   Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
   Busy, Robbed, Purse, Hunter, Bard, NpcJob, ClimbIntent,
 } from './ecs/components.js';
@@ -13,8 +13,8 @@ import {
   countIn, room as roomIn, chestPurse, townLockSpots,
 } from './ecs/town.js';
 import {
-  movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, breathMax, enqueueMove, stepQueued,
-  isOccupied, lbOf, updateVision, raiseAbility, toggleLock, toggleTrainMode, toggleTrain,
+  movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, startSprint, stealChoices, breathMax, enqueueMove, stepQueued,
+  isOccupied, lbOf, updateVision, raiseAbility, toggleLock, toggleTrainMode, toggleTrain, toggleFeat,
   perceives, darkness, lightOf, heldLight, resetLight, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
   startWork, startRepair, startPick, isBusy, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
   conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, senseAltar, startFishing, fishingSystem, trapHaul,
@@ -35,13 +35,13 @@ import { hermitTile, HERMIT_W, HERMIT_H } from './world/hermitage.js';
 import { SHOPS, dailyOf, salePrice, buyPrice, tragoSale, tragoBuy, buys, PURSE_PC, salary, MAKER, PRODUCER, TARGETS, STARTING, NEEDS, HUNT_WANT, HUNT_SELL } from './rules/shops.js';
 import { maxHp, stage } from './rules/structures.js';
 import { LOCKS, lockName, newCode } from './rules/locks.js';
-import { ITEMS, equipped, toggleEquip, itemName, slotOf, quiverable, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE, LIQUIDS, BARREL_CAP, TRAGO_LB, filled, FUELS } from './rules/items.js';
-import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks, hasFeat, skillBonus } from './rules/dnd.js';
+import { ITEMS, equipped, toggleEquip, itemName, slotOf, quiverable, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE, LIQUIDS, BARREL_CAP, TRAGO_LB, filled, FUELS, itemGrade } from './rules/items.js';
+import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks, skillBonus, rapidShot, throwMax, featSum } from './rules/dnd.js';
 import { petLimit, hdOf, tamable, tameGrade, bondStage, BOND_DAYS, LOYAL_LOSS, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
 import { DAY_MS, WEEK_MS, HOUR_MS } from './rules/time.js';
 import { MAX_LIGHT, HANG_WALLS, canHold } from './rules/light.js';
 import { limits, fatigueState, FATIGUE } from './rules/load.js';
-import { ARCHETYPES, SKILLS, START_PURSE, COMMON_KIT } from './rules/progression.js';
+import { ARCHETYPES, SKILLS, FEATS, START_PURSE, COMMON_KIT } from './rules/progression.js';
 import { VEHICLES } from './rules/vehicles.js';
 import { RECIPES, FIRE_MS, REST_R, recipeTab, TABS } from './rules/recipes.js';
 import { TRAPS } from './rules/fishing.js';
@@ -179,6 +179,7 @@ function entView(eid) {
   if (hasComponent(world, eid, Dying)) v.down = true;
   if (hasComponent(world, eid, Hidden)) v.hidden = true; // solo lo reciben quienes lo perciben
   if (hasComponent(world, eid, Running)) v.running = true;
+  if (hasComponent(world, eid, Sprinting)) v.sprint = true; // dotes, D3: el sprint se ve en el mapa (STATUS)
   if (hasComponent(world, eid, Resting)) v.resting = true;
   if (hasComponent(world, eid, Actor) && lightOf(world, eid)) v.light = lightOf(world, eid); // día y noche: lleva luz (radio)
   if (hasComponent(world, eid, Actor) && fatigueState(Actor.stats[eid])) v.tired = fatigueState(Actor.stats[eid]); // 1 fatigado, 2 exhausto
@@ -245,7 +246,7 @@ function sendSelf(eid) {
     combat: hasComponent(world, eid, CombatMode), down: hasComponent(world, eid, Dying),
     sneak: hasComponent(world, eid, Sneaking), hidden: hasComponent(world, eid, Hidden),
     seenBy: world.spotted.get(eid)?.size ?? 0, // cuántos lo detectaron estando oculto
-    running: hasComponent(world, eid, Running),
+    running: hasComponent(world, eid, Running), sprint: hasComponent(world, eid, Sprinting), // dotes, D3
     resting: hasComponent(world, eid, Resting),
     comfort: Actor.comfort[eid] ?? null, // descanso: {n, why} de donde está (fatigueSystem)
     wanted: world.wanted.get(Player.charId[eid]) ?? null, // ciudad, fase 4: {crime, death}
@@ -282,7 +283,7 @@ function sendSelf(eid) {
         known: knows(Creature.tricks[c], key), can: t.who(CREATURES[Creature.kind[c]]),
       })),
     })),
-    petLimit: petLimit(ranks(s, 'trato_con_animales')),
+    petLimit: petLimit(ranks(s, 'trato_con_animales'), featSum(s, 'pet', 'extra')), // Señor de las bestias (dotes, D4)
     herding: hasComponent(world, eid, Herding), // arreando (mascotas, fase 2)
     mounted: hasComponent(world, eid, Mounted) ? Look.name[Mounted.mount[eid]] : null, // montado en (fase 4)
     driving: hasComponent(world, eid, Driving) ? { id: Net.id[Driving.vehicle[eid]], name: Look.name[Driving.vehicle[eid]] } : null, // vehículos, fase 3: en el pescante
@@ -519,6 +520,7 @@ const FLASH = {
   pick: () => 'found', // fase 2: forzaste la cerradura
   relock: () => 'found', // fase 2: la trancaste con su llave
   pickFail: () => 'miss', // fase 2: no cedió
+  sprint: (ev) => (ev.ok ? 'found' : null), // dotes, D3: arrancas el sprint
   lockSet: () => 'found', // cerrajería: le pusiste una cerradura
   lockGot: () => 'found', // cerrajería: te pusieron una cerradura (al dueño)
   lightOn: () => 'found', // día y noche, fase 3: enciendes la luz
@@ -871,6 +873,8 @@ export function joinPlayer(ws, user, char) {
       tab: recipeTab(r), dc: r.dc, item: r.item ?? null, vehicle: r.vehicle ? VEHICLES[r.vehicle].name : null, verb: r.verb ?? 'fabricar', // menús de construir/fabricar (fase 4)
     })),
     tabs: TABS,
+    // Dotes, D1 (#64): qué hace cada habilidad y cada dote, para la columna de info de la hoja (@). Fijos: solo en init.
+    texts: { skills: Object.fromEntries(Object.entries(SKILLS).map(([k, v]) => [k, v.text ?? ''])), feats: Object.fromEntries(Object.entries(FEATS).map(([k, v]) => [k, v.text ?? ''])) },
     clock: { now: Date.now(), shift: world.clockShift }, // día y noche, fase 1: el cliente calcula la hora con public/clock.js
     ents: [entView(eid)],
   });
@@ -966,12 +970,13 @@ function launch(eid, msg, mode, weapon, it) {
   const tiles = Math.max(Math.abs(x - Position.x[eid]), Math.abs(y - Position.y[eid]));
   if (!tiles) return;
   if (!world.vision.get(eid)?.has(y * gameMap.width + x)) return log(eid, 'warn', 'No ves ese lugar.');
-  const max = mode === 'fire' ? weapon.fireTiles : ITEMS[it.base].throwTiles;
+  const max = mode === 'fire' ? weapon.fireTiles : throwMax(Actor.stats[eid], ITEMS[it.base]); // Brazo fuerte (dotes, D2)
   if (tiles > max) return log(eid, 'warn', `Está fuera de alcance (máximo ${max} casillas).`);
   if (now < Actor.nextAttack[eid]) return log(eid, 'warn', 'Todavía te estás recuperando del último ataque.');
-  // Disparo rápido (dote, vida de los NPC, fase 4): dos disparos seguidos en el mismo asalto, los dos a −2; el segundo solo si el
-  // primero dio en alguien que sigue en pie y queda munición (o algo igual para arrojar). No con red ni lazo.
-  const rapid = hasFeat(Actor.stats[eid], 'disparo_rapido') && !weapon.entangle && !weapon.lasso;
+  // Disparo rápido (dote, vida de los NPC, fase 4) y Lanzamiento rápido (dotes, D2): dos tiros seguidos en el mismo asalto, los
+  // dos a −2; el segundo solo si el primero dio en alguien que sigue en pie y queda munición (o algo igual para arrojar). No con
+  // red ni lazo.
+  const rapid = rapidShot(Actor.stats[eid], mode) && !weapon.entangle && !weapon.lasso;
   const r = rangedAttack(world, eid, x, y, { mode, weapon, base: it.base, itemId: it.id, rapid }, now);
   const wrap = r.tangled && hasComponent(world, r.b, Entangled) && !Entangled.item[r.b] ? r.b : -1; // la red va con el enredado (una sola)
   if (!r.held) launchOne(eid, it, r.land, r.broke, wrap); // un lazo que enlaza sigue en la mano
@@ -1493,6 +1498,15 @@ const HANDLERS = {
     world.dirtySelf.add(eid);
   },
 
+  // Sprint (dote Sprint, tecla V; dotes D3): ×10 corriendo 3 asaltos, una vez por día de juego. Las mismas condiciones que correr.
+  sprint(eid) {
+    if (!canHandle(eid)) return;
+    const winded = Math.ceil((Actor.windedUntil[eid] - Date.now()) / 1000);
+    if (winded > 0) return log(eid, 'warn', `Estás sin aliento: no puedes correr todavía (${winded} s).`);
+    if (!canRun(Actor.stats[eid])) return log(eid, 'warn', 'Estás demasiado cansado para correr. Descansa junto a una fogata (z).');
+    handleEvents(startSprint(world, eid, Date.now()));
+  },
+
   // Gastar un punto de característica (+1 a msg.ab).
   raise(eid, msg) {
     if (!ABILITIES.includes(msg.ab)) return;
@@ -1514,6 +1528,14 @@ const HANDLERS = {
   trainMode(eid) {
     const mode = toggleTrainMode(world, eid);
     log(eid, 'info', mode === 'manual' ? 'Entrenamiento manual: solo suben las habilidades habilitadas (T en la hoja).' : 'Entrenamiento automático: sube todo lo que haces.');
+    db.saveStats(Player.charId[eid], Actor.stats[eid]);
+  },
+  // Dotes, D6: apagar o encender una dote con `toggle` (D en la hoja: Disparo rápido, Lanzamiento rápido).
+  featToggle(eid, msg) {
+    if (typeof msg.feat !== 'string') return;
+    const on = toggleFeat(world, eid, msg.feat);
+    if (on === null) return;
+    log(eid, 'info', `${FEATS[msg.feat].name}: ${on ? 'encendida' : 'apagada (la tienes, pero no la usas)'}.`);
     db.saveStats(Player.charId[eid], Actor.stats[eid]);
   },
   trainSkill(eid, msg) { // (`train` es entrenar a una mascota)
@@ -1829,7 +1851,14 @@ const HANDLERS = {
     const now = Date.now();
     if (now < Actor.nextAttack[eid]) return log(eid, 'warn', 'Todavía te estás recuperando de tu última acción.');
     const from = npc ? npcCarry(b) : Inventory.items[b];
-    const r = steal(world, eid, b, now, from);
+    // Elegir qué robar (dotes, D3): sin `id`, primero la lista de lo que se puede elegir (no gasta el asalto); el cliente
+    // abre el menú y vuelve a mandar `steal` con el id elegido (steal valida que esté en la lista).
+    const choices = msg.id === undefined ? stealChoices(world, eid, from) : null;
+    if (choices) {
+      if (!choices.length) return log(eid, 'warn', 'No lleva nada que puedas robarle.');
+      return send(sockets.get(eid), { t: 'stealList', dx, dy, name: label(world, b), items: choices.map((i) => ({ id: i.id, base: i.base, qty: i.qty, grade: itemGrade(i.base) })) });
+    }
+    const r = steal(world, eid, b, now, from, Number.isInteger(msg.id) ? msg.id : null);
     if (r.item && npc && r.item.base === 'llave') { // una llave del NPC: el ladrón se lleva una con su código; hoy no la recupera (townLocks cambia la cerradura)
       const l = locks.get(r.item.id);
       if (!hasComponent(world, b, Robbed)) {
@@ -2165,10 +2194,11 @@ const HANDLERS = {
     if (has < k) return log(eid, 'warn', `Para ${b.n} tragos de agua necesitas ${itemName(need, k)} (${per} cada ${BREW_PER} tragos); llevas ${has}.`);
     if (!spendRound(eid)) return;
     const events = brewCheck(world, eid, msg.kind, at.x, at.y), ev = events[0];
-    Object.assign(ev, { n: b.n, need: itemName(need, ev.ok ? k : 1) });
-    consume(eid, { [need]: ev.ok ? k : 1 });
+    const spent = ev.ok ? k : ev.lost; // al fallar, uno (o ninguno con la dote de aprendiz de Cervecería: brewCheck)
+    Object.assign(ev, { n: b.n, need: spent ? itemName(need, spent) : null });
+    if (spent) consume(eid, { [need]: spent });
     if (ev.ok) {
-      saveBarrel(at.x, at.y, { liquid: 'agua', n: b.n, brew: msg.kind, until: Date.now() + BREW_MS });
+      saveBarrel(at.x, at.y, { liquid: 'agua', n: b.n, brew: msg.kind, until: Date.now() + Math.round(BREW_MS * ev.pace) }); // Fermento vivo: ¾
       changeTile(at.x, at.y, BREWING);
     }
     handleEvents(events);

@@ -25,7 +25,7 @@ const TOPICS = (bar) => [
     `${k('O')} <b>autoexplorar</b>: caminas solo hacia lo que no has visto hasta que aparece un peligro, algo interesante (objetos, gente, la ciudad, una ermita, lo construido, una veta), empeora tu estado (hambre, sed, cansancio, enfermedad, poca vida) o das 200 pasos. ${k('O')} de nuevo o moverte lo detiene. Cansa un poco.`,
   ])],
   ['Tu personaje', () => li([
-    `${k('@')} hoja: características, habilidades, dotes. No hay clases: <b>las habilidades suben usándolas</b> y tu título sale de lo que más haces.`,
+    `${k('@')} hoja: características, habilidades, dotes. No hay clases: <b>las habilidades suben usándolas</b> y tu título sale de lo que más haces. Con el cursor sobre una habilidad o una dote, <b>Enter</b> explica qué hace y qué te falta.`,
     'Hay un tope total de rangos: al llegar no aprendes nada más (no se olvida ni se desaprende). En la hoja, L bloquea el aprendizaje de una habilidad para guardar el tope para otras.',
     'Fabricar: cada receta tiene un grado (novato, aprendiz, experto, maestro) y su dificultad; lo de un grado superior al tuyo es casi imposible y fallar pierde el material. Lo sencillo es de cobre (novato), el hierro de aprendiz y el acero de experto.',
     'Entrenamiento (M en la hoja): automático sube todo lo que haces; manual, solo las habilidades que habilitas con T.',
@@ -38,7 +38,7 @@ const TOPICS = (bar) => [
     `${k('!')} modo combate: chocar ataca. Mirar → Enter → <b>atacar</b> lo persigue hasta que cae (con arco empuñado, dispara).`,
     `${k('a')} <b>ataque automático</b>: a tu objetivo (el último que atacaste o elegiste con mirar + Tab; parpadea en rojo) o, si no hay, al hostil más cercano. Lo persigue hasta que cae.`,
     `${k('p')} <b>autodisparo</b>: igual, con lo del carcaj (munición con su arma empuñada, jabalinas o piedras). ${k('Q')} elige qué va en el carcaj; se llena solo con lo primero que recoges.`,
-    `${k('f')} disparar · ${k('F')} arrojar · ${k('s')} sigilo (atacar oculto: ataque furtivo) · ${k('r')} robar · ${k('R')} correr (cansa y gasta el aliento).`,
+    `${k('f')} disparar · ${k('F')} arrojar · ${k('s')} sigilo (atacar oculto: ataque furtivo) · ${k('r')} robar · ${k('R')} correr (cansa y gasta el aliento) · ${k('V')} sprint (dote de Correr 15, una vez por día).`,
     'A 0 PG caes al suelo y te desangras; a −10 mueres y quedas como <b>fantasma</b>: tu <b>cadáver</b> queda con todo lo que llevabas (cualquiera puede registrarlo; se pudre a los 3 días de juego y lo demás sigue en el suelo).',
     `Fantasma: atraviesas todo y no tocas nada. Ve a un <b>altar</b> (É), en el templo de la ciudad o en una ermita: mirar ${k('x')} → Enter → <b>volver a la vida</b> (desnudo, con −2 a Fue, Des y Con por unos días, la mitad de los PG y fatigado). Ves el mundo en tonos fríos y los altares brillan; ${k('E')} te hace <b>sentir hacia dónde</b> queda el más cercano (Percepción: si falla, vuelve a intentarlo).`,
   ])],

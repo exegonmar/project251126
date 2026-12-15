@@ -11,7 +11,7 @@
 //   auxilio(), slay(eid), rotNear(x, y, r), newVehicle(kind, x, y, charId) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player, Look, Bard } from './ecs/components.js';
-import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, isMine, setNick, label, entangle, conceal, unconceal } from './ecs/systems.js';
+import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, petDays, isMine, setNick, label, entangle, conceal, unconceal } from './ecs/systems.js';
 import { personFor } from './rules/names.js';
 import { STARVING } from './rules/needs.js';
 import { TRICKS } from './rules/pets.js';
@@ -25,7 +25,7 @@ import { TILES } from './world/tiles.js';
 import { townSpots } from './world/town.js';
 import { DAY_MS, shiftTo, hourOf, phaseOf, clockText } from './rules/time.js';
 import { ITEMS, itemName, coinsFor, money } from './rules/items.js';
-import { ABILITIES, setAbility, MAX_LEVEL, roll } from './rules/dnd.js';
+import { ABILITIES, setAbility, MAX_LEVEL, roll, ranks } from './rules/dnd.js';
 import { TRAITS } from './rules/traits.js';
 import { SKILLS } from './rules/progression.js';
 import { role as ecoRole } from './rules/ecology.js';
@@ -373,7 +373,19 @@ export const COMMANDS = {
       const events = [];
       setSkillRank(ctx.world, ctx.target, key, rank, events);
       ctx.emit(events);
-      ctx.reply('sys', `${SKILLS[key].name}: rango ${rank} pedido${whom(ctx)}.`);
+      // Subir respeta el tope total, el bloqueo y el entrenamiento manual: decir dónde quedó de verdad (si no, parece que se
+      // tiene la dote de ese rango y no).
+      const got = ranks(Actor.stats[ctx.target], key);
+      if (got < rank) return ctx.reply('warn', `${SKILLS[key].name}: quedó en rango ${got}, no ${rank}${whom(ctx)} (tope total de rangos, bloqueada o sin habilitar en manual). Baja otra con /hab <otra> 0.`);
+      ctx.reply('sys', `${SKILLS[key].name}: rango ${got}${whom(ctx)}.`);
+    },
+  },
+  // Dotes, D3: el sprint (V) es una vez por día de juego; esto lo recarga para probarlo otra vez sin esperar 2 h.
+  sprint: {
+    role: 'mod', target: true, help: 'recarga el sprint (dote Sprint, Correr 15): se puede volver a usar ya',
+    run: (ctx) => {
+      delete Actor.stats[ctx.target].sprintAt;
+      ctx.reply('sys', `Sprint recargado${whom(ctx)}.`);
     },
   },
 
@@ -870,6 +882,23 @@ export const COMMANDS = {
       ctx.world.dirty.add(c);
       if (Creature.owner[c]) ctx.emit([{ type: 'tameSet', a: ctx.eid, b: c, private: true }]); // guarda la fila de la mascota
       ctx.reply('sys', `${CREATURES[Creature.kind[c]].name}: ${sx === 'h' ? 'hembra' : 'macho'}.`);
+    },
+  },
+  // Dotes, D4: la lealtad baja por días de juego con hambre (Lealtad: a la mitad). Junto con /hambre <criatura> 100, se ve ya.
+  diasmascota: {
+    role: 'admin', args: '<días> [criatura]', help: 'pasa esos días de juego (1 a 30) de hambre y lealtad a tu mascota más cercana (con hambre pierde lealtad; sin hambre, gana vínculo)',
+    run: (ctx, [n, kind]) => {
+      const days = int(n, undefined, 1, 30);
+      if (days === null || (kind && !Object.hasOwn(CREATURES, kind))) return ctx.reply('warn', 'Uso: /diasmascota <1-30> [criatura].');
+      const me = ctx.eid, d = (c) => Math.max(Math.abs(Position.x[c] - Position.x[me]), Math.abs(Position.y[c] - Position.y[me]));
+      const c = query(ctx.world, [Creature, Position]).filter((e) => Creature.owner[e] === Player.charId[me] && (!kind || Creature.kind[e] === kind))
+        .sort((a, b) => d(a) - d(b))[0];
+      if (c === undefined) return ctx.reply('warn', 'No tienes ninguna mascota en el mundo (usa /domar).');
+      const before = Creature.tame[c];
+      const events = petDays(ctx.world, me, c, days);
+      if (Creature.owner[c] === Player.charId[me]) events.push({ type: 'tameSet', a: me, b: c, private: true }); // guarda la fila (si no se asilvestró)
+      ctx.emit(events);
+      ctx.reply('sys', `${CREATURES[Creature.kind[c]].name}: ${days} día${days === 1 ? '' : 's'}; lealtad ${Math.round(before)} → ${Math.max(0, Math.round(Creature.tame[c]))}.`);
     },
   },
   truco: {

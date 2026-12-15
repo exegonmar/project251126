@@ -75,6 +75,7 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 .st-rest { color: #8af !important; }                                /* descansando: alterna con z */
 .st-hurt { color: #f33 !important; }                                /* tú con pocos PG: parpadea en rojo */
 .st-hostile { color: #f22 !important; font-weight: bold; }           /* criatura hostil: parpadea en rojo */
+.st-sprint { color: #6ff !important; font-weight: bold; }          /* dotes, D3: en sprint (×10): alterna con » */
 .st-alert { color: #fd0 !important; font-weight: bold; }            /* criatura que avisa (territorio): alterna con ! */
 .st-flee { color: #ff8 !important; }                                /* criatura que huye: parpadea en amarillo */
 .st-pet { color: #f8c !important; }                                 /* tu mascota: alterna con ♥ rosa */
@@ -119,8 +120,9 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 /* Ventanas (inventario, hoja de personaje, menús) */
 #overlay {
   position: absolute; top: 16px; left: 16px; max-width: calc(100% - 32px); max-height: calc(100% - 64px);
-  overflow-y: auto; background: #000; border: 1px solid #666; padding: 8px 12px;
+  overflow-y: auto; overflow-x: hidden; background: #000; border: 1px solid #666; padding: 8px 12px;
   white-space: pre-wrap; line-height: 1.3; /* conserva la alineación; lo que no entra baja a la línea siguiente */
+  overflow-wrap: anywhere; /* regla del usuario: el texto siempre se acomoda en su caja, nunca se corre a la derecha */
 }
 #overlay[hidden] { display: none; }
 /* Columna derecha (a la derecha del chat, sin tapar el mapa): personaje (#me) y la
@@ -141,7 +143,7 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 #bar .bar-key { color: #ff0; }
 #bar div { cursor: pointer; }
 #bar div:hover, #bar .bar-on { background: #333; color: #fff; }
-#col { padding: 8px 12px; white-space: pre-wrap; line-height: 1.3; }
+#col { padding: 8px 12px; white-space: pre-wrap; line-height: 1.3; overflow-x: hidden; overflow-wrap: anywhere; }
 #col[hidden] { display: none; }
 #overlay.side { left: auto; right: 16px; max-width: 40%; } /* mirar (x): lista a la derecha, el mapa sigue a la vista */
 #overlay.side .look-here { white-space: pre-wrap; color: #ddd; margin-bottom: 8px; } /* mirar: la casilla del cursor arriba de la lista */
@@ -154,8 +156,10 @@ aside h2 { font-size: 13px; margin: 4px 0; color: #888; text-transform: uppercas
 /* Construir / fabricar (industria, fase 4, como CDDA): pestañas y estado de cada receta. */
 :is(#overlay, #col) .craft-tabs { margin-bottom: 6px; }
 /* Menús en dos columnas: | lista | info de lo seleccionado | (en pantallas angostas, la info baja). */
-:is(#overlay, #col) .split { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: flex-start; }
-:is(#overlay, #col) .split-info { white-space: pre-wrap; max-width: 60ch; min-width: 30ch; border-left: 1px solid #444; padding-left: 12px; }
+:is(#overlay, #col) .split { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: flex-start; max-width: 100%; }
+/* min-width: 0 deja que cada columna se achique y parta sus líneas en vez de empujar a la otra fuera de la ventana. */
+:is(#overlay, #col) .split-list { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+:is(#overlay, #col) .split-info { flex: 1 1 30ch; white-space: pre-wrap; max-width: 60ch; min-width: 0; border-left: 1px solid #444; padding-left: 12px; }
 :is(#overlay, #col) .tab { color: #888; }
 :is(#overlay, #col) .tab-cur { color: #000; background: #ff0; }
 :is(#overlay, #col) .craft-ok { color: #ddd; }

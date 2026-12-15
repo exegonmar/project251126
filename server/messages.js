@@ -55,7 +55,9 @@ const EXPLORE_STOP = {
 const FORMAT = {
   attack(e, v) {
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.total} contra CA ${e.ac}${e.flat ? ' desprevenido' : ''}${e.roll === 20 ? ' (20 natural)' : e.roll === 1 ? ' (1 natural)' : ''}`;
-    const dmg = `${e.crit ? '¡Crítico! ' : ''}${e.dmg} de daño${e.sneak ? ` (ataque furtivo +${e.sneak}d6: ${e.sneakDmg})` : ''}${e.dr ? ` (la armadura absorbe ${e.dr})` : ''}`;
+    const dmg = `${e.crit ? '¡Crítico! ' : ''}${e.dmg} de daño${e.sneak ? ` (ataque furtivo +${e.sneak}d6: ${e.sneakDmg})` : ''}${e.cripple ? ` (golpe incapacitante: ${e.crippleHp ? `+${e.cripple} de daño` : `−${e.cripple} de Fuerza`})` : ''}${e.charge ? ` (carga +${e.charge})` : ''}${e.dr ? ` (la armadura absorbe ${e.dr})` : ''}`;
+    // Combate montado (dotes, D3): el jinete aparta a su montura del golpe.
+    const parry = e.parried ? ` ${cap(e.parried.name)} aparta a su montura del golpe (Montar ${e.parried.roll}${signed(e.parried.bonus)} = ${e.parried.roll + e.parried.bonus}).` : '';
     // A distancia: "Disparas con tu arco corto al lobo", "Arrojas tu daga al lobo" (posesivo: sin género).
     const mine = e.ranged === 'fire' ? `Disparas con tu ${e.weapon} ${toA(e.bName)}`
       : e.ranged === 'throw' ? `Arrojas tu ${e.weapon} ${toA(e.bName)}` : `Atacas ${toA(e.bName)} con ${e.weapon}`;
@@ -72,16 +74,16 @@ const FORMAT = {
     if (v === e.a) {
       return e.hit
         ? { kind: 'hit', text: `${mine}: ${tirada}. Impactas: ${dmg}.` }
-        : { kind: 'miss', text: `${mine}: ${tirada}. Fallas.` };
+        : { kind: 'miss', text: `${mine}: ${tirada}. Fallas.${parry}` };
     }
     const how = e.ranged === 'fire' ? `dispara con su ${e.weapon}`
       : e.ranged === 'throw' ? `arroja su ${e.weapon}` : e.verb ?? `ataca con ${e.weapon}`;
     if (v === e.b) {
       return e.hit
         ? { kind: 'hurt', text: `${cap(e.aName)} te ${how}: ${tirada}. Te impacta: ${dmg} (${e.hp}/${e.hpMax} PG).` }
-        : { kind: 'dodge', text: `${cap(e.aName)} te ${how}: ${tirada}. Esquivas.` };
+        : { kind: 'dodge', text: `${cap(e.aName)} te ${how}: ${tirada}. Esquivas.${parry}` };
     }
-    return { kind: 'info', text: `${cap(e.aName)} ${how} ${toA(e.bName)}: ${e.hit ? `impacta (${e.dmg})` : 'falla'}.` };
+    return { kind: e.parried ? 'dodge' : 'info', text: `${cap(e.aName)} ${how} ${toA(e.bName)}: ${e.hit ? `impacta (${e.dmg})` : 'falla'}.${parry}` };
   },
   missile: (e, v) => (v === e.a
     ? { kind: 'miss', text: e.ranged === 'fire' ? `Disparas con tu ${e.weapon}: no alcanza a nadie.` : `Arrojas tu ${e.weapon}: no alcanza a nadie.` }
@@ -164,6 +166,11 @@ const FORMAT = {
   },
   title: (e) => ({ kind: 'level', text: `Ahora te conocen como «${e.title}»${e.grade ? ` (${e.grade})` : ''}.` }),
   peaceful: (e) => ({ kind: 'warn', text: e.swimming ? 'Nadando no puedes atacar.' : e.running ? 'Corriendo no puedes atacar: pulsa R para parar.' : 'Modo combate desactivado: pulsa ! para atacar.' }),
+  // Dotes, D3: Sprint (V). left: ms que faltan para el próximo (un día de juego = 2 h reales).
+  sprint: (e) => (e.ok ? { kind: 'combat', text: '» ¡SPRINT! Corres a ×10 durante 3 asaltos.' }
+    : e.why === 'feat' ? { kind: 'warn', text: 'No sabes esprintar: hace falta la dote Sprint (Correr 15).' }
+      : { kind: 'warn', text: `Ya esprintaste hoy: podrás otra vez en ${Math.ceil(e.left / 60000)} min.` }),
+  sprintEnd: () => ({ kind: 'info', text: 'Se acaba el sprint: vuelves a tu carrera de siempre.' }),
   winded: (e, v) => (v === e.b
     ? { kind: 'warn', text: `Te quedas sin aliento (Con ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}): descansa ${e.secs} s antes de volver a correr.` }
     : { kind: 'info', text: `${cap(e.bName)} se detiene, jadeando.` }),
@@ -271,7 +278,7 @@ const FORMAT = {
     : `El oleaje te desvía (Marinero ${tirada(e)}): no avanzas.` }),
   capsize: (e, v) => ({ kind: 'hurt', text: v === e.a ? `¡El oleaje vuelca ${e.art} ${e.what}! Todos al agua (la carga sigue a bordo).` : `¡Se vuelca ${un(e)} ${e.what}!` }),
   craftFail(e) {
-    const lost = e.lost ? ` Pierdes ${Object.entries(e.lost).map(([b, n]) => needName(b, n)).join(', ')}.` : ' No pierdes nada.';
+    const lost = Object.keys(e.lost ?? {}).length ? ` Pierdes ${Object.entries(e.lost).map(([b, n]) => needName(b, n)).join(', ')}.` : ' No pierdes nada.';
     return { kind: 'miss', text: `No logras ${e.name.toLowerCase()}: ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}.${lost}` };
   },
   // Ciudad, fase 4: guardia y justicia.
@@ -476,8 +483,8 @@ const FORMAT = {
   tavern: (e) => ({ kind: 'info', text: `Le pagas ${money(e.price)} a ${e.bName} por ${e.n === 1 ? 'un trago' : `${e.n} tragos`} de ${e.liquid}${e.sip ? '' : ` (te llena ${e.k === 1 ? 'un recipiente' : `${e.k} recipientes`})`}.` }),
   draw: (e) => ({ kind: 'info', text: `Sacas ${e.n} trago${e.n === 1 ? '' : 's'} de ${e.liquid} del barril (${e.k === 1 ? 'un recipiente' : `${e.k} recipientes`})${e.left ? `: quedan ${e.left}` : ': queda vacío'}.` }),
   brew: (e) => (e.ok
-    ? { kind: 'hit', text: `Preparas ${LIQUIDS[e.kind].name} con ${e.n} tragos de agua y ${e.need} (Cervecería ${tirada(e)}): fermenta dos días de juego.` }
-    : { kind: 'miss', text: `Se te arruina la mezcla (Cervecería ${tirada(e)}): pierdes ${e.need}; el agua sigue en el barril.` }),
+    ? { kind: 'hit', text: `Preparas ${LIQUIDS[e.kind].name} con ${e.n} tragos de agua y ${e.need} (Cervecería ${tirada(e)}): fermenta ${e.pace < 1 ? 'un día y medio' : 'dos días'} de juego.` }
+    : { kind: 'miss', text: `Se te arruina la mezcla (Cervecería ${tirada(e)}): ${e.need ? `pierdes ${e.need}` : 'no pierdes nada'}; el agua sigue en el barril.` }),
   // Pesca, fase 1: inspeccionar (tecla e, Supervivencia), atrapar critters (chocando contra ellos, Supervivencia) y leer la zona (tecla E, antes X).
   forage(e) {
     if (e.item) return { kind: 'hit', text: `Inspeccionas (${e.tile}, Supervivencia ${tirada(e)}): encuentras ${itemName(e.item, e.qty ?? 1)}${e.qty > 1 ? ' (buen ojo: más de lo común)' : ''}.` };

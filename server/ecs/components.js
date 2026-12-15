@@ -33,6 +33,9 @@ export const Creature = {
   // (0–100; con dueño, la lealtad); order = orden vigente (seguir/quedarse/atacar); aim = eid objetivo de `atacar`;
   // petId = fila de la tabla `pets` (0 = sin guardar).
   owner: [], ownerName: [], tame: [], order: [], aim: [], petId: [],
+  // Dotes, D4: keep = × a la lealtad que pierde con hambre (Lealtad del dueño, 0,5; la copia petNeeds cuando el dueño está
+  // conectado, para seguir valiendo si se desconecta; 1 hasta entonces).
+  keep: [],
   // Fase 4: sex 'm'/'h'; born = ms en que nació (cría; 0 = adulta); bred = último parto; prod = {producto: ms del último};
   // gear = {silla, alforjas} puestas; bag = [{id, base, qty}] lo que lleva en las alforjas; rider = eid del jinete o −1.
   sex: [], born: [], bred: [], prod: [], gear: [], bag: [], rider: [],
@@ -47,6 +50,7 @@ export const Ghost = {};                            // muerto: sin Collider, no 
 export const Pile = { items: [] };                  // objetos en el suelo: [{id, base, qty}]
 export const Sneaking = { nextCheck: [] };          // modo sigilo (tecla s): mitad de velocidad, intenta ocultarse
 export const Running = {};                          // corriendo (tecla R): ×4 velocidad, sin atacar, desprevenido
+export const Sprinting = { until: [] };             // sprint (dote Sprint, tecla V; dotes D3): ×10 corriendo hasta `until` (ms)
 export const Hidden = {};                           // oculto: solo lo ven quienes lo detectaron (world.spotted)
 // Trabajando el tile (x, y) (tecla c) hasta `until` (ms); search: inspeccionándolo (tecla e); recipe: fabricando esa receta
 // (tecla C; x, y = la estación, la casilla donde se coloca o la propia).
@@ -74,7 +78,7 @@ export const Trail = { steps: [] };
 // next = próxima tirada (una por asalto).
 export const Herding = { ok: [], next: [] };
 // Montado (mascotas, fase 4): el jugador va sobre la mascota `mount` (sin Collider mientras tanto, en su misma casilla).
-export const Mounted = { mount: [] };
+export const Mounted = { mount: [], parry: [] }; // parry: desde cuándo puede volver a usar Combate montado (ms; dotes, D3)
 // Enlazado (lazo): `by` lo tiene atado a su mano con el lazo `item` (id de su inventario); `dc` = para soltarse; `next` = próximo
 // intento de soltarse (uno por asalto). world.lassos: dueño del lazo → enlazado.
 // Ciudad, fase 4: preso en una celda de la casa de la guardia hasta `until` (ms); canEnter no lo deja salir de las celdas.

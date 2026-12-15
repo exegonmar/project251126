@@ -38,6 +38,7 @@ Manteniendo apretada la tecla sigues caminando (o corriendo) en esa dirección.
 | `f` | disparar el arco, la ballesta o la honda que empuñas; con la **caña** empuñada, **pescar** (eliges la carnada y apuntas el anzuelo al agua, §5 Pesca) |
 | `F` | arrojar un objeto (cualquiera) |
 | `R` | **correr** / dejar de correr (no se puede fatigado) |
+| `V` | **sprint**: con la dote Sprint (Correr 15), ×10 durante 3 asaltos, una vez por día de juego |
 | `s` | activar o desactivar el **sigilo** |
 | `r` | robar a quien tengas al lado (pide la dirección) |
 | `A` | **pedir auxilio** a la guardia: si alguien te robó o te atacó hace poco cerca de la ciudad, la guardia va por él |
@@ -166,9 +167,10 @@ Tu título dice **quién eres según tus habilidades**, y sube a medida que te v
 
 ### Hoja de personaje (`@`)
 Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa, velocidad, percepción, salvaciones, características, habilidades (rango, bono y avance) y dotes. Las competencias de armadura y escudo no se muestran: salen solas de tus rangos de Armadura y Escudo (ver §5).
-- Flechas, numpad `8`/`2` o `Ctrl+j`/`Ctrl+k`: elegir una habilidad (bajando más, el cursor recorre también las dotes). **`L`**: bloquear o desbloquear su aprendizaje (ver §5). **`M`**: entrenamiento automático o manual; **`T`**: en manual, habilitar o no la elegida.
+- Flechas, numpad `8`/`2` o `Ctrl+j`/`Ctrl+k`: elegir una habilidad (bajando más, el cursor recorre también las dotes, ordenadas por habilidad). **`Enter`** abre una página con el resumen de lo elegido (las flechas pasan a la anterior o la siguiente; `Enter` o `Esc` vuelven a la hoja): de una habilidad, para qué sirve, cómo se entrena, su característica, tu grado y cuándo llega el próximo, tu bono y sus dotes (las que tienes en verde, y lo que te falta para la próxima); de una dote, qué da, qué la da y si la tienes o qué te falta. **`L`**: bloquear o desbloquear su aprendizaje (ver §5). **`M`**: entrenamiento automático o manual; **`T`**: en manual, habilitar o no la elegida.
 - **`M`**: entrenamiento automático o manual; **`T`**: en manual, habilitar o no la habilidad elegida (ver §5).
 - **`+`**: gastar un punto de característica, si tienes.
+- **`D`**: con el cursor sobre **Disparo rápido** o **Lanzamiento rápido**, la apaga o la enciende (gastan el doble de munición). Apagada la sigues teniendo, pero no la usas; la hoja dice «apagada».
 
 ## 4. Experiencia y niveles
 - **Toda la experiencia viene de tus habilidades**: cada vez que una habilidad gana XP, también suma a tu **bolsa de experiencia**, y esa da el nivel. Cada habilidad aporta como mucho hasta su rango 20: lo que la sigas entrenando después la mejora a ella, pero ya no te sube de nivel. Para llegar al **nivel 20** hacen falta unas **cuatro habilidades al máximo**; con una sola llegas a nivel 10.
@@ -780,13 +782,70 @@ Con `G` (y la dirección, o mirar → `Enter`) también se **arrastra** lo que n
 - El tope define a tu personaje: un guerrero que llena sus 80 rangos con combate ya no aprende sigilo.
 
 ### Dotes
-Capacidades especiales que tienes mientras cumplas sus requisitos (si pierdes rangos por debajo, la pierdes; el registro te avisa).
+Capacidades especiales que tienes mientras cumplas sus requisitos (si pierdes rangos por debajo, la pierdes; el registro te avisa). En la hoja (`@`), elige una dote o una habilidad con el cursor y pulsa `Enter` para ver qué da y qué te falta.
 
 | Dote | Requisitos | Qué da |
 |---|---|---|
 | Correr | Correr 3 | corres a ×5 (×4 con armadura pesada) |
 | Aguante | Correr 6 | +4 a las tiradas de Constitución para seguir corriendo |
-| Golpe mortal | Apuñalar 8, Esconderse 6, Destreza 15 | ver §6, Apuñalar |
+| Disparo preciso | Tiro con arco 4 | disparas a quien pelea cuerpo a cuerpo con otro sin el −4 |
+| Disparo rápido | Tiro con arco 10, Destreza 13 | dos disparos seguidos por asalto (arco, ballesta u honda), los dos a −2; se apaga con `D` en la hoja |
+| Afinidad con los animales | Trato con animales 4 | +2 a Trato con animales y a Montar |
+| Empatía salvaje | Trato con animales 8, Carisma 13 | −4 a la dificultad de domesticar animales salvajes |
+| Golpe mortal | Apuñalar 10, Esconderse 6, Destreza 15 | ver §6, Apuñalar |
+
+**Dotes por grado**: cada habilidad da una dote al llegar a aprendiz (rango 5), experto (10) y maestro (15). El rango 20 no da dote: solo el bono de la tirada y el título más alto. Las de combate y defensa:
+
+| Habilidad | Aprendiz (5) | Experto (10) | Maestro (15) |
+|---|---|---|---|
+| Cuerpo a cuerpo | **Soltura con las armas**: +1 al ataque cuerpo a cuerpo | **Especialización en armas**: +2 al daño cuerpo a cuerpo | **Crítico mejorado**: amenaza de crítico doble cuerpo a cuerpo (20 → 19–20, 19–20 → 17–20, 18–20 → 15–20) |
+| Tiro con arco | **Disparo a bocajarro**: +1 al ataque y al daño a distancia a 6 casillas o menos (también arrojando) | **Disparo rápido** (con Destreza 13; Disparo preciso sigue en 4) | **Crítico mejorado a distancia**: amenaza doble con arco, ballesta u honda |
+| Lanzar | **Brazo fuerte**: arrojas un incremento más lejos (la jabalina, de 30 a 36 casillas; no la red ni el lazo) | **Lanzamiento rápido**: dos arrojadizas iguales seguidas por asalto al mismo blanco, las dos a −2 | **Crítico mejorado arrojadizo**: amenaza doble con lo que arrojas |
+| Apuñalar | **Golpe a traición**: tu ataque furtivo vale también contra quien pelea con otro, aunque te vea | **Golpe mortal** (con Esconderse 6 y Destreza 15) | **Golpe incapacitante**: tu ataque furtivo además le quita 2 de Fuerza (a una criatura, 2 de daño más) |
+| Armadura | **Competencia: armadura media** | **Competencia: armadura pesada** | **Segunda piel**: −1 al penalizador y +1 a la Destreza máxima de cualquier armadura |
+| Escudo | **Competencia: escudo pesado** | **Competencia: escudo torre** | **Escudo mejorado**: +1 a la CA de tu escudo |
+
+Las de movimiento, sigilo y percepción:
+
+| Habilidad | Aprendiz (5) | Experto (10) | Maestro (15) |
+|---|---|---|---|
+| Correr | **Pies ligeros**: +10 pies a tu velocidad | **Incansable**: correr te cansa la mitad | **Sprint**: una vez por día de juego, `V` te hace correr a ×10 durante 3 asaltos |
+| Nadar | **Nadador**: +2 a Nadar | **Pulmones**: bajo el agua aguantas la respiración el doble | **Nadar con armadura**: la armadura ya no resta el doble a Nadar |
+| Trepar | **Escalador**: +2 a Trepar | **Agarre firme**: solo te caes si fallas por 10 o más (sin la dote, por 5) | **Trepador incansable**: trepar no te cansa |
+| Montar | **Combate montado**: una vez por asalto, cuando golpean a tu montura tiras Montar contra el ataque; si lo igualas, no la toca | **Disparo montado**: disparas o arrojas sin el −4 de hacerlo en movimiento (montado, conduciendo una carreta o a bordo) | **Carga**: +2 al daño cuerpo a cuerpo montado si te moviste en el asalto |
+| Esconderse | **Sigiloso**: +2 a Esconderse | **Paso sigiloso**: en sigilo vas a velocidad completa | **Esconderse a plena vista**: te ocultas aunque te estén mirando |
+| Juego de manos | **Manos rápidas**: +2 a robar y a forzar cerraduras | **Sin rastro**: la víctima y los testigos tienen −5 para notar tu robo o tu ganzúa | **Elegir qué robar**: al robar se abre la lista de lo que no lleva puesto y eliges (con la dificultad de su grado) |
+| Percepción | **Alerta**: +2 a Percepción | **Oído fino**: oyes moverse a los ocultos a 12 casillas (sin la dote, a 8) | **Ojo de lince**: ves sin tirada a quien se oculta a tu lado |
+
+Las de animales y embarcaciones:
+
+| Habilidad | Aprendiz (5) | Experto (10) | Maestro (15) |
+|---|---|---|---|
+| Trato con animales | **Amansar**: cada sesión de entrenamiento que sale cuenta por dos | **Lealtad**: con hambre, tus mascotas pierden la lealtad a la mitad | **Señor de las bestias**: una mascota más de las que te da tu rango |
+| Marinero | **Remero**: remar te cansa la mitad | **Buen rumbo**: la embarcación que remas va un 25 % más rápido | **Lobo de mar**: nunca vuelcas por el oleaje, ni con mal tiempo (como mucho no avanzas) |
+
+(Afinidad con los animales y Empatía salvaje siguen como estaban.)
+
+Los **oficios** tienen las tres con la misma idea y un nombre propio cada uno:
+- **Aprendiz (5)**: al fallar una receta pierdes solo la **mitad** del material (redondeando hacia abajo; en el barril, no pierdes el ingrediente). Minero y Demolición, que no gastan material al fallar: **+2** a la tirada.
+- **Experto (10)**: trabajas un **25 % más rápido** (y por eso te cansas menos); el barril fermenta un 25 % más rápido.
+- **Maestro (15)**: **+1 producto**: las recetas dan uno más (un 10 % más si dan muchos, como las flechas; las monedas y las llaves no), y talar, picar, recolectar, despiezar o cosechar dan uno más (desmontar lo construido, no). Demolición: +1 al daño de cada golpe; Cervecería: +2 a la tirada.
+
+| Oficio | Aprendiz (5) | Experto (10) | Maestro (15) |
+|---|---|---|---|
+| Leñador | Hachazo certero | Talador veloz | Ojo para la madera |
+| Minero | Golpe seguro | Pico incansable | Ojo para la veta |
+| Supervivencia | Manos curtidas | Hombre de campo | Cosecha del monte |
+| Curtidor | Cuchillo fino | Curtido rápido | Cuero generoso |
+| Carpintero | Medir dos veces | Cepillo ligero | Buen aprovechamiento |
+| Mampostero | Cincel firme | Mano de obra | Cantera generosa |
+| Herrero | Mano firme | Martillo rápido | Forja generosa |
+| Flechero | Pulso de flechero | Emplumado rápido | Haz generoso |
+| Demolición | Ariete | Derribo rápido | Golpe demoledor |
+| Agricultura | Buen sembrador | Labrador incansable | Cosecha abundante |
+| Cocina | Buena sazón | Fogón rápido | Olla generosa |
+| Cervecería | Malta cuidada | Fermento vivo | Maestro cervecero |
+| Cerrajería | Lima fina | Torno rápido | Cerrajero generoso |
 
 ### Competencias
 Saber llevar una armadura o un escudo.
@@ -829,6 +888,7 @@ Así cada uno sube Armadura y Escudo hasta donde le conviene: un arquero o un la
 - **Mientras corres** no puedes atacar, disparar, arrojar ni robar, y estás **desprevenido**: quien te ataque no cuenta tu Destreza en tu CA (y un pícaro te puede meter su ataque furtivo). Correr y el sigilo no se pueden usar a la vez.
 - **Aliento**: puedes correr tantos asaltos como tu **Constitución**. Después, cada asalto tiras Constitución contra 10 + los asaltos de más. Si fallas, te quedas **sin aliento**: dejas de correr y no puedes volver a hacerlo durante 15 s (`[SIN ALIENTO]`). Sin correr, recuperas el aliento poco a poco (un asalto por asalto).
 - Correr **en peligro** (en combate o perseguido por una criatura) entrena la habilidad Correr; correr por el campo sin peligro no. Con Correr 3 ganas la dote **Correr** (×5; ×4 con armadura pesada) y con Correr 6 la dote **Aguante** (+4 a las tiradas de Constitución).
+- **Sprint** (`V`, dote de Correr 15): corres a ×10 durante 3 asaltos, una vez por día de juego (2 h). Tu personaje alterna con `»` en el mapa y el panel dice `SPRINT ×10`.
 - **Las criaturas también corren** si tú corres y estás lejos: escapar depende de quién tenga más aliento (y de esconderte cuando las pierdas de vista).
 
 ### Combate a distancia
@@ -836,13 +896,13 @@ Así cada uno sube Armadura y Escudo hasta donde le conviene: un arquero o un la
 - **Arrojar** (`F`): puedes arrojar **cualquier objeto**. Daga, lanza y jabalina están hechas para eso; cualquier otra cosa es un arma improvisada (−4 al ataque, 1d4 de daño, poco alcance). Si arrojas tu arma, te quedas sin ella hasta recogerla. Las **jabalinas se apilan** como la munición: si empuñas una pila, al arrojar una sigues empuñando las demás.
 - **Carcaj** (`Q`): elige qué munición, arma arrojadiza, **piedras**, **redes** o **lazos** usa el **autodisparo** (`p`). Las redes y los lazos se apilan en el inventario como las jabalinas; arrojados desde el carcaj, la persecución termina en cuanto atrapas al blanco (enredado o enlazado). Las piedras se arrojan como arma improvisada (−4 al ataque, 1d4, poco alcance), pero sirven para cazar o defenderte cuando no tienes otra cosa. Se llena solo con lo primero de eso que recoges (si está vacío o ya no llevas lo que tenía) y el panel lo muestra (`[CARCAJ · 18 flechas]`). **El carcaj manda**: `f` dispara o arroja lo del carcaj, y si llevas jabalinas o piedras en él, `a` las arroja aunque empuñes un arco (con munición en el carcaj, el arco dispara esa).
 - **Autodisparo** (`p`, como DCSS): igual que el ataque automático (`a`, mismo objetivo), pero con lo del carcaj: munición (hace falta empuñar su arco, ballesta u honda), jabalinas o piedras (aunque empuñes una espada). Te pones a tiro donde lo veas y sigues disparando o arrojando hasta que cae, lo pierdes de vista o se te acaba lo del carcaj.
-- **La tirada**: d20 + rango de **Tiro con arco** (al disparar) o de **Lanzar** (al arrojar) + **Destreza**, −2 por cada incremento de distancia que superes (el incremento depende del arma; cada casilla son 5 pies), −4 con un arma marcial sin rangos en esa habilidad, y −4 si el objetivo está peleando cuerpo a cuerpo con otro (salvo con la dote Disparo preciso).
+- **La tirada**: d20 + rango de **Tiro con arco** (al disparar) o de **Lanzar** (al arrojar) + **Destreza**, −2 por cada incremento de distancia que superes (el incremento depende del arma; cada casilla son 5 pies), −4 con un arma marcial sin rangos en esa habilidad, y −4 si el objetivo está peleando cuerpo a cuerpo con otro (salvo con la dote Disparo preciso), y −4 si disparas o arrojas mientras te mueves montado, conduciendo una carreta o a bordo (salvo con la dote Disparo montado).
 - **Alcance**: 10 incrementos disparando, 5 arrojando, y nunca más allá de lo que ves.
 - **Daño**: el del arma (las piedras de honda, 1d3). Las arrojadizas y la honda suman tu Fuerza; los arcos solo la restan si es negativa; la ballesta no la usa.
 - **Por dónde va**: el proyectil sigue la línea recta y golpea al **primero** que se cruce. Muros, columnas, árboles y otras cosas opacas lo frenan.
 - **Después**: lo que lanzas cae al suelo donde llegó y puedes recogerlo. La munición que impacta se rompe la mitad de las veces. Al recoger munición se junta con la que ya llevas.
 - Disparar o arrojar comparte el asalto con el cuerpo a cuerpo: un ataque cada 1,5 s (con la dote Disparo rápido, dos disparos seguidos en ese asalto).
-- **Dotes de disparo** (salen solas, el registro te avisa; las tiene también el cazador de la ciudad): **Disparo preciso** (Tiro con arco 4): sin el −4 por disparar a quien pelea cuerpo a cuerpo con otro. **Disparo rápido** (Tiro con arco 6 y Destreza 13): cada disparo sale doble, dos seguidos al mismo blanco, los dos a −2; el segundo solo si el primero le dio a alguien que sigue en pie y te queda munición (no con red ni lazo). Valen para disparar y para arrojar.
+- **Dotes de disparo** (salen solas, el registro te avisa; las tiene también el cazador de la ciudad): **Disparo preciso** (Tiro con arco 4): sin el −4 por disparar a quien pelea cuerpo a cuerpo con otro. **Disparo rápido** (Tiro con arco 10 y Destreza 13): cada disparo sale doble, dos seguidos al mismo blanco, los dos a −2; el segundo solo si el primero le dio a alguien que sigue en pie y te queda munición. Disparo preciso vale también al arrojar; Disparo rápido solo al disparar (para arrojar dos por asalto está Lanzamiento rápido, Lanzar 10).
 - Con un arco o una ballesta en las manos, si chocas contra alguien en modo combate peleas a puñetazos.
 
 ### Trueque con otros jugadores
@@ -861,12 +921,12 @@ Míralo (`x`) y `Enter` → **comerciar (trueque)** (si está lejos, vas hasta �
 - **De noche**, si estás **a oscuras** (`[A OSCURAS]` en el panel: ninguna luz te alumbra), no necesitas nada opaco al lado para esconderte y quien te busca tiene **−5** a Avistar (−2 al amanecer o al atardecer). Quien ve en la oscuridad (el kobold) no sufre esto.
 - Quien no te ha descubierto **no te ve**: no apareces en su pantalla, las criaturas no te persiguen y no lee lo que haces.
 - **Atacar sin ser visto**: el objetivo está desprevenido: +2 a tu ataque y no suma su Destreza a la CA. Atacar o recibir un ataque te deja a la vista; si sigues en sigilo, al asalto siguiente vuelves a intentar ocultarte.
-- **Robar** (`r` + dirección): solo a otro jugador que tengas al lado. Tu mano toca **un objeto al azar** de los que no lleva puestos y tiras **Juego de manos** (+2 si estás oculto en sigilo) contra la **dificultad de su grado**: monedas y baratijas (materiales, carnada) **novato, 10**; herramientas (también las llaves), comida, ropa, luces y munición **aprendiz, 17**; armas, armaduras y escudos **experto, 22**; joyas y lo de mithral, adamantina, madera oscura u oso **maestro, 27**. Si sale, te lo llevas; si fallas sin que te noten, el registro te dice qué tocaste y su dificultad. La víctima tira su percepción contra tu tirada (−5 si estás a oscuras de noche, −2 al amanecer o al atardecer y otros −5 si estás oculto y no te había descubierto): **si la iguala, te retiene la mano**: no te llevas nada y quedas a la vista. Si no se da cuenta, ni se entera. Robar gasta tu acción del asalto. La víctima entrena Percepción.
+- **Robar** (`r` + dirección): solo a otro jugador que tengas al lado. Tu mano toca **un objeto al azar** de los que no lleva puestos (con la dote Elegir qué robar, Juego de manos 15, se abre la lista y eliges; la primera fila roba al azar) y tiras **Juego de manos** (+2 si estás oculto en sigilo) contra la **dificultad de su grado**: monedas y baratijas (materiales, carnada) **novato, 10**; herramientas (también las llaves), comida, ropa, luces y munición **aprendiz, 17**; armas, armaduras y escudos **experto, 22**; joyas y lo de mithral, adamantina, madera oscura u oso **maestro, 27**. Si sale, te lo llevas; si fallas sin que te noten, el registro te dice qué tocaste y su dificultad. La víctima tira su percepción contra tu tirada (−5 si estás a oscuras de noche, −2 al amanecer o al atardecer y otros −5 si estás oculto y no te había descubierto): **si la iguala, te retiene la mano**: no te llevas nada y quedas a la vista. Si no se da cuenta, ni se entera. Robar gasta tu acción del asalto. La víctima entrena Percepción.
 
 ### Apuñalar: pícaro y asesino
 - **Ataque furtivo**: si impactas a alguien **desprevenido** (no te descubrió) o **flanqueado** (tienes a otro enemigo suyo justo del lado opuesto: una criatura que lo persigue o un jugador en modo combate), le haces +1d6 de daño por cada 2 rangos de **Apuñalar** (redondeando hacia arriba). A distancia solo vale a 6 casillas o menos, y no hay flanqueo. El log lo muestra: "(ataque furtivo +2d6: 7)".
   - Esos ataques entrenan Apuñalar aunque todavía no tengas ningún dado.
-- **Golpe mortal** (dote: Apuñalar 8, Esconderse 6 y Destreza 15; el registro te avisa).
+- **Golpe mortal** (dote: Apuñalar 10, Esconderse 6 y Destreza 15; el registro te avisa).
   - Cómo se usa: en sigilo y sin que te descubra, **observa** a tu objetivo durante 3 asaltos (4,5 s) y atácalo cuerpo a cuerpo.
   - Si impactas, tira Fortaleza contra 10 + tus dados de furtivo + tu modificador de Inteligencia. Si falla, una criatura muere en el acto y un jugador cae moribundo.
   - Si te descubre o lo pierdes de vista, el estudio vuelve a empezar.
@@ -880,6 +940,7 @@ Míralo (`x`) y `Enter` → **comerciar (trueque)** (si está lejos, vas hasta �
   - Nadando no puedes atacar, trabajar ni usar objetos.
 - **Trepar muros de piedra** (cualquiera: la muralla de la ciudad o los que construyen los jugadores): mirar (`x`) → `Enter` → *trepar el muro*. Es **muy difícil** (Trepar + Fuerza contra **28**) y si fallas por 5 o más te caes (1d6). Arriba andas por encima del muro sin tirar más, y bajas a cualquier casilla libre. Chocar contra una pared no te hace trepar. Las aves, que trepan, pasan por encima de los muros.
 - **Trepar cercas y tranqueras**: mirar (`x`) → `Enter` → *trepar la cerca* (o *la tranquera*). Es **fácil** (Trepar contra **10**); quedas arriba y das un paso para bajar del otro lado (por encima de la cerca no se camina). Si fallas por 5 o más, te caes (1d6). Los animales no las trepan: los corrales siguen sirviendo.
+- **Trepar cansa** (un poco por cada intento: árbol, muro o cerca), salvo con la dote Trepador incansable (Trepar 15).
 - **Trepar**: camina hacia un árbol y tiras Trepar + Fuerza contra 15. Arriba ves desde ahí, y los animales que no trepan no pueden alcanzarte (la víbora y la rata sí). Si fallas por 5 o más, te caes (1d6). Para bajar, camina a una casilla libre.
 
 ### Venenos y enfermedades
@@ -1191,7 +1252,8 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/cadaver <especie> [n]` | mod | deja cadáveres (1–5) junto a ti, para despiezarlos con `c` |
 | `/xp <n> [@j]` | mod | experiencia general sin habilidad (sube de nivel) |
 | `/set <car> <valor> [@j]` | mod | cambia una característica (`fue des con int sab car`) |
-| `/hab <habilidad> <rango> [@j]` | mod | fija el rango de una habilidad (`cuerpo_a_cuerpo tiro_con_arco lanzar apunalar correr esconderse robar lenador minero supervivencia nadar trepar armadura escudo`, 0 a 20); al subir respeta el tope total (no baja otras); bajar libera tope (solo para probar). Las competencias de armadura salen de `armadura` (1, 4, 8) y `escudo` (1) |
+| `/sprint [@j]` | mod | recarga el sprint (dote Sprint): se puede volver a usar sin esperar el día de juego |
+| `/hab <habilidad> <rango> [@j]` | mod | fija el rango de una habilidad (`cuerpo_a_cuerpo tiro_con_arco lanzar apunalar correr esconderse robar lenador minero supervivencia nadar trepar armadura escudo`, 0 a 20); al subir respeta el tope total (no baja otras) y avisa si no llegó al rango pedido; bajar libera tope (solo para probar). Las competencias de armadura salen de `armadura` (1, 4, 8) y `escudo` (1) |
 | `/ecologia [@j]` | mod | cuántos animales de cada especie quedan en la zona y cuántos caben |
 | `/ecologia avanzar <horas> [@j]` | admin | adelanta el tiempo de esa zona (1–72 h) para ver cómo se recupera |
 | `/maniqui [grado] [n]` | mod | **maniquí de práctica** junto a ti (máx. 10): no se mueve, no ataca ni huye y siempre está hostil (el ataque automático lo elige); grados `principiante`, `novato`, `experto`, `maestro`, `gran_maestro`, para los niveles 1, 5, 10, 15 y 20 (más vida y más CA). No deja cadáver |
@@ -1225,6 +1287,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/vinculo <días> [criatura]` | admin | fija los días de vínculo de tu mascota más cercana (≤ 8 casillas): con 3 / 5 / 7 / 10 según su grado queda domesticada y ya no se asilvestra |
 | `/trampas [min] [@j]` | admin | las trampas tendidas a 10 casillas o menos (nasa, red, lazo) llevan esos minutos más tendidas (60 por defecto): revísalas con `c` |
 | `/sexo <m\|h> [criatura]` | admin | fija el sexo del animal más cercano (para probar la crianza) |
+| `/diasmascota <días> [criatura]` | admin | pasa esos días de juego (1 a 30) a tu mascota más cercana: con hambre pierde lealtad, sin hambre gana vínculo |
 | `/truco <truco\|todos> [no] [criatura]` | admin | enseña al instante a tu mascota más cercana un truco (atacar, defender, guardar, traer, rastrear) o todos los que puede aprender; con `no` lo olvida |
 | `/ciudad [@j]` | admin | a la ciudad de arranque (dentro del portón) |
 | `/ermita [@j] [n]` | admin | a la puerta de la ermita n (sin número, la más cercana) |

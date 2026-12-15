@@ -110,7 +110,9 @@ export function consume(eid, needs) {
 
 // Da `qty` de un objeto nuevo `base` al jugador: al inventario si cabe (letras y peso), si no a sus pies.
 export function giveOrDrop(eid, base, qty) {
-  if ((ITEMS[base].holds || ITEMS[base].cat === 'luz') && qty > 1) { // supervivencia, fase 7: los odres y baldes llenos no se apilan (cada uno lleva sus tragos); día y noche: las luces (su combustible)
+  // Supervivencia, fase 7: los odres y baldes llenos no se apilan (cada uno lleva sus tragos); día y noche: las luces (su combustible);
+  // dotes, D5: lo que no se apila (el +1 producto de un arma o un mueble) va suelto, uno por uno.
+  if ((ITEMS[base].holds || ITEMS[base].cat === 'luz' || !ITEMS[base].stack) && qty > 1) {
     for (let k = 0; k < qty; k++) giveOrDrop(eid, base, 1);
     return;
   }

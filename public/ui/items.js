@@ -56,7 +56,12 @@ export function stats(it) {
   if (it.trap) return [it.land ? 'Trampa: tiéndela en el suelo vecino (hierba, pasto, musgo, flores, tierra o nieve; B → Trampas) y vuelve a revisarla con c: atrapa al conejo o el ave pequeña que la pise (las trampas los atraen)' // grados, fase 5.2b
     : `Trampa: tiéndela en el agua vecina (C, tender) y vuelve a revisarla con c: atrapa al pez ${it.trap === 'N' ? 'de novato' : 'hasta de experto'} que pase por ella${it.trap === 'N' ? ', y junta bichos de carnada con el tiempo' : ''}`, `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.vessel) return [`Recipiente: le caben ${it.vessel} tragos (se beben 4 al día). Se llena de agua en un río, lago, arroyo o fuente (L, o mirar → Enter) o de un barril (mirar el barril → Enter); un solo líquido a la vez`, `Peso ${it.lb} lb vacío (cada trago, 2 lb más), coste ${it.cost}`];
-  if (it.cat === 'herramienta') return [`Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`,
+  // El carcaj, la mochila y las sillas también son cat 'herramienta' pero tienen su rama más abajo; las que no tienen `tool`
+  // (cerraduras, llave, remo, alforjas) dicen qué son en vez de «sirve para undefined».
+  if (it.cat === 'herramienta' && !it.pack && !it.quiverLb && !it.saddle) return [it.tool ? `Herramienta: sirve para ${TOOLS[it.tool]}, basta con llevarla`
+    : it.lock ? 'Cerradura: se pone en una puerta o un cofre (mirar → Enter) y te da su llave'
+      : it.key ? 'Llave: abre la cerradura de su número'
+        : it.oar ? 'Remo: para remar una embarcación' : 'Equipo (las alforjas: pónselas a una mascota con P, o m → Enter)',
     ...(it.wield ? [`Se empuña (w) ${it.oar ? 'para remar desde la proa de una embarcación' : 'para pescar con f'}; pegando con ella es un arma improvisada a dos manos (−4 al ataque, daño ${it.dmg} ${it.dmgType})`] : []), ...(it.mw ? [`Acero, obra maestra: ${sg(it.toolBonus)} a las tiradas`] : []), ...(it.copper ? [`Cobre: ${sg(it.toolBonus ?? 0)} a las tiradas`] : []), ...(it.cast ? [`El anzuelo llega a ${it.cast} casillas`] : []), `Peso ${it.lb} lb, coste ${it.cost}`];
   if (it.cat === 'luz') return [`Luz: alumbra ${it.light} casillas. Se empuña en la mano del escudo (W o w) y se enciende con un pedernal (e; no se gasta). Encendida gasta combustible, también de día: apágala (e) o guárdala`,
     it.refuel ? `Combustible: ${hours(it.cap)} como mucho; se carga con carbón (4 h) o madera (2 h)` : `Arde ${hours(it.cap)} y se consume`, `Peso ${it.lb} lb, coste ${it.cost}`];
@@ -261,6 +266,20 @@ export function quiverMenu(ctx) {
     info: (r) => stats(ctx.catalog()[r.base]).map((l) => `<div>${esc(l)}</div>`).join(''),
     help: 'letra o Enter: ponerlo en el carcaj · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cerrar',
     onPick: (row) => (ctx.send({ t: 'quiver', base: row.base }), 'close'),
+  });
+}
+
+// Elegir qué robar (dote, dotes D3): lo que lleva la víctima y no tiene puesto (`msg` = stealList del servidor: {dx, dy, name,
+// items: [{id, base, qty, grade}]}); elegir manda `steal` con ese id (tira contra la CD del grado de lo elegido).
+export function stealMenu(ctx, msg) {
+  return menu({
+    title: `¿Qué le robas a ${msg.name}? (tiras Juego de manos contra la dificultad de su grado)`,
+    // La primera fila roba al azar (id −1: steal no lo encuentra y elige al azar), como sin la dote.
+    items: () => [{ id: -1, name: 'lo primero que toques (al azar)', group: 'Rápido' },
+      ...msg.items.map((i) => ({ id: i.id, base: i.base, name: `${named(ctx.catalog()[i.base], i.qty)} (${i.grade})`, group: i.grade }))],
+    info: (r) => (r.base ? stats(ctx.catalog()[r.base]).map((l) => `<div>${esc(l)}</div>`).join('') : '<div>Tu mano toca algo al azar de lo que no lleva puesto, como sin la dote.</div>'),
+    help: 'letra o Enter: robarlo · ↑↓ / numpad / Ctrl+j/k: mover · Esc: no robar',
+    onPick: (row) => (ctx.send({ t: 'steal', dx: msg.dx, dy: msg.dy, id: row.id }), 'close'),
   });
 }
 
