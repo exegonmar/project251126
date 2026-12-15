@@ -3,6 +3,11 @@
 // Actualizar en cada merge a main (regla de CLAUDE.md).
 export const CHANGELOG = [
   {
+    date: '2026-12-15',
+    title: 'De novato a maestro',
+    text: 'Todas las habilidades tienen ahora cuatro grados: novato, aprendiz, experto y maestro. Nada te prohíbe intentar algo difícil, pero por debajo de su grado casi nunca sale y fallar gasta el material. Los oficios tienen algo propio en cada grado: armas y armaduras de cobre, hierro, acero, mithral y adamantina; maderas de pino a madera oscura; piedra, granito y mármol; pieles gruesas, de depredador y de oso; quesos, banquetes, aguardiente, lino, cáñamo y azafrán. Cazador, Pesca y Buscar se juntaron en Supervivencia, que ahora lee las huellas en el suelo, saca más del campo y arma trampas que atrapan de verdad; las mascotas difíciles cuestan más de cuidar pero, bien atendidas, quedan domesticadas para siempre. Llegan muebles de roble y fresno, armarios, el pozo, la ropa (de abrigo, de explorador…) que va debajo de la armadura, la mochila y el carcaj, y los cofres se desmontan con todo lo de adentro para llevarlos en un carro. Robar depende de lo que tocas: unas monedas salen fácil, un arma o una joya no. Y tu título muestra tu grado.',
+  },
+  {
     date: '2026-12-14',
     title: 'El nivel sale de varias habilidades',
     text: 'Ya no llegas a nivel 20 subiendo una sola habilidad: tu experiencia se junta en una bolsa y cada habilidad aporta como mucho hasta su rango 20, así que el nivel máximo pide unas cuatro habilidades al máximo (con una sola llegas a nivel 10). Además, en la hoja (@) puedes elegir cómo entrenas: en automático sube todo lo que haces, y en manual (M) solo las habilidades que habilitas con T. Junto con el bloqueo (L), así armas el personaje que quieres. Y la hoja ya no corta las líneas largas.',
