@@ -7,7 +7,7 @@ import { TOWN_W, TOWN_H, PIER, QUAY, townSpots, townSize, townAt, gateOf } from 
 import { HERMIT_W, HERMIT_H } from './hermitage.js';
 import { LAIRS, STRUCTURES, CAVE } from './lairs.js';
 import { hill } from './hills.js';
-import { tierAt } from '../rules/lairs.js';
+import { tierAt, LAIR_RINGS } from '../rules/lairs.js';
 
 export const CHUNK = 64;  // lado de un chunk en tiles
 export const ZONE = 16;    // zona: lado de una celda macro en tiles
@@ -529,6 +529,13 @@ function placeHermits(bio, walk, flow, mw, mh, town, seed, count) {
 // 2, … estable: la tabla `lairs` lo usa; b = letra del bioma macro: el de la roca si es montaña, si no el de la boca).
 const CAVE_ROCK = 0.75, CAVE_SLIDE = 32; // roca mínima del rectángulo; hasta cuántos m se corre la cueva buscando el borde de la roca
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // N, E, S, O
+// G3b3 (#82): cuán fortificado está un campamento (0 abierto … 3 doble cerco; planos en world/camps.js). Dentro del anillo de su
+// tanda, cuanto más cerca de la ciudad más fortificado (temen a la gente), con ±1 de azar (h ∈ [0, 1)).
+function campFort(d, tier, scale, h) {
+  const r0 = tier === 1 ? LAIR_TOWN : LAIR_RINGS[tier - 2] * scale, r1 = (LAIR_RINGS[tier - 1] ?? LAIR_RINGS.at(-1) * 2) * scale;
+  const near = 1 - Math.max(0, Math.min(1, (d - r0) / Math.max(1, r1 - r0)));
+  return Math.max(0, Math.min(3, Math.round(near * 3 + (h - 0.5) * 2)));
+}
 function placeLairs(bio, walk, flow, mw, mh, town, hermits, seed, count, scale) {
   if (count <= 0) return [];
   const { region, main } = labelRegions(walk, mw, mh);
@@ -609,8 +616,9 @@ function placeLairs(bio, walk, flow, mw, mh, town, hermits, seed, count, scale) 
       x -= dx * off;
       y -= dy * off;
     }
-    const kind = kinds[Math.floor(c.h * 1e6) % kinds.length], s = STRUCTURES[LAIRS[kind].structure];
-    if (c.site === 'land') out.push({ id: out.length + 1, x: mid.x - (s.w >> 1), y: mid.y - (s.h >> 1), kind, tier, b, mid });
+    // G3b3: el tipo con su propio azar (con c.h, que también ordena los candidatos, salía casi siempre el mismo)
+    const kind = kinds[Math.floor(hash2(mid.x, mid.y, seed + 7700) * kinds.length)], s = STRUCTURES[LAIRS[kind].structure];
+    if (c.site === 'land') out.push({ id: out.length + 1, x: mid.x - (s.w >> 1), y: mid.y - (s.h >> 1), kind, tier, b, mid, fort: campFort(dist(mid, center), tier, scale, hash2(mid.x, mid.y, seed + 7600)) });
     else out.push({ id: out.length + 1, x, y, kind, tier, b, door: c.door, mid });
     placed[c.site]++;
   }

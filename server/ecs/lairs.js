@@ -153,7 +153,7 @@ export function lairDecide(k) {
     return t < 0 ? null : { state: 'huir', target: t, mood: 'huye', act: 'flee' };
   }
   const a = attacker(k), drunk = hasComponent(world, c, Drunk) ? Drunk.level[c] : 0;
-  if (drunk >= 2 && a < 0) return { state: 'dormir', mood: 'durmiendo la borrachera', act: 'stay' };
+  if (drunk >= 2 && a < 0) return { state: 'dormir', mood: 'durmiendo', act: 'stay' }; // la `z` (y el `¿` de Drunk) en el mapa
   if (a >= 0 || Lair.alarm[c] > now || (sentry && relief(h))) Lair.doze[c] = 0; // lo despiertan un golpe, la alarma o el relevo
   if (sentry && rest && !Lair.doze[c] && now >= Lair.dozeAt[c]) {
     Lair.dozeAt[c] = now + DOZE_EVERY;

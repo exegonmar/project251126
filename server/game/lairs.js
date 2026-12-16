@@ -13,10 +13,10 @@ import { LAIR_LOCK, LAIR_FOOD, rollLoot, pantryFood } from '../rules/lairs.js';
 import { newCode } from '../rules/locks.js';
 import { LAIRS, lairPits, lairSlots, lairSpots, lairTile, lairVeinSpots, structureOf } from '../world/lairs.js';
 import { PITS } from '../rules/traps.js';
-import { isWalkable, tileAt, world as gameMap } from '../world/map.js';
+import { isWalkable, tileAt, groundAt, world as gameMap } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
 import { repairPlan } from './city.js';
-import { chestAt, locks, setFill, setLock } from './items.js';
+import { chestAt, locks, place, setFill, setLock } from './items.js';
 import { changeTile } from '../game.js';
 import { pits, setPit } from './pits.js';
 import { world } from './state.js';
@@ -191,6 +191,24 @@ export function nearestLair(x, y) {
     if (dd < d) [best, d] = [l, dd];
   }
   return best && { l: best, st: lairState.get(best.id), d: Math.round(d) };
+}
+// /fort (arena, G3b3): el campamento id pasa a la variante n (0–3, world/camps.js) y se reestampa: lo de la variante nueva se
+// pone; lo que era del plano viejo y la nueva no tiene vuelve al suelo (el terreno de alrededor no se toca). El cofre que cambia
+// de lugar suelta lo que tenía (place); quien llama la repuebla (resetLair: cofre nuevo con su tesoro y su cerradura).
+export function setFort(id, n) {
+  const l = lairOf(id);
+  if (!l || LAIRS[l.kind].structure !== 'campamento') return false;
+  const old = { ...l }, s = structureOf(l);
+  l.fort = n;
+  for (let y = l.y; y < l.y + s.h; y++) {
+    for (let x = l.x; x < l.x + s.w; x++) {
+      const t = tileAt(x, y), was = lairTile(old, x, y), want = lairTile(l, x, y) || (was && t === was ? groundAt(x, y) : null);
+      if (!want || t === want) continue;
+      if (!TILES[want].walkable && (world.occupancy.has(`${x},${y}`) || world.piles.has(`${x},${y}`))) continue;
+      place(x, y, want);
+    }
+  }
+  return true;
 }
 // /guarida: la vuelve a poblar entera ya (con el tipo `kind` si se da); los que estaban vivos los quita quien llama.
 export function resetLair(id, kind) {

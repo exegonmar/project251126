@@ -6,7 +6,7 @@ import { createWorld, addComponent, removeComponent, hasComponent, query, entity
 import {
   Position, Player, MoveIntent, Net, Look, Actor, AttackIntent, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working,
   Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Pitted, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
-  Busy, Robbed, Purse, Hunter, Bard, NpcJob, ClimbIntent, Lair, Hoarder,
+  Busy, Robbed, Purse, Hunter, Bard, NpcJob, ClimbIntent, Lair, Hoarder, Drunk,
 } from './ecs/components.js';
 import {
   relockSystem, jailSystem, npcEconomySystem, hunterPlan, judge, crimeOf, isGuard as isGuardOf, CHEST_MAX,
@@ -59,7 +59,7 @@ import { barterCheck, barters, doBarter, endBarter, offerValue, other, sendBarte
 import { VEIN_REGROW_MS, TRAP_REARM_MS } from './rules/lairs.js';
 import { PITS } from './rules/traps.js';
 import { loadPits, pitsIn, setPit, dropPit, openPit, learnPit } from './game/pits.js';
-import { dropLoad, dropLoot, lairDeath, lairMeal, lairMine, lairRepop, lairStash, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair, setPantry } from './game/lairs.js';
+import { dropLoad, dropLoot, lairDeath, lairMeal, lairMine, lairRepop, lairStash, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair, setPantry, setFort } from './game/lairs.js';
 import {
   bardLine, busyWith, forSale, hunterButcher, hunterDeath, hunterSell, npcBuy, npcCarry, npcCraft, npcEat, pay, payroll,
   purse, putIn, repairTown, rumorOf, rumors, sendShop, stockTools, takeCoins, townDay, townLocks, vendorAt, vendorChest, vendors,
@@ -216,6 +216,7 @@ function entView(eid) {
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].vendor) v.vendor = Creature.kind[eid]; // vendedor de la ciudad (comerciar; su oficio: la taberna sirve tragos)
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].npc) v.npc = true;
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].priest) v.priest = true;
+  if (hasComponent(world, eid, Drunk)) v.drunk = Drunk.level[eid]; // G3b2: criatura ebria (1) o mareada (2): `¿` como el jugador
   if (hasComponent(world, eid, Player) && Actor.stats[eid].drunk) v.drunk = Actor.stats[eid].drunk.level; // cerveza (fase 5) // supervivencia, fase 2: cura enfermedades
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].bard) v.bard = true; // fase 6: se le puede dar propina // vida de los NPC, fase 5: se puede hablar con él
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].guard) v.guard = true; // guardia (fase 4)
@@ -1186,6 +1187,7 @@ function commandCtx(eid) {
     lairTraps: (id) => lairTraps({ id, next: Date.now() + TRAP_REARM_MS }), // G3a, /rearmar: se rearman ya (cuántos)
     // G3b2: /despensa (vaciar o poner n panes en el cofre) y /comida (la comida empieza ya: ¿hubo qué comer?).
     setPantry,
+    setFort, // G3b3, /fort (arena): el campamento cambia de variante y se reestampa
     lairMeal: (id) => lairMeal({ id, at: Date.now() }),
     // G3a: /foso pone uno oculto de nadie; /fosos los muestra (los aprende el personaje).
     setPit: (x, y, kind) => setPit(x, y, kind, 0, 0, PITS[kind].spot),

@@ -469,6 +469,18 @@ export const COMMANDS = {
       ctx.reply('sys', `Guarida #${n.l.id}: ${k ? `${k} panes en la despensa` : 'despensa vacía'}.`);
     },
   },
+  fort: {
+    role: 'admin', args: '<0-3>', help: 'G3b3, solo en la arena: el campamento más cercano pasa a esa variante (0 abierto, 1 empalizada, 2 pasillo en la entrada, 3 doble cerco) y se repuebla',
+    run: (ctx, [v]) => {
+      const f = int(v, undefined, 0, 3);
+      if (!ctx.arena) return ctx.reply('warn', 'Solo en la arena: en el mundo la variante la decide la generación (más fortificado cerca de la ciudad).');
+      if (f === null) return ctx.reply('warn', 'Uso: /fort <0-3> (0 abierto, 1 empalizada, 2 pasillo, 3 doble cerco).');
+      const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
+      if (!n || !ctx.setFort(n.l.id, f)) return ctx.reply('warn', 'La guarida más cercana no es un campamento.');
+      ctx.resetLair(n.l.id);
+      ctx.reply('sys', `Guarida #${n.l.id}: campamento ${['abierto', 'con empalizada', 'con pasillo en la entrada', 'con doble cerco'][f]}; se repuebla en un momento.`);
+    },
+  },
   comida: {
     role: 'admin', args: '', help: 'G3b2: la guarida más cercana come ya (sale una comida de la despensa; sin comida, siguen con hambre)',
     run: (ctx) => {

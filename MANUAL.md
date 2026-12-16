@@ -1233,7 +1233,7 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 ### Guaridas de monstruos
 Lejos de la ciudad hay **guaridas**: lugares donde vive una banda de monstruos, cada uno con su puesto. Cuanto más lejos de la ciudad, más peligrosas (por ahora solo existen las más cercanas, para personajes de nivel 0 a 5; las demás llegarán por tandas). Lo que hay en cada guarida depende del bioma.
 
-- **Campamento kobold** (bosque, pradera, taiga y sabana): una empalizada con la entrada al sur, sacos de dormir tendidos (`=`), un fogón (`&`) en el medio y el **cofre del jefe**. Viven ahí dos **centinelas** en la entrada, cuatro guerreros con lanza, dos **honderos** que te tiran piedras de lejos y el **jefe kobold**, más duro que los demás.
+- **Campamento kobold** (bosque, pradera, taiga y sabana): un campamento con la entrada al sur (no todos iguales: los que están **más cerca de la ciudad están más fortificados** —empalizada, una entrada en **pasillo** donde esperan los centinelas, o un **doble cerco** alrededor del jefe y su cofre— y los más alejados suelen ser un **claro abierto**, sin empalizada), sacos de dormir tendidos (`=`), un fogón (`&`) en el medio y el **cofre del jefe**. Viven ahí dos **centinelas** en la entrada, cuatro guerreros con lanza, dos **honderos** que te tiran piedras de lejos y el **jefe kobold**, más duro que los demás.
 - **Campamento goblin** (bosque, pradera y taiga): el mismo campamento, pero lo ocupan **goblins** (`g` verde): centinelas, guerreros con lucero del alba, **arqueros** con arco corto y el **jefe goblin**. En la entrada lo cuidan **dos lobos** o **un huargo** (`W`, un lobo enorme y malvado, más duro que todo el campamento junto: muerde fuerte y te derriba), según el campamento. Los goblins ven en la oscuridad pero **viven de día**: duermen de noche (los lobos y el huargo también), comen a las 8 y a las 19 y, como los kobolds, juntan lo que quedó tirado y lo llevan al cofre.
 - **La alarma**: si un kobold despierto te ve (a ti o a tu mascota), o lo golpeas, **da la alarma** y van todos por ti; se oyen los gritos desde lejos. No te siguen mucho más allá del campamento: si te alejas, vuelven a sus puestos.
 - **Colarse** (como en la ciudad, tienen sus rutinas: aprovéchalas):
@@ -1358,6 +1358,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/rearmar` | admin | los fosos de la guarida más cercana se rearman ya (solos lo hacen una vez por día de juego) |
 | `/despensa [n]` | admin | vacía la comida del cofre de la guarida más cercana, o le pone n panes (guaridas, G3b2) |
 | `/comida` | admin | la guarida más cercana saca ya su comida de la despensa (sin comida, siguen con hambre; comen en el fogón a su hora) |
+| `/fort <0-3>` | admin | solo en la arena: el campamento más cercano pasa a esa variante (0 abierto, 1 empalizada, 2 pasillo en la entrada, 3 doble cerco) y se repuebla (guaridas, G3b3) |
 | `/vetas` | admin | las vetas de la mina más cercana vuelven a crecer ya (solas lo hacen una vez por día de juego) |
 | `/repoblar` | admin | la guarida vacía más cercana se repuebla ya, sin esperar los 7 días |
 | `/dormitar` | admin | los centinelas de la guarida más cercana se quedan dormidos en su puesto |

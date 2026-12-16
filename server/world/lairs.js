@@ -15,20 +15,9 @@
 // descanso de su especie (`active` en CREATURES; regla `guarida` de systems.js).
 
 import { hash2 } from './noise.js';
+import { CAMP_W, CAMP_H, campPlan } from './camps.js';
 
-const CAMP_PLAN = [
-  '####################',
-  '#..................#',
-  '#..G.^....^...^.G..#',
-  '#..................#',
-  '#..H....F.......H..#',
-  '#..................#',
-  '#..G.....^......G..#',
-  '#..................#',
-  '#..^....JX.....^...#',
-  '#......B....B......#',
-  '########c..c########',
-];
+// Campamento: sus planos (variantes por `fort`, G3b3) en world/camps.js.
 // # empalizada (muro de madera)   . suelo del bioma   ^ saco de dormir tendido   F fogón (punto fogon: comida y relevo)   X cofre del jefe (punto cofre)
 // c centinela   G guerrero   H hondero (o arquero)   J jefe   B bestia (G3b1: lobos o huargo de los goblins; el kobold no la usa)
 const CAMP_LEGEND = { '#': 'V', '.': '', '^': '_' };
@@ -44,7 +33,7 @@ const CAVE_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: [',', 'centin
 export const CAVE_VEINS = new Set(['k', 'd', 'I']);
 
 export const STRUCTURES = {
-  campamento: { site: 'land', plan: CAMP_PLAN, legend: CAMP_LEGEND, marks: CAMP_MARKS },
+  campamento: { site: 'land', w: CAMP_W, h: CAMP_H, gen: campPlan, legend: CAMP_LEGEND, marks: CAMP_MARKS }, // G3b3: variantes por `fort`
   cueva: { site: 'peak_edge', w: CAVE, h: CAVE, gen: cavePlan, legend: CAVE_LEGEND, marks: CAVE_MARKS },
 };
 const spotsOf = (plan, marks) => {
@@ -104,7 +93,7 @@ const plans = new Map();
 export function planOf(l) {
   const s = structureOf(l);
   if (!s.gen) return s;
-  const k = `${l.x},${l.y},${l.door ?? 2}`;
+  const k = `${l.x},${l.y},${l.door ?? 2},${l.fort ?? 1}`; // G3b3: el campamento cambia de plano con `fort`
   let p = plans.get(k);
   if (!p) {
     const plan = s.gen(l);
