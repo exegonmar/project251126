@@ -1262,6 +1262,15 @@ Lejos de la ciudad hay **guaridas**: lugares donde vive una banda de monstruos, 
 | de hierro | +0 | 15 | Cerrajería (novato), en el torno con cincel (1 barra de hierro) |
 | de acero | +2 | 30 | Cerrajería (experto), en el torno con cincel (1 barra de acero) |
 
+- **Estuche de ladrón**: una ganzúa y un desarmador **del mismo material** se arman en un estuche que sirve **para las dos cosas** (forzar cerraduras y desarmar fosos), con **el doble de usos** y **+1** sobre sus partes. Al fallar se pierde el desarmador (la ganzúa queda).
+
+| Estuche de ladrón | Bono | Usos | Cómo se hace (`C` → Cerrajería) |
+|---|---|---|---|
+| de madera | −1 | 6 | Supervivencia (dificultad 12), con cuchillo: ganzúa + desarmador de madera |
+| de hueso | −1 | 10 | Supervivencia (dificultad 12), con cuchillo: ganzúa + desarmador de hueso |
+| de hierro | +1 | 30 | Cerrajería (dificultad 15), en el torno con cincel: ganzúa + desarmador de hierro |
+| de acero | +3 | 60 | Cerrajería (dificultad 25), en el torno con cincel: ganzúa + desarmador de acero |
+
 - **Cavar fosos** (oficio **Trampero**, Inteligencia): con una **azada**, `B` → pestaña **Trampas**, o mirar una casilla de tierra → `Enter` → *cavar un foso*. Se cava en hierba, pasto, musgo, flores, tierra, nieve, arena, barro o suelo de cueva, en una casilla vecina libre. El **foso** (novato, dificultad 10) no pide material y tarda unos 20 s; el **foso con estacas** (aprendiz, dificultad 17) pide 2 troncos (al fallar pierdes 1) y tarda unos 30 s. **Cuanto mejor la tirada, más difícil de ver**: +1 a su dificultad por cada 5 que pases, hasta +5.
 - **Tus fosos** los ves siempre (`^` rojo) y **no caes en ellos**; tus mascotas tampoco. Atrapan a cualquier otro: personas y animales. Para quitar uno tuyo, mirar → `Enter` → *tapar tu foso* (sin tirada; el de estacas te devuelve un tronco).
 - **Junto a la ciudad** (la zona que vigila la guardia), cavar un foso es **agresión**: si un guardia te ve, te busca. Dentro de la muralla no se puede.

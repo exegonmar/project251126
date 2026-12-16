@@ -156,14 +156,14 @@ export const TILE_ACTIONS = [
   // por mucho te hace caer); el tuyo se tapa sin tirada (el de estacas devuelve un tronco).
   {
     name: () => 'desarmar el foso (desarmador, Juego de manos)',
-    when: (c) => c.pit && !c.pit.mine && !c.who && (c.self?.items ?? []).some((i) => c.catalog[i.base]?.tool === 'desarmar'),
+    when: (c) => c.pit && !c.pit.mine && !c.who && (c.self?.items ?? []).some((i) => [c.catalog[i.base]?.tool, c.catalog[i.base]?.also].includes('desarmar')),
     reach: [1, 1], run: (c, go) => go({ t: 'disarm' }),
   },
   { name: () => 'tapar tu foso', when: (c) => c.pit?.mine && !c.who, reach: [1, 1], run: (c, go) => go({ t: 'cover' }) },
   // Cerrajería, fase 2: forzar con ganzúa una cerradura cerrada sin su llave (Juego de manos; en la ciudad, lo ajeno es robo).
   {
     name: () => 'forzar la cerradura (ganzúa, Juego de manos)',
-    when: (c) => c.t.lock && !c.t.walkable && c.lock && !c.lock.loose && !c.key && (c.self?.items ?? []).some((i) => c.catalog[i.base]?.tool === 'ganzua'),
+    when: (c) => c.t.lock && !c.t.walkable && c.lock && !c.lock.loose && !c.key && (c.self?.items ?? []).some((i) => [c.catalog[i.base]?.tool, c.catalog[i.base]?.also].includes('ganzua')),
     reach: [1, 1], run: (c, go) => go({ t: 'pick' }),
   },
   // Agricultura (supervivencia y agricultura, fase 3): en un surco vacío, sembrar (elige las semillas antes de ir); sobre lo

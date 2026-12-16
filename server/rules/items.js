@@ -277,6 +277,12 @@ export const ITEMS = {
   desarmador_hueso:   { name: 'desarmador de hueso', plural: 'desarmadores de hueso', cat: 'herramienta', glyph: '/', color: '#eed', tool: 'desarmar', toolBonus: -2, cap: 5, uses: true, stack: 1, cost: '2 pc', lb: 0.2 },
   desarmador_hierro:  { name: 'desarmador de hierro', plural: 'desarmadores de hierro', cat: 'herramienta', glyph: '/', color: '#99a', tool: 'desarmar', toolBonus: 0, cap: 15, uses: true, stack: 1, cost: '5 po', lb: 0.2 },
   desarmador_acero:   { name: 'desarmador de acero', plural: 'desarmadores de acero', cat: 'herramienta', glyph: '/', color: '#dde', tool: 'desarmar', toolBonus: 2, cap: 30, uses: true, stack: 1, cost: '30 po', lb: 0.2 },
+  // Herramientas de ladrón (decisión del usuario): ganzúa + desarmador del mismo material en un estuche. Sirven para las dos
+  // cosas (`tool` + `also`: leer con `toolIs`), con el doble de usos y +1 sobre sus partes.
+  ladron_madera:      { name: 'estuche de ladrón de madera', plural: 'estuches de ladrón de madera', cat: 'herramienta', glyph: '&', color: '#a73', tool: 'ganzua', also: 'desarmar', toolBonus: -1, cap: 6, uses: true, stack: 1, cost: '3 pc', lb: 0.3 },
+  ladron_hueso:       { name: 'estuche de ladrón de hueso', plural: 'estuches de ladrón de hueso', cat: 'herramienta', glyph: '&', color: '#eed', tool: 'ganzua', also: 'desarmar', toolBonus: -1, cap: 10, uses: true, stack: 1, cost: '5 pc', lb: 0.3 },
+  ladron_hierro:      { name: 'estuche de ladrón de hierro', plural: 'estuches de ladrón de hierro', cat: 'herramienta', glyph: '&', color: '#99a', tool: 'ganzua', also: 'desarmar', toolBonus: 1, cap: 30, uses: true, stack: 1, cost: '12 po', lb: 0.3 },
+  ladron_acero:       { name: 'estuche de ladrón de acero', plural: 'estuches de ladrón de acero', cat: 'herramienta', glyph: '&', color: '#dde', tool: 'ganzua', also: 'desarmar', toolBonus: 3, cap: 60, uses: true, stack: 1, cost: '70 po', lb: 0.3 },
   // Pesca (fase 2)
   fibra:              { ...R('fibra', 'fibras', '~', '#9b6', 0.5), group: ['fibra', 'fibras'] },  // cortando juncos con cuchillo
   // Grados, fase 5.1: fibras cultivadas (Agricultura de aprendiz y de experto); cuentan como fibra en las recetas.
@@ -659,12 +665,14 @@ export function itemGrade(base) {
   return APPRENTICE_CATS.has(it.cat) ? 'aprendiz' : 'novato';
 }
 export const quiverable = (base) => Object.hasOwn(ITEMS, base) && (ITEMS[base].cat === 'municion' || ITEMS[base].quiver || (!!ITEMS[base].thrown && !!ITEMS[base].stack));
+// ¿La ficha `it` sirve de herramienta `tool`? Su `tool` o, si sirve para dos cosas (herramientas de ladrón), su `also`.
+export const toolIs = (it, tool) => !!it && (it.tool === tool || it.also === tool);
 // La mejor herramienta de tipo `tool` que lleva (equipada o no; la de mayor toolBonus), del catálogo, o null.
 export function bestTool(items, tool) {
   let best = null;
   for (const i of items) {
     const it = ITEMS[i.base];
-    if (it?.tool === tool && (!best || (it.toolBonus ?? 0) > (best.toolBonus ?? 0))) best = it;
+    if (toolIs(it, tool) && (!best || (it.toolBonus ?? 0) > (best.toolBonus ?? 0))) best = it;
   }
   return best;
 }

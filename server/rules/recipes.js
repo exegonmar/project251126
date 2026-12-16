@@ -224,6 +224,12 @@ export const RECIPES = {
   desarmador_madera: { name: 'Desarmador de madera', skill: 'supervivencia', dc: 10, needs: { tronco: 1 }, lose: { tronco: 1 }, item: 'desarmador_madera', tool: 'cuchillo', ms: 6000, verb: 'tallar', tab: 'Cerrajería' },
   desarmador_hueso: { name: 'Desarmador de hueso', skill: 'supervivencia', dc: 10, needs: { hueso: 1 }, lose: { hueso: 1 }, item: 'desarmador_hueso', tool: 'cuchillo', ms: 6000, verb: 'tallar', tab: 'Cerrajería' },
   desarmador_hierro: { name: 'Desarmador de hierro', skill: 'cerrajeria', dc: 10, needs: { barra_hierro: 1 }, lose: { barra_hierro: 1 }, item: 'desarmador_hierro', station: ['\u00e9'], tool: 'cincel', ms: 10000, tab: 'Cerrajería' },
+  // Herramientas de ladrón: una ganzúa y un desarmador del mismo material en un estuche (doble de usos, +1). Al fallar se
+  // pierde el desarmador. Las improvisadas con cuchillo (Supervivencia); las de metal, el cerrajero en el torno.
+  ladron_madera: { name: 'Estuche de ladrón de madera', skill: 'supervivencia', dc: 12, needs: { ganzua_madera: 1, desarmador_madera: 1 }, lose: { desarmador_madera: 1 }, item: 'ladron_madera', tool: 'cuchillo', ms: 8000, verb: 'armar', tab: 'Cerrajería' },
+  ladron_hueso: { name: 'Estuche de ladrón de hueso', skill: 'supervivencia', dc: 12, needs: { ganzua_hueso: 1, desarmador_hueso: 1 }, lose: { desarmador_hueso: 1 }, item: 'ladron_hueso', tool: 'cuchillo', ms: 8000, verb: 'armar', tab: 'Cerrajería' },
+  ladron_hierro: { name: 'Estuche de ladrón de hierro', skill: 'cerrajeria', dc: 15, needs: { ganzua_hierro: 1, desarmador_hierro: 1 }, lose: { desarmador_hierro: 1 }, item: 'ladron_hierro', station: ['\u00e9'], tool: 'cincel', ms: 12000, tab: 'Cerrajería' },
+  ladron_acero: { name: 'Estuche de ladrón de acero', skill: 'cerrajeria', dc: 25, needs: { ganzua_acero: 1, desarmador_acero: 1 }, lose: { desarmador_acero: 1 }, item: 'ladron_acero', station: ['\u00e9'], tool: 'cincel', ms: 18000, tab: 'Cerrajería' },
   desarmador_acero: { name: 'Desarmador de acero', skill: 'cerrajeria', dc: 22, needs: { barra_acero: 1 }, lose: { barra_acero: 1 }, item: 'desarmador_acero', station: ['\u00e9'], tool: 'cincel', ms: 15000, tab: 'Cerrajería' },
   // Fosos (Trampero): se cavan con azada en una casilla vecina libre (`pit` = fila de PITS de rules/traps.js; no es un tile: capa
   // `pits`). La tirada sube la CD para verlo (pitDc). El de estacas lleva troncos.

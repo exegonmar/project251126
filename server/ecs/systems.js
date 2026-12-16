@@ -32,7 +32,7 @@ import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTim
 import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
 import { computeFov, line } from '../../public/fov.js';
-import { ITEMS, equipped, itemName, bestTool, matches, needName, LIQUIDS, itemGrade } from '../rules/items.js';
+import { ITEMS, equipped, itemName, bestTool, toolIs, matches, needName, LIQUIDS, itemGrade } from '../rules/items.js';
 
 // Líquidos (supervivencia y agricultura, fase 7): tragos que le quedan al odre o balde lleno `it` (world.fills, lo lleva game.js:
 // id → n; sin entrada = lleno) y cuántos tragos de `liquid` hay en una lista de objetos.
@@ -4403,7 +4403,7 @@ function finishPick(world, eid, x, y, w, tool) {
     events.unshift({ type: 'pick', ...base, door: t.door ?? null, chest: !!t.chest });
     return events;
   }
-  const it = wornest(world, Inventory.items[eid], (i) => ITEMS[i.base].tool === 'ganzua' && (ITEMS[i.base].toolBonus ?? 0) === (tool.toolBonus ?? 0));
+  const it = wornest(world, Inventory.items[eid], (i) => toolIs(ITEMS[i.base], 'ganzua') && (ITEMS[i.base].toolBonus ?? 0) === (tool.toolBonus ?? 0));
   const left = it ? fillOf(world, it) - 1 : 0;
   events.unshift({ type: 'pickFail', ...base, id: it?.id ?? null, item: it ? ITEMS[it.base].name : null, left });
   return events;
@@ -5476,7 +5476,7 @@ function finishDisarm(world, eid, x, y, w, tool, now) {
   const bonus = dnd.skillBonus(s, gear(world, eid), 'robar') + (tool.toolBonus ?? 0), roll = dnd.d20(), ok = roll + bonus >= w.dc;
   trainSkill(world, eid, 'robar', dnd.rollXp(w.dc - bonus, ok), events);
   tire(world, eid, FATIGUE.disarm, events);
-  const it = wornest(world, Inventory.items[eid], (i) => ITEMS[i.base].tool === 'desarmar' && (ITEMS[i.base].toolBonus ?? 0) === (tool.toolBonus ?? 0));
+  const it = wornest(world, Inventory.items[eid], (i) => toolIs(ITEMS[i.base], 'desarmar') && (ITEMS[i.base].toolBonus ?? 0) === (tool.toolBonus ?? 0));
   const free = world.occupancy.get(key(x, y)) === undefined && hasComponent(world, eid, Collider) && !hasComponent(world, eid, Grabbing) && !hasComponent(world, eid, Mounted);
   const fall = !ok && w.dc - roll - bonus >= PIT_FALL_BY && free;
   events.unshift({ type: ok ? 'pitDisarm' : 'pitDisarmFail', a: eid, aName: label(world, eid), x, y, at: [x, y], what: w.name, roll, bonus, dc: w.dc,

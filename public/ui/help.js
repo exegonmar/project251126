@@ -108,7 +108,7 @@ const TOPICS = (bar) => [
     'Si cae el <b>jefe</b>, muchos huyen. Cada uno suelta lo que lleva; el jefe, la <b>llave del cofre</b>. Vacía, se repuebla a los 7 días de juego.',
     'Si te matan, cuando ya no ven a nadie <b>juntan lo que quedó tirado</b> (lo tuyo incluido) y lo llevan a su cofre, viaje a viaje: si matas al que carga, lo suelta.',
     'Frente a la entrada hay <b>fosos ocultos</b> (se rearman cada día). Al acercarte tiras para verlos (Supervivencia o Percepción; mejor buscando con e o E): los que conoces se ven como ^ rojo. Si caes, te haces daño y quedas dentro: muévete para trepar.',
-    'Un foso se <b>desarma</b> con un desarmador (mirar → Enter, Juego de manos; cada intento gasta un uso). Tú también puedes cavarlos con una azada: oficio <b>Trampero</b> (B → Trampas).',
+    'Un foso se <b>desarma</b> con un desarmador (mirar → Enter, Juego de manos; cada intento gasta un uso). Ganzúa + desarmador del mismo material = <b>estuche de ladrón</b> (C → Cerrajería): sirve para las dos cosas, doble de usos y +1. Tú también puedes cavarlos con una azada: oficio <b>Trampero</b> (B → Trampas).',
   ])],
   ['La ciudad', () => li([
     'Apareces en la ciudad de arranque: talleres con estaciones para trabajar gratis, taberna con hogar y camas, y la casa de la guardia.',
