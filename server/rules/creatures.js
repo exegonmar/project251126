@@ -721,13 +721,79 @@ Object.assign(CREATURES, {
     attacks: [{ name: 'pico', verb: 'ataca con su pico', bonus: 1, dmg: '1d3-1', crit: [20, 4], dmgType: 'perforante' }],
     loot: [['pico_ligero', 1], ['cuero', 1]],
   },
+  // G3b1 (#80): el campamento goblin. Goblin del Manual de Monstruos 3.5 (VD 1/3): Pequeño, 1d8+1, cuero y escudo ligero (CA 15),
+  // lucero del alba +2 (1d6 de Pequeño). Sin sensibilidad a la luz: despiertos de día (sin `active`: descansan de noche).
+  goblin: {
+    name: 'goblin', article: 'el', glyph: 'g', color: '#7b4', perception: 12,
+    traits: [],
+    diet: 'omnivoro', temper: 'hostil', prey: [], pack: true, courage: 0.35, hungerMin: 10, meat: 0,
+    loot: [['lucero_del_alba', 1], ['cuero', 1], ['escudo_ligero_de_madera', 1]], hoard: true,
+    size: 'pequeño', type: 'humanoide (goblinoide)', hd: '1d8+1', hpAvg: 5, init: 1,
+    speed: { land: 30 },
+    ac: { total: 15, size: 1, dex: 1, armor: 2, shield: 1, touch: 12, flat: 14 },
+    bab: 1, grapple: -3,
+    attacks: [{ name: 'lucero del alba', verb: 'ataca con su lucero del alba', bonus: 2, dmg: '1d6', crit: [20, 2], dmgType: 'contundente y perforante' }],
+    space: 5, reach: 5,
+    special: ['visión en la oscuridad 60 pies'],
+    saves: { fort: 3, ref: 1, vol: -1 },
+    abilities: { fue: 11, des: 13, con: 12, int: 10, sab: 9, car: 6 },
+    skills: { esconderse: 5, escuchar: 2, moverse_sigilosamente: 5, montar: 4, avistar: 2 },
+    feats: ['Alerta'],
+    environment: 'colinas templadas', organization: 'banda (4–9), con lobos o huargos',
+    cr: 1 / 3, treasure: 'estándar', alignment: 'normalmente neutral malvado',
+  },
+});
+// Adaptado: el arquero es el goblin con arco corto Pequeño (1d4, ×3; +3 a distancia: base +1, Des +1, Pequeño +1; incremento
+// de 60 pies = 12 casillas). El jefe, como el jefe kobold: 2 niveles más de guerrero (3 DG, base +3, cuero tachonado y
+// escudo: CA 17), VD 1.
+Object.assign(CREATURES, {
+  goblin_arquero: {
+    ...CREATURES.goblin, name: 'goblin arquero',
+    attacks: [
+      { name: 'lucero del alba', verb: 'ataca con su lucero del alba', bonus: 2, dmg: '1d6', crit: [20, 2], dmgType: 'contundente y perforante' },
+      { name: 'arco corto', verb: 'le dispara una flecha', bonus: 3, dmg: '1d4', crit: [20, 3], dmgType: 'perforante', ranged: { inc: 12, max: 24, ammo: 'flechas' } },
+    ],
+    loot: [['arco_corto', 1], ['flechas', 10], ['cuero', 1]],
+  },
+  goblin_jefe: {
+    ...CREATURES.goblin, name: 'jefe goblin', color: '#9d5', courage: 0.15,
+    hd: '3d8+3', hpAvg: 16,
+    ac: { total: 17, size: 1, dex: 1, armor: 3, shield: 2, touch: 12, flat: 16 },
+    bab: 3, grapple: -1,
+    attacks: [{ name: 'lucero del alba', verb: 'ataca con su lucero del alba', bonus: 4, dmg: '1d6+1', crit: [20, 2], dmgType: 'contundente y perforante' }],
+    saves: { fort: 4, ref: 2, vol: 0 },
+    abilities: { fue: 13, des: 13, con: 12, int: 10, sab: 9, car: 8 },
+    feats: ['Alerta', 'Soltura con un arma (lucero del alba)'],
+    organization: 'jefe de una banda', cr: 1, treasure: 'la llave del cofre del campamento',
+    loot: [['lucero_del_alba', 1], ['cuero_tachonado', 1], ['escudo_ligero_de_madera', 1]],
+  },
+  // Huargo (Worg, Manual de Monstruos 3.5, VD 2): bestia mágica Mediana, 4d10+8, mordisco +7 (1d6+4) con derribo. Anda con los
+  // goblins (despierto de día con ellos) y monta guardia en la entrada del campamento.
+  huargo: {
+    name: 'huargo', article: 'el', glyph: 'W', color: '#776', perception: 14,
+    traits: ['olfato', 'derribo'],
+    diet: 'carnivoro', temper: 'hostil', prey: ['ciervo', 'conejo', 'jabali', 'rata', 'caballo'], huntsPeople: true, pack: true, courage: 0.2, hungerMin: 5, meat: 4,
+    size: 'mediano', type: 'bestia mágica', hd: '4d10+8', hpAvg: 30, init: 2,
+    speed: { land: 50 },
+    ac: { total: 14, dex: 2, natural: 2, touch: 12, flat: 12 },
+    bab: 4, grapple: 7,
+    attacks: [{ name: 'mordisco', verb: 'muerde', bonus: 7, dmg: '1d6+4', crit: [20, 2], dmgType: 'perforante' }],
+    space: 5, reach: 5,
+    special: ['derribo (ataque especial)', 'visión en la oscuridad 60 pies', 'visión en la penumbra', 'olfato'],
+    saves: { fort: 6, ref: 6, vol: 3 },
+    abilities: { fue: 17, des: 15, con: 15, int: 6, sab: 14, car: 10 },
+    skills: { esconderse: 4, escuchar: 6, moverse_sigilosamente: 6, avistar: 6, supervivencia: 2 },
+    feats: ['Alerta', 'Rastrear (extra)'],
+    environment: 'llanuras templadas', organization: 'solitario, pareja o manada (6–11)',
+    cr: 2, treasure: '1/10 de monedas, 50 % de bienes y objetos', alignment: 'normalmente neutral malvado',
+  },
 });
 
 // Día y noche, fase 2: visión del Manual de Monstruos 3.5 (rules/light.js). 'penumbra' = visión en la penumbra (casi todos
 // los animales, también los adaptados: el gato del conejo, las aves del cuervo); un número = visión en la oscuridad en
 // casillas (60 pies = 12). Sin entrada: visión normal (personas, la víbora, peces y critters).
 const SIGHT = {
-  perro: 'penumbra', lobo: 'penumbra', rata: 'penumbra', kobold: 12, kobold_hondero: 12, kobold_jefe: 12, kobold_minero: 12, conejo: 'penumbra', ciervo: 'penumbra',
+  perro: 'penumbra', lobo: 'penumbra', rata: 'penumbra', kobold: 12, kobold_hondero: 12, kobold_jefe: 12, kobold_minero: 12, goblin: 12, goblin_arquero: 12, goblin_jefe: 12, huargo: 12, conejo: 'penumbra', ciervo: 'penumbra',
   jabali: 'penumbra', oso: 'penumbra', oso_polar: 'penumbra', bisonte: 'penumbra', caballo: 'penumbra', leon: 'penumbra',
   hiena: 'penumbra', camello: 'penumbra', cocodrilo: 'penumbra', halcon: 'penumbra', buho: 'penumbra', cuervo: 'penumbra',
   aguila: 'penumbra', gorrion: 'penumbra', paloma: 'penumbra', perdiz: 'penumbra', gallina: 'penumbra', pato: 'penumbra',

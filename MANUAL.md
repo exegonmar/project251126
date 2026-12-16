@@ -417,7 +417,7 @@ Un **día de juego dura 2 horas reales**: cada hora del juego son 5 minutos. La 
 - **Noche**: de las 21 a las 5. **Amanece** de 5 a 6 y **atardece** de 20 a 21: la luz cambia de a poco.
 - **De noche** el mapa se oscurece: el terreno que ves se ve tenue, con luz de luna. Alumbran el fuego (fogata y hogar a 5 casillas, la fragua a 3, el horno y la carbonera a 2); su luz titila y no atraviesa los muros.
 - **A oscuras no se ve a nadie de lejos**: ves el terreno, pero a una persona, un animal o un montón solo lo ves si su casilla está **iluminada** o si está **cerca**: 2 casillas, +1 por cada 4 de Percepción (el doble al amanecer y al atardecer). Lo que no ves, a veces lo oyes. A ti te pasa lo mismo: de noche y a oscuras te ven solo de cerca, y es más fácil esconderse y robar (ver *Sigilo y robo*). Tu casilla sin luz se marca `[A OSCURAS]`.
-- **Los animales ven mejor de noche**: casi todos tienen visión en la penumbra (ven el doble de lejos con poca luz); el kobold ve en la oscuridad (12 casillas). Y el **olfato** (lobos, perros, osos) no necesita luz.
+- **Los animales ven mejor de noche**: casi todos tienen visión en la penumbra (ven el doble de lejos con poca luz); el kobold, el goblin y el huargo ven en la oscuridad (12 casillas). Y el **olfato** (lobos, perros, osos) no necesita luz.
 - **La guardia** patrulla de noche con **antorcha**: la ves venir de lejos y ella ve lo que su antorcha alumbra. Las calles iluminadas te delatan; los rincones oscuros no.
 - **De día** lo alto (árboles, rocas, muros, la fragua, el horno…) da **sombra**: el sol sale por el este, así que de mañana la sombra cae hacia el oeste y de tarde hacia el este; es larga temprano y al atardecer y casi no hay al mediodía.
 
@@ -1234,6 +1234,7 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 Lejos de la ciudad hay **guaridas**: lugares donde vive una banda de monstruos, cada uno con su puesto. Cuanto más lejos de la ciudad, más peligrosas (por ahora solo existen las más cercanas, para personajes de nivel 0 a 5; las demás llegarán por tandas). Lo que hay en cada guarida depende del bioma.
 
 - **Campamento kobold** (bosque, pradera, taiga y sabana): una empalizada con la entrada al sur, sacos de dormir tendidos (`=`), un fogón (`&`) en el medio y el **cofre del jefe**. Viven ahí dos **centinelas** en la entrada, cuatro guerreros con lanza, dos **honderos** que te tiran piedras de lejos y el **jefe kobold**, más duro que los demás.
+- **Campamento goblin** (bosque, pradera y taiga): el mismo campamento, pero lo ocupan **goblins** (`g` verde): centinelas, guerreros con lucero del alba, **arqueros** con arco corto y el **jefe goblin**. En la entrada lo cuidan **dos lobos** o **un huargo** (`W`, un lobo enorme y malvado, más duro que todo el campamento junto: muerde fuerte y te derriba), según el campamento. Los goblins ven en la oscuridad pero **viven de día**: duermen de noche (los lobos y el huargo también), comen a las 8 y a las 19 y, como los kobolds, juntan lo que quedó tirado y lo llevan al cofre.
 - **La alarma**: si un kobold despierto te ve (a ti o a tu mascota), o lo golpeas, **da la alarma** y van todos por ti; se oyen los gritos desde lejos. No te siguen mucho más allá del campamento: si te alejas, vuelven a sus puestos.
 - **Colarse** (como en la ciudad, tienen sus rutinas: aprovéchalas):
   - Los kobolds ven en la oscuridad y viven **de noche**: **de día duermen** (`z`) en sus puestos, salvo los centinelas.
@@ -1345,7 +1346,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/ciudad [@j]` | admin | a la ciudad de arranque (dentro del portón) |
 | `/ermita [@j] [n]` | admin | a la puerta de la ermita n (sin número, la más cercana) |
 | `/guaridas` | mod | las 8 **guaridas de monstruos** más cercanas: número, tipo, tanda, distancia, coordenadas y si siguen con vida o están vacías (con `/tp x y` vas) |
-| `/guarida [tipo]` | admin | vuelve a poblar entera ya la guarida más cercana (con ese tipo si se da y usa la misma estructura: `kobold_campamento`, `kobold_mina`) |
+| `/guarida [tipo]` | admin | vuelve a poblar entera ya la guarida más cercana (con ese tipo si se da y usa la misma estructura: `kobold_campamento`, `goblin_campamento`, `kobold_mina`) |
 | `/vaciar` | admin | mata a todos los habitantes de la guarida más cercana (prueba el botín, la llave del jefe y la guarida vacía) |
 | `/foso [dir] [estacas]` | admin | un foso oculto de nadie a 2 casillas en esa dirección (`n`, `s`, `e`, `o`, `ne`…; este si no se dice); con `estacas`, con estacas. Para probar caer, salir, verlo y desarmarlo |
 | `/fosos` | mod | muestra los fosos ocultos a 20 casillas o menos (los descubres) |

@@ -1,0 +1,186 @@
+// Guaridas de monstruos (épica #70): las decisiones (capa 2), fuera de systems.js para que escale (pedido del usuario, como
+// town.js). La regla `guarida` de BEHAVIOR llama a lairDecide; lairSystem (aparecer, llenar el cofre, repoblar, vetas, fosos)
+// lo corre game.js. Devuelven eventos: el estado persistente (world.lairState) solo lo escribe server/game/lairs.js.
+import { query, addComponent, hasComponent } from 'bitecs';
+import { Position, Creature, Lair, Hoarder, Miner, Sentry, Leader, Pile } from './components.js';
+import { label, darkness, freeTileNear, isOccupied, spawnCreature, activeAreas, attacker, nearest, dist, isPlayer, targetable } from './systems.js';
+import { world as gameMap, isWalkable, tileAt, CHUNK } from '../world/map.js';
+import { LAIRS, lairSlots, lairSpots, structureOf, lairVeinSpots, lairPits } from '../world/lairs.js';
+import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable, VEIN_REGROW_MS, TRAP_REARM_MS } from '../rules/lairs.js';
+import { TILES } from '../world/tiles.js';
+import { ITEMS } from '../rules/items.js';
+import { CREATURES } from '../rules/creatures.js';
+import * as dnd from '../rules/dnd.js';
+import { hourOf } from '../rules/time.js';
+
+// ---------- Guaridas de monstruos (épica #70, G1; world/lairs.js, rules/lairs.js) ----------
+// Intruso de una guarida: una persona o la mascota de alguien.
+const intruder = (world, o) => isPlayer(world, o) || (hasComponent(world, o, Creature) && Creature.owner[o] > 0);
+// ¿(x, y) está a ≤ r casillas del rectángulo de la guarida l?
+const nearLair = (l, x, y, r) => { const st = structureOf(l); return x >= l.x - r && y >= l.y - r && x < l.x + st.w + r && y < l.y + st.h + r; };
+// ¿Son sus horas de descanso? Las de `active: 'noche'` (kobolds) descansan de día; las demás, de noche.
+const restHours = (world, info, now) => (info.active === 'noche' ? darkness(world, now) === 0 : darkness(world, now) === 2);
+// Su sitio junto al fogón (comida y relevo): una casilla transitable a ≤ 2 del punto `fogon`, repartidas por eid.
+function fireSeat(l, c) {
+  const [f] = lairSpots(l, 'fogon');
+  if (!f) return null;
+  const ring = [];
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if ((dx || dy) && isWalkable(f.x + dx, f.y + dy)) ring.push({ x: f.x + dx, y: f.y + dy });
+  return ring.length ? ring[c % ring.length] : null;
+}
+// Acumular (componente Hoarder): con carga, al cofre (punto `cofre`; act `hoardStash` a su lado); sin carga, al montón más cercano
+// a ≤ LAIR_LEASH de la guarida que tenga algo que no se pudre (act `hoardTake` encima). Los montones junto al cofre no cuentan:
+// son el tesoro que no entró (o, sin cofre, el que quedó en su punto); si no, lo llevarían y traerían sin fin. null = nada que juntar.
+function hoardStep(k, l) {
+  const { world, c } = k, [spot] = lairSpots(l, 'cofre');
+  if (!spot) return null;
+  if (Hoarder.load[c].length) {
+    const near = Math.max(Math.abs(Position.x[c] - spot.x), Math.abs(Position.y[c] - spot.y)) <= 1;
+    return near ? { state: 'guardar_botin', mood: 'cargando', act: 'hoardStash' } : { state: 'guardar_botin', x: spot.x, y: spot.y, mood: 'cargando', act: 'go' };
+  }
+  let best = -1, bd = Infinity;
+  for (const [, p] of world.piles) {
+    const x = Position.x[p], y = Position.y[p];
+    if (Math.max(Math.abs(x - spot.x), Math.abs(y - spot.y)) <= 1 || !nearLair(l, x, y, LAIR_LEASH) || !Pile.items[p]?.some((i) => hoardable(ITEMS[i.base]))) continue;
+    const d = Math.max(Math.abs(Position.x[c] - x), Math.abs(Position.y[c] - y));
+    if (d < bd) [best, bd] = [p, d];
+  }
+  if (best < 0) return null;
+  return bd === 0 ? { state: 'juntar', target: best, mood: '', act: 'hoardTake' } : { state: 'juntar', x: Position.x[best], y: Position.y[best], mood: '', act: 'go' };
+}
+// Picar (componente Miner, G2): la veta del plano de su guarida más cercana que siga en pie y tenga una casilla transitable al
+// lado; va al lado (A*) y la pica el `ms` de su `work` (act `stay` mientras tanto); al terminar, act `mine`. null = nada que picar.
+function mineStep(k, l) {
+  const { world, c, now } = k, x = Position.x[c], y = Position.y[c];
+  const veins = lairVeinSpots(l).filter((v) => tileAt(v.x, v.y) === v.id);
+  if (Miner.until[c] > 0) {
+    const v = veins.find((o) => o.x === Miner.x[c] && o.y === Miner.y[c]);
+    if (v && Math.max(Math.abs(v.x - x), Math.abs(v.y - y)) <= 1) return { state: 'picar', mood: 'picando', act: now >= Miner.until[c] ? 'mine' : 'stay' };
+    Miner.until[c] = 0;
+  }
+  const open = (v) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isWalkable(v.x + dx, v.y + dy));
+  const v = veins.filter(open).sort((a, b) => Math.max(Math.abs(a.x - x), Math.abs(a.y - y)) - Math.max(Math.abs(b.x - x), Math.abs(b.y - y)))[0];
+  if (!v) return null;
+  if (Math.max(Math.abs(v.x - x), Math.abs(v.y - y)) > 1) return { state: 'picar', x: v.x, y: v.y, mood: '', act: 'go', near: 1 };
+  [Miner.x[c], Miner.y[c], Miner.until[c]] = [v.x, v.y, now + (TILES[v.id].work?.ms ?? dnd.ROUND_MS)];
+  return { state: 'picar', mood: 'picando', act: 'stay' };
+}
+// La decisión de quien vive en una guarida: (1) si cayó el jefe, tira Voluntad una vez y, si falla, huye de los intrusos;
+// (2) quien despierto ve a un intruso, o recibe un golpe, da la alarma a todos los suyos (evento `lairAlarm`, con ruido); el
+// que come o está en el relevo (distraído) solo ve a los que están a ≤ MEAL_NOTICE; (3) con alarma, va por el intruso (el que lo
+// atacó, el de la alarma o el más cercano) mientras esté a ≤ LAIR_LEASH de la guarida; si no lo ve pero lo sabe cerca, va a
+// buscarlo; (4) sin alarma, su rutina (pedido del usuario: ventanas para colarse): el relevo de los centinelas y la comida
+// alrededor del fogón (rules/lairs.js); si no, vuelve a su puesto y ahí duerme en sus horas de descanso (el centinela, solo si
+// se durmió: Voluntad contra DOZE_DC) o espera de guardia. El dormido no ve: lo despierta la alarma o un golpe.
+export function lairDecide(k) {
+  const { world, c, info, now } = k, l = gameMap.lairs.find((o) => o.id === Lair.id[c]), st = l && world.lairState?.get(l.id);
+  if (!st) return null;
+  const sentry = hasComponent(world, c, Sentry), h = hourOf(now, world.clockShift), rest = restHours(world, info, now);
+  if (!hasComponent(world, c, Leader) && !Lair.morale[c] && lairSlots(l).some((p) => p.leader && st.dead.has(p.slot))) {
+    const chief = lairSlots(l).find((p) => p.leader), dc = MORALE_DC + parseInt(CREATURES[chief.kind].hd, 10), roll = dnd.d20();
+    Lair.morale[c] = roll + info.saves.vol >= dc ? 1 : 2;
+    if (Lair.morale[c] === 2) k.events.push({ type: 'rout', a: c, aName: label(world, c) });
+  }
+  const all = k.seen.filter((o) => intruder(world, o));
+  if (Lair.morale[c] === 2) {
+    const t = nearest(world, c, all);
+    return t < 0 ? null : { state: 'huir', target: t, mood: 'huye', act: 'flee' };
+  }
+  const a = attacker(k);
+  if (a >= 0 || Lair.alarm[c] > now || (sentry && relief(h))) Lair.doze[c] = 0; // lo despiertan un golpe, la alarma o el relevo
+  if (sentry && rest && !Lair.doze[c] && now >= Lair.dozeAt[c]) {
+    Lair.dozeAt[c] = now + DOZE_EVERY;
+    if (dnd.d20() + info.saves.vol < DOZE_DC) Lair.doze[c] = 1;
+  }
+  const sleeps = sentry ? !!Lair.doze[c] : rest;
+  const routine = sentry ? (relief(h) ? 'relevo' : null) : !sleeps && mealTime(info.active, h) ? 'comiendo' : null;
+  const foes = routine ? all.filter((o) => dist(c, o) <= MEAL_NOTICE) : all;
+  const asleep = Creature.state[c] === 'dormir' && a < 0;
+  if (Lair.alarm[c] <= now && !asleep) {
+    const t = a >= 0 ? a : nearest(world, c, foes);
+    if (t >= 0) {
+      for (const m of k.lairs.get(l.id) ?? []) { Lair.alarm[m] = now + ALARM_MS; Lair.foe[m] = t; }
+      k.events.push({ type: 'lairAlarm', a: c, b: t, aName: label(world, c), lair: LAIRS[l.kind].name, art: LAIRS[l.kind].art, at: [Position.x[c], Position.y[c]], noise: ALARM_NOISE });
+    }
+  }
+  if (Lair.alarm[c] > now) {
+    const foe = Lair.foe[c], known = targetable(world, foe) && hasComponent(world, foe, Position);
+    const t = a >= 0 ? a : known && k.seen.includes(foe) ? foe : nearest(world, c, all);
+    if (t >= 0 && nearLair(l, Position.x[t], Position.y[t], LAIR_LEASH)) return { state: 'guarida', target: t, mood: 'hostil', act: 'attack' };
+    if (t < 0 && known && nearLair(l, Position.x[foe], Position.y[foe], LAIR_LEASH)) return { state: 'alerta', x: Position.x[foe], y: Position.y[foe], mood: 'alerta', act: 'go' };
+  }
+  const hoard = hasComponent(world, c, Hoarder) && !sentry && !sleeps && !all.length && Lair.alarm[c] <= now && hoardStep(k, l);
+  if (hoard) return hoard;
+  const mine = hasComponent(world, c, Miner) && !sentry && !sleeps && !routine && !all.length && Lair.alarm[c] <= now && mineStep(k, l);
+  if (mine) return mine;
+  if (hasComponent(world, c, Miner)) Miner.until[c] = 0; // lo interrumpieron (alarma, comida, sueño): el golpe vuelve a empezar
+  const seat = routine && fireSeat(l, c), to = seat ?? { x: Creature.homeX[c], y: Creature.homeY[c] };
+  if (Position.x[c] !== to.x || Position.y[c] !== to.y) return { state: routine ?? 'volver', x: to.x, y: to.y, mood: routine ?? '', act: 'go' };
+  if (routine) return { state: routine, mood: routine, act: 'stay' };
+  return sleeps ? { state: 'dormir', mood: 'durmiendo', act: 'stay' } : { state: 'guardia', mood: '', act: 'stay' };
+}
+
+
+// Guaridas de monstruos (épica #70, G1): cada LAIR_EVERY, en cada guarida de un área activa (activeAreas, como la fauna) que no
+// está vacía, aparecen los de los puestos que faltan (ni vivos ni muertos: world.lairState.dead) en su punto del plano; si es la
+// primera vez desde que se pobló, evento `lairStock` (game.js llena el cofre y le pone cerradura). Una guarida vacía
+// (`cleared`) pasados REPOP_MS devuelve `lairRepop` con el tipo nuevo (misma tanda, bioma y estructura; puede ser otro).
+// Los de la guarida son criaturas como las demás: faunaSystem las quita si su área deja de estar activa (no cuentan como
+// muertas) y no ocupan el cupo de la fauna. world.lairState: Map id → {dead: Set de puestos, cleared, stocked}, lo escribe
+// solo game/lairs.js.
+const LAIR_EVERY = 2000;
+export function lairSystem(world, now) {
+  if (!world.lairState || now < (world.lairEvery ?? 0)) return [];
+  world.lairEvery = now + LAIR_EVERY;
+  const events = [], active = activeAreas(world), alive = new Map();
+  for (const c of query(world, [Lair])) (alive.get(Lair.id[c]) ?? alive.set(Lair.id[c], new Set()).get(Lair.id[c])).add(Lair.slot[c]);
+  for (const l of gameMap.lairs) {
+    const st = world.lairState.get(l.id);
+    if (!st) continue;
+    if (st.cleared) {
+      if (now - st.cleared >= REPOP_MS) events.push({ type: 'lairRepop', id: l.id, kind: repopKind(l) });
+      continue;
+    }
+    const s = structureOf(l);
+    if (!active.has(`${Math.floor((l.x + s.w / 2) / CHUNK)},${Math.floor((l.y + s.h / 2) / CHUNK)}`)) continue;
+    const here = alive.get(l.id);
+    let spawned = false;
+    for (const p of lairSlots(l)) {
+      if (st.dead.has(p.slot) || here?.has(p.slot)) continue;
+      const pos = isWalkable(p.x, p.y) && !isOccupied(world, p.x, p.y) ? p : freeTileNear(world, p.x, p.y, 4);
+      if (!pos) continue;
+      spawnLairMember(world, l, p, pos);
+      spawned = true;
+    }
+    if (spawned && !st.stocked) events.push({ type: 'lairStock', id: l.id });
+    // G2: las vetas del plano rebrotan una vez por VEIN_REGROW_MS (game/lairs.js: lairVeins las vuelve a poner y fija veinsAt).
+    if (now >= (st.veinsAt ?? 0) && lairVeinSpots(l).length) events.push({ type: 'lairVeins', id: l.id, next: now + VEIN_REGROW_MS });
+    // G3a: los fosos frente a la entrada se rearman una vez por TRAP_REARM_MS (game/lairs.js: lairTraps; fija trapsAt).
+    if (now >= (st.trapsAt ?? 0) && lairPits(l).length) events.push({ type: 'lairTraps', id: l.id, next: now + TRAP_REARM_MS });
+  }
+  return events;
+}
+// El tipo con el que se repuebla la guarida l: uno al azar de su tanda que viva en su bioma y use su misma estructura (el plano
+// ya está estampado); si no hay otro, el mismo.
+function repopKind(l) {
+  const same = Object.keys(LAIRS).filter((k) => LAIRS[k].tier === l.tier && LAIRS[k].biomes.includes(l.b) && LAIRS[k].structure === LAIRS[l.kind].structure);
+  return same.length ? same[Math.floor(Math.random() * same.length)] : l.kind;
+}
+// Un habitante de la guarida l en el puesto p (de lairSlots), en pos: su sitio es el punto del puesto.
+function spawnLairMember(world, l, p, pos) {
+  const c = spawnCreature(world, p.kind, pos.x, pos.y);
+  addComponent(world, c, Lair);
+  Lair.id[c] = l.id;
+  Lair.slot[c] = p.slot;
+  Lair.alarm[c] = 0;
+  Lair.foe[c] = -1;
+  Lair.morale[c] = 0;
+  Lair.doze[c] = 0;
+  Lair.dozeAt[c] = 0;
+  if (p.sentry) addComponent(world, c, Sentry);
+  if (p.leader) addComponent(world, c, Leader);
+  Creature.homeX[c] = p.x;
+  Creature.homeY[c] = p.y;
+  return c;
+}
+

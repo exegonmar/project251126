@@ -26,13 +26,13 @@ const CAMP_PLAN = [
   '#..G.....^......G..#',
   '#..................#',
   '#..^....JX.....^...#',
-  '#..................#',
+  '#......B....B......#',
   '########c..c########',
 ];
 // # empalizada (muro de madera)   . suelo del bioma   ^ saco de dormir tendido   F fogón (punto fogon: comida y relevo)   X cofre del jefe (punto cofre)
-// c centinela   G guerrero   H hondero   J jefe (suelo del bioma con su punto)
+// c centinela   G guerrero   H hondero (o arquero)   J jefe   B bestia (G3b1: lobos o huargo de los goblins; el kobold no la usa)
 const CAMP_LEGEND = { '#': 'V', '.': '', '^': '_' };
-const CAMP_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centinela'], G: ['', 'guerrero'], H: ['', 'hondero'], J: ['', 'jefe'] };
+const CAMP_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centinela'], G: ['', 'guerrero'], H: ['', 'hondero'], J: ['', 'jefe'], B: ['', 'bestia'] };
 
 // Cueva (G2): galerías procedurales de CAVE × CAVE en la roca (cavePlan). # roca (transparente: queda la roca natural con
 // sus vetas; chunk.js pone montaña donde el terreno no es roca: caveWall)   . suelo de cueva (oscuro)   ^ saco de dormir
@@ -68,6 +68,18 @@ export const LAIRS = {
       { role: 'guerrero', kind: 'kobold', spot: 'guerrero' },
       { role: 'hondero', kind: 'kobold_hondero', spot: 'hondero' },
       { role: 'jefe', kind: 'kobold_jefe', spot: 'jefe', leader: true },
+    ],
+  },
+  // Tanda 1, G3b1 (#80): campamento goblin (Manual de Monstruos 3.5: banda 4–9, con lobos o huargos). Despiertos de día. Las
+  // bestias de la entrada: `pick` = opciones [especie, cuántas]; cada guarida elige una (lairSlots, por su lugar).
+  goblin_campamento: {
+    name: 'campamento goblin', art: 'el', tier: 1, biomes: 'FPT', structure: 'campamento', pits: 3,
+    roles: [
+      { role: 'centinela', kind: 'goblin', spot: 'centinela', sentry: true },
+      { role: 'guerrero', kind: 'goblin', spot: 'guerrero' },
+      { role: 'arquero', kind: 'goblin_arquero', spot: 'hondero' },
+      { role: 'bestia', spot: 'bestia', sentry: true, pick: [['lobo', 2], ['huargo', 1]] },
+      { role: 'jefe', kind: 'goblin_jefe', spot: 'jefe', leader: true },
     ],
   },
   // Tanda 1, G2: mina kobold en una cueva (montaña o cerro). Los mineros pican las vetas del plano (rebrotan solo aquí).
@@ -140,9 +152,13 @@ export const lairSpots = (l, name) => (planOf(l).spots[name] ?? []).map(([x, y])
 
 // Los puestos de la guarida l: uno por punto de cada rol, con su clave estable (`slot`: rol + número; la tabla `lairs` guarda
 // los muertos por esa clave).
+// Un rol con `pick` (G3b1: lobos o huargo) elige una opción [especie, cuántas] por el lugar de la guarida: siempre la misma.
 export function lairSlots(l) {
   const out = [];
-  for (const r of LAIRS[l.kind]?.roles ?? []) lairSpots(l, r.spot).forEach((p, i) => out.push({ ...r, slot: `${r.role}${i}`, x: p.x, y: p.y }));
+  for (const r of LAIRS[l.kind]?.roles ?? []) {
+    const [kind, n] = r.pick ? r.pick[Math.floor(hash2(l.x, l.y, 7500) * r.pick.length)] : [r.kind, Infinity];
+    lairSpots(l, r.spot).slice(0, n).forEach((p, i) => out.push({ ...r, kind, slot: `${r.role}${i}`, x: p.x, y: p.y }));
+  }
   return out;
 }
 

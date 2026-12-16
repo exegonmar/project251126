@@ -102,7 +102,7 @@ const TOPICS = (bar) => [
     'Con hambre o cansadas dejan las órdenes: dales de comer. Un comedero en el corral las alimenta solas.',
   ])],
   ['Guaridas de monstruos', () => li([
-    'Lejos de la ciudad viven <b>bandas de monstruos</b> en guaridas (cuanto más lejos, más peligrosas). Por ahora: el <b>campamento kobold</b> (empalizada, sacos de dormir =, fogón &amp;, cofre del jefe) y la <b>mina kobold</b>, una cueva en el borde de la roca.',
+    'Lejos de la ciudad viven <b>bandas de monstruos</b> en guaridas (cuanto más lejos, más peligrosas). Por ahora: el <b>campamento kobold</b> (empalizada, sacos de dormir =, fogón &amp;, cofre del jefe), el <b>campamento goblin</b> (goblins g, arqueros y, en la entrada, dos lobos o un huargo W; despiertos de día) y la <b>mina kobold</b>, una cueva en el borde de la roca.',
     'Dentro de una <b>cueva</b> es noche cerrada a toda hora: lleva luz. Los <b>mineros</b> pican las vetas (%) y se oyen sus golpes de pico; las vetas de la mina vuelven a crecer cada día.',
     'Si alguien despierto te ve o lo golpeas, <b>da la alarma</b> y van todos por ti. Los kobolds <b>duermen de día</b> (z); cada 6 horas los centinelas dejan la entrada por el <b>relevo</b> (…); a las 21 y a las 4 <b>comen</b> junto al fogón (%) y casi no miran; un centinela puede <b>dormirse</b> en su puesto.',
     'Si cae el <b>jefe</b>, muchos huyen. Cada uno suelta lo que lleva; el jefe, la <b>llave del cofre</b>. Vacía, se repuebla a los 7 días de juego.',
