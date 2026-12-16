@@ -962,6 +962,97 @@ Object.assign(CREATURES, {
   },
 });
 
+// ---------- G4b1 (#87): los no muertos de la cripta (Manual de Monstruos 3.5) ----------
+// Rasgo `no_muerto` (rules/traits.js): no duermen, no comen, no huyen ni beben; inmunes a veneno, enfermedad, cansancio,
+// críticos y ataque furtivo. Sin Constitución ni Inteligencia en 3.5: con, 10 (las fórmulas dan 0) e int, 0. Sin carne (meat 0):
+// no dejan cadáver para despiezar; sus huesos van en `loot`. `diet` no se usa (sin hambre). La RD por tipo de arma y los zombis lentos, G4b2.
+const UNDEAD = {
+  article: 'el', perception: 12, diet: 'carnivoro', temper: 'hostil', prey: [], pack: true, courage: 0, hungerMin: 60, meat: 0,
+  type: 'muerto viviente', space: 5, reach: 5, treasure: 'ninguno', alignment: 'siempre neutral malvado',
+};
+// Esqueleto humano (VD 1/3): 1d12, Des 13, armadura natural +2 y escudo pesado (CA 15), cimitarra +1 (1d6+1, 18–20). RD
+// 5/contundente (G4b2), inmune al frío.
+const SKELETON = {
+  ...UNDEAD, name: 'esqueleto', glyph: 'z', color: '#eed', traits: ['no_muerto'],
+  loot: [['cimitarra', 1], ['escudo_pesado_de_madera', 1], ['hueso', 2]],
+  size: 'mediano', hd: '1d12', hpAvg: 6, init: 5,
+  speed: { land: 30 },
+  ac: { total: 15, dex: 1, natural: 2, shield: 2, touch: 11, flat: 14 },
+  bab: 0, grapple: 1,
+  attacks: [{ name: 'cimitarra', verb: 'tajea con su cimitarra oxidada', bonus: 1, dmg: '1d6+1', crit: [18, 2], dmgType: 'cortante' }],
+  special: ['visión en la oscuridad 60 pies', 'RD 5/contundente', 'inmune al frío', 'rasgos de muerto viviente'],
+  saves: { fort: 0, ref: 1, vol: 2 },
+  abilities: { fue: 13, des: 13, con: 10, int: 0, sab: 10, car: 1 },
+  skills: {},
+  feats: ['Iniciativa mejorada'],
+  environment: 'cualquiera', organization: 'grupo (2–5), pelotón (6–11)', cr: 1 / 3,
+};
+// Zombi humano (VD 1/2): 2d12+3, Des 8, armadura natural +2 (CA 11), golpetazo +2 (1d6+1). Solo acciones parciales y RD
+// 5/cortante (G4b2).
+const ZOMBIE = {
+  ...UNDEAD, name: 'zombi', glyph: 'Z', color: '#8a7', traits: ['no_muerto'],
+  loot: [['hueso', 1]],
+  size: 'mediano', hd: '2d12+3', hpAvg: 16, init: -1,
+  speed: { land: 30 },
+  ac: { total: 11, dex: -1, natural: 2, touch: 9, flat: 11 },
+  bab: 1, grapple: 2,
+  attacks: [{ name: 'golpetazo', verb: 'lo golpea con el puño podrido', bonus: 2, dmg: '1d6+1', crit: [20, 2], dmgType: 'contundente' }],
+  special: ['visión en la oscuridad 60 pies', 'RD 5/cortante', 'solo acciones parciales', 'rasgos de muerto viviente'],
+  saves: { fort: 0, ref: -1, vol: 3 },
+  abilities: { fue: 12, des: 8, con: 10, int: 0, sab: 10, car: 1 },
+  skills: {},
+  feats: ['Dureza'],
+  environment: 'cualquiera', organization: 'grupo (2–5), pelotón (6–11)', cr: 1 / 2,
+};
+Object.assign(CREATURES, {
+  esqueleto: SKELETON,
+  // Adaptado: el esqueleto con arco corto (1d6, ×3; +1 a distancia: base +0, Des +1; incremento de 60 pies = 12 casillas).
+  esqueleto_arquero: {
+    ...SKELETON, name: 'esqueleto arquero', traits: ['no_muerto', 'tirador'],
+    attacks: [
+      { name: 'garras', verb: 'lo araña con sus garras huesudas', bonus: 1, dmg: '1d4+1', crit: [20, 2], dmgType: 'cortante' },
+      { name: 'arco corto', verb: 'le dispara una flecha', bonus: 1, dmg: '1d6', crit: [20, 3], dmgType: 'perforante', ranged: { inc: 12, max: 24, ammo: 'flechas' } },
+    ],
+    loot: [['arco_corto', 1], ['flechas', 8], ['hueso', 2]],
+  },
+  zombi: ZOMBIE,
+  // Zombi de ogro (VD 3): Grande, 8d12+3, armadura natural +8 (CA 15), gran clava +9 (2d8+9), alcance 10 pies. El bruto.
+  zombi_ogro: {
+    ...ZOMBIE, name: 'zombi de ogro', glyph: 'O', color: '#7a6',
+    loot: [['gran_clava', 1], ['hueso', 4]],
+    size: 'grande', hd: '8d12+3', hpAvg: 55, init: -2,
+    speed: { land: 40 },
+    ac: { total: 15, size: -1, dex: -2, natural: 8, touch: 7, flat: 15 },
+    bab: 4, grapple: 14,
+    attacks: [{ name: 'gran clava', verb: 'lo aplasta con su gran clava', bonus: 9, dmg: '2d8+9', crit: [20, 2], dmgType: 'contundente' }],
+    space: 10, reach: 10,
+    saves: { fort: 2, ref: 0, vol: 6 },
+    abilities: { fue: 23, des: 6, con: 10, int: 0, sab: 10, car: 1 },
+    organization: 'solitario, o con zombis', cr: 3,
+  },
+  // Necrófago (ghoul, VD 1): 2d12, Des 15, armadura natural +2 (CA 14), mordisco +2 (1d6+1) y dos garras +0 (1d3). Su toque
+  // paraliza (G4b2). Único de la cripta con mente (Int 13): manda (jefe, la llave del cofre) y junta lo de los muertos (hoard).
+  necrofago: {
+    ...UNDEAD, name: 'necrófago', glyph: 'G', color: '#b9c', traits: ['no_muerto'], diet: 'carronero', hoard: true, doors: true,
+    loot: [['hueso', 1]],
+    size: 'mediano', hd: '2d12', hpAvg: 13, init: 2,
+    speed: { land: 30 },
+    ac: { total: 14, dex: 2, natural: 2, touch: 12, flat: 12 },
+    bab: 1, grapple: 2,
+    attacks: [
+      { name: 'mordisco', verb: 'lo muerde', bonus: 2, dmg: '1d6+1', crit: [20, 2], dmgType: 'perforante' },
+      { name: 'garra', verb: 'lo araña', bonus: 0, dmg: '1d3', crit: [20, 2], dmgType: 'cortante' },
+    ],
+    special: ['visión en la oscuridad 60 pies', 'parálisis', 'fiebre del necrófago', 'resistencia a expulsar +2', 'rasgos de muerto viviente'],
+    saves: { fort: 0, ref: 2, vol: 5 },
+    abilities: { fue: 13, des: 15, con: 10, int: 13, sab: 14, car: 12 },
+    skills: { equilibrio: 6, trepar: 5, esconderse: 6, saltar: 5, moverse_sigilosamente: 6, avistar: 7 },
+    feats: ['Multiataque'],
+    environment: 'cualquiera', organization: 'solitario, banda (2–4) o manada (7–12)', cr: 1, treasure: 'la llave del cofre de la cripta',
+    alignment: 'siempre caótico malvado',
+  },
+});
+
 // Día y noche, fase 2: visión del Manual de Monstruos 3.5 (rules/light.js). 'penumbra' = visión en la penumbra (casi todos
 // los animales, también los adaptados: el gato del conejo, las aves del cuervo); un número = visión en la oscuridad en
 // casillas (60 pies = 12). Sin entrada: visión normal (personas, la víbora, peces y critters).
@@ -972,5 +1063,6 @@ const SIGHT = {
   hiena: 'penumbra', camello: 'penumbra', cocodrilo: 'penumbra', halcon: 'penumbra', buho: 'penumbra', cuervo: 'penumbra',
   aguila: 'penumbra', gorrion: 'penumbra', paloma: 'penumbra', perdiz: 'penumbra', gallina: 'penumbra', pato: 'penumbra',
   nandu: 'penumbra',
+  esqueleto: 12, esqueleto_arquero: 12, zombi: 12, zombi_ogro: 12, necrofago: 12, // G4b1
 };
 for (const [k, v] of Object.entries(SIGHT)) CREATURES[k].sight = v;

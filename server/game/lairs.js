@@ -88,7 +88,8 @@ export function lairStock(ev) {
   if (!chest || !TILES[tileAt(chest.x, chest.y)]?.chest) return;
   const list = chestAt(chest.x, chest.y), { x, y } = chest;
   // G3b2: y la despensa; G4a2: y lo de la banda (LAIR_STASH)
-  for (const [base, n] of [...rollLoot(l.tier), ...rollLoot(l.tier, Math.random, LAIR_FOOD), ...rollLoot(bandOf(l.kind), Math.random, LAIR_STASH)]) {
+  const food = LAIRS[l.kind].pantry === false ? [] : rollLoot(l.tier, Math.random, LAIR_FOOD); // G4b1: la cripta, sin despensa
+  for (const [base, n] of [...rollLoot(l.tier), ...food, ...rollLoot(bandOf(l.kind), Math.random, LAIR_STASH)]) {
     if (!ITEMS[base]) continue;
     const same = ITEMS[base].stack && list.find((i) => i.base === base);
     if (same) { same.qty += n; db.setQty(same.id, same.qty); }
@@ -96,6 +97,26 @@ export function lairStock(ev) {
     else for (let i = 0; i < n; i++) list.push({ id: db.createItem(null, base, { x, y }), base, qty: 1 });
   }
   setLock(x, y, { lvl: LAIR_LOCK[l.tier] ?? 1, code: newCode() });
+}
+
+// Los muertos se levantan (G4b1, evento `lairRise` de lairSystem, o /levantar): los puestos muertos que no son del jefe vuelven a
+// estar libres y lairSystem pone otra vez a sus habitantes en su punto (las tumbas). Fija riseAt (una vez por noche). Devuelve
+// cuántos se levantan.
+export function lairRise(ev) {
+  const l = lairOf(ev.id), st = lairState.get(ev.id);
+  if (!st) return 0;
+  st.riseAt = ev.next;
+  let n = 0;
+  for (const p of lairSlots(l)) if (!p.leader && st.dead.delete(p.slot)) n++;
+  if (n) save(l.id);
+  return n;
+}
+
+// /levantar (arena): los muertos se levantan ya, como de noche: solo si vive el jefe (si cayó, -1; lo mismo que mira lairSystem).
+export function riseNow(id) {
+  const l = lairOf(id), st = lairState.get(id);
+  if (!st || lairSlots(l).some((p) => p.leader && st.dead.has(p.slot))) return -1;
+  return lairRise({ id, next: 0 });
 }
 
 // La comida del cofre del jefe (G3b2): {x, y, list} o null si ya no hay cofre.

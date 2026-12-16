@@ -51,6 +51,9 @@ export const LAIR_STASH = {
   orco: [['mineral_hierro', 3, 8], ['barra_hierro', 1, 3], ['carbon', 4, 10], ['barra_acero', 1, 1, 0.4], ['gran_hacha', 1, 1, 0.5]],
   osgo: [['ganzua_hierro', 1, 3], ['desarmador_hierro', 1, 2, 0.6], ['cuerda', 1, 2], ['lampara_hierro', 1, 1, 0.5], ['pedernal', 1, 1, 0.5],
     ['odre', 1, 2, 0.5], ['remedio_de_hierbas', 1, 2, 0.5], ['brazalete_cobre', 1, 1, 0.4], ['anillo_oro', 1, 1, 0.15]],
+  // G4b1 (#87): el ajuar de los muertos de la cripta (joyas y armas viejas con las que los enterraron) y sus huesos.
+  cripta: [['anillo_oro', 1, 2, 0.5], ['collar_oro', 1, 1, 0.3], ['brazalete_cobre', 1, 3, 0.7], ['espada_larga', 1, 1, 0.5],
+    ['escudo_pesado_de_hierro', 1, 1, 0.3], ['hueso', 3, 8]],
 };
 export const bandOf = (kind) => kind.split('_')[0];
 export function rollLoot(tier, rnd = Math.random, table = LAIR_LOOT) {
@@ -61,6 +64,11 @@ export function rollLoot(tier, rnd = Math.random, table = LAIR_LOOT) {
   }
   return out;
 }
+
+// G4b1 (#87, decisión del usuario): en una guarida con `rise` (la cripta), mientras viva el jefe (el necrófago) los muertos de los
+// demás puestos se levantan cada noche, a la hora RISE_H (la primera hora después; una vez por noche). Muerto el jefe, ya no.
+export const RISE_H = 0;
+export const riseTime = (h) => (h - RISE_H + 24) % 24 < 1;
 
 // Al caer el jefe, cada uno de los suyos tira Voluntad contra MORALE_DC + DG del jefe: si falla, huye.
 export const MORALE_DC = 10;

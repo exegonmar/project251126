@@ -47,6 +47,11 @@ export const TRAITS = {
   // Ladrón (el osgo): de noche, en sigilo, le roba al que duerme (descansa con z) cerca de su guarida lo más valioso que no lleva
   // puesto y lo lleva al cofre; cada `every` ms como mucho. Dormido: −ASLEEP_SPOT a la Percepción (3.5: −10 a Escuchar dormido).
   ladron: { name: 'ladrón', every: 600_000 },
+  // G4b1 (#87): muerto viviente (esqueletos, zombis, necrófagos). 3.5: inmune a veneno, enfermedad, cansancio, críticos y ataque
+  // furtivo; nunca duerme ni come (sin hambre: no caza ni se distrae con comida) ni bebe; sin moral (no huye al caer el jefe).
+  // En una guarida, su correa es la `leash` del tipo de guarida (la cripta, corta). Un efecto en cada lugar de systems.js y
+  // ecs/lairs.js, preguntando siempre por el rasgo (hasTrait), nunca por la especie.
+  no_muerto: { name: 'muerto viviente' },
 };
 // G4a2 (3.5): flanquear da +2 al ataque cuerpo a cuerpo (a todos); el dormido (descansando con z) tiene −10 a notar un robo.
 export const FLANK_ATK = 2;

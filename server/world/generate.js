@@ -618,7 +618,9 @@ function placeLairs(bio, walk, flow, mw, mh, town, hermits, seed, count, scale) 
     }
     // G3b3: el tipo con su propio azar (con c.h, que también ordena los candidatos, salía casi siempre el mismo)
     const kind = kinds[Math.floor(hash2(mid.x, mid.y, seed + 7700) * kinds.length)], s = STRUCTURES[LAIRS[kind].structure];
-    if (c.site === 'land') out.push({ id: out.length + 1, x: mid.x - (s.w >> 1), y: mid.y - (s.h >> 1), kind, tier, b, mid, fort: campFort(dist(mid, center), tier, scale, hash2(mid.x, mid.y, seed + 7600)) });
+    // G4b1: una estructura con `variants` (la cripta) elige su variante al azar por el lugar (en `fort`), no por la distancia.
+    const fort = s.variants ? Math.floor(hash2(mid.x, mid.y, seed + 7800) * s.variants) : campFort(dist(mid, center), tier, scale, hash2(mid.x, mid.y, seed + 7600));
+    if (c.site === 'land') out.push({ id: out.length + 1, x: mid.x - (s.w >> 1), y: mid.y - (s.h >> 1), kind, tier, b, mid, fort });
     else out.push({ id: out.length + 1, x, y, kind, tier, b, door: c.door, mid });
     placed[c.site]++;
   }

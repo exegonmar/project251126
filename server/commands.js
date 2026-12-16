@@ -469,18 +469,30 @@ export const COMMANDS = {
       ctx.reply('sys', `Guarida #${n.l.id}: ${k ? `${k} panes en la despensa` : 'despensa vacía'}.`);
     },
   },
+  // G4b1: los muertos de la cripta se levantan ya (los puestos muertos que no son del jefe; de noche lo hacen solos).
+  levantar: {
+    role: 'admin', args: '', help: 'G4b1: los muertos caídos de la guarida más cercana (la cripta) se levantan ya (como de noche: solo si vive el necrófago)',
+    run: (ctx) => {
+      const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
+      if (!n) return ctx.reply('warn', 'No hay guaridas en este mundo.');
+      const k = ctx.riseNow(n.l.id);
+      if (k < 0) return ctx.reply('warn', `Guarida #${n.l.id} (${LAIRS[n.l.kind].name}): cayó su jefe; los muertos ya no se levantan.`);
+      ctx.reply('sys', `Guarida #${n.l.id} (${LAIRS[n.l.kind].name}): ${k ? `${k} muertos se levantan en un momento` : 'no hay caídos que levantar'}.`);
+    },
+  },
   fort: {
-    role: 'admin', args: '<0-3>', help: 'G3b3, solo en la arena: el campamento, la aldea o el maderero más cercano pasa a esa variante (campamento: 0 abierto, 1 empalizada, 2 pasillo, 3 doble cerco; aldea: 0 abierta, 1 empalizada, 2 muralla, 3 muralla y casa del jefe cercada; maderero: 0–1 abierto, 2–3 empalizada) y se repuebla',
+    role: 'admin', args: '<0-3>', help: 'G3b3, solo en la arena: el campamento, la aldea o el maderero más cercano pasa a esa variante (campamento: 0 abierto, 1 empalizada, 2 pasillo, 3 doble cerco; aldea: 0 abierta, 1 empalizada, 2 muralla, 3 muralla y casa del jefe cercada; maderero: 0–1 abierto, 2–3 empalizada; cripta: 0 mausoleo, 1 nichos, 2 cementerio) y se repuebla',
     run: (ctx, [v]) => {
       const f = int(v, undefined, 0, 3);
       if (!ctx.arena) return ctx.reply('warn', 'Solo en la arena: en el mundo la variante la decide la generación (más fortificado cerca de la ciudad).');
       if (f === null) return ctx.reply('warn', 'Uso: /fort <0-3> (0 abierto, 1 empalizada, 2 pasillo, 3 doble cerco).');
       const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
-      if (!n || !ctx.setFort(n.l.id, f)) return ctx.reply('warn', 'La guarida más cercana no tiene variantes (campamento, aldea o maderero).');
+      if (!n || !ctx.setFort(n.l.id, f)) return ctx.reply('warn', 'La guarida más cercana no tiene variantes (campamento, aldea, maderero o cripta).');
       ctx.resetLair(n.l.id);
       const names = { campamento: ['abierto', 'con empalizada', 'con pasillo en la entrada', 'con doble cerco'], aldea: ['abierta', 'con empalizada', 'con muralla de piedra', 'con muralla y la casa del jefe cercada'], maderero: ['abierto', 'abierto', 'con empalizada', 'con empalizada'] };
+      names.cripta = ['mausoleo', 'de nichos', 'cementerio con panteón', 'cementerio con panteón']; // G4b1 (con 3, la última: cryptPlan)
       const st = LAIRS[n.l.kind].structure;
-      ctx.reply('sys', `Guarida #${n.l.id}: ${st} ${names[st][f]}; se repuebla en un momento.`);
+      ctx.reply('sys', `Guarida #${n.l.id}: ${st} ${names[st]?.[f] ?? `variante ${f}`}; se repuebla en un momento.`);
     },
   },
   comida: {

@@ -176,6 +176,8 @@ export const RECIPES = {
   suelo_marmol: { name: 'Suelo de mármol', skill: 'mampostero', grade: 'maestro', needs: { bloque_marmol: 1 }, tool: 'martillo', place: '\u00ab', ms: 7000, verb: 'construir' },
   columna_granito: { name: 'Columna de granito', skill: 'mampostero', grade: 'experto', needs: { bloque_granito: 4 }, lose: { bloque_granito: 1 }, tool: 'martillo', place: '\u00ac', ms: 14000, verb: 'construir' },
   columna_marmol: { name: 'Columna de mármol', skill: 'mampostero', grade: 'maestro', needs: { bloque_marmol: 4 }, lose: { bloque_marmol: 1 }, tool: 'martillo', place: '\u00ad', ms: 16000, verb: 'construir' },
+  // G4b1 (#87): la tumba (lápida de piedra sobre una fosa); la cripta de no muertos tiene las suyas.
+  tumba:      { name: 'Tumba', skill: 'mampostero', grade: 'aprendiz', needs: { bloque_piedra: 2 }, lose: { bloque_piedra: 1 }, tool: 'martillo', place: '\u00c1', ms: 10000, verb: 'construir' },
   // Mascotas, fase 2: corrales (sin estación). La cerca rústica (troncos, Supervivencia) es para quien no sabe carpintería.
   cerca:      { name: 'Cerca', skill: 'carpintero', dc: 6, needs: { tabla: 2 }, tool: 'martillo', place: '#', ms: 6000, verb: 'construir' },
   // Inicio rápido (#118, épica #125; decisión del usuario): construcción rústica, 1 a 1 con troncos o rocas, sin herramienta ni

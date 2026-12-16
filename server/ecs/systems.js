@@ -618,6 +618,7 @@ export function trainSkill(world, eid, key, xp, events, force = false) {
 // recupera. Al cambiar de estado avisa (`fatigue`) y aplica sus efectos: fatigado no corre; exhausto no trabaja.
 export function tire(world, eid, amount, events) {
   if (!hasComponent(world, eid, Actor) || hasComponent(world, eid, Ghost) || !amount) return;
+  if (hasTrait(traitsOf(world, eid) ?? {}, 'no_muerto')) return; // G4b1: los no muertos no se cansan
   const s = Actor.stats[eid];
   const con = hasComponent(world, eid, Creature) ? CREATURES[s.kind].abilities.con : s.ab.con;
   // Supervivencia, fase 1: con hambre o sed, todo cansa el doble (NEED_FATIGUE).
@@ -788,8 +789,9 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
     }
   }
   let crit = false, dmg = 0;
+  const undead = hasTrait(traitsOf(world, b) ?? {}, 'no_muerto'); // G4b1 (3.5): inmune a críticos y ataque furtivo
   if (hit && !net) {
-    crit = roll >= p.crit[0] && dnd.d20() + atk >= ac; // amenaza + tirada de confirmación
+    crit = !undead && roll >= p.crit[0] && dnd.d20() + atk >= ac; // amenaza + tirada de confirmación
     for (let i = 0; i < (crit ? p.crit[1] : 1); i++) dmg += Math.max(1, dnd.roll(p.dmg));
   }
   // Ataque furtivo: jugador contra un objetivo desprevenido o flanqueado (a distancia, cerca y sin flanqueo).
@@ -799,7 +801,7 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   // Golpe a traición (dotes, D2): también contra quien pelea con otro (`busyWith`), aunque te vea.
   const sneakOk = (player || furtive) && (flat || (!ranged && flanked(world, a, b)) || (player && dnd.featSum(sa, 'sneak', 'engaged') && busyWith(world, a, b)))
     && (!ranged || dist(a, b) <= SNEAK_RANGE);
-  const sneak = hit && sneakOk && !net ? (furtive ? TRAITS.furtivo.dice : dnd.sneakDice(sa)) : 0;
+  const sneak = hit && sneakOk && !net && !undead ? (furtive ? TRAITS.furtivo.dice : dnd.sneakDice(sa)) : 0;
   const sneakDmg = sneak ? dnd.roll(`${sneak}d6`) : 0;
   dmg += sneakDmg;
   if (hit && !net && raging(world, a)) dmg += TRAITS.furia.dmg * (crit ? p.crit[1] : 1); // G4a2: la Fuerza de la furia
@@ -1257,6 +1259,7 @@ function onHit(world, a, b, now, events) {
 // Veneno (3.5): Fortaleza o pierde `dmg` de la característica (las criaturas, PG); la salvación secundaria queda
 // pendiente en stats.poison (toxinSystem).
 function poison(world, a, b, now, events) {
+  if (hasTrait(traitsOf(world, b) ?? {}, 'no_muerto')) return; // G4b1: inmune al veneno
   const t = TRAITS.veneno, roll = dnd.d20(), bonus = fortOf(world, b), saved = roll + bonus >= t.dc;
   const ev = { type: 'poison', a, b, aName: label(world, a), bName: label(world, b), roll, bonus, dc: t.dc, saved, ab: t.ab, dmg: 0 };
   events.push(ev);
@@ -1265,6 +1268,7 @@ function poison(world, a, b, now, events) {
 }
 // Fiebre de la mugre (3.5): Fortaleza o se contagia (incuba unos días). Las criaturas solo pierden PG.
 function infect(world, a, b, now, events) {
+  if (hasTrait(traitsOf(world, b) ?? {}, 'no_muerto')) return; // G4b1: inmune a la enfermedad
   if (isPlayer(world, b)) return catchDisease(world, b, 'fiebre', now, events);
   if (dnd.d20() + fortOf(world, b) < TRAITS.fiebre.dc) damage(world, b, dnd.roll('1d6'), a, now, events);
 }
@@ -3204,7 +3208,8 @@ export function aiSystem(world, now) {
     // El hambre llega a HUNGRY en hungerMin minutos.
     const dt = now - Creature.lastThink[c], before = Creature.hunger[c];
     // G3b2: en una guarida, al ritmo de sus comidas (LAIR_HUNGER_MS), no al de la fauna.
-    Creature.hunger[c] = Math.min(100, Creature.hunger[c] + (dt * HUNGRY) / (hasComponent(world, c, Lair) ? LAIR_HUNGER_MS : info.hungerMin * 60_000));
+    Creature.hunger[c] = hasTrait(info, 'no_muerto') ? 0 // G4b1: los no muertos no comen (no cazan ni se distraen con comida)
+      : Math.min(100, Creature.hunger[c] + (dt * HUNGRY) / (hasComponent(world, c, Lair) ? LAIR_HUNGER_MS : info.hungerMin * 60_000));
     Creature.lastThink[c] = now;
     const owner = Creature.owner[c] ? owners.get(Creature.owner[c]) ?? -1 : -1;
     if (Creature.owner[c]) petNeeds(world, c, owner, before, dt, events);

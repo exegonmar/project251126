@@ -6,7 +6,7 @@ import { Position, Creature, Lair, Hoarder, Miner, Sentry, Leader, Pile, Drunk, 
 import { label, darkness, freeTileNear, isOccupied, spawnCreature, activeAreas, attacker, nearest, dist, isPlayer, targetable, edible, lineOfSight } from './systems.js';
 import { world as gameMap, isWalkable, tileAt, CHUNK } from '../world/map.js';
 import { LAIRS, lairSlots, lairSpots, structureOf, lairVeinSpots, lairPits } from '../world/lairs.js';
-import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_H, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable, pantryFood, LAIR_HUNT_R, HUNT_MS, VEIN_REGROW_MS, TRAP_REARM_MS, LAMP_EVERY } from '../rules/lairs.js';
+import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_H, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable, pantryFood, riseTime, LAIR_HUNT_R, HUNT_MS, VEIN_REGROW_MS, TRAP_REARM_MS, LAMP_EVERY } from '../rules/lairs.js';
 import { TILES } from '../world/tiles.js';
 import { ITEMS, LIQUIDS } from '../rules/items.js';
 import { HUNGRY } from '../rules/needs.js';
@@ -21,8 +21,11 @@ import { hourOf, DAY_MS } from '../rules/time.js';
 const intruder = (world, o) => isPlayer(world, o) || (hasComponent(world, o, Creature) && Creature.owner[o] > 0);
 // ¿(x, y) está a ≤ r casillas del rectángulo de la guarida l?
 const nearLair = (l, x, y, r) => { const st = structureOf(l); return x >= l.x - r && y >= l.y - r && x < l.x + st.w + r && y < l.y + st.h + r; };
-// ¿Son sus horas de descanso? Las de `active: 'noche'` (kobolds) descansan de día; las demás, de noche.
-const restHours = (world, info, now) => (info.active === 'noche' ? darkness(world, now) === 0 : darkness(world, now) === 2);
+// G4b1: la correa de la guarida l (cuánto se aleja persiguiendo, juntando o robando): `leash` de su tipo (la cripta, corta) o
+// LAIR_LEASH.
+const leashOf = (l) => LAIRS[l.kind]?.leash ?? LAIR_LEASH;
+// ¿Son sus horas de descanso? Las de `active: 'noche'` (kobolds) descansan de día; las demás, de noche. G4b1: un no muerto, nunca.
+const restHours = (world, info, now) => !hasTrait(info, 'no_muerto') && (info.active === 'noche' ? darkness(world, now) === 0 : darkness(world, now) === 2);
 // Su sitio junto al fogón (comida y relevo): una casilla transitable a ≤ 2 del punto `fogon`, repartidas por eid.
 function fireSeat(l, c) {
   const [f] = lairSpots(l, 'fogon');
@@ -44,7 +47,7 @@ function hoardStep(k, l) {
   let best = -1, bd = Infinity;
   for (const [, p] of world.piles) {
     const x = Position.x[p], y = Position.y[p];
-    if (Math.max(Math.abs(x - spot.x), Math.abs(y - spot.y)) <= 1 || !nearLair(l, x, y, LAIR_LEASH) || !Pile.items[p]?.some((i) => hoardable(i.base))) continue;
+    if (Math.max(Math.abs(x - spot.x), Math.abs(y - spot.y)) <= 1 || !nearLair(l, x, y, leashOf(l)) || !Pile.items[p]?.some((i) => hoardable(i.base))) continue;
     const d = Math.max(Math.abs(Position.x[c] - x), Math.abs(Position.y[c] - y));
     if (d < bd) [best, bd] = [p, d];
   }
@@ -78,7 +81,7 @@ function pantry(world, l) {
 }
 // El montón más cercano a la vista, a ≤ LAIR_LEASH de la guarida, que tenga algo que cumpla `test` (los de junto al cofre no:
 // son el tesoro que no entró). -1 si no hay.
-function pileNear(k, l, test, r = LAIR_LEASH) {
+function pileNear(k, l, test, r = leashOf(l)) {
   const { world, c, info } = k, [ch] = lairSpots(l, 'cofre');
   let best = -1, bd = Infinity;
   for (const [, p] of world.piles) {
@@ -146,7 +149,7 @@ function huntStep(k, l, sentry, free) {
 function thiefStep(k, l, sleeps, all) {
   const { world, c, info, now } = k;
   if (!hasTrait(info, 'ladron') || sleeps || hasComponent(world, c, Sentry) || Lair.alarm[c] > now || now < Lair.thief[c] || hasComponent(world, c, Hoarder) && Hoarder.load[c].length) return null;
-  const t = nearest(world, c, all.filter((o) => nearLair(l, Position.x[o], Position.y[o], LAIR_LEASH)));
+  const t = nearest(world, c, all.filter((o) => nearLair(l, Position.x[o], Position.y[o], leashOf(l))));
   if (t < 0) return null;
   return dist(c, t) <= 1 ? { state: 'robar', target: t, mood: '', act: 'steal' }
     : { state: 'robar', target: t, x: Position.x[t], y: Position.y[t], mood: '', act: 'go', sneak: true };
@@ -157,7 +160,8 @@ export function lairDecide(k) {
   const { world, c, info, now } = k, l = gameMap.lairs.find((o) => o.id === Lair.id[c]), st = l && world.lairState?.get(l.id);
   if (!st) return null;
   const sentry = hasComponent(world, c, Sentry), h = hourOf(now, world.clockShift), rest = restHours(world, info, now);
-  if (!hasComponent(world, c, Leader) && !Lair.morale[c] && lairSlots(l).some((p) => p.leader && st.dead.has(p.slot))) {
+  // G4b1: un no muerto no tiene moral (no tira Voluntad ni huye al caer el jefe).
+  if (!hasComponent(world, c, Leader) && !hasTrait(info, 'no_muerto') && !Lair.morale[c] && lairSlots(l).some((p) => p.leader && st.dead.has(p.slot))) {
     const chief = lairSlots(l).find((p) => p.leader), dc = MORALE_DC + parseInt(CREATURES[chief.kind].hd, 10), roll = dnd.d20();
     Lair.morale[c] = roll + info.saves.vol >= dc ? 1 : 2;
     if (Lair.morale[c] === 2) k.events.push({ type: 'rout', a: c, aName: label(world, c) });
@@ -172,12 +176,13 @@ export function lairDecide(k) {
   const a = attacker(k), drunk = hasComponent(world, c, Drunk) ? Drunk.level[c] : 0;
   if (drunk >= 2 && a < 0) return { state: 'dormir', mood: 'durmiendo', act: 'stay' }; // la `z` (y el `¿` de Drunk) en el mapa
   if (a >= 0 || Lair.alarm[c] > now || (sentry && relief(h))) Lair.doze[c] = 0; // lo despiertan un golpe, la alarma o el relevo
-  if (sentry && rest && !Lair.doze[c] && now >= Lair.dozeAt[c]) {
+  if (sentry && rest && !Lair.doze[c] && now >= Lair.dozeAt[c]) { // (rest es falso para un no muerto: nunca se duerme)
     Lair.dozeAt[c] = now + DOZE_EVERY;
     if (dnd.d20() + info.saves.vol < DOZE_DC) Lair.doze[c] = 1;
   }
   const sleeps = sentry ? !!Lair.doze[c] : rest;
-  const routine = sentry ? (relief(h) ? 'relevo' : null) : !sleeps && mealTime(info.active, h) ? 'comiendo' : null;
+  // G4b1: un no muerto no tiene rutina (ni relevo ni comida): siempre en su puesto, sin ventanas para colarse.
+  const routine = hasTrait(info, 'no_muerto') ? null : sentry ? (relief(h) ? 'relevo' : null) : !sleeps && mealTime(info.active, h) ? 'comiendo' : null;
   const foes = routine || drunk ? all.filter((o) => dist(c, o) <= MEAL_NOTICE) : all;
   const asleep = Creature.state[c] === 'dormir' && a < 0;
   const thief = a < 0 && thiefStep(k, l, sleeps, k.seen.filter(sleeper)); // antes de la alarma: al dormido no lo delata, le roba
@@ -194,8 +199,8 @@ export function lairDecide(k) {
     const down = hasTrait(info, 'rematador') ? downed(world, c, all) : -1; // G4a2: el gnoll va primero por el caído
     const t = down >= 0 ? down : a >= 0 ? a : known && k.seen.includes(foe) ? foe : nearest(world, c, all);
     // G4a2, rasgo `furtivo` (el osgo): con la alarma se acerca en sigilo (emboscar) y pega desde lo oculto.
-    if (t >= 0 && nearLair(l, Position.x[t], Position.y[t], LAIR_LEASH)) return { state: 'guarida', target: t, mood: 'hostil', act: 'attack', sneak: hasTrait(info, 'furtivo') && dist(c, t) > 1 };
-    if (t < 0 && known && nearLair(l, Position.x[foe], Position.y[foe], LAIR_LEASH)) return { state: 'alerta', x: Position.x[foe], y: Position.y[foe], mood: 'alerta', act: 'go' };
+    if (t >= 0 && nearLair(l, Position.x[t], Position.y[t], leashOf(l))) return { state: 'guarida', target: t, mood: 'hostil', act: 'attack', sneak: hasTrait(info, 'furtivo') && dist(c, t) > 1 };
+    if (t < 0 && known && nearLair(l, Position.x[foe], Position.y[foe], leashOf(l))) return { state: 'alerta', x: Position.x[foe], y: Position.y[foe], mood: 'alerta', act: 'go' };
   }
   const free = !sleeps && !all.length && Lair.alarm[c] <= now;
   const drink = free && info.drinks && drinkStep(k, l);
@@ -249,8 +254,17 @@ export function lairSystem(world, now) {
       spawned = true;
     }
     if (spawned && !st.stocked) events.push({ type: 'lairStock', id: l.id });
-    // G3b2: al empezar cada comida de su especie, la olla sale de la despensa (game/lairs.js: lairMeal fija mealAt y fed).
-    if (mealTime(CREATURES[LAIRS[l.kind].roles[0].kind]?.active, hourOf(now, world.clockShift)) && now - (st.mealAt ?? 0) > (MEAL_H * DAY_MS) / 24) events.push({ type: 'lairMeal', id: l.id, at: now });
+    // G4b1: los muertos se levantan (cripta, `rise`): a la hora de levantarse, una vez por noche, si vive el jefe y falta alguno
+    // (game/lairs.js: lairRise los borra de st.dead y fija riseAt; arriba, el próximo paso los vuelve a poner en su punto).
+    if (LAIRS[l.kind].rise && riseTime(hourOf(now, world.clockShift)) && now >= (st.riseAt ?? 0)) {
+      const slots = lairSlots(l);
+      if (!slots.some((p) => p.leader && st.dead.has(p.slot)) && slots.some((p) => st.dead.has(p.slot))) {
+        events.push({ type: 'lairRise', id: l.id, next: now + DAY_MS / 2, at: [l.x + (s.w >> 1), l.y + (s.h >> 1)], noise: ALARM_NOISE });
+      }
+    }
+    // G3b2: al empezar cada comida de su especie, la olla sale de la despensa (game/lairs.js: lairMeal fija mealAt y fed). G4b1:
+    // no en las guaridas sin despensa (`pantry: false`: los no muertos no comen).
+    if (LAIRS[l.kind].pantry !== false && mealTime(CREATURES[LAIRS[l.kind].roles[0].kind]?.active, hourOf(now, world.clockShift)) && now - (st.mealAt ?? 0) > (MEAL_H * DAY_MS) / 24) events.push({ type: 'lairMeal', id: l.id, at: now });
     // G2: las vetas del plano rebrotan una vez por VEIN_REGROW_MS (game/lairs.js: lairVeins las vuelve a poner y fija veinsAt).
     if (now >= (st.veinsAt ?? 0) && lairVeinSpots(l).length) events.push({ type: 'lairVeins', id: l.id, next: now + VEIN_REGROW_MS });
     // G3a: los fosos frente a la entrada se rearman una vez por TRAP_REARM_MS (game/lairs.js: lairTraps; fija trapsAt).
@@ -286,8 +300,10 @@ function spawnLairMember(world, l, p, pos) {
   Lair.thief[c] = 0;
   if (p.sentry) addComponent(world, c, Sentry);
   if (p.leader) addComponent(world, c, Leader);
-  Creature.homeX[c] = p.x;
-  Creature.homeY[c] = p.y;
+  // Su sitio es el punto del puesto; G4b1: si no se pisa (una tumba: el muerto sale a su lado), la casilla donde apareció.
+  const walk = isWalkable(p.x, p.y);
+  Creature.homeX[c] = walk ? p.x : pos.x;
+  Creature.homeY[c] = walk ? p.y : pos.y;
   return c;
 }
 

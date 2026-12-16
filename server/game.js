@@ -59,7 +59,7 @@ import { barterCheck, barters, doBarter, endBarter, offerValue, other, sendBarte
 import { VEIN_REGROW_MS, TRAP_REARM_MS, LAMP_EVERY } from './rules/lairs.js';
 import { PITS } from './rules/traps.js';
 import { loadPits, pitsIn, setPit, dropPit, openPit, learnPit } from './game/pits.js';
-import { dropLoad, dropLoot, lairDeath, lairLights, lairMeal, lairMine, lairRepop, lairStash, lairSteal, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair, setPantry, setFort } from './game/lairs.js';
+import { dropLoad, dropLoot, lairDeath, lairLights, lairMeal, lairMine, lairRepop, lairRise, riseNow, lairStash, lairSteal, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair, setPantry, setFort } from './game/lairs.js';
 import { raging } from './ecs/systems.js';
 import {
   bardLine, busyWith, forSale, hunterButcher, hunterDeath, hunterSell, npcBuy, npcCarry, npcCraft, npcEat, pay, payroll,
@@ -655,6 +655,7 @@ export function handleEvents(events) {
     if (ev.type === 'lairTraps') lairTraps(ev); // G3a: se rearman los fosos frente a la entrada
     if (ev.type === 'lairLights') lairLights(ev); // G4a1: de noche, encienden las lámparas de la aldea
     if (ev.type === 'lairMeal') lairMeal(ev); // G3b2: la olla del fogón sale de la despensa
+    if (ev.type === 'lairRise') lairRise(ev); // G4b1: los muertos de la cripta se levantan (de noche, si vive el necrófago)
     if (ev.type === 'creatureDrink') pileSip(ev.pile, ev.item); // G3b2: una criatura bebió un trago del alcohol tirado
     if (ev.type === 'hoardTake' && ev.empty) despawn(ev.pile); // se llevó lo último del montón
     if (ev.type === 'campEat') { // campamento: come o bebe lo que lleva (campSystem)
@@ -1197,6 +1198,7 @@ function commandCtx(eid) {
     setPantry,
     setFort, // G3b3, /fort (arena): el campamento cambia de variante y se reestampa
     lairMeal: (id) => lairMeal({ id, at: Date.now() }),
+    riseNow, // G4b1, /levantar: los muertos se levantan ya (cuántos; -1 si cayó el jefe)
     // G3a: /foso pone uno oculto de nadie; /fosos los muestra (los aprende el personaje).
     setPit: (x, y, kind) => setPit(x, y, kind, 0, 0, PITS[kind].spot),
     pitsNear: (x, y, r) => [...world.pits].map(([k, p]) => [...k.split(',').map(Number), p]).filter(([px, py]) => Math.max(Math.abs(px - x), Math.abs(py - y)) <= r),

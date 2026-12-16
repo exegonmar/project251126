@@ -17,6 +17,7 @@
 import { hash2 } from './noise.js';
 import { CAMP_W, CAMP_H, campPlan } from './camps.js';
 import { VILLAGE_W, VILLAGE_H, villagePlan, LUMBER_W, LUMBER_H, lumberPlan } from './villages.js';
+import { CRYPT_W, CRYPT_H, CRYPT_VARIANTS, cryptPlan } from './crypts.js';
 
 // Campamento: sus planos (variantes por `fort`, G3b3) en world/camps.js.
 // # empalizada (muro de madera)   . suelo del bioma   ^ saco de dormir tendido   F fogón (punto fogon: comida y relevo)   X cofre del jefe (punto cofre)
@@ -43,11 +44,20 @@ const VILLAGE_MARKS = {
 const LUMBER_LEGEND = { '.': '', P: 'V', '^': '_', C: 'B', A: 'A', t: 't' };
 const LUMBER_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centinela'], G: ['', 'guerrero'], H: ['', 'hondero'], J: ['', 'jefe'], B: ['', 'bestia'], M: ['', 'minero'] };
 
+// Cripta (G4b1, #87): planos y leyenda en world/crypts.js. Las tumbas con punto (E, Z) son tumbas: el muerto sale a su lado.
+const CRYPT_LEGEND = { '.': '', ',': ',', '#': '\u00f8', C: '\u00ac', '!': '!', t: '\u00c1', A: '\u00dc' };
+const CRYPT_MARKS = {
+  X: ['X', 'cofre'], J: [',', 'jefe'], c: [',', 'centinela'], k: ['', 'centinela'], H: [',', 'hondero'], R: [',', 'bruto'], r: ['', 'bruto'],
+  E: ['\u00c1', 'tumba_esqueleto'], Z: ['\u00c1', 'tumba_zombi'],
+};
+
 export const STRUCTURES = {
   campamento: { site: 'land', w: CAMP_W, h: CAMP_H, gen: campPlan, legend: CAMP_LEGEND, marks: CAMP_MARKS }, // G3b3: variantes por `fort`
   cueva: { site: 'peak_edge', w: CAVE, h: CAVE, gen: cavePlan, legend: CAVE_LEGEND, marks: CAVE_MARKS, res: CAVE_VEINS },
   aldea: { site: 'land', w: VILLAGE_W, h: VILLAGE_H, gen: villagePlan, legend: VILLAGE_LEGEND, marks: VILLAGE_MARKS, forts: true },
   maderero: { site: 'land', w: LUMBER_W, h: LUMBER_H, gen: lumberPlan, legend: LUMBER_LEGEND, marks: LUMBER_MARKS, res: new Set(['A', 't']), forts: true },
+  // G4b1: `variants` = la variante va en `fort` pero la elige placeLairs al azar por el lugar (no por la distancia); /fort 0–2.
+  cripta: { site: 'land', w: CRYPT_W, h: CRYPT_H, gen: cryptPlan, legend: CRYPT_LEGEND, marks: CRYPT_MARKS, forts: true, variants: CRYPT_VARIANTS },
 };
 const spotsOf = (plan, marks) => {
   const spots = {};
@@ -162,6 +172,21 @@ export const LAIRS = {
       { role: 'osgo', kind: 'osgo', spot: 'hondero' },
       { role: 'lenador', kind: 'osgo_lenador', spot: 'minero' },
       { role: 'jefe', kind: 'osgo_jefe', spot: 'jefe', leader: true },
+    ],
+  },
+  // ---------- G4b1 (#87): cripta de no muertos (desierto, pantano y pradera) ----------
+  // Esqueletos y zombis (rasgo `no_muerto`: no duermen, no comen, no huyen) salen de sus tumbas; el necrófago manda y junta lo
+  // de los muertos. `leash`: correa corta (no se alejan de la cripta). `pantry: false`: sin despensa (no comen). `rise`: mientras
+  // viva el jefe, los caídos se levantan cada noche (lairSystem → lairRise).
+  cripta: {
+    name: 'cripta', art: 'la', tier: 2, biomes: 'DWP', structure: 'cripta', pits: 4, leash: 6, pantry: false, rise: true,
+    roles: [
+      { role: 'centinela', kind: 'esqueleto', spot: 'centinela', sentry: true },
+      { role: 'esqueleto', kind: 'esqueleto', spot: 'tumba_esqueleto' },
+      { role: 'zombi', kind: 'zombi', spot: 'tumba_zombi' },
+      { role: 'arquero', kind: 'esqueleto_arquero', spot: 'hondero' },
+      { role: 'bruto', kind: 'zombi_ogro', spot: 'bruto' },
+      { role: 'jefe', kind: 'necrofago', spot: 'jefe', leader: true },
     ],
   },
 };

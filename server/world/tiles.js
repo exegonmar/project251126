@@ -261,5 +261,10 @@ export const TILES = {
   '\u00b5': { name: 'suelo de roca',    glyph: '.', color: '#998', walkable: true, art: 'un', hp: 75, work: BUILT('mampostero', 'roca', 1, 'piedra', 'x') }, // 181
   '\u00b6': { name: 'hogar rústico',    glyph: '&', color: '#f80', walkable: false, art: 'un', light: 5, fire: true, scare: 8, fireOut: '\u00b7', burn: 2, anim: ['#f40', '#f80', '#fc0', '#f80'], hp: 75, work: BUILT('supervivencia', 'roca', 3, 'piedra', 'x') }, // 182
   '\u00b7': { name: 'hogar rústico apagado', glyph: '&', color: '#887', walkable: false, art: 'un', hp: 75, work: BUILT('supervivencia', 'roca', 3, 'piedra', 'x') }, // 183
+  // G4b1 (#87): la cripta de no muertos. La tumba (lápida sobre la fosa) se construye con mampostería (receta `tumba`; los
+  // zombis y esqueletos de la cripta salen a su lado). El altar profanado es solo decoración (sin `altar`: no resucita; qué hacer
+  // con él, issue #100): está solo en los planos de cripta (world/crypts.js), no se fabrica ni se desmonta.
+  '\u00c1': { name: 'tumba',              glyph: '∩', color: '#aaa', walkable: false, art: 'una', work: BUILT('mampostero', 'bloque_piedra', 1, 'piedra', 'suelo') }, // 193
+  '\u00dc': { name: 'altar profanado',    glyph: 'É', color: '#867', walkable: false, tall: true, art: 'un' }, // 220
   $: { name: 'comedero',            glyph: 'u', color: '#9c4', walkable: false, chest: true, feeder: true, art: 'un', drag: true, work: BUILT('carpintero', 'tabla', 2, 'madera') },
 };
