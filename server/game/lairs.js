@@ -4,12 +4,12 @@
 // en la regla `guarida` de systems.js; los planos en world/lairs.js y las reglas puras en rules/lairs.js.
 import { hasComponent } from 'bitecs';
 import * as db from '../db.js';
-import { Creature, Hoarder, Lair, Leader, Position } from '../ecs/components.js';
+import { Creature, Hoarder, Inventory, Lair, Leader, Position } from '../ecs/components.js';
 import { addToPile } from '../ecs/systems.js';
 import { CHEST_MAX } from '../ecs/town.js';
 import { CREATURES } from '../rules/creatures.js';
 import { ITEMS } from '../rules/items.js';
-import { LAIR_LOCK, LAIR_FOOD, LAIR_PIT_DC, LAIR_LAMP, rollLoot, pantryFood } from '../rules/lairs.js';
+import { LAIR_LOCK, LAIR_FOOD, LAIR_PIT_DC, LAIR_LAMP, LAIR_STASH, bandOf, rollLoot, pantryFood } from '../rules/lairs.js';
 import { newCode } from '../rules/locks.js';
 import { LAIRS, lairPits, lairSlots, lairSpots, lairTile, lairVeinSpots, structureOf } from '../world/lairs.js';
 import { PITS } from '../rules/traps.js';
@@ -87,7 +87,8 @@ export function lairStock(ev) {
   const [chest] = lairSpots(l, 'cofre');
   if (!chest || !TILES[tileAt(chest.x, chest.y)]?.chest) return;
   const list = chestAt(chest.x, chest.y), { x, y } = chest;
-  for (const [base, n] of [...rollLoot(l.tier), ...rollLoot(l.tier, Math.random, LAIR_FOOD)]) { // G3b2: y la despensa
+  // G3b2: y la despensa; G4a2: y lo de la banda (LAIR_STASH)
+  for (const [base, n] of [...rollLoot(l.tier), ...rollLoot(l.tier, Math.random, LAIR_FOOD), ...rollLoot(bandOf(l.kind), Math.random, LAIR_STASH)]) {
     if (!ITEMS[base]) continue;
     const same = ITEMS[base].stack && list.find((i) => i.base === base);
     if (same) { same.qty += n; db.setQty(same.id, same.qty); }
@@ -262,6 +263,19 @@ export function lairStash(ev) {
   const [px, py] = tile?.chest ? [ev.fx, ev.fy] : [x, y];
   addToPile(world, px, py, rest);
   db.groundItems(rest.map((i) => i.id), px, py);
+}
+// G4a2: un ladrón de la guarida (rasgo `ladron`, act `steal`) le quitó `item` al dormido: sale del inventario y pasa a su carga
+// (fuera del mundo, como lo que junta un Hoarder: en la DB queda en el suelo donde dormía hasta que lo guarda en el cofre).
+export function lairSteal(ev) {
+  const { a, b, item } = ev;
+  Inventory.items[b] = Inventory.items[b].filter((i) => i !== item);
+  world.dirtySelf.add(b);
+  const [x, y] = [Position.x[b], Position.y[b]];
+  db.groundItems([item.id], x, y);
+  if (hasComponent(world, a, Hoarder)) {
+    Hoarder.load[a].push(item);
+    world.dirty.add(a);
+  } else addToPile(world, x, y, [item]);
 }
 // La carga de un acumulador vuelve al suelo donde está (al morir o desaparecer: despawn de game.js).
 export function dropLoad(c) {

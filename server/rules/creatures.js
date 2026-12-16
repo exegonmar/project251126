@@ -278,7 +278,7 @@ export const CREATURES = {
   },
   hiena: {
     name: 'hiena', article: 'la', glyph: 'd', color: '#b96', perception: 14,
-    traits: ['olfato', 'derribo'],
+    traits: ['olfato', 'derribo', 'rodear'], // G4a2: rodea en jauría para flanquear (también la salvaje)
     diet: 'carronero', temper: 'depredador', prey: ['conejo', 'ciervo', 'camello'], huntsPeople: true, pack: true, courage: 0.5, hungerMin: 4, meat: 3,
     size: 'mediano', type: 'animal', hd: '2d8+4', hpAvg: 13, init: 2,
     speed: { land: 50 },
@@ -286,7 +286,7 @@ export const CREATURES = {
     bab: 1, grapple: 3,
     attacks: [{ name: 'mordisco', verb: 'muerde', bonus: 3, dmg: '1d6+3', crit: [20, 2], dmgType: 'perforante' }],
     space: 5, reach: 5,
-    special: ['derribo (pendiente)', 'visión en la penumbra', 'olfato'],
+    special: ['derribo', 'visión en la penumbra', 'olfato'],
     saves: { fort: 5, ref: 5, vol: 1 },
     abilities: { fue: 14, des: 15, con: 15, int: 2, sab: 13, car: 6 },
     skills: { esconderse: 3, escuchar: 6, avistar: 4 },
@@ -697,7 +697,7 @@ Object.assign(CREATURES, {
 // base +3, cuero tachonado y escudo ligero: CA 17), VD 1.
 Object.assign(CREATURES, {
   kobold_hondero: {
-    ...CREATURES.kobold, name: 'kobold hondero',
+    ...CREATURES.kobold, name: 'kobold hondero', traits: [...CREATURES.kobold.traits, 'tirador'], // G4a2
     attacks: [
       { name: 'lanza', verb: 'ataca con su lanza', bonus: 1, dmg: '1d6-1', crit: [20, 3], dmgType: 'perforante' },
       { name: 'honda', verb: 'le arroja una piedra con su honda', bonus: 3, dmg: '1d3', crit: [20, 2], dmgType: 'contundente', ranged: { inc: 10, max: 20, ammo: 'piedras_de_honda' } },
@@ -750,7 +750,7 @@ Object.assign(CREATURES, {
 // escudo: CA 17), VD 1.
 Object.assign(CREATURES, {
   goblin_arquero: {
-    ...CREATURES.goblin, name: 'goblin arquero',
+    ...CREATURES.goblin, name: 'goblin arquero', traits: [...CREATURES.goblin.traits, 'tirador'], // G4a2
     attacks: [
       { name: 'lucero del alba', verb: 'ataca con su lucero del alba', bonus: 2, dmg: '1d6', crit: [20, 2], dmgType: 'contundente y perforante' },
       { name: 'arco corto', verb: 'le dispara una flecha', bonus: 3, dmg: '1d4', crit: [20, 3], dmgType: 'perforante', ranged: { inc: 12, max: 24, ammo: 'flechas' } },
@@ -796,9 +796,10 @@ Object.assign(CREATURES, {
 // recursos del plano, vetas o árboles).
 // Gnoll (Manual de Monstruos 3.5, VD 1): Mediano, 2d8+2, cuero y escudo pesado (CA 15), hacha de batalla +3 (1d8+2, ×3) o arco
 // largo +1 (1d8, ×3). Adaptado: activos de noche (cazan de noche con sus hienas). El jefe, +2 niveles de guerrero (como los otros).
+// G4a2 (rol de combate): rodean con sus hienas para flanquear y rematan al caído.
 const GNOLL = {
   name: 'gnoll', article: 'el', glyph: 'G', color: '#ca6', perception: 13,
-  traits: [],
+  traits: ['rodear', 'rematador'],
   diet: 'carnivoro', temper: 'hostil', prey: ['ciervo', 'jabali', 'conejo', 'camello', 'bisonte'], pack: true, courage: 0.3, hungerMin: 10, meat: 0,
   drinks: true, doors: true, active: 'noche', hoard: true,
   loot: [['hacha_de_batalla', 1], ['cuero', 1], ['escudo_pesado_de_madera', 1]],
@@ -819,9 +820,10 @@ const GNOLL = {
 // Orco (Manual de Monstruos 3.5, guerrero 1, VD 1/2): 1d8+1, cuero tachonado (CA 13), sensibilidad a la luz (activo de noche).
 // Adaptado: gran hacha +4 (1d12+4, ×3) en lugar del alfanje (no hay alfanje entre los objetos). Jabalinero: jabalina +1 (1d6+3,
 // incremento 30 pies = 6 casillas). Jefe: +2 niveles de guerrero, camisote de mallas.
+// G4a2 (rol de combate, de la casa): furia de bárbaro (TRAITS.furia).
 const ORC = {
   name: 'orco', article: 'el', glyph: 'o', color: '#8a5', perception: 11,
-  traits: [],
+  traits: ['furia'],
   diet: 'omnivoro', temper: 'hostil', prey: ['ciervo', 'jabali', 'conejo', 'bisonte'], pack: true, courage: 0.3, hungerMin: 10, meat: 0,
   drinks: true, doors: true, active: 'noche', hoard: true,
   loot: [['gran_hacha', 1], ['cuero_tachonado', 1]],
@@ -841,9 +843,11 @@ const ORC = {
 };
 // Osgo (bugbear, Manual de Monstruos 3.5, VD 2): goblinoide Mediano, 3d8+3, cuero y escudo ligero (CA 17), lucero del alba +5
 // (1d8+2), muy sigiloso (Moverse sigilosamente +6, Esconderse +4), olfato. Sin `active`: despiertos de día, como los goblins.
+// G4a2 (rol de combate: pícaro, como los osgos con niveles de pícaro del manual): ataque furtivo +2d6, embosca en sigilo con la
+// alarma y le roba al que duerme cerca (Juego de manos +6, de la casa).
 const BUGBEAR = {
   name: 'osgo', article: 'el', glyph: 'b', color: '#a64', perception: 14,
-  traits: ['olfato'],
+  traits: ['olfato', 'furtivo', 'ladron'],
   diet: 'omnivoro', temper: 'hostil', prey: ['ciervo', 'jabali', 'conejo', 'perdiz'], pack: true, courage: 0.25, hungerMin: 10, meat: 0,
   drinks: true, doors: true, hoard: true,
   loot: [['lucero_del_alba_hierro', 1], ['cuero', 1], ['escudo_ligero_de_madera', 1]],
@@ -856,7 +860,7 @@ const BUGBEAR = {
   special: ['visión en la oscuridad 60 pies', 'olfato'],
   saves: { fort: 2, ref: 4, vol: 1 },
   abilities: { fue: 15, des: 12, con: 13, int: 10, sab: 10, car: 9 },
-  skills: { trepar: 3, esconderse: 4, escuchar: 4, moverse_sigilosamente: 6, avistar: 4 },
+  skills: { trepar: 3, esconderse: 4, escuchar: 4, moverse_sigilosamente: 6, avistar: 4, juego_de_manos: 6 },
   feats: ['Alerta', 'Soltura con un arma (lucero del alba)'],
   environment: 'montañas templadas', organization: 'banda (2–4), tribu (11–20)',
   cr: 2, treasure: 'estándar', alignment: 'normalmente caótico malvado',
@@ -865,7 +869,7 @@ const AXE = { name: 'hacha de batalla', verb: 'ataca con su hacha de batalla', c
 Object.assign(CREATURES, {
   gnoll: GNOLL,
   gnoll_arquero: {
-    ...GNOLL, name: 'gnoll arquero',
+    ...GNOLL, name: 'gnoll arquero', traits: [...GNOLL.traits, 'tirador'],
     attacks: [
       { ...AXE, bonus: 3, dmg: '1d8+2' },
       { name: 'arco largo', verb: 'le dispara una flecha', bonus: 1, dmg: '1d8', crit: [20, 3], dmgType: 'perforante', ranged: { inc: 20, max: 40, ammo: 'flechas' } },
@@ -886,7 +890,7 @@ Object.assign(CREATURES, {
   },
   orco: ORC,
   orco_jabalinero: {
-    ...ORC, name: 'orco jabalinero',
+    ...ORC, name: 'orco jabalinero', traits: [...ORC.traits, 'tirador'],
     attacks: [
       ORC.attacks[0],
       { name: 'jabalina', verb: 'le arroja una jabalina', bonus: 1, dmg: '1d6+3', crit: [20, 2], dmgType: 'perforante', ranged: { inc: 6, max: 12, ammo: 'jabalina' } },
@@ -920,7 +924,7 @@ Object.assign(CREATURES, {
   // 10 pies. El bruto de los orcos (de la casa). Activo de noche con ellos.
   ogro: {
     name: 'ogro', article: 'el', glyph: 'O', color: '#b96', perception: 12,
-    traits: [],
+    traits: ['embestida'], // G4a2: empuja al golpear (el alcance de 2 casillas y el barrido, por arma: issue #93)
     diet: 'omnivoro', temper: 'hostil', prey: ['ciervo', 'jabali', 'bisonte', 'caballo'], pack: true, courage: 0.2, hungerMin: 8, meat: 0,
     drinks: true, doors: true, active: 'noche', hoard: true,
     loot: [['gran_clava', 1], ['armadura_de_pieles', 1]],

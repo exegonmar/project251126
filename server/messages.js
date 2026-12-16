@@ -392,6 +392,13 @@ const FORMAT = {
     : { kind: 'info', text: `${cap(e.aName)} gruñe.` }),
   flee: (e) => ({ kind: 'info', text: `${cap(e.aName)} huye.` }),
   // Guaridas de monstruos (épica #70): la alarma (lo oyen también los que no lo ven: noise), el jefe caído y la guarida vacía.
+  // G4a2: roles de combate de la tanda 2.
+  rage: (e) => ({ kind: 'warn', text: `¡${cap(e.aName)} entra en furia!` }),
+  rageEnd: (e) => ({ kind: 'info', text: `${cap(e.aName)} sale de la furia, agotado.` }),
+  shove: (e, v) => (v === e.b
+    ? { kind: 'hurt', text: `${cap(e.aName)} te empuja ${e.n > 1 ? `${e.n} casillas` : 'una casilla'} hacia atrás.` }
+    : { kind: 'info', text: `${cap(e.aName)} empuja ${toA(e.bName)} hacia atrás.` }),
+  lairSteal: () => null, // el texto es el del robo (steal); este evento solo mueve el objeto
   lairAlarm: (e, v) => ({ kind: 'warn', text: v === e.b ? `¡${cap(e.aName)} te descubre y da la alarma en ${e.art} ${e.lair}!` : `¡${cap(e.aName)} da la alarma en ${e.art} ${e.lair}!` }),
   rout: (e) => ({ kind: 'info', text: `${cap(e.aName)} pierde el valor: cayó su jefe.` }),
   hoardTake: (e) => ({ kind: 'info', text: `${cap(e.aName)} levanta ${e.n === 1 ? 'algo' : `${e.n} cosas`} del suelo.` }),

@@ -2,7 +2,7 @@
 // town.js). La regla `guarida` de BEHAVIOR llama a lairDecide; lairSystem (aparecer, llenar el cofre, repoblar, vetas, fosos)
 // lo corre game.js. Devuelven eventos: el estado persistente (world.lairState) solo lo escribe server/game/lairs.js.
 import { query, addComponent, hasComponent } from 'bitecs';
-import { Position, Creature, Lair, Hoarder, Miner, Sentry, Leader, Pile, Drunk } from './components.js';
+import { Position, Creature, Lair, Hoarder, Miner, Sentry, Leader, Pile, Drunk, Dying, Prone, Resting } from './components.js';
 import { label, darkness, freeTileNear, isOccupied, spawnCreature, activeAreas, attacker, nearest, dist, isPlayer, targetable, edible, lineOfSight } from './systems.js';
 import { world as gameMap, isWalkable, tileAt, CHUNK } from '../world/map.js';
 import { LAIRS, lairSlots, lairSpots, structureOf, lairVeinSpots, lairPits } from '../world/lairs.js';
@@ -12,6 +12,7 @@ import { ITEMS, LIQUIDS } from '../rules/items.js';
 import { HUNGRY } from '../rules/needs.js';
 import { LURE_HUNGER } from '../rules/pets.js';
 import { CREATURES } from '../rules/creatures.js';
+import { TRAITS, hasTrait } from '../rules/traits.js';
 import * as dnd from '../rules/dnd.js';
 import { hourOf, DAY_MS } from '../rules/time.js';
 
@@ -140,6 +141,18 @@ function huntStep(k, l, sentry, free) {
 // G3b2: sin alarma ni intrusos a la vista, antes que la rutina: beber el alcohol tirado (`drinks`), comer la comida tirada (con
 // hambre), salir a cazar (sin despensa), acumular, picar. En el fogón, si hubo comida (st.fed, lairMeal), se le quita el hambre.
 // Ebrio (Drunk 1) solo nota a ≤ MEAL_NOTICE; mareado (2) duerme la borrachera (solo lo despierta un golpe).
+// G4a2, rasgo `ladron` (el osgo): despierto, sin alarma y fuera de la espera de TRAITS.ladron.every, va en sigilo hacia el
+// jugador que duerme (descansa con z) cerca de la guarida y, a su lado, le roba (act `steal`). null = nada que robar.
+function thiefStep(k, l, sleeps, all) {
+  const { world, c, info, now } = k;
+  if (!hasTrait(info, 'ladron') || sleeps || hasComponent(world, c, Sentry) || Lair.alarm[c] > now || now < Lair.thief[c] || hasComponent(world, c, Hoarder) && Hoarder.load[c].length) return null;
+  const t = nearest(world, c, all.filter((o) => nearLair(l, Position.x[o], Position.y[o], LAIR_LEASH)));
+  if (t < 0) return null;
+  return dist(c, t) <= 1 ? { state: 'robar', target: t, mood: '', act: 'steal' }
+    : { state: 'robar', target: t, x: Position.x[t], y: Position.y[t], mood: '', act: 'go', sneak: true };
+}
+// G4a2, rasgo `rematador` (gnolls): el caído (derribado o moribundo) más cercano a ≤ TRAITS.rematador.range, o −1.
+const downed = (world, c, list) => nearest(world, c, list.filter((o) => (hasComponent(world, o, Dying) || hasComponent(world, o, Prone)) && dist(c, o) <= TRAITS.rematador.range));
 export function lairDecide(k) {
   const { world, c, info, now } = k, l = gameMap.lairs.find((o) => o.id === Lair.id[c]), st = l && world.lairState?.get(l.id);
   if (!st) return null;
@@ -149,7 +162,9 @@ export function lairDecide(k) {
     Lair.morale[c] = roll + info.saves.vol >= dc ? 1 : 2;
     if (Lair.morale[c] === 2) k.events.push({ type: 'rout', a: c, aName: label(world, c) });
   }
-  const all = k.seen.filter((o) => intruder(world, o));
+  // G4a2: para una especie ladrona (rasgo `ladron`) el jugador dormido no es un intruso (no da la alarma): es a quien robarle.
+  const sleeper = hasTrait(info, 'ladron') ? (o) => isPlayer(world, o) && hasComponent(world, o, Resting) : () => false;
+  const all = k.seen.filter((o) => intruder(world, o) && !sleeper(o));
   if (Lair.morale[c] === 2) {
     const t = nearest(world, c, all);
     return t < 0 ? null : { state: 'huir', target: t, mood: 'huye', act: 'flee' };
@@ -165,6 +180,8 @@ export function lairDecide(k) {
   const routine = sentry ? (relief(h) ? 'relevo' : null) : !sleeps && mealTime(info.active, h) ? 'comiendo' : null;
   const foes = routine || drunk ? all.filter((o) => dist(c, o) <= MEAL_NOTICE) : all;
   const asleep = Creature.state[c] === 'dormir' && a < 0;
+  const thief = a < 0 && thiefStep(k, l, sleeps, k.seen.filter(sleeper)); // antes de la alarma: al dormido no lo delata, le roba
+  if (thief) return thief;
   if (Lair.alarm[c] <= now && !asleep) {
     const t = a >= 0 ? a : nearest(world, c, foes);
     if (t >= 0) {
@@ -174,8 +191,10 @@ export function lairDecide(k) {
   }
   if (Lair.alarm[c] > now) {
     const foe = Lair.foe[c], known = targetable(world, foe) && hasComponent(world, foe, Position);
-    const t = a >= 0 ? a : known && k.seen.includes(foe) ? foe : nearest(world, c, all);
-    if (t >= 0 && nearLair(l, Position.x[t], Position.y[t], LAIR_LEASH)) return { state: 'guarida', target: t, mood: 'hostil', act: 'attack' };
+    const down = hasTrait(info, 'rematador') ? downed(world, c, all) : -1; // G4a2: el gnoll va primero por el caído
+    const t = down >= 0 ? down : a >= 0 ? a : known && k.seen.includes(foe) ? foe : nearest(world, c, all);
+    // G4a2, rasgo `furtivo` (el osgo): con la alarma se acerca en sigilo (emboscar) y pega desde lo oculto.
+    if (t >= 0 && nearLair(l, Position.x[t], Position.y[t], LAIR_LEASH)) return { state: 'guarida', target: t, mood: 'hostil', act: 'attack', sneak: hasTrait(info, 'furtivo') && dist(c, t) > 1 };
     if (t < 0 && known && nearLair(l, Position.x[foe], Position.y[foe], LAIR_LEASH)) return { state: 'alerta', x: Position.x[foe], y: Position.y[foe], mood: 'alerta', act: 'go' };
   }
   const free = !sleeps && !all.length && Lair.alarm[c] <= now;
@@ -264,6 +283,7 @@ function spawnLairMember(world, l, p, pos) {
   Lair.hunt[c] = 0;
   Lair.hx[c] = -1;
   Lair.hy[c] = -1;
+  Lair.thief[c] = 0;
   if (p.sentry) addComponent(world, c, Sentry);
   if (p.leader) addComponent(world, c, Leader);
   Creature.homeX[c] = p.x;

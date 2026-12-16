@@ -27,7 +27,30 @@ export const TRAITS = {
   emboscada: { name: 'emboscada', range: 3 },
   acecho: { name: 'acecho' },
   acuatico: { name: 'acuático' },
+  // G4a2 (#94): roles de combate de la tanda 2 (pedido del usuario: cada especie pelea distinto). Un efecto cada uno en systems.js.
+  // Ataque furtivo de criatura (el osgo pícaro: Pícaro 3 de 3.5, +2d6): misma condición que el de los jugadores (desprevenido o
+  // flanqueado; a distancia, solo de cerca).
+  furtivo: { name: 'ataque furtivo', dice: 2 },
+  // Furia (el orco; regla de la casa, el bárbaro 1 de 3.5): al recibir el primer golpe, una vez por día de juego, +4 Fue y Con
+  // (+2 al ataque, +3 al daño con su arma a dos manos, +2 PG por DG, temporales), −2 CA; dura 3 + mod. Con (con la furia) asaltos
+  // y después queda fatigado (`fatigue` de cansancio con tire).
+  furia: { name: 'furia', atk: 2, dmg: 3, hpPerHd: 2, ac: -2, rounds: 3, con: 4, fatigue: 50 },
+  // Embestida (el ogro; 3.5: Fuerza enfrentada, +4 por categoría de tamaño): al golpear, empuja 1 casilla (+1 cada `per` de
+  // diferencia, hasta `max`) hacia atrás; puede tirar a un foso o al agua.
+  embestida: { name: 'embestida', per: 5, max: 2 },
+  // Rodear (gnolls e hienas): con un compañero ya al lado de la presa, va a la casilla opuesta (flanqueo: +2 al ataque).
+  rodear: { name: 'rodear', range: 6 },
+  // Tirador (arqueros, honderos, jabalineros): no se deja trabar; con el enemigo al lado se aleja un paso y sigue tirando.
+  tirador: { name: 'tirador' },
+  // Rematar (gnolls): va primero por el caído (derribado o moribundo) que tiene a ≤ `range`.
+  rematador: { name: 'rematador', range: 4 },
+  // Ladrón (el osgo): de noche, en sigilo, le roba al que duerme (descansa con z) cerca de su guarida lo más valioso que no lleva
+  // puesto y lo lleva al cofre; cada `every` ms como mucho. Dormido: −ASLEEP_SPOT a la Percepción (3.5: −10 a Escuchar dormido).
+  ladron: { name: 'ladrón', every: 600_000 },
 };
+// G4a2 (3.5): flanquear da +2 al ataque cuerpo a cuerpo (a todos); el dormido (descansando con z) tiene −10 a notar un robo.
+export const FLANK_ATK = 2;
+export const ASLEEP_SPOT = 10;
 export const hasTrait = (creature, key) => !!creature.traits?.includes(key);
 
 export { DAY_MS } from './time.js'; // tiempo de juego: rules/time.js

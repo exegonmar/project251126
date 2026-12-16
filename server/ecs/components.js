@@ -160,6 +160,9 @@ export const Hoarder = { load: [] };
 // ecs/lairs.js): pica las vetas y, desde G4a1, el leñador tala los árboles; deja el mineral o los troncos a sus pies.
 // (x, y) = el recurso que trabaja (-1: ninguno); until = cuándo termina el golpe (0: no está trabajando).
 export const Miner = { x: [], y: [], until: [] };
+// Furia (G4a2, rasgo `furia`): until = cuándo termina (0: no está en furia); day = el día de juego en que la usó (una por día);
+// hp = los PG temporales que le dio (se le quitan al terminar). Lo agrega attack() la primera vez (con todos sus campos).
+export const Rage = { until: [], day: [], hp: [] };
 // Guardián (pedido del usuario): protege una zona (rectángulo x0..x1, y0..y1) de las amenazas (`threat` de systems.js: criaturas
 // hostiles o que atacan a una persona, un NPC o una mascota) con la regla `proteger` (y el truco `guardar` de las mascotas). Rol
 // reutilizable: lo pone spawnCreature con `guardian` en CREATURES (los guardias: 'town') o, a una mascota, la orden «guardar»
@@ -171,7 +174,8 @@ export const Guardian = { x0: [], y0: [], x1: [], y1: [], pet: [] };
 // jefe); `doze` = 1 si el centinela se durmió en el puesto, `dozeAt` = cuándo vuelve a tirar Voluntad para no dormirse. Lo
 // pone lairSystem (ecs/lairs.js: spawnLairMember) con todos sus campos.
 // G3b2: hunt = hasta cuándo está de caza (0: no; uno a la vez por guarida), (hx, hy) = el punto de la batida.
-export const Lair = { id: [], slot: [], alarm: [], foe: [], morale: [], doze: [], dozeAt: [], hunt: [], hx: [], hy: [] };
+// G4a2: thief = desde cuándo puede volver a robarle a un dormido (rasgo `ladron`; 0 = ya).
+export const Lair = { id: [], slot: [], alarm: [], foe: [], morale: [], doze: [], dozeAt: [], hunt: [], hx: [], hy: [], thief: [] };
 // Borracho (rol reutilizable, G3b2: alcohol en las guaridas; cualquier criatura): level 1 ebrio (solo nota lo muy cercano),
 // 2 mareado (se duerme la borrachera); until = cuándo se le pasa. Los jugadores usan stats.drunk.
 export const Drunk = { level: [], until: [] };

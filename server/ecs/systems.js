@@ -17,7 +17,7 @@ import { query, addEntity, removeEntity, addComponent, removeComponent, hasCompo
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Pitted, Trail, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
-  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Hoarder, Miner, Drunk,
+  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Hoarder, Miner, Drunk, Rage,
 } from './components.js';
 import {
   VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC, ROW_DC, HELM_DC, BAD_WEATHER, BOARD_DC, CAPSIZE_BY, HELM_SPEED,
@@ -34,7 +34,7 @@ export { lairSystem } from './lairs.js';
 import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
 import { computeFov, line } from '../../public/fov.js';
-import { ITEMS, equipped, itemName, bestTool, toolIs, matches, needName, LIQUIDS, itemGrade } from '../rules/items.js';
+import { ITEMS, equipped, itemName, bestTool, toolIs, matches, needName, LIQUIDS, itemGrade, priceOf } from '../rules/items.js';
 
 // Líquidos (supervivencia y agricultura, fase 7): tragos que le quedan al odre o balde lleno `it` (world.fills, lo lleva game.js:
 // id → n; sin entrada = lleno) y cuántos tragos de `liquid` hay en una lista de objetos.
@@ -54,7 +54,7 @@ import { PITS, NOTICE_R, NOTICE_EVERY, PIT_CLIMB_MS, DISARM_MS, PIT_FALL_BY, pit
 import * as dnd from '../rules/dnd.js';
 import { SNEAK_HAND, SNEAK_NOTICE, BUSY_NOTICE, SNEAK_RANGE, STUDY_ROUNDS, HEAR_R, HEAR_EVERY, WINDED_ROUNDS, RUN_XP, SKILLS, FEATS, SPRINT_MULT, SPRINT_ROUNDS } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT, COMFORT, SHELTER_MAX, FIRE_LIGHT, CRAFT_R } from '../rules/recipes.js';
-import { TRAITS, hasTrait, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, FENCES, FENCE_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD, SENSE_DC, SENSE_PER, SENSE_FAR } from '../rules/traits.js';
+import { TRAITS, hasTrait, FLANK_ATK, ASLEEP_SPOT, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, FENCES, FENCE_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD, SENSE_DC, SENSE_PER, SENSE_FAR } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, ACTIVE_R, SPAWN_MS, DESPAWN_MS, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
   BAIT, FIND, NIGHT_FINDS, fieldExtra, TRACKS_R, trackGround, TRACK_SIZE, TRACK_PER, TRACK_SHOW, TRAIL_LEN, TRAIL_MS, TRAIL_KEEP, fitsTrap, TRAP_LURE_R, TRAP_LURE, SNARE_ESCAPE_MS, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, SEARCH_SPOT, SURVEY_SPOT, HEAR_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
@@ -547,9 +547,13 @@ export function profile(world, eid, i = 0) {
   if (!hasComponent(world, eid, Creature)) return dnd.characterProfile(s, gear(world, eid));
   // Criatura cansada: −1 / −3 al ataque y a la CA (como −2 / −6 de Fue y Des); exhausta, media velocidad.
   // i = cuál de sus ataques (el ataque completo los usa todos).
-  const p = dnd.creatureProfile(CREATURES[s.kind], i), st = fatigueState(s), pen = FATIGUE_PENALTY[st] / 2;
+  const p0 = dnd.creatureProfile(CREATURES[s.kind], i), st = fatigueState(s), pen = FATIGUE_PENALTY[st] / 2;
+  const r = raging(world, eid) ? TRAITS.furia : null; // G4a2: en furia, +ataque y −CA (el daño lo suma attack())
+  const p = r ? { ...p0, atk: p0.atk + r.atk, ac: p0.ac + r.ac, flat: p0.flat + r.ac } : p0;
   return st ? { ...p, atk: p.atk - pen, ac: p.ac - pen, flat: p.flat - pen, speed: st === 2 ? p.speed / 2 : p.speed } : p;
 }
+// ¿Está en furia (G4a2, rasgo `furia`)?
+export const raging = (world, e) => hasComponent(world, e, Rage) && Rage.until[e] > Date.now();
 
 // Equipo de un jugador para las reglas: lo equipado ({weapon, armor, shield}) + el peso que lleva (lb) y su
 // carga (índice de LOADS). Usar esto, no equipped(), en todo lo que pase por dnd.js.
@@ -762,7 +766,9 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   // Derribado: +4 a los ataques cuerpo a cuerpo contra él (3.5). Enredado (red): −2 al ataque y a la CA.
   // La red arrojada (extra.net) es un ataque de toque: contra la CA sin armadura ni escudo, y no hace daño.
   const net = !!extra.net || !!extra.lasso; // el lazo, igual: ataque de toque sin daño
-  const atk = p.atk + (unseen ? 2 : 0) + (hasComponent(world, a, Entangled) ? NET.atk : 0);
+  // Flanqueo (G4a2, 3.5): +2 cuerpo a cuerpo si otro enemigo de b está del otro lado (flanked), para todos.
+  const flank = !extra.ranged && flanked(world, a, b) ? FLANK_ATK : 0;
+  const atk = p.atk + (unseen ? 2 : 0) + flank + (hasComponent(world, a, Entangled) ? NET.atk : 0);
   const ac = (net ? touchAc(world, b, q) : flat ? q.flat : q.ac) - (hasComponent(world, b, Prone) && !extra.ranged ? 4 : 0)
     + (hasComponent(world, b, Entangled) ? NET.ac : 0);
   const roll = dnd.d20(), total = roll + atk;
@@ -787,14 +793,16 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
     for (let i = 0; i < (crit ? p.crit[1] : 1); i++) dmg += Math.max(1, dnd.roll(p.dmg));
   }
   // Ataque furtivo: jugador contra un objetivo desprevenido o flanqueado (a distancia, cerca y sin flanqueo).
-  // Los dados extra no se multiplican por crítico (D&D 3.5).
-  const ranged = !!extra.ranged, sa = Actor.stats[a];
+  // Los dados extra no se multiplican por crítico (D&D 3.5). G4a2: también la criatura con el rasgo `furtivo` (el osgo).
+  const ranged = !!extra.ranged, sa = Actor.stats[a], player = isPlayer(world, a);
+  const furtive = !player && hasTrait(traitsOf(world, a) ?? {}, 'furtivo');
   // Golpe a traición (dotes, D2): también contra quien pelea con otro (`busyWith`), aunque te vea.
-  const sneakOk = isPlayer(world, a) && (flat || (!ranged && flanked(world, a, b)) || (dnd.featSum(sa, 'sneak', 'engaged') && busyWith(world, a, b)))
+  const sneakOk = (player || furtive) && (flat || (!ranged && flanked(world, a, b)) || (player && dnd.featSum(sa, 'sneak', 'engaged') && busyWith(world, a, b)))
     && (!ranged || dist(a, b) <= SNEAK_RANGE);
-  const sneak = hit && sneakOk && !net ? dnd.sneakDice(sa) : 0;
+  const sneak = hit && sneakOk && !net ? (furtive ? TRAITS.furtivo.dice : dnd.sneakDice(sa)) : 0;
   const sneakDmg = sneak ? dnd.roll(`${sneak}d6`) : 0;
   dmg += sneakDmg;
+  if (hit && !net && raging(world, a)) dmg += TRAITS.furia.dmg * (crit ? p.crit[1] : 1); // G4a2: la Fuerza de la furia
   // Carga (dotes, D3): montado y moviéndote en el asalto, + al daño cuerpo a cuerpo.
   const charge = hit && !net && !ranged && isPlayer(world, a) && hasComponent(world, a, Mounted) && now - Actor.lastMove[a] < dnd.ROUND_MS
     ? dnd.featSum(sa, 'mount', 'charge') : 0;
@@ -814,7 +822,7 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   }
   const ev = {
     type: 'attack', a, b, aName: label(world, a), bName: label(world, b), weapon: p.weapon, verb: p.verb,
-    roll, bonus: atk, total, ac, hit, crit, dmg, dr, unseen, flat, sneak, sneakDmg, charge, parried, ...extra,
+    roll, bonus: atk, total, ac, hit, crit, dmg, dr, unseen, flat, flank, sneak, sneakDmg, charge, parried, ...extra,
   };
   events.push(ev);
   // XP según lo difícil que era impactar (lo que necesitaba el d20): la habilidad del arma y, si el
@@ -835,10 +843,11 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   else if (hit && net) entangle(world, b, now, events);
   else if (hit) damage(world, b, dmg, a, now, events, sneak ? 'apunalar' : p.skill);
   // Golpe incapacitante (dotes, D2): el furtivo además resta Fuerza (a una criatura, PG: harmAbility).
-  const cripple = sneak && targetable(world, b) ? dnd.featSum(sa, 'sneak', 'str') : 0;
+  const cripple = sneak && player && targetable(world, b) ? dnd.featSum(sa, 'sneak', 'str') : 0;
   if (cripple) Object.assign(ev, { crippleHp: !isPlayer(world, b), cripple: harmAbility(world, b, 'fue', cripple, a, now, events) });
   if (hit && !ranged && hasComponent(world, a, Creature) && targetable(world, b)) onHit(world, a, b, now, events); // veneno, derribo, agarrón…
   if (deadly && targetable(world, b)) deathAttack(world, a, b, now, events);
+  if (hit && dmg > 0 && targetable(world, b)) enrage(world, b, now, events); // G4a2: el primer golpe del día lo enfurece (rasgo `furia`)
   ev.hp = Actor.stats[b].hp;
   ev.hpMax = hasComponent(world, b, Creature) ? Actor.stats[b].hpMax : dnd.hpMax(Actor.stats[b]);
   return ev;
@@ -1167,8 +1176,54 @@ function touchAc(world, b, q) {
 }
 
 // Lo que hacen los rasgos de una criatura al impactar cuerpo a cuerpo (a criatura, b objetivo vivo).
+// Furia (G4a2, rasgo `furia`): la criatura que la tiene y recibe un golpe entra en furia, una vez por día de juego: PG temporales
+// (se los quita conditionSystem al terminar, junto con el cansancio) y los bonos de profile()/attack() mientras `raging`.
+function enrage(world, b, now, events) {
+  const c = hasComponent(world, b, Creature) && traitsOf(world, b);
+  if (!c || !hasTrait(c, 'furia') || raging(world, b)) return;
+  const day = Math.floor(now / DAY_MS);
+  if (hasComponent(world, b, Rage) && Rage.day[b] === day) return;
+  if (!hasComponent(world, b, Rage)) addComponent(world, b, Rage);
+  const r = TRAITS.furia, hp = r.hpPerHd * (parseInt(c.hd, 10) || 1);
+  Rage.until[b] = now + Math.max(1, r.rounds + dnd.mod(c.abilities.con + r.con)) * dnd.ROUND_MS;
+  Rage.day[b] = day;
+  Rage.hp[b] = hp;
+  Actor.stats[b].hp += hp;
+  world.dirty.add(b);
+  events.push({ type: 'rage', a: b, aName: label(world, b), at: [Position.x[b], Position.y[b]] });
+}
+// Embestida (G4a2, rasgo `embestida`; 3.5: Fuerza + tamaño enfrentadas): si gana, b retrocede 1 casilla (+1 cada `per` de
+// diferencia, hasta `max`) en la dirección del golpe, mientras la casilla esté libre y se pueda pisar o sea agua; un foso oculto
+// en el camino lo hace caer (pitStep). No empuja a quien va montado, a bordo, atado, agarrado o ya en un foso.
+const UNSHOVABLE = [Mounted, Aboard, Driving, Grabbing, Grappled, Lassoed, Pitted, Snared, Jailed, Vehicle];
+function shove(world, a, b, now, events) {
+  if (!targetable(world, b) || UNSHOVABLE.some((C) => hasComponent(world, b, C))) return;
+  const t = TRAITS.embestida, mine = dnd.d20() + strMod(world, a) + sizeMod(world, a), theirs = dnd.d20() + strMod(world, b) + sizeMod(world, b);
+  if (mine <= theirs) return;
+  const dx = Math.sign(Position.x[b] - Position.x[a]), dy = Math.sign(Position.y[b] - Position.y[a]);
+  let moved = 0;
+  for (let i = Math.min(t.max, 1 + Math.floor((mine - theirs) / t.per)); i > 0; i--) {
+    const nx = Position.x[b] + dx, ny = Position.y[b] + dy;
+    if (isOccupied(world, nx, ny) || !(isWalkable(nx, ny) || WATER[tileAt(nx, ny)] !== undefined)) break;
+    vacate(world, b);
+    Position.x[b] = nx;
+    Position.y[b] = ny;
+    occupy(world, b);
+    moved++;
+    if (world.pits.size) pitStep(world, b, now, events);
+    if (hasComponent(world, b, Pitted)) break;
+  }
+  if (!moved) return;
+  removeComponent(world, b, MoveIntent);
+  stopWork(world, b, events);
+  world.dirty.add(b);
+  world.dirtySelf.add(b);
+  (world.shoved ??= new Set()).add(b); // game.js (flushMoves) le recalcula la visión, como a quien se movió
+  events.push({ type: 'shove', a, b, aName: label(world, a), bName: label(world, b), n: moved, at: [Position.x[b], Position.y[b]] });
+}
 function onHit(world, a, b, now, events) {
   const c = traitsOf(world, a), aName = label(world, a), bName = label(world, b);
+  if (hasTrait(c, 'embestida')) shove(world, a, b, now, events); // G4a2: el ogro empuja
   if (hasTrait(c, 'veneno')) poison(world, a, b, now, events);
   if (hasTrait(c, 'fiebre')) infect(world, a, b, now, events);
   if (hasTrait(c, 'derribo') && !hasComponent(world, b, Prone)) {
@@ -1289,6 +1344,16 @@ function harmAbility(world, e, ab, n, killer, now, events) {
 // suelta) y bajo el agua (gasta aire; sin aire, Con contra CD 10 + asaltos o 1d6 de daño).
 export function conditionSystem(world, now) {
   const events = [];
+  for (const e of [...query(world, [Rage])]) { // G4a2: termina la furia: pierde los PG temporales y queda fatigado
+    if (!Rage.until[e] || now < Rage.until[e]) continue;
+    Rage.until[e] = 0;
+    if (!targetable(world, e)) continue;
+    Actor.stats[e].hp = Math.max(1, Actor.stats[e].hp - Rage.hp[e]);
+    Rage.hp[e] = 0;
+    tire(world, e, TRAITS.furia.fatigue, events);
+    world.dirty.add(e);
+    events.push({ type: 'rageEnd', a: e, aName: label(world, e) });
+  }
   for (const e of [...query(world, [Prone])]) {
     if (now < Prone.until[e]) continue;
     removeComponent(world, e, Prone);
@@ -2927,6 +2992,18 @@ function trample(world, c, from, now, events) {
   damage(world, o, dmg, c, now, events);
 }
 
+// G4a2, rasgo `rodear`: con un compañero (otro enemigo de t) ya al lado de t, la casilla del otro lado de t, si está libre, se
+// puede pisar y queda a ≤ TRAITS.rodear.range; si no, null (va derecho).
+function flankSpot(world, c, t) {
+  if (dist(c, t) > TRAITS.rodear.range) return null;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const o = world.occupancy.get(key(Position.x[t] + dx, Position.y[t] + dy));
+    if (o === undefined || o === c || o === t || !canAct(world, o) || !foeOf(world, o, t)) continue;
+    const x = Position.x[t] - dx, y = Position.y[t] - dy;
+    if (canEnter(world, c, x, y) && !isOccupied(world, x, y)) return { x, y };
+  }
+  return null;
+}
 // Ejecuta la decisión: atacar o perseguir, huir (acorralada, pelea), ir a un sitio, comer, pastar o deambular.
 function act(world, c, d, now, events, seen = []) {
   const t = d.target ?? -1, moving = hasComponent(world, c, MoveIntent);
@@ -2935,7 +3012,13 @@ function act(world, c, d, now, events, seen = []) {
     case 'attack': {
       // Vida de los NPC, fase 4: una criatura con ataque a distancia (`ranged` en su ficha) dispara si lo tiene a tiro y a la
       // vista, sin acercarse; al lado, pelea cuerpo a cuerpo con su primer ataque.
-      const r = rangedIndex(CREATURES[Creature.kind[c]]), at = r >= 0 && CREATURES[Creature.kind[c]].attacks[r];
+      const info = CREATURES[Creature.kind[c]], r = rangedIndex(info), at = r >= 0 && info.attacks[r];
+      // G4a2, rasgo `tirador`: con el enemigo al lado se aparta un paso (si puede) y sigue tirando; acorralado, pelea.
+      if (at && dist(c, t) <= 1 && hasTrait(info, 'tirador') && !moving
+        && step(world, c, Math.sign(Position.x[c] - Position.x[t]), Math.sign(Position.y[c] - Position.y[t]))) {
+        removeComponent(world, c, AttackIntent);
+        break;
+      }
       if (at && dist(c, t) > 1 && dist(c, t) <= at.ranged.max && lineOfSight(c, t)) {
         removeComponent(world, c, AttackIntent);
         // Disparo rápido (`shots`): varias flechas en el mismo asalto, mientras siga en pie.
@@ -2949,8 +3032,20 @@ function act(world, c, d, now, events, seen = []) {
         AttackIntent.target[c] = t;
       } else if (!moving) {
         removeComponent(world, c, AttackIntent);
-        if (!npcStep(world, c, Position.x[t], Position.y[t], 1)) step(world, c, Math.sign(Position.x[t] - Position.x[c]), Math.sign(Position.y[t] - Position.y[c]));
+        const f = hasTrait(info, 'rodear') ? flankSpot(world, c, t) : null; // G4a2: a la casilla del otro lado de un compañero
+        const [gx, gy, near] = f ? [f.x, f.y, 0] : [Position.x[t], Position.y[t], 1];
+        if (!npcStep(world, c, gx, gy, near)) step(world, c, Math.sign(gx - Position.x[c]), Math.sign(gy - Position.y[c]));
       }
+      break;
+    }
+    case 'steal': { // G4a2, rasgo `ladron`: le roba al dormido lo más valioso que no lleva puesto (game.js: lairSteal lo pasa a su carga)
+      if (dist(c, t) > 1 || now < Actor.nextAttack[c] || !isPlayer(world, t)) break;
+      const from = Inventory.items[t], best = from.filter((i) => !i.equipped).sort((x, y) => priceOf(y.base) * y.qty - priceOf(x.base) * x.qty)[0];
+      const r = steal(world, c, t, now, from, best?.id ?? null);
+      events.push(...r.events);
+      if (hasComponent(world, c, Lair)) Lair.thief[c] = now + TRAITS.ladron.every;
+      if (r.item) events.push({ type: 'lairSteal', a: c, b: t, item: r.item });
+      if (r.events.some((e) => e.type === 'steal' && e.noticed)) stopRest(world, t, events); // lo sintió: se despierta
       break;
     }
     case 'arrest': // ciudad, fase 4: el guardia intenta agarrar al buscado (presa enfrentada, una por asalto) y ponerle grilletes
@@ -3150,7 +3245,7 @@ export function aiSystem(world, now) {
     // Corre para huir o alcanzar a su objetivo (si no está sin aliento ni cansada).
     // Una mascota que se quedó atrás siguiendo a su dueño también corre.
     const urgent = (d.act === 'flee' || d.act === 'attack') && d.target >= 0 && dist(c, d.target) > 2 || (d.state === 'seguir' && dist(c, d.target) > 5);
-    const run = urgent && now >= Actor.windedUntil[c] && fatigueState(Actor.stats[c]) === 0;
+    const run = urgent && !d.sneak && now >= Actor.windedUntil[c] && fatigueState(Actor.stats[c]) === 0; // G4a2: en sigilo no corre
     if (run !== hasComponent(world, c, Running)) {
       (run ? addComponent : removeComponent)(world, c, Running);
       world.dirty.add(c);
@@ -4006,9 +4101,9 @@ export function steal(world, a, b, now, from = Inventory.items[b], want = null) 
   const bonus = skill(world, a, 'juego_de_manos') + sneakHand(world, a), roll = dnd.d20() + bonus;
   const loot = from.filter((i) => !i.equipped);
   // Día y noche, fase 2: a oscuras la víctima tiene −5 a Avistar (−2 al amanecer o atardecer); si es jugador, entrena Percepción.
-  const look = skill(world, b, 'avistar') + darkSpot(world, b, a) + unseen(world, b, a);
+  const look = skill(world, b, 'avistar') + darkSpot(world, b, a) + unseen(world, b, a) - (hasComponent(world, b, Resting) ? ASLEEP_SPOT : 0); // G4a2: dormido
   const noticed = dnd.d20() + look >= roll;
-  const chosen = want !== null && stealChoices(world, a, from) ? loot.find((i) => i.id === want) : null;
+  const chosen = want !== null && (!isPlayer(world, a) || stealChoices(world, a, from)) ? loot.find((i) => i.id === want) : null; // G4a2: la criatura elige
   const pick = chosen ?? (loot.length ? loot[Math.floor(Math.random() * loot.length)] : null);
   const grade = pick ? itemGrade(pick.base) : 'novato', dc = dnd.GRADE_DC[grade];
   const ok = roll >= dc && !noticed;

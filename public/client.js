@@ -147,6 +147,7 @@ const STATUS = [
   { when: (p) => p.jailed, glyph: '#', cls: 'st-jailed' },
   { when: (p) => p.wanted, glyph: '!', cls: (p) => (p.wanted === 'muerte' ? 'st-hostile' : 'st-wanted') },
   // Intención de las criaturas (mood, aiSystem): así se sabe de lejos si un animal es peligroso.
+  { when: (p) => p.rage, glyph: '!', cls: 'st-hostile' }, // G4a2: en furia (alterna con un ! rojo)
   { when: (p) => p.mood === 'hostil', glyph: null, cls: 'st-hostile' },
   { when: (p) => p.mood === 'alerta', glyph: '!', cls: 'st-alert' },
   { when: (p) => p.mood === 'huye', glyph: null, cls: 'st-flee' },

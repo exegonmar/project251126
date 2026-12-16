@@ -41,6 +41,18 @@ export const LAIR_FOOD = {
   2: [['pan', 3, 6], ['queso', 2, 4], ['carne', 2, 4, 0.6]],
 };
 // Lo que sale de la tabla de la tanda `tier` (rnd = Math.random): [[clave, cantidad]]. `table`: LAIR_LOOT o LAIR_FOOD.
+// G4a2 (decisión del usuario): además del tesoro de la tanda, una parte según la banda que vive ahí (lo que usan y hacen), por el
+// prefijo del tipo de guarida (`bandOf`): kobolds mineros, goblins jinetes de lobo, gnolls cazadores, orcos mineros y herreros
+// toscos, osgos pícaros (lo robado: un poco de todo). Misma forma que LAIR_LOOT; sale con rollLoot(banda, rnd, LAIR_STASH).
+export const LAIR_STASH = {
+  kobold: [['mineral_cobre', 2, 6], ['piedras_de_honda', 10, 20], ['antorcha', 1, 2, 0.5]],
+  goblin: [['piel', 1, 3], ['flechas', 10, 20], ['arco_corto', 1, 1, 0.4], ['carne', 1, 3, 0.6]],
+  gnoll: [['piel', 2, 5], ['cuero_curtido', 1, 3], ['flechas', 15, 30], ['arco_largo', 1, 1, 0.5], ['carne_asada', 2, 4]],
+  orco: [['mineral_hierro', 3, 8], ['barra_hierro', 1, 3], ['carbon', 4, 10], ['barra_acero', 1, 1, 0.4], ['gran_hacha', 1, 1, 0.5]],
+  osgo: [['ganzua_hierro', 1, 3], ['desarmador_hierro', 1, 2, 0.6], ['cuerda', 1, 2], ['lampara_hierro', 1, 1, 0.5], ['pedernal', 1, 1, 0.5],
+    ['odre', 1, 2, 0.5], ['remedio_de_hierbas', 1, 2, 0.5], ['brazalete_cobre', 1, 1, 0.4], ['anillo_oro', 1, 1, 0.15]],
+};
+export const bandOf = (kind) => kind.split('_')[0];
 export function rollLoot(tier, rnd = Math.random, table = LAIR_LOOT) {
   const out = [];
   for (const [base, lo, hi, p = 1] of table[tier] ?? []) {

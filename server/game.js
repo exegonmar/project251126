@@ -59,7 +59,8 @@ import { barterCheck, barters, doBarter, endBarter, offerValue, other, sendBarte
 import { VEIN_REGROW_MS, TRAP_REARM_MS, LAMP_EVERY } from './rules/lairs.js';
 import { PITS } from './rules/traps.js';
 import { loadPits, pitsIn, setPit, dropPit, openPit, learnPit } from './game/pits.js';
-import { dropLoad, dropLoot, lairDeath, lairLights, lairMeal, lairMine, lairRepop, lairStash, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair, setPantry, setFort } from './game/lairs.js';
+import { dropLoad, dropLoot, lairDeath, lairLights, lairMeal, lairMine, lairRepop, lairStash, lairSteal, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair, setPantry, setFort } from './game/lairs.js';
+import { raging } from './ecs/systems.js';
 import {
   bardLine, busyWith, forSale, hunterButcher, hunterDeath, hunterSell, npcBuy, npcCarry, npcCraft, npcEat, pay, payroll,
   purse, putIn, repairTown, rumorOf, rumors, sendShop, stockTools, takeCoins, townDay, townLocks, vendorAt, vendorChest, vendors,
@@ -192,6 +193,7 @@ function entView(eid) {
   if (hasComponent(world, eid, Hunter) && Hunter.until[eid] && Hunter.corpse[eid]) v.work = [Hunter.corpse[eid].x, Hunter.corpse[eid].y]; // fase 4: el cazador despiezando
   if (hasComponent(world, eid, Fishing)) v.hook = [Fishing.x[eid], Fishing.y[eid]]; // pesca: el anzuelo parpadea
   if (hasComponent(world, eid, Creature) && Creature.mood[eid]) v.mood = Creature.mood[eid]; // alerta / hostil / huye
+  if (hasComponent(world, eid, Creature) && raging(world, eid)) v.rage = true; // G4a2: en furia (rasgo `furia`)
   if (hasComponent(world, eid, Creature) && Creature.owner[eid]) v.owner = Creature.ownerName[eid]; // mascota de ese personaje
   if (hasComponent(world, eid, Creature) && Creature.owner[eid]) v.bond = bondStage(CREATURES[Creature.kind[eid]], Creature.bond[eid]); // grados, fase 5.2b
   else if (hasComponent(world, eid, Creature) && tamable(CREATURES[Creature.kind[eid]])) v.tameGrade = tameGrade(CREATURES[Creature.kind[eid]]); // se doma: de qué grado
@@ -562,6 +564,8 @@ const FLASH = {
   lairStash: () => 'found', // un acumulador guarda lo que juntó (ev.at: el cofre)
   lairMine: () => 'hit', // G2: un minero da un golpe de pico en la veta (ev.at)
   lairChop: () => 'hit', // G4a1: un leñador da un hachazo en el árbol
+  rage: () => 'hit', // G4a2: entra en furia (ev.at)
+  shove: () => 'hit', // G4a2: el ogro lo empuja (ev.at: donde quedó)
   jailBreak: (ev) => (ev.ok ? 'hit' : null),
   arrest: () => 'down', // ciudad, fase 4: el apresado
   wanted: () => 'hit',  // y el que pasa a buscado
@@ -645,6 +649,7 @@ export function handleEvents(events) {
     if (ev.type === 'lairStock') lairStock(ev); // guaridas (épica #70): el tesoro del cofre y su cerradura (lairSystem)
     if (ev.type === 'lairRepop') lairRepop(ev); // la guarida vacía vuelve a poblarse
     if (ev.type === 'lairStash') lairStash(ev); // un acumulador deja su carga en el cofre
+    if (ev.type === 'lairSteal') lairSteal(ev); // G4a2: el ladrón se lleva lo robado al dormido
     if (ev.type === 'lairMine' || ev.type === 'lairChop') lairMine(ev); // G2: el mineral del golpe de pico, y la veta agotada (G4a1: o el árbol talado)
     if (ev.type === 'lairVeins') lairVeins(ev); // G2: rebrotan las vetas de la guarida
     if (ev.type === 'lairTraps') lairTraps(ev); // G3a: se rearman los fosos frente a la entrada
@@ -2746,7 +2751,9 @@ function areaTick(now) {
 // solo se les revisa lo que cambió (el tick siguiente hace la pasada completa, como siempre).
 function flushMoves(moved, events, partial = false) {
   // Un jugador arrastrado (vehículos, fase 4) también cambia de lugar sin haber pedido el paso.
-  const movedPlayers = [...new Set([...moved, ...[...world.dirty].filter((e) => hasComponent(world, e, Dragged) || hasComponent(world, e, Aboard) || hasComponent(world, e, Pitted))])].filter((e) => hasComponent(world, e, Player)); // y los pasajeros de una embarcación
+  // Y los pasajeros de una embarcación, lo arrastrado y (G4a2) los empujados por una embestida (world.shoved, índice de un tick).
+  const movedPlayers = [...new Set([...moved, ...(world.shoved ?? []), ...[...world.dirty].filter((e) => hasComponent(world, e, Dragged) || hasComponent(world, e, Aboard) || hasComponent(world, e, Pitted))])].filter((e) => entityExists(world, e) && hasComponent(world, e, Player));
+  world.shoved?.clear();
   for (const eid of movedPlayers) updateVision(world, eid);
   handleEvents(events);
   settleFurniture(); // vehículos, fase 4: el mueble soltado vuelve a ser tile
