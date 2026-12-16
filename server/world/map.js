@@ -2,9 +2,10 @@ import { loadWorld, saveWorld, loadChunk, saveChunk } from '../db.js';
 import { generateWorld, CHUNK, ZONE } from './generate.js';
 import { generateChunk, indexFeatures, baseOf } from './chunk.js';
 import { TILES } from './tiles.js';
-import { arenaChunk, ARENA_SIZE, ARENA_SPAWN, ARENA_TOWN, ARENA_HERMIT } from './arena.js';
+import { arenaChunk, ARENA_SIZE, ARENA_SPAWN, ARENA_TOWN, ARENA_HERMIT, ARENA_LAIR } from './arena.js';
 import { inTownRect } from './town.js';
 import { inHermitRect } from './hermitage.js';
+import { inLairRect, LAIRS } from './lairs.js';
 
 export { CHUNK };
 // Modo arena (`npm run arena`): mundo fijo de ARENA_SIZE² sin generador ni world_meta.
@@ -13,7 +14,9 @@ export const ARENA = process.env.ARENA === '1';
 // Mundo en memoria; se rellena con ensureWorld() al arrancar. Los tiles viven en chunks (getChunk).
 // town = ciudad de arranque ({x, y}: esquina del plano de world/town.js) o null (mundo viejo, generado sin ciudad).
 // hermits = ermitas ([{x, y}, …], world/hermitage.js); vacío en un mundo generado antes de la fase 2 de muerte y resurrección.
-export const world = { seed: 0, width: 0, height: 0, spawn: { x: 0, y: 0 }, town: null, hermits: [] };
+// lairs = guaridas de monstruos ([{id, x, y, kind, tier, b}], world/lairs.js; épica #70); vacío en un mundo generado antes.
+// El `kind` de cada una puede cambiar al repoblarse (game/lairs.js lo pisa con el de la tabla `lairs`).
+export const world = { seed: 0, width: 0, height: 0, spawn: { x: 0, y: 0 }, town: null, hermits: [], lairs: [] };
 
 const CACHE_MAX = 4096; // chunks en memoria (4 KB cada uno ≈ 16 MB)
 const cache = new Map(); // clave numérica -> Uint8Array; el orden del Map sirve de LRU
@@ -29,7 +32,7 @@ for (const [id, t] of Object.entries(TILES)) {
 // Carga el mundo de la DB; si no existe, lo genera con los valores por defecto y lo guarda.
 export function ensureWorld() {
   if (ARENA) {
-    Object.assign(world, { seed: 0, width: ARENA_SIZE, height: ARENA_SIZE, spawn: ARENA_SPAWN, town: ARENA_TOWN, hermits: [ARENA_HERMIT] });
+    Object.assign(world, { seed: 0, width: ARENA_SIZE, height: ARENA_SIZE, spawn: ARENA_SPAWN, town: ARENA_TOWN, hermits: [ARENA_HERMIT], lairs: [{ ...ARENA_LAIR }] });
     cache.clear();
     console.log(`Arena ${ARENA_SIZE}x${ARENA_SIZE} m`);
     return;
@@ -42,10 +45,10 @@ export function ensureWorld() {
     saveWorld(w);
   }
   Object.assign(world, { seed: w.seed, width: w.width, height: w.height, spawn: w.spawn, town: w.features.town ?? null,
-    hermits: w.features.hermits ?? [] });
+    hermits: w.features.hermits ?? [], lairs: (w.features.lairs ?? []).map((l) => ({ ...l })) });
   ctx = {
     seed: w.seed, macro: w.macro, mw: w.width / ZONE, mh: w.height / ZONE,
-    volcanoes: w.features.volcanoes, town: world.town, hermits: world.hermits, ...indexFeatures(w.features),
+    volcanoes: w.features.volcanoes, town: world.town, hermits: world.hermits, lairs: world.lairs, ...indexFeatures(w.features),
   };
   cache.clear();
   console.log(`Mundo ${w.width}x${w.height} m (seed=${w.seed})`);
@@ -114,7 +117,10 @@ export function findBiome(x, y, code) {
 // Lo de la ciudad y las ermitas no es de nadie (isMine, craftCheck, oficios y fauna de systems.js).
 export const inTown = (x, y) => inTownRect(world.town, x, y) || world.hermits.some((h) => inHermitRect(h, x, y));
 // Nombre del lugar protegido en (x, y), o null (panel del personaje: zona donde está).
-export const zoneAt = (x, y) => (inTownRect(world.town, x, y) ? 'ciudad' : world.hermits.some((h) => inHermitRect(h, x, y)) ? 'ermita' : null);
+export const zoneAt = (x, y) => (inTownRect(world.town, x, y) ? 'ciudad' : world.hermits.some((h) => inHermitRect(h, x, y)) ? 'ermita'
+  : LAIRS[lairAt(x, y)?.kind]?.name ?? null);
+// Guarida de monstruos (épica #70) que contiene (x, y), o undefined. No es zona protegida (no entra en inTown).
+export const lairAt = (x, y) => world.lairs.find((l) => inLairRect(l, x, y));
 
 export const isWalkable = (x, y) => inBounds(x, y) && WALK[tileCode(x, y)] === 1;
 export const isOpaque = (x, y) => !inBounds(x, y) || OPAQUE[tileCode(x, y)] === 1; // fuera del mundo tapa

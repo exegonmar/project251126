@@ -234,6 +234,10 @@ export const TILES = {
   // se demuelen). El hogar de la taberna es una fogata que no se apaga (no va en la tabla `fires`). El foso se nada
   // (WATER de rules/traits.js) y no tiene peces; el puente lo cruza en el portón. En la ciudad tampoco se tala ni se siega
   // (workOf en systems.js): los robles, la hierba y las flores de la plaza son de adorno.
+  // Guaridas de monstruos (épica #70, G1; world/lairs.js): solo los pone el plano de una guarida. No son zona protegida: se
+  // desmontan como lo construido de nadie. El fogón es una fogata que no se apaga (como el hogar). Para dormir, el campamento
+  // usa sacos de dormir tendidos (`_`, decisión del usuario: nada de tiendas sin receta); levantarlos da el saco.
+  '\u00af': { name: 'fogón',              glyph: '&', color: '#f80', walkable: false, art: 'un', light: 4, fire: true, scare: 8, anim: ['#f40', '#f80', '#fc0', '#f80'], work: BUILT('mampostero', 'piedra', 2, 'piedra', 'suelo') }, // 175
   '&': { name: 'hogar',              glyph: '&', color: '#f80', walkable: false, light: 5, fire: true, scare: 8, art: 'un', anim: ['#f40', '#f80', '#fc0', '#f80'] },
   ':': { name: 'empedrado',          glyph: '.', color: '#bba', walkable: true, art: 'un' },
   '~': { name: 'foso',               glyph: '~', color: '#358', walkable: false, art: 'un', drink: true },

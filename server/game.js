@@ -6,7 +6,7 @@ import { createWorld, addComponent, removeComponent, hasComponent, query, entity
 import {
   Position, Player, MoveIntent, Net, Look, Actor, AttackIntent, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working,
   Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
-  Busy, Robbed, Purse, Hunter, Bard, NpcJob, ClimbIntent,
+  Busy, Robbed, Purse, Hunter, Bard, NpcJob, ClimbIntent, Lair, Hoarder,
 } from './ecs/components.js';
 import {
   relockSystem, jailSystem, npcEconomySystem, hunterPlan, judge, crimeOf, isGuard as isGuardOf, CHEST_MAX,
@@ -16,7 +16,7 @@ import {
   movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, startSprint, stealChoices, breathMax, enqueueMove, stepQueued,
   isOccupied, lbOf, updateVision, raiseAbility, toggleLock, toggleTrainMode, toggleTrain, toggleFeat,
   perceives, darkness, lightOf, heldLight, resetLight, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
-  startWork, startRepair, startPick, isBusy, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, freeTileNear, vacate, occupy,
+  startWork, startRepair, startPick, isBusy, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, lairSystem, freeTileNear, vacate, occupy,
   conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, senseAltar, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee, startExplore,
@@ -56,6 +56,7 @@ import * as db from './db.js';
 import { describe } from './messages.js';
 import { runCommand, ROLES, BAN_MOD_DAYS } from './commands.js';
 import { barterCheck, barters, doBarter, endBarter, offerValue, other, sendBarter, setOffer } from './game/barter.js';
+import { dropLoad, dropLoot, lairDeath, lairRepop, lairStash, lairStock, loadLairs, nearestLair, resetLair, rushLair } from './game/lairs.js';
 import {
   bardLine, busyWith, forSale, hunterButcher, hunterDeath, hunterSell, npcBuy, npcCarry, npcCraft, npcEat, pay, payroll,
   purse, putIn, repairTown, rumorOf, rumors, sendShop, stockTools, takeCoins, townDay, townLocks, vendorAt, vendorChest, vendors,
@@ -199,6 +200,7 @@ function entView(eid) {
   }
   if (hasComponent(world, eid, Creature) && Creature.order[eid] === 'atar') v.tied = true; // atada con una correa (fase 2)
   if (hasComponent(world, eid, Creature) && Creature.carry[eid]) v.carry = Creature.carry[eid].base; // lo que trae en la boca (fase 3)
+  if (hasComponent(world, eid, Hoarder) && Hoarder.load[eid].length) v.carry = Hoarder.load[eid][0].base; // guaridas: lo que lleva a su cofre
   if (hasComponent(world, eid, Creature) && Creature.owner[eid] && Creature.hunger[eid] >= 50) v.hungry = true; // mascota con hambre (HUNGRY): deja las órdenes
   if (hasComponent(world, eid, Creature) && Creature.owner[eid]) { // fase 4: sexo, cría y equipo (mirar)
     v.sex = Creature.sex[eid];
@@ -333,6 +335,7 @@ function syncVisibility(changed, full = null) {
 
 // Borra una entidad avisando a quienes la tenían dibujada.
 export function despawn(eid) {
+  if (hasComponent(world, eid, Hoarder)) dropLoad(eid); // guaridas: lo que llevaba al cofre cae al suelo (muerte o lejos)
   const net = []; // la red que lo envolvía (issue #29) cae donde estaba
   freeNet(world, eid, net);
   for (const e of net) db.groundItems([e.itemId], e.x, e.y);
@@ -538,6 +541,10 @@ const FLASH = {
   hunterButcher: (ev) => (ev.failed ? null : 'found'), // fase 4: el cazador terminó de despiezar (en el cadáver, ev.at) // vida de los NPC, fase 3: terminó una pieza (en la estación, ev.at)
   sell: () => 'found', // fase 5: y al venderle
   arrestTry: (ev) => (ev.ok ? 'down' : 'miss'), // ciudad, fase 4: el guardia intenta agarrar al buscado
+  lairAlarm: () => 'miss', // guaridas (épica #70): el que da la alarma
+  rout: () => 'miss', // cayó su jefe: huye
+  lairClear: () => 'found', // la guarida quedó vacía (en el último que cayó)
+  lairStash: () => 'found', // un acumulador guarda lo que juntó (ev.at: el cofre)
   jailBreak: (ev) => (ev.ok ? 'hit' : null),
   arrest: () => 'down', // ciudad, fase 4: el apresado
   wanted: () => 'hit',  // y el que pasa a buscado
@@ -618,6 +625,10 @@ export function handleEvents(events) {
       if (l) setLock(ev.at[0], ev.at[1], { ...l, loose: false });
     }
     if (ev.type === 'npcBuy') npcBuy(ev); // vida de los NPC, fase 3: de cofre a cofre (npcEconomySystem)
+    if (ev.type === 'lairStock') lairStock(ev); // guaridas (épica #70): el tesoro del cofre y su cerradura (lairSystem)
+    if (ev.type === 'lairRepop') lairRepop(ev); // la guarida vacía vuelve a poblarse
+    if (ev.type === 'lairStash') lairStash(ev); // un acumulador deja su carga en el cofre
+    if (ev.type === 'hoardTake' && ev.empty) despawn(ev.pile); // se llevó lo último del montón
     if (ev.type === 'campEat') { // campamento: come o bebe lo que lleva (campSystem)
       const sub = [];
       eatMeal(ev.a, ev.item, now, sub);
@@ -678,6 +689,9 @@ export function handleEvents(events) {
         if (o !== undefined) world.dirtySelf.add(o);
       }
       hunterDeath(ev); // vida de los NPC, fase 4: lo que llevaban el cazador o su perro cae al suelo
+      dropLoot(ev.b); // guaridas (épica #70): el equipo del monstruo (`loot` de su ficha) cae al suelo
+      const cleared = lairDeath(ev); // su puesto queda muerto (el jefe suelta la llave del cofre); el último deja la guarida vacía
+      if (cleared) handleEvents([cleared]);
       if (hasComponent(world, ev.b, Purse) && Purse.pc[ev.b]) { // fase 6: la bolsa del bardo
         const x = Position.x[ev.b], y = Position.y[ev.b];
         addToPile(world, x, y, coinsFor(Purse.pc[ev.b]).map(([base, qty]) => ({ id: db.createItem(null, base, { x, y, qty }), base, qty })));
@@ -1130,6 +1144,14 @@ function commandCtx(eid) {
     // Muerte y resurrección, fase 1 (comandos /morir y /pudrir): muere en el acto (sin asesino) y pudre ya lo perecedero
     // de los montones a ≤ r casillas (los cadáveres incluidos; lo que no se pudre queda en el suelo).
     slay: (to) => { const events = []; slay(world, to, -1, events); handleEvents(events); },
+    // Guaridas de monstruos (épica #70; comandos /guarida, /repoblar, /vaciar): la más cercana; poblarla entera ya (quita a los
+    // que estaban: aparecen de nuevo en el próximo tick); repoblar ya la vacía.
+    nearestLair,
+    resetLair: (id, kind) => {
+      for (const c of [...query(world, [Lair])]) if (Lair.id[c] === id) despawn(c);
+      resetLair(id, kind);
+    },
+    rushLair,
     rotNear: (x, y, r) => {
       const now = Date.now();
       let n = 0;
@@ -2595,6 +2617,7 @@ function tick() {
     world.lastDark = dark;
   }
   for (const c of faunaSystem(world, now, (cx, cy) => ecology.area(cx, cy, now))) despawn(c); // fauna por bioma: aparece y desaparece cerca de los jugadores
+  handleEvents(lairSystem(world, now)); // guaridas de monstruos (épica #70): aparecen sus habitantes, se llena el cofre, se repueblan
   const herdEvents = herdSystem(world, now); // arrear (mascotas, fase 2): antes de que piensen
   const aiEvents = [...herdEvents, ...aiSystem(world, now)];
   aiEvents.push(...travelSystem(world, now)); // ir y hacer: el próximo paso (o la acción al llegar) antes de moverse
@@ -2705,6 +2728,7 @@ export function startLoop() {
   for (const r of db.loadIntegrity()) world.integrity.set(`${r.x},${r.y}`, r.hp); // lo construido con daño
   for (const r of db.loadLocks()) locks.set(`${r.x},${r.y}`, { lvl: r.lvl, code: r.code, loose: !!r.loose }); // cerrajería (loose: forzada, fase 2)
   townLocks(); // fase 3: las de la ciudad (un mundo generado antes las recibe ahora)
+  loadLairs(); // guaridas de monstruos (épica #70): quién murió, si están vacías y su tipo
   for (const row of db.loosePets()) { // mascotas que quedaron en el mundo (orden quedarse)
     const at = CREATURES[row.kind] && row.x !== null && spawnSpot(world, row.kind, row.x, row.y, 6);
     if (at) spawnPet(row, at.x, at.y);

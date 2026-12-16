@@ -5,6 +5,8 @@ import { hash2, fbm, valueNoise } from './noise.js';
 import { shortestPath, neighbors } from './path.js';
 import { TOWN_W, TOWN_H, PIER, QUAY, townSpots, townSize, townAt, gateOf } from './town.js';
 import { HERMIT_W, HERMIT_H } from './hermitage.js';
+import { LAIRS, STRUCTURES } from './lairs.js';
+import { tierAt } from '../rules/lairs.js';
 
 export const CHUNK = 64;  // lado de un chunk en tiles
 export const ZONE = 16;    // zona: lado de una celda macro en tiles
@@ -17,12 +19,15 @@ export const DEFAULTS = {
   forest: 33, grassland: 27, desert: 20, cold: 13, swamp: 7,  // % de la tierra (se normalizan)
   volcanoes: 2,
   hermits: 6,                                                 // ermitas por cada size×size de los valores por defecto
+  lairs: 40,                                                  // guaridas de monstruos (como mucho) por cada size×size
 };
 
 const FEATURES = 6;  // cantidad aproximada de rasgos de ruido a lo ancho del mundo
 const MAX_LAKES = 5;
 const HERMIT_GAP = 3000; // m entre ermitas y de cada una a la ciudad
 const HERMIT_RING = 2;   // zonas de tierra alrededor (el warp de chunk.js mueve los bordes hasta 16 m)
+const LAIR_GAP = 600;    // m entre guaridas y de cada una a una ermita
+const LAIR_TOWN = 300;   // m como mínimo de una guarida al centro de la ciudad
 const WARP = 32;         // amplitud del domain warp de los bordes entre biomas (m; biomeOf)
 const MAX_ROAD = 40;     // ciudad costera: casillas como mucho entre el puente de la puerta del mar y la orilla
 
@@ -143,12 +148,13 @@ export function generateWorld(seed, opts = {}) {
   // Se aparece en el embarcadero del puerto (llegan en barco) o, sin puerto, dentro del portón de la ciudad.
   const spawn = town ? (townSpots(town, 'llegada')[0] ?? townSpots(town, 'aparicion')[0]) : cell;
   const hermits = placeHermits(bio, walk, flow, mw, mh, town, seed, Math.round(p.hermits * width * height / DEFAULTS.size ** 2));
+  const lairs = placeLairs(bio, walk, flow, mw, mh, town, hermits, seed, Math.round(p.lairs * width * height / DEFAULTS.size ** 2), width / DEFAULTS.size);
 
   return {
     seed, width, height,
     params: { ...p, width, height },
     macro: bio,
-    features: { rivers, fords, volcanoes, town, hermits },
+    features: { rivers, fords, volcanoes, town, hermits, lairs },
     spawn,
   };
 }
@@ -506,4 +512,38 @@ function placeHermits(bio, walk, flow, mw, mh, town, seed, count) {
     if ((!center || far(h, center)) && out.every((o) => far(h, o))) out.push(h);
   }
   return out;
+}
+
+// Guaridas de monstruos (épica #70, G1; world/lairs.js): hasta `count`, en zonas de tierra de la región principal sin río con
+// HERMIT_RING zonas de tierra alrededor (como las ermitas), a ≥ LAIR_GAP entre sí y de las ermitas y a ≥ LAIR_TOWN de la ciudad.
+// La tanda sale de la distancia al centro de la ciudad (tierAt, anillos escalados por `scale` = lado / lado por defecto) y el
+// tipo, de los de esa tanda que viven en el bioma de la zona (decisión del usuario: distancia + bioma); si no hay ninguno, la
+// zona no lleva guarida. Devuelve [{id, x, y, kind, tier, b}] (esquina del plano en metros; id = 1, 2, … estable: la tabla
+// `lairs` lo usa; b = letra del bioma macro).
+function placeLairs(bio, walk, flow, mw, mh, town, hermits, seed, count, scale) {
+  if (count <= 0) return [];
+  const { region, main } = labelRegions(walk, mw, mh);
+  const ok = (i) => region[i] === main && !flow[i] && isLand(bio[i]);
+  const R = HERMIT_RING, cand = [];
+  for (let zy = R; zy < mh - R; zy++) {
+    for (let zx = R; zx < mw - R; zx++) {
+      let fits = true;
+      for (let y = zy - R; fits && y <= zy + R; y++) for (let x = zx - R; fits && x <= zx + R; x++) fits = ok(y * mw + x);
+      if (fits) cand.push([zx, zy, hash2(zx, zy, seed + 7100)]);
+    }
+  }
+  cand.sort((a, b) => a[2] - b[2]);
+  const out = [], dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const ts = town && townSize(town), center = town ? { x: town.x + ts.w / 2, y: town.y + ts.h / 2 } : { x: mw * ZONE / 2, y: mh * ZONE / 2 };
+  for (const [zx, zy, h] of cand) {
+    if (out.length >= count) break;
+    const b = String.fromCharCode(bio[zy * mw + zx]), mid = { x: zx * ZONE + ZONE / 2, y: zy * ZONE + ZONE / 2 };
+    const tier = tierAt(dist(mid, center), scale);
+    const kinds = Object.keys(LAIRS).filter((k) => LAIRS[k].tier === tier && LAIRS[k].biomes.includes(b) && STRUCTURES[LAIRS[k].structure].site === 'land');
+    if (!kinds.length || (town && dist(mid, center) < LAIR_TOWN)) continue;
+    if (out.some((o) => dist(mid, o.mid) < LAIR_GAP) || hermits.some((e) => dist(mid, e) < LAIR_GAP)) continue;
+    const kind = kinds[Math.floor(h * 1e6) % kinds.length], s = STRUCTURES[LAIRS[kind].structure];
+    out.push({ id: out.length + 1, x: mid.x - (s.w >> 1), y: mid.y - (s.h >> 1), kind, tier, b, mid });
+  }
+  return out.map(({ mid, ...l }) => l);
 }

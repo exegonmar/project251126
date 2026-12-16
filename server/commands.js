@@ -8,9 +8,9 @@
 //   emit(events), despawn(eid), giveItem(base, eid), setLock(x, y, nivel), giveKey(código), teleport(eid, x, y), findPlayer(nombre), kick(eid, motivo),
 //   mute(eid, ms), setRole(personaje o usuario, rol), ban(personaje o usuario, ms | -1 | 0, motivo), account(personaje o usuario), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
 //   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown(), townDay(), jail(eid, ms), freeJail(eid), wantFor(eid, crimen|null),
-//   auxilio(), slay(eid), rotNear(x, y, r), newVehicle(kind, x, y, charId) }
+//   auxilio(), slay(eid), rotNear(x, y, r), newVehicle(kind, x, y, charId), nearestLair(x, y), resetLair(id, tipo?), rushLair(id) }
 import { query, hasComponent } from 'bitecs';
-import { Position, Actor, Creature, Pile, Ghost, Player, Look, Bard } from './ecs/components.js';
+import { Position, Actor, Creature, Pile, Ghost, Player, Look, Bard, Lair, Sentry } from './ecs/components.js';
 import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, petDays, isMine, setNick, label, entangle, conceal, unconceal } from './ecs/systems.js';
 import { personFor } from './rules/names.js';
 import { STARVING } from './rules/needs.js';
@@ -23,6 +23,8 @@ import { CREATURES, DUMMY_GRADES } from './rules/creatures.js';
 import { VEHICLES } from './rules/vehicles.js';
 import { TILES } from './world/tiles.js';
 import { townSpots } from './world/town.js';
+import { LAIRS, lairSlots, structureOf } from './world/lairs.js';
+import { REPOP_MS } from './rules/lairs.js';
 import { DAY_MS, shiftTo, hourOf, phaseOf, clockText } from './rules/time.js';
 import { ITEMS, itemName, coinsFor, money } from './rules/items.js';
 import { ABILITIES, setAbility, MAX_LEVEL, roll, ranks } from './rules/dnd.js';
@@ -425,6 +427,65 @@ export const COMMANDS = {
         made++;
       }
       ctx.reply('sys', `Aparecen ${made} × ${CREATURES[kind].name}.`);
+    },
+  },
+  // Guaridas de monstruos (épica #70): probar sin esperar (la guarida más cercana al autor; en la arena, la del claro del sur).
+  guaridas: {
+    role: 'mod', args: '', help: 'las 8 guaridas de monstruos más cercanas: tipo, tanda, distancia, coordenadas y estado (/tp x y para ir)',
+    run: (ctx) => {
+      const x = Position.x[ctx.eid], y = Position.y[ctx.eid], now = Date.now();
+      const center = (l) => { const s = structureOf(l); return { cx: l.x + (s.w >> 1), cy: l.y + (s.h >> 1) }; };
+      const list = gameMap.lairs.map((l) => ({ l, ...center(l) })).map((o) => ({ ...o, d: Math.max(Math.abs(o.cx - x), Math.abs(o.cy - y)) }))
+        .sort((a, b) => a.d - b.d).slice(0, 8);
+      if (!list.length) return ctx.reply('warn', 'Este mundo no tiene guaridas (se generó antes: npm run generate).');
+      for (const { l, cx, cy, d } of list) {
+        const st = ctx.world.lairState.get(l.id), live = query(ctx.world, [Lair]).filter((c) => Lair.id[c] === l.id).length;
+        const state = !st ? '?' : st.cleared ? `vacía (se repuebla en ${Math.max(0, Math.ceil((REPOP_MS - (now - st.cleared)) / 60_000))} min)`
+          : `${lairSlots(l).length - st.dead.size} de ${lairSlots(l).length} con vida${live ? `, ${live} a la vista del mundo` : ''}`;
+        ctx.reply('sys', `#${l.id} ${LAIRS[l.kind]?.name ?? l.kind} · tanda ${l.tier} · a ${d} m · (${cx}, ${cy}) · ${state}`);
+      }
+    },
+  },
+  guarida: {
+    role: 'admin', args: '[tipo]', help: `vuelve a poblar entera la guarida más cercana, ya (con ese tipo si se da: ${Object.keys(LAIRS).join(', ')})`,
+    run: (ctx, [kind]) => {
+      if (kind && !Object.hasOwn(LAIRS, kind)) return ctx.reply('warn', `Uso: /guarida [${Object.keys(LAIRS).join('|')}].`);
+      const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
+      if (!n) return ctx.reply('warn', 'No hay guaridas en este mundo.');
+      if (kind && LAIRS[kind].structure !== LAIRS[n.l.kind].structure) return ctx.reply('warn', `${LAIRS[kind].name} usa otra estructura que la guarida #${n.l.id}.`);
+      ctx.resetLair(n.l.id, kind);
+      ctx.reply('sys', `Guarida #${n.l.id} (${LAIRS[n.l.kind].name}, a ${n.d} m): se puebla entera en un momento.`);
+    },
+  },
+  repoblar: {
+    role: 'admin', args: '', help: 'la guarida vacía más cercana se repuebla ya (como si hubieran pasado los días)',
+    run: (ctx) => {
+      const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
+      if (!n) return ctx.reply('warn', 'No hay guaridas en este mundo.');
+      if (!ctx.rushLair(n.l.id)) return ctx.reply('warn', `La guarida #${n.l.id} no está vacía (usa /vaciar o /guarida).`);
+      ctx.reply('sys', `Guarida #${n.l.id}: se repuebla en un momento.`);
+    },
+  },
+  dormitar: {
+    role: 'admin', args: '', help: 'los centinelas de la guarida más cercana se quedan dormidos en su puesto (los despiertan la alarma, un golpe o el relevo)',
+    run: (ctx) => {
+      const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
+      if (!n) return ctx.reply('warn', 'No hay guaridas en este mundo.');
+      const list = query(ctx.world, [Lair, Sentry]).filter((c) => Lair.id[c] === n.l.id);
+      if (!list.length) return ctx.reply('warn', `No hay centinelas de la guarida #${n.l.id} en el mundo (acércate para que aparezcan).`);
+      for (const c of list) { Lair.doze[c] = 1; Creature.nextThink[c] = 0; }
+      ctx.reply('sys', `Guarida #${n.l.id}: ${list.length} centinelas se duermen.`);
+    },
+  },
+  vaciar: {
+    role: 'admin', args: '', help: 'mata a todos los habitantes de la guarida más cercana que están en el mundo (prueba el tesoro y la guarida vacía)',
+    run: (ctx) => {
+      const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
+      if (!n) return ctx.reply('warn', 'No hay guaridas en este mundo.');
+      const list = [...query(ctx.world, [Lair])].filter((c) => Lair.id[c] === n.l.id);
+      if (!list.length) return ctx.reply('warn', `Nadie de la guarida #${n.l.id} está en el mundo (acércate para que aparezcan).`);
+      for (const c of list) ctx.slay(c);
+      ctx.reply('sys', `Guarida #${n.l.id}: mueren ${list.length}. Si eran los últimos, queda vacía (/guaridas lo muestra; /repoblar la repuebla ya).`);
     },
   },
   // Issue #8: maniquí de práctica (no se mueve ni ataca, siempre hostil) del grado que acompaña tu nivel, junto a ti.

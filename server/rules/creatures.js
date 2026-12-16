@@ -83,6 +83,10 @@ export const CREATURES = {
     name: 'kobold', article: 'el', glyph: 'k', color: '#d55', perception: 12,
     traits: [],
     diet: 'omnivoro', temper: 'hostil', prey: [], pack: true, courage: 0.3, hungerMin: 10, meat: 0,
+    // Guaridas (épica #70, G1): `active` = cuándo está despierto en su guarida (sensibilidad a la luz: de noche; de día duerme
+    // salvo los centinelas). `loot` = su equipo, que cae al morir ([clave de ITEMS, cantidad]). `hoard` = acumula: en su guarida,
+    // sin intrusos a la vista, lleva al cofre lo que hay tirado (componente Hoarder; lo heredan el hondero y el jefe).
+    active: 'noche', loot: [['lanza', 1], ['cuero', 1]], hoard: true,
     size: 'pequeño', type: 'humanoide (reptiliano)', hd: '1d8', hpAvg: 4, init: 1,
     speed: { land: 30 },
     ac: { total: 15, size: 1, dex: 1, natural: 1, armor: 2, touch: 12, flat: 14 },
@@ -685,11 +689,38 @@ Object.assign(CREATURES, {
   maniqui_gran_maestro: dummy('gran_maestro', '20d10+20', 130, 26, 15),
 });
 
+// Guaridas de monstruos (épica #70, G1): los kobolds del campamento (world/lairs.js). Los dos salen de la ficha del kobold.
+// Hondero: el kobold del Manual de Monstruos con su honda (+3 a distancia: ataque base +1, Des +1, Pequeño +1; 1d3 de honda
+// Pequeña; incremento de 50 pies = 10 casillas). Adaptado: el jefe es un kobold con 2 niveles más de guerrero (3 DG, ataque
+// base +3, cuero tachonado y escudo ligero: CA 17), VD 1.
+Object.assign(CREATURES, {
+  kobold_hondero: {
+    ...CREATURES.kobold, name: 'kobold hondero',
+    attacks: [
+      { name: 'lanza', verb: 'ataca con su lanza', bonus: 1, dmg: '1d6-1', crit: [20, 3], dmgType: 'perforante' },
+      { name: 'honda', verb: 'le arroja una piedra con su honda', bonus: 3, dmg: '1d3', crit: [20, 2], dmgType: 'contundente', ranged: { inc: 10, max: 20, ammo: 'piedras_de_honda' } },
+    ],
+    loot: [['honda', 1], ['piedras_de_honda', 10], ['cuero', 1]],
+  },
+  kobold_jefe: {
+    ...CREATURES.kobold, name: 'jefe kobold', color: '#f66', courage: 0.15,
+    hd: '3d8+3', hpAvg: 16,
+    ac: { total: 17, size: 1, dex: 1, natural: 1, armor: 3, shield: 1, touch: 12, flat: 16 },
+    bab: 3, grapple: -2,
+    attacks: [{ name: 'lanza', verb: 'ataca con su lanza', bonus: 4, dmg: '1d6', crit: [20, 3], dmgType: 'perforante' }],
+    saves: { fort: 4, ref: 2, vol: 0 },
+    abilities: { fue: 11, des: 13, con: 12, int: 10, sab: 9, car: 10 },
+    feats: ['Alerta', 'Soltura con un arma (lanza)'],
+    organization: 'jefe de una banda', cr: 1, treasure: 'la llave del cofre del campamento',
+    loot: [['lanza', 1], ['cuero_tachonado', 1], ['escudo_ligero_de_madera', 1]],
+  },
+});
+
 // Día y noche, fase 2: visión del Manual de Monstruos 3.5 (rules/light.js). 'penumbra' = visión en la penumbra (casi todos
 // los animales, también los adaptados: el gato del conejo, las aves del cuervo); un número = visión en la oscuridad en
 // casillas (60 pies = 12). Sin entrada: visión normal (personas, la víbora, peces y critters).
 const SIGHT = {
-  perro: 'penumbra', lobo: 'penumbra', rata: 'penumbra', kobold: 12, conejo: 'penumbra', ciervo: 'penumbra',
+  perro: 'penumbra', lobo: 'penumbra', rata: 'penumbra', kobold: 12, kobold_hondero: 12, kobold_jefe: 12, conejo: 'penumbra', ciervo: 'penumbra',
   jabali: 'penumbra', oso: 'penumbra', oso_polar: 'penumbra', bisonte: 'penumbra', caballo: 'penumbra', leon: 'penumbra',
   hiena: 'penumbra', camello: 'penumbra', cocodrilo: 'penumbra', halcon: 'penumbra', buho: 'penumbra', cuervo: 'penumbra',
   aguila: 'penumbra', gorrion: 'penumbra', paloma: 'penumbra', perdiz: 'penumbra', gallina: 'penumbra', pato: 'penumbra',

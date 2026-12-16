@@ -1,10 +1,11 @@
 // Arena de pruebas (`npm run arena`): círculo de piedra (chunk 0,0) con obstáculos para probar
 // combate, FOV, persecución, oficios (árboles, rocas, montaña) y pesca: un río que la cruza con dos vados, mar con playa
 // al sur, estanque, hierba, barro y un charco de lava junto a la montaña. Al este, la ciudad de arranque (world/town.js),
-// unida al círculo por un pasillo que llega a su portón, con su puerto (camino y embarcadero) sobre un mar al sureste, y una ermita (world/hermitage.js) dentro del círculo. Función pura (mismo resultado siempre), como chunk.js.
+// unida al círculo por un pasillo que llega a su portón, con su puerto (camino y embarcadero) sobre un mar al sureste, y una ermita (world/hermitage.js) dentro del círculo. Al sur, por un pasillo, el claro de una guarida de monstruos (world/lairs.js). Función pura (mismo resultado siempre), como chunk.js.
 import { CHUNK } from './generate.js';
 import { townTile } from './town.js';
 import { hermitTile } from './hermitage.js';
+import { lairTile } from './lairs.js';
 
 export const ARENA_SIZE = 2 * CHUNK;         // 128×128 m (múltiplo de CHUNK); lo que no es círculo, pasillo ni ciudad es muro
 const C = CHUNK / 2;                         // centro del círculo
@@ -16,12 +17,19 @@ export const ARENA_SPAWN = { x: C, y: C };
 // en 98, 68; llegada en 97, 68).
 export const ARENA_TOWN = { x: 70, y: 4, rot: 2, road: 3 };
 export const ARENA_HERMIT = { x: 36, y: 34 }; // ermita 7×5 (world/hermitage.js) al sureste del centro: x 36–42, y 34–38
+// Guaridas de monstruos (épica #70, G1): campamento kobold de 20×11 (x 12–31, y 90–100) en un claro de hierba (x 1–40,
+// y 78–118) al sur del círculo, unido a él por un pasillo pegado al borde oeste (x 1–3, y 30–77). Tanda 1, bosque.
+export const ARENA_LAIR = { id: 1, x: 12, y: 90, kind: 'kobold_campamento', tier: 1, b: 'F' };
 
 function tileAt(x, y) {
   const town = townTile(ARENA_TOWN, x, y);
   if (town) return town;
   const hermit = hermitTile(ARENA_HERMIT, x, y);
   if (hermit) return hermit;
+  const lair = lairTile(ARENA_LAIR, x, y);
+  if (lair !== null) return lair || 'g';
+  if (x >= 1 && x <= 3 && y >= 30 && y <= 77) return 'S';            // pasillo del círculo al claro de la guarida
+  if (x >= 1 && x <= 40 && y >= 78 && y <= 118) return 'g';           // claro de la guarida
   if (x >= 50 && x <= 99 && y >= 51 && y <= 53) return 'S';         // pasillo del círculo al puente de la ciudad
   if (x >= 66 && y >= 51 && y <= 57) return 's';                     // ciudad costera: playa junto al camino y el malecón
   if (x >= 66 && y >= 58 && y <= 80) return 'w';                      // y el mar donde entran el embarcadero y las escolleras

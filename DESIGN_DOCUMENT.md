@@ -406,7 +406,7 @@ Por ejemplo, un hechizo poderoso como una bola de fuego podría requerir un proc
 
 Esto busca que la magia forme parte de la planificación del personaje y no funcione simplemente como una reserva infinita de habilidades instantáneas.
 
-**Estado:** sin definir. Hay que diseñarla antes de definir los monstruos y los jefes, y antes del objetivo de la partida (los tres poderes), porque condiciona a los dos.
+**Estado:** sin definir. Hay que diseñarla antes de los jefes y del objetivo de la partida (los tres poderes). Los monstruos se adelantaron sin conjuros (decisión del usuario, épica #70: guaridas por distancia y bioma; los lanzadores de conjuros, después de la magia).
 
 ---
 

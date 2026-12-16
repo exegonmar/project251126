@@ -1228,10 +1228,27 @@ Se juntan en una pila al recogerlos (`3 troncos`). Sirven para fabricar (`C`, §
 
 **Leer el mapa**: un animal **hostil** (que va por algo) parpadea en **rojo**; uno que **avisa** alterna con `!` amarillo; uno que **huye** parpadea en amarillo claro.
 
+### Guaridas de monstruos
+Lejos de la ciudad hay **guaridas**: lugares donde vive una banda de monstruos, cada uno con su puesto. Cuanto más lejos de la ciudad, más peligrosas (por ahora solo existen las más cercanas, para personajes de nivel 0 a 5; las demás llegarán por tandas). Lo que hay en cada guarida depende del bioma.
+
+- **Campamento kobold** (bosque, pradera, taiga y sabana): una empalizada con la entrada al sur, sacos de dormir tendidos (`=`), un fogón (`&`) en el medio y el **cofre del jefe**. Viven ahí dos **centinelas** en la entrada, cuatro guerreros con lanza, dos **honderos** que te tiran piedras de lejos y el **jefe kobold**, más duro que los demás.
+- **La alarma**: si un kobold despierto te ve (a ti o a tu mascota), o lo golpeas, **da la alarma** y van todos por ti; se oyen los gritos desde lejos. No te siguen mucho más allá del campamento: si te alejas, vuelven a sus puestos.
+- **Colarse** (como en la ciudad, tienen sus rutinas: aprovéchalas):
+  - Los kobolds ven en la oscuridad y viven **de noche**: **de día duermen** (`z`) en sus puestos, salvo los centinelas.
+  - **Relevo**: cada 6 horas de juego (a las 0, 6, 12 y 18) los centinelas dejan la entrada un rato y van al fogón (`…`).
+  - **Comida**: a las 21 y a las 4 los despiertos comen alrededor del fogón (`%`). Mientras comen, o en el relevo, solo notan a quien se les acerca mucho (unas 3 casillas).
+  - **El centinela se duerme**: en sus horas de descanso puede quedarse dormido en el puesto (`z`) hasta que lo despierte la alarma, un golpe o el relevo.
+  - Un dormido no te ve, pero un golpe lo despierta y da la alarma.
+- **Si cae el jefe**, cada kobold tira su Voluntad: los que fallan pierden el valor y huyen.
+- **El botín** (no hay monedas): lo que lleva cada uno (lanzas, armaduras de cuero, la honda y sus piedras, el escudo del jefe) cae donde muere. El **jefe lleva la llave del cofre**, que tiene mineral, pieles, munición, antorchas y algo de equipo; también se puede forzar con ganzúas o romper.
+- **Si te matan, se quedan con tus cosas**: cuando no ven a nadie (tu fantasma no cuenta) y no están durmiendo, los kobolds van a lo que hay tirado cerca del campamento —lo tuyo, flechas, el equipo de sus muertos; no tu cadáver ni la comida que se pudre—, levantan lo que pueden cargar y lo llevan **al cofre del jefe**, viaje a viaje (el que carga se ve tintado). Si el cofre se llena, lo que no entra queda amontonado a su lado. Vuelve rápido con un amigo: si matan al que carga, suelta todo ahí mismo. Para recuperarlo del cofre hace falta la llave del jefe, ganzúas o romperlo.
+- **Vacía**: cuando cae el último, la guarida queda vacía. A los **7 días de juego** vuelve a poblarse, quizás con otra banda, y el cofre se vuelve a llenar. Si te vas a mitad de camino, los que mataste no vuelven (los vivos sí te esperan).
+- La guarida no es de nadie: puedes construir, desmontar o demoler adentro (la empalizada, el fogón) y levantar sus sacos de dormir. Al repoblarse se rearma y vuelven los sacos.
+
 ## 9. Comandos y arena de pruebas
 Los **jugadores** tienen `/ayuda` y `/estado` (integridad de lo construido a tu alrededor). Los **moderadores** y **administradores** tienen además comandos que se escriben en el chat. Casi todos se pueden usar sobre otro jugador conectado agregando `@nombre` (por ejemplo `/heal @Ana` o `/tp 100 200 @Ana`); sin `@`, actúan sobre ti. Un moderador no puede usarlos sobre otro moderador ni sobre un administrador.
 
-La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra con columnas, un estanque, juncos, árboles, rocas, un macizo de montaña para picar, hierba (con dos panales en sus esquinas), barro, un **río** que la cruza por el norte con **dos vados** para pasarlo a pie (o se cruza nadando), **mar** con playa al sur, un charco de **lava** junto a la montaña (no se pisa) y un pasillo estrecho. Al este, un pasillo lleva al puente de una copia de la **ciudad de arranque** (`/ciudad` te lleva directo). Al sureste del centro del círculo hay una **ermita** con su altar. Los bichos y los peces no aparecen solos en la arena: tráelos con `/spawn rana` (o `cangrejo`, `mariposa`, `mosca`) y `/spawn trucha` (o `perca`, `carpa`, `caballa`…: aparecen en el agua más cercana donde vive su especie: el estanque es lago, el río del norte y sus vados son río, el sur es mar). En la arena solo pican los peces que haya cerca del anzuelo. Se reinicia cada vez que se levanta (hay que registrarse de nuevo) y allí **todos son administradores**.
+La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra con columnas, un estanque, juncos, árboles, rocas, un macizo de montaña para picar, hierba (con dos panales en sus esquinas), barro, un **río** que la cruza por el norte con **dos vados** para pasarlo a pie (o se cruza nadando), **mar** con playa al sur, un charco de **lava** junto a la montaña (no se pisa) y un pasillo estrecho. Al este, un pasillo lleva al puente de una copia de la **ciudad de arranque** (`/ciudad` te lleva directo). Al sureste del centro del círculo hay una **ermita** con su altar. Al sur, por un pasillo de piedra pegado al borde oeste, un claro con un **campamento kobold** (`/guaridas` dice dónde). Los bichos y los peces no aparecen solos en la arena: tráelos con `/spawn rana` (o `cangrejo`, `mariposa`, `mosca`) y `/spawn trucha` (o `perca`, `carpa`, `caballa`…: aparecen en el agua más cercana donde vive su especie: el estanque es lago, el río del norte y sus vados son río, el sur es mar). En la arena solo pican los peces que haya cerca del anzuelo. Se reinicia cada vez que se levanta (hay que registrarse de nuevo) y allí **todos son administradores**.
 
 | Comando | Rol | Efecto |
 |---|---|---|
@@ -1297,6 +1314,11 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/truco <truco\|todos> [no] [criatura]` | admin | enseña al instante a tu mascota más cercana un truco (atacar, defender, guardar, traer, rastrear) o todos los que puede aprender; con `no` lo olvida |
 | `/ciudad [@j]` | admin | a la ciudad de arranque (dentro del portón) |
 | `/ermita [@j] [n]` | admin | a la puerta de la ermita n (sin número, la más cercana) |
+| `/guaridas` | mod | las 8 **guaridas de monstruos** más cercanas: número, tipo, tanda, distancia, coordenadas y si siguen con vida o están vacías (con `/tp x y` vas) |
+| `/guarida [tipo]` | admin | vuelve a poblar entera ya la guarida más cercana (con ese tipo si se da: `kobold_campamento`) |
+| `/vaciar` | admin | mata a todos los habitantes de la guarida más cercana (prueba el botín, la llave del jefe y la guarida vacía) |
+| `/repoblar` | admin | la guarida vacía más cercana se repuebla ya, sin esperar los 7 días |
+| `/dormitar` | admin | los centinelas de la guarida más cercana se quedan dormidos en su puesto |
 | `/reparar_ciudad` | admin | repara ya la ciudad y las ermitas (lo que hacen solas cada día de juego) |
 | `/auxilio` | jugador | pide auxilio a la guardia (como la tecla `A`) |
 | `/carcel [días] [@j]` | admin | a la cárcel por esos días de juego (1 = 2 h por defecto; `0,01` = poco más de un minuto) |

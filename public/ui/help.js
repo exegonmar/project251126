@@ -101,6 +101,12 @@ const TOPICS = (bar) => [
     `${k('m')} tus mascotas: órdenes (seguir, quedarse, atacar, atar…), trucos que se entrenan, montar con silla y alforjas; N les pone nombre.`,
     'Con hambre o cansadas dejan las órdenes: dales de comer. Un comedero en el corral las alimenta solas.',
   ])],
+  ['Guaridas de monstruos', () => li([
+    'Lejos de la ciudad viven <b>bandas de monstruos</b> en guaridas (cuanto más lejos, más peligrosas). La primera: el <b>campamento kobold</b> (empalizada, sacos de dormir =, fogón &amp;, cofre del jefe).',
+    'Si alguien despierto te ve o lo golpeas, <b>da la alarma</b> y van todos por ti. Los kobolds <b>duermen de día</b> (z); cada 6 horas los centinelas dejan la entrada por el <b>relevo</b> (…); a las 21 y a las 4 <b>comen</b> junto al fogón (%) y casi no miran; un centinela puede <b>dormirse</b> en su puesto.',
+    'Si cae el <b>jefe</b>, muchos huyen. Cada uno suelta lo que lleva; el jefe, la <b>llave del cofre</b>. Vacía, se repuebla a los 7 días de juego.',
+    'Si te matan, cuando ya no ven a nadie <b>juntan lo que quedó tirado</b> (lo tuyo incluido) y lo llevan a su cofre, viaje a viaje: si matas al que carga, lo suelta.',
+  ])],
   ['La ciudad', () => li([
     'Apareces en la ciudad de arranque: talleres con estaciones para trabajar gratis, taberna con hogar y camas, y la casa de la guardia.',
     '<b>Vendedores</b> (@ de colores): mirar → Enter → comerciar. Venden lo de su cofre al doble del precio y te compran lo de su oficio a la mitad (Tab).',

@@ -146,6 +146,7 @@ const STATUS = [
   // Vida de los NPC (regla `taberna`): durmiendo (z), comiendo (%) o esperando comida o un sitio libre (?).
   { when: (p) => p.mood === 'durmiendo', glyph: 'z', cls: 'st-rest' },
   { when: (p) => p.mood === 'comiendo', glyph: '%', cls: 'st-eat' },
+  { when: (p) => p.mood === 'relevo', glyph: '…', cls: 'st-rest' }, // guaridas (épica #70): el centinela deja la entrada por el relevo
   { when: (p) => p.mood?.startsWith('esperando'), glyph: '?', cls: 'st-hungry' },
   { when: (p) => p.mood === 'cantando', glyph: '♪', cls: 'st-sing' }, // vida de los NPC, fase 6: el bardo canta
   // Mascotas: la tuya alterna con ♥; la de otro se tiñe (así se distingue de la fauna salvaje).

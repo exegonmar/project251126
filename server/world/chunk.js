@@ -4,6 +4,7 @@ import { hash2, fbm } from './noise.js';
 import { B, CHUNK, isPeak, biomeOf } from './generate.js';
 import { townTile, townSize } from './town.js';
 import { hermitTile, HERMIT_W, HERMIT_H } from './hermitage.js';
+import { lairTile, structureOf } from './lairs.js';
 
 const GORGE = 3; // metros de paso a cada lado de un río que cruza montañas
 
@@ -154,8 +155,8 @@ export function indexFeatures({ rivers, fords }) {
   return { segs, fords: fordIdx };
 }
 
-// ctx = { seed, macro, mw, mh, segs, fords, volcanoes, town, hermits } (ver map.js). La ciudad (world/town.js) y las ermitas
-// (world/hermitage.js) pisan todo lo demás.
+// ctx = { seed, macro, mw, mh, segs, fords, volcanoes, town, hermits, lairs } (ver map.js). La ciudad (world/town.js), las
+// ermitas (world/hermitage.js) y las guaridas de monstruos (world/lairs.js) pisan todo lo demás.
 export function generateChunk(ctx, cx, cy) {
   const { seed, volcanoes } = ctx;
   const segs = ctx.segs.get(key(cx, cy)) ?? [];
@@ -169,10 +170,12 @@ export function generateChunk(ctx, cx, cy) {
   const t0 = ctx.town, ts = t0 && townSize(t0);
   const town = t0 && t0.x < x0 + CHUNK && t0.x + ts.w > x0 && t0.y < y0 + CHUNK && t0.y + ts.h > y0 ? t0 : null;
   const hermits = (ctx.hermits ?? []).filter((h) => h.x < x0 + CHUNK && h.x + HERMIT_W > x0 && h.y < y0 + CHUNK && h.y + HERMIT_H > y0);
+  const lairs = (ctx.lairs ?? []).filter((l) => { const s = structureOf(l); return l.x < x0 + CHUNK && l.x + s.w > x0 && l.y < y0 + CHUNK && l.y + s.h > y0; });
   // Rectángulos (con margen) donde no hay cerros: la ciudad y las ermitas que tocan el chunk o su margen.
   const G = HILL_GAP, rects = [];
   if (t0) rects.push([t0.x, t0.y, ts.w, ts.h]);
   for (const h of ctx.hermits ?? []) rects.push([h.x, h.y, HERMIT_W, HERMIT_H]);
+  for (const l of ctx.lairs ?? []) { const s = structureOf(l); rects.push([l.x, l.y, s.w, s.h]); }
   const clear = rects.filter(([rx, ry, w, h]) => rx - G < x0 + CHUNK && rx + w + G > x0 && ry - G < y0 + CHUNK && ry + h + G > y0);
 
   const out = new Uint8Array(CHUNK * CHUNK);
@@ -213,6 +216,7 @@ export function generateChunk(ctx, cx, cy) {
       if (vols.some(([vx, vy, r]) => (px - vx) ** 2 + (py - vy) ** 2 <= r * r)) t = 'L';
       if (town) t = townTile(town, x, y) ?? t;
       for (const h of hermits) t = hermitTile(h, x, y) ?? t;
+      for (const l of lairs) { const lt = lairTile(l, x, y); if (lt !== null) t = lt || base; } // '' = el suelo del bioma
       out[ly * CHUNK + lx] = t.charCodeAt(0);
     }
   }

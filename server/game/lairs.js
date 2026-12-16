@@ -1,0 +1,156 @@
+// Guaridas de monstruos (épica #70, G1): efectos. El estado de cada guarida vive en world.lairState (Map id → {dead: Set de
+// puestos muertos, cleared: ms en que quedó vacía o 0, stocked: el cofre ya se llenó desde que se pobló}) y en la tabla
+// `lairs`; solo este módulo lo escribe. Las decisiones (quién aparece, cuándo se repuebla, la conducta) están en lairSystem y
+// en la regla `guarida` de systems.js; los planos en world/lairs.js y las reglas puras en rules/lairs.js.
+import { hasComponent } from 'bitecs';
+import * as db from '../db.js';
+import { Creature, Hoarder, Lair, Leader, Position } from '../ecs/components.js';
+import { addToPile } from '../ecs/systems.js';
+import { CHEST_MAX } from '../ecs/town.js';
+import { CREATURES } from '../rules/creatures.js';
+import { ITEMS } from '../rules/items.js';
+import { LAIR_LOCK, rollLoot } from '../rules/lairs.js';
+import { newCode } from '../rules/locks.js';
+import { LAIRS, lairSlots, lairSpots, lairTile, structureOf } from '../world/lairs.js';
+import { tileAt, world as gameMap } from '../world/map.js';
+import { TILES } from '../world/tiles.js';
+import { repairPlan } from './city.js';
+import { chestAt, locks, setFill, setLock } from './items.js';
+import { world } from './state.js';
+
+export const lairState = (world.lairState = new Map());
+const lairOf = (id) => gameMap.lairs.find((l) => l.id === id);
+const save = (id) => {
+  const l = lairOf(id), st = lairState.get(id);
+  db.setLair(id, l.kind, JSON.stringify([...st.dead]), st.cleared, st.stocked ? 1 : 0);
+};
+
+// Al arrancar: el estado guardado de cada guarida del mundo (las que no tienen fila empiezan pobladas). El tipo guardado pisa
+// el del generador (pudo cambiar al repoblarse).
+export function loadLairs() {
+  const rows = new Map(db.loadLairs().map((r) => [r.id, r]));
+  for (const l of gameMap.lairs) {
+    const r = rows.get(l.id);
+    if (r && LAIRS[r.kind]) l.kind = r.kind;
+    lairState.set(l.id, { dead: new Set(r ? JSON.parse(r.dead) : []), cleared: r?.cleared_at ?? 0, stocked: !!r?.stocked });
+    if (!r) save(l.id);
+  }
+}
+
+// Lo que un monstruo lleva encima (`loot` de su ficha) cae donde murió. Cualquier criatura con `loot`.
+export function dropLoot(eid) {
+  const loot = CREATURES[Creature.kind[eid]]?.loot;
+  if (!loot?.length) return;
+  const x = Position.x[eid], y = Position.y[eid], got = [];
+  for (const [base, n] of loot) {
+    if (!ITEMS[base]) continue;
+    if (ITEMS[base].stack) got.push({ id: db.createItem(null, base, { x, y, qty: n }), base, qty: n });
+    else for (let i = 0; i < n; i++) got.push({ id: db.createItem(null, base, { x, y }), base, qty: 1 });
+  }
+  if (got.length) addToPile(world, x, y, got);
+}
+
+// Murió un habitante de una guarida (evento `death`, antes de borrarlo): su puesto queda muerto; el jefe suelta la llave del
+// cofre. Si era el último, la guarida queda vacía: devuelve el evento `lairClear` (o null).
+export function lairDeath(ev) {
+  const eid = ev.b;
+  if (!hasComponent(world, eid, Lair)) return null;
+  const l = lairOf(Lair.id[eid]), st = l && lairState.get(l.id);
+  if (!st) return null;
+  st.dead.add(Lair.slot[eid]);
+  if (hasComponent(world, eid, Leader)) {
+    const [chest] = lairSpots(l, 'cofre'), lock = chest && locks.get(`${chest.x},${chest.y}`);
+    if (lock) {
+      const x = Position.x[eid], y = Position.y[eid], id = db.createItem(null, 'llave', { x, y });
+      setFill({ id }, lock.code);
+      addToPile(world, x, y, [{ id, base: 'llave', qty: 1 }]);
+    }
+  }
+  const done = lairSlots(l).every((p) => st.dead.has(p.slot));
+  if (done) st.cleared = Date.now();
+  save(l.id);
+  return done ? { type: 'lairClear', a: ev.a, lair: LAIRS[l.kind].name, art: LAIRS[l.kind].art, at: [Position.x[eid], Position.y[eid]] } : null;
+}
+
+// Se pobló (lairSystem, evento `lairStock`): el cofre del jefe recibe su tesoro (LAIR_LOOT de la tanda, sin monedas) y una
+// cerradura nueva cuya llave lleva el jefe. Si ya no hay cofre (lo desmontaron), no hay tesoro hasta que se repueble.
+export function lairStock(ev) {
+  const l = lairOf(ev.id), st = lairState.get(ev.id);
+  if (!st || st.stocked) return;
+  st.stocked = true;
+  save(l.id);
+  const [chest] = lairSpots(l, 'cofre');
+  if (!chest || !TILES[tileAt(chest.x, chest.y)]?.chest) return;
+  const list = chestAt(chest.x, chest.y), { x, y } = chest;
+  for (const [base, n] of rollLoot(l.tier)) {
+    if (!ITEMS[base]) continue;
+    const same = ITEMS[base].stack && list.find((i) => i.base === base);
+    if (same) { same.qty += n; db.setQty(same.id, same.qty); }
+    else if (ITEMS[base].stack) list.push({ id: db.createItem(null, base, { x, y, qty: n }), base, qty: n });
+    else for (let i = 0; i < n; i++) list.push({ id: db.createItem(null, base, { x, y }), base, qty: 1 });
+  }
+  setLock(x, y, { lvl: LAIR_LOCK[l.tier] ?? 1, code: newCode() });
+}
+
+// Pasaron los días (lairSystem, evento `lairRepop`): vuelve a estar poblada, quizá por otro tipo de su tanda; el plano se
+// repara (empalizada, sacos de dormir, cofre) como la ciudad cada día.
+export function lairRepop(ev) {
+  const l = lairOf(ev.id), st = lairState.get(ev.id);
+  if (!st) return;
+  if (LAIRS[ev.kind] && LAIRS[ev.kind].structure === LAIRS[l.kind].structure) l.kind = ev.kind;
+  st.dead.clear();
+  st.cleared = 0;
+  st.stocked = false;
+  save(l.id);
+  const s = structureOf(l);
+  repairPlan(l, s.w, s.h, lairTile);
+}
+
+// Arena (/guarida, /repoblar): la guarida más cercana a (x, y) y su estado, o null.
+export function nearestLair(x, y) {
+  let best = null, d = Infinity;
+  for (const l of gameMap.lairs) {
+    const s = structureOf(l), dd = Math.max(Math.abs(l.x + s.w / 2 - x), Math.abs(l.y + s.h / 2 - y));
+    if (dd < d) [best, d] = [l, dd];
+  }
+  return best && { l: best, st: lairState.get(best.id), d: Math.round(d) };
+}
+// /guarida: la vuelve a poblar entera ya (con el tipo `kind` si se da); los que estaban vivos los quita quien llama.
+export function resetLair(id, kind) {
+  const st = lairState.get(id);
+  if (!st) return;
+  lairRepop({ id, kind: kind ?? lairOf(id).kind });
+  world.lairEvery = 0; // lairSystem los hace aparecer en el próximo tick
+}
+// /repoblar: la guarida vacía se repuebla en el próximo tick (como si hubieran pasado los días).
+export function rushLair(id) {
+  const st = lairState.get(id);
+  if (!st?.cleared) return false;
+  st.cleared = 1;
+  world.lairEvery = 0;
+  return true;
+}
+
+// Acumular (componente Hoarder): un habitante deja su carga en el cofre de la guarida (evento `lairStash` del act `hoardStash`).
+// Lo que no entra (filas de chestMax) o, si ya no hay cofre, todo, queda en un montón: junto a quien lo trajo o en el punto.
+export function lairStash(ev) {
+  const { x, y, items } = ev, tile = TILES[tileAt(x, y)], rest = [];
+  if (!items?.length) return;
+  if (tile?.chest) {
+    const list = chestAt(x, y), max = tile.chestMax ?? CHEST_MAX, kept = [];
+    for (const i of items) (list.length < max ? (list.push(i), kept) : rest).push(i);
+    if (kept.length) db.groundItems(kept.map((i) => i.id), x, y);
+  } else rest.push(...items);
+  if (!rest.length) return;
+  const [px, py] = tile?.chest ? [ev.fx, ev.fy] : [x, y];
+  addToPile(world, px, py, rest);
+  db.groundItems(rest.map((i) => i.id), px, py);
+}
+// La carga de un acumulador vuelve al suelo donde está (al morir o desaparecer: despawn de game.js).
+export function dropLoad(c) {
+  const load = Hoarder.load[c];
+  if (!load?.length) return;
+  Hoarder.load[c] = [];
+  addToPile(world, Position.x[c], Position.y[c], load);
+  db.groundItems(load.map((i) => i.id), Position.x[c], Position.y[c]);
+}

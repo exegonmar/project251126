@@ -148,8 +148,23 @@ export const Scared = { mem: [] };
 // grita y llama a la guardia (judge de town.js). Lo pone spawnCreature a las criaturas con `witness` en CREATURES (hoy la gente de la
 // ciudad menos los guardias, que actúan ellos mismos); sirve para cualquier criatura (un perro guardián, una aldea, una facción).
 export const Witness = {};
+// Acumula lo que encuentra tirado (guaridas de monstruos, épica #70; pedido del usuario: si matan a los jugadores se quedan con sus
+// cosas): `load` = lo que lleva rumbo al cofre ([{id, base, qty}], fuera del mundo: al soltarlo vuelve al suelo y a la DB con
+// dropLoad de game/lairs.js, también en despawn). Lo pone spawnCreature a las criaturas con `hoard` en CREATURES; la conducta,
+// la regla `guarida` (systems.js).
+export const Hoarder = { load: [] };
 // Guardián (pedido del usuario): protege una zona (rectángulo x0..x1, y0..y1) de las amenazas (`threat` de systems.js: criaturas
 // hostiles o que atacan a una persona, un NPC o una mascota) con la regla `proteger` (y el truco `guardar` de las mascotas). Rol
 // reutilizable: lo pone spawnCreature con `guardian` en CREATURES (los guardias: 'town') o, a una mascota, la orden «guardar»
 // (`pet` = 1: la sincroniza `petGuardian` y la quita al cambiar de orden).
 export const Guardian = { x0: [], y0: [], x1: [], y1: [], pet: [] };
+// Guaridas de monstruos (épica #70, G1; world/lairs.js): de qué guarida es (`id`, el de world.lairs) y qué puesto ocupa (`slot`,
+// clave estable del rol: la tabla `lairs` guarda los muertos por ella). `alarm` = hasta cuándo (ms) dura la alarma que le llegó y
+// `foe` = el intruso (eid; se valida con targetable: los eid se reciclan); `morale` = 0 sin tirar, 1 aguantó, 2 huye (al caer su
+// jefe); `doze` = 1 si el centinela se durmió en el puesto, `dozeAt` = cuándo vuelve a tirar Voluntad para no dormirse. Lo
+// pone lairSystem (systems.js) con todos sus campos.
+export const Lair = { id: [], slot: [], alarm: [], foe: [], morale: [], doze: [], dozeAt: [] };
+// Centinela (rol reutilizable): al percibir a un intruso da la alarma a todos los de su grupo (hoy, los de su guarida).
+export const Sentry = {};
+// Jefe (rol reutilizable): si cae, los de su grupo tiran Voluntad o huyen; en una guarida lleva la llave del cofre.
+export const Leader = {};

@@ -50,6 +50,7 @@ export function report(world) {
   const summary = `Mapa macro ${world.width / ZONE}x${world.height / ZONE} (celdas de ${ZONE} m), ` +
     `${f.rivers.length} ríos, ${f.fords.length / 3} vados, ${f.volcanoes.length / 3} volcanes, ` +
     `ciudad ${f.town ? `en (${f.town.x},${f.town.y})` : 'NO CABE (sin tierra llana libre)'}, ` +
-    `${f.hermits.length} ermitas (${f.hermits.map((h) => `${h.x},${h.y}`).join(' · ')})`;
+    `${f.hermits.length} ermitas (${f.hermits.map((h) => `${h.x},${h.y}`).join(' · ')}), ` +
+    `${f.lairs?.length ?? 0} guaridas de monstruos (${[1, 2, 3, 4].map((t) => `tanda ${t}: ${(f.lairs ?? []).filter((l) => l.tier === t).length}`).join(' · ')})`;
   return { summary, rows };
 }

@@ -32,7 +32,7 @@ const STATES = [
   ['down', 'en el suelo'], ['hidden', 'oculto'], ['under', 'bajo el agua'], ['grappled', 'agarrado'], ['net', 'enredado'], ['prone', 'derribado'],
   ['swim', 'nadando'], ['tree', 'trepado (árbol o muro)'], ['jailed', 'preso'], ['guard', 'guardia de la ciudad'], ['vendor', 'vendedor de la ciudad'], ['sick', 'enfermo'], ['resting', 'descansando'], ['running', 'corriendo'], ['tied', 'atada con una correa'], ['lassoed', 'enlazado'],
 ];
-const MOODS = { hostil: 'hostil', alerta: 'avisa', huye: 'huye' };
+const MOODS = { hostil: 'hostil', alerta: 'avisa', huye: 'huye', relevo: 'en el relevo (dejó su puesto)' };
 
 // read: Supervivencia de quien mira tomando 10 (grados, fase 5.2c: leer animales; temperamento con 15, hambre con 20).
 const PRINT_DIRS = ['este', 'noreste', 'norte', 'noroeste', 'oeste', 'suroeste', 'sur', 'sureste'];

@@ -135,6 +135,16 @@ db.exec(`
     owner INTEGER,
     PRIMARY KEY (x, y)
   ) WITHOUT ROWID;
+  -- Guaridas de monstruos (épica #70, G1): estado de cada guarida del mundo (id de features.lairs). kind = tipo actual (cambia
+  -- al repoblarse), dead = puestos muertos (JSON), cleared_at = ms en que quedó vacía (0 = poblada), stocked = el cofre ya
+  -- recibió su tesoro desde que se pobló.
+  CREATE TABLE IF NOT EXISTS lairs (
+    id         INTEGER PRIMARY KEY,
+    kind       TEXT NOT NULL,
+    dead       TEXT NOT NULL DEFAULT '[]',
+    cleared_at INTEGER NOT NULL DEFAULT 0,
+    stocked    INTEGER NOT NULL DEFAULT 0
+  );
   -- Rebrote (genérico): la casilla agotada (spent) vuelve a ser tile a partir de at (ms).
   CREATE TABLE IF NOT EXISTS regrow (
     x     INTEGER NOT NULL,
@@ -375,6 +385,8 @@ const q = {
   setLock: db.prepare('INSERT OR REPLACE INTO locks (x, y, lvl, code, loose) VALUES (?, ?, ?, ?, ?)'),
   deleteLock: db.prepare('DELETE FROM locks WHERE x = ? AND y = ?'),
   locks: db.prepare('SELECT x, y, lvl, code, loose FROM locks'),
+  setLair: db.prepare('INSERT OR REPLACE INTO lairs (id, kind, dead, cleared_at, stocked) VALUES (?, ?, ?, ?, ?)'),
+  lairs: db.prepare('SELECT id, kind, dead, cleared_at, stocked FROM lairs'),
   setRegrow: db.prepare('INSERT OR REPLACE INTO regrow (x, y, tile, spent, at) VALUES (?, ?, ?, ?, ?)'),
   deleteRegrow: db.prepare('DELETE FROM regrow WHERE x = ? AND y = ?'),
   regrow: db.prepare('SELECT x, y, tile, spent, at FROM regrow'),
@@ -421,6 +433,7 @@ export function saveWorld(w) {
     db.exec('DELETE FROM integrity');
     db.exec('DELETE FROM locks'); // cerrajería
     db.exec('DELETE FROM regrow');
+    db.exec('DELETE FROM lairs'); // guaridas (épica #70): eran las del mundo viejo
     db.exec('DELETE FROM crops');
     db.exec('DELETE FROM barrels');
     db.exec('DELETE FROM lights'); // día y noche, fase 4: las luces colocadas estaban en el mundo viejo
@@ -551,6 +564,10 @@ export const loadIntegrity = () => q.integrity.all();
 export const setLock = (x, y, lvl, code, loose = 0) => q.setLock.run(x, y, lvl, code, loose);
 export const deleteLock = (x, y) => q.deleteLock.run(x, y);
 export const loadLocks = () => q.locks.all();
+
+// ---------- Guaridas de monstruos (épica #70) ----------
+export const setLair = (id, kind, dead, cleared, stocked) => q.setLair.run(id, kind, dead, cleared, stocked);
+export const loadLairs = () => q.lairs.all();
 
 // ---------- Rebrote (tiles agotados que vuelven) ----------
 export const setRegrow = (x, y, tile, spent, at) => q.setRegrow.run(x, y, tile, spent, at);

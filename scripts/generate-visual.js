@@ -43,6 +43,8 @@ const PARAMS = [
     help: 'Máximo: solo en el interior de macizos grandes y separados ¼ del mapa entre sí; con pocas montañas salen menos.' },
   { key: 'hermits', name: 'Ermitas', min: 0, max: 30, step: 1, group: 'Cantidad',
     help: 'Por cada 13056×13056 m (escala con el tamaño). A ≥ 3 km entre sí y de la ciudad: en mapas chicos caben pocas.' },
+  { key: 'lairs', name: 'Guaridas de monstruos', min: 0, max: 120, step: 1, group: 'Cantidad',
+    help: 'Como mucho, por cada 13056×13056 m. A ≥ 600 m entre sí; solo donde hay un tipo de guarida para la tanda (distancia a la ciudad) y el bioma.' },
 ].map((p) => ({ ...p, def: DEFAULTS[p.key] }));
 
 const biomes = Object.fromEntries([...LOOK].map(([code, [tile]]) => [String.fromCharCode(code), { name: BIOME_NAMES[code], color: TILES[tile].color }]));
