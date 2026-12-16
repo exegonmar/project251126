@@ -9,15 +9,17 @@ import { addToPile } from '../ecs/systems.js';
 import { CHEST_MAX } from '../ecs/town.js';
 import { CREATURES } from '../rules/creatures.js';
 import { ITEMS } from '../rules/items.js';
-import { LAIR_LOCK, LAIR_FOOD, rollLoot, pantryFood } from '../rules/lairs.js';
+import { LAIR_LOCK, LAIR_FOOD, LAIR_PIT_DC, LAIR_LAMP, rollLoot, pantryFood } from '../rules/lairs.js';
 import { newCode } from '../rules/locks.js';
 import { LAIRS, lairPits, lairSlots, lairSpots, lairTile, lairVeinSpots, structureOf } from '../world/lairs.js';
 import { PITS } from '../rules/traps.js';
+import { HANG_WALLS } from '../rules/light.js';
 import { isWalkable, tileAt, groundAt, world as gameMap } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
 import { repairPlan } from './city.js';
 import { chestAt, locks, place, setFill, setLock } from './items.js';
 import { changeTile } from '../game.js';
+import { GAME_MIN, lights, saveLight } from './lights.js';
 import { pits, setPit } from './pits.js';
 import { world } from './state.js';
 
@@ -124,7 +126,8 @@ export function setPantry(id, n) {
 }
 
 // Un minero terminó un golpe de pico (G2, evento `lairMine` de la regla `guarida`): el mineral cae a sus pies (los acumuladores
-// lo llevan al cofre) y, si la veta se agotó, queda suelo de cueva (rebrota con lairVeins).
+// lo llevan al cofre) y, si la veta se agotó, queda suelo de cueva (rebrota con lairVeins). G4a1: también el hachazo de un
+// leñador (evento `lairChop`): los troncos a sus pies y el árbol talado queda en su `into` (ev.into; 'suelo' = el del bioma).
 export function lairMine(ev) {
   const base = ev.item, n = ev.qty ?? 1, x = ev.fx, y = ev.fy;
   if (ITEMS[base]) {
@@ -132,7 +135,7 @@ export function lairMine(ev) {
       : Array.from({ length: n }, () => ({ id: db.createItem(null, base, { x, y }), base, qty: 1 }));
     addToPile(world, x, y, got);
   }
-  if (ev.spent) changeTile(ev.x, ev.y, ',');
+  if (ev.spent) changeTile(ev.x, ev.y, ev.into === 'suelo' ? groundAt(ev.x, ev.y) : ev.into ?? ',');
 }
 
 // Rebrote de las vetas de la guarida (G2, evento `lairVeins` de lairSystem, una vez por día de juego; decisión del usuario: solo
@@ -149,7 +152,7 @@ export function lairTraps(ev) {
     const k = `${p.x},${p.y}`, have = pits.get(k);
     if (have && (!have.open || have.lair !== l.id)) continue;
     if (!have && (!isWalkable(p.x, p.y) || world.occupancy.has(k) || world.piles.has(k) || world.traps?.has(k))) continue;
-    setPit(p.x, p.y, p.kind, 0, l.id, PITS[p.kind].spot);
+    setPit(p.x, p.y, p.kind, 0, l.id, PITS[p.kind].spot + (LAIR_PIT_DC[l.tier] ?? 0)); // G4a1: más difícil de ver en las tandas altas
     n++;
   }
   return n;
@@ -161,9 +164,27 @@ export function lairVeins(ev) {
   st.veinsAt = ev.next;
   let n = 0;
   for (const v of lairVeinSpots(l)) {
-    const t = tileAt(v.x, v.y), k = `${v.x},${v.y}`;
-    if (t === v.id || (t !== ',' && t !== 'S') || world.occupancy.has(k) || world.piles.has(k)) continue;
+    const t = tileAt(v.x, v.y), k = `${v.x},${v.y}`, into = TILES[v.id].work?.into; // G4a1: un árbol talado vuelve desde su `into`
+    const cut = t === ',' || t === 'S' || t === (into === 'suelo' ? groundAt(v.x, v.y) : into);
+    if (t === v.id || !cut || world.occupancy.has(k) || world.piles.has(k)) continue;
     changeTile(v.x, v.y, v.id);
+    n++;
+  }
+  return n;
+}
+
+// Lámparas de la aldea (G4a1, evento `lairLights` de lairSystem, de noche): en cada punto `luz` cuyo muro sigue en pie, si no
+// hay luz o está apagada, la cuelgan encendida (una lámpara de hierro llena, de nadie: quien la descuelga se la lleva). Fija
+// st.lampsAt (a lo sumo una vez por LAMP_EVERY). Devuelve cuántas encendió (/lamparas).
+export function lairLights(ev) {
+  const l = lairOf(ev.id), st = lairState.get(ev.id);
+  if (!st) return 0;
+  st.lampsAt = ev.next;
+  let n = 0;
+  for (const p of lairSpots(l, 'luz')) {
+    const have = lights.get(`${p.x},${p.y}`);
+    if ((have && have.until > Date.now()) || !HANG_WALLS.has(tileAt(p.x, p.y))) continue;
+    saveLight(p.x, p.y, { kind: LAIR_LAMP, left: 0, until: Date.now() + ITEMS[LAIR_LAMP].cap * GAME_MIN, owner: null });
     n++;
   }
   return n;
@@ -174,7 +195,7 @@ export function lairVeins(ev) {
 export function lairRepop(ev) {
   const l = lairOf(ev.id), st = lairState.get(ev.id);
   if (!st) return;
-  if (LAIRS[ev.kind] && LAIRS[ev.kind].structure === LAIRS[l.kind].structure) l.kind = ev.kind;
+  if (LAIRS[ev.kind] && LAIRS[ev.kind].structure === LAIRS[l.kind].structure) [l.kind, l.tier] = [ev.kind, LAIRS[ev.kind].tier]; // G4a1: /guarida puede cambiar de tanda (arena)
   st.dead.clear();
   st.cleared = 0;
   st.stocked = false;
@@ -192,12 +213,13 @@ export function nearestLair(x, y) {
   }
   return best && { l: best, st: lairState.get(best.id), d: Math.round(d) };
 }
-// /fort (arena, G3b3): el campamento id pasa a la variante n (0–3, world/camps.js) y se reestampa: lo de la variante nueva se
+// /fort (arena, G3b3; G4a1: también la aldea y el maderero): la guarida id pasa a la variante n (0–3, world/camps.js y
+// world/villages.js) y se reestampa: lo de la variante nueva se
 // pone; lo que era del plano viejo y la nueva no tiene vuelve al suelo (el terreno de alrededor no se toca). El cofre que cambia
 // de lugar suelta lo que tenía (place); quien llama la repuebla (resetLair: cofre nuevo con su tesoro y su cerradura).
 export function setFort(id, n) {
   const l = lairOf(id);
-  if (!l || LAIRS[l.kind].structure !== 'campamento') return false;
+  if (!l || (LAIRS[l.kind].structure !== 'campamento' && !structureOf(l).forts)) return false;
   const old = { ...l }, s = structureOf(l);
   l.fort = n;
   for (let y = l.y; y < l.y + s.h; y++) {

@@ -9,7 +9,7 @@
 //   mute(eid, ms), setRole(personaje o usuario, rol), ban(personaje o usuario, ms | -1 | 0, motivo), account(personaje o usuario), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
 //   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown(), townDay(), jail(eid, ms), freeJail(eid), wantFor(eid, crimen|null),
 //   auxilio(), slay(eid), rotNear(x, y, r), newVehicle(kind, x, y, charId), nearestLair(x, y), resetLair(id, tipo?), rushLair(id), lairVeins(id),
-//   lairTraps(id), setPit(x, y, kind), pitsNear(x, y, r), learnPit(charId, x, y) }
+//   lairTraps(id), lairLights(id), setPit(x, y, kind), pitsNear(x, y, r), learnPit(charId, x, y) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player, Look, Bard, Lair, Sentry } from './ecs/components.js';
 import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, petDays, isMine, setNick, label, entangle, conceal, unconceal } from './ecs/systems.js';
@@ -470,15 +470,17 @@ export const COMMANDS = {
     },
   },
   fort: {
-    role: 'admin', args: '<0-3>', help: 'G3b3, solo en la arena: el campamento más cercano pasa a esa variante (0 abierto, 1 empalizada, 2 pasillo en la entrada, 3 doble cerco) y se repuebla',
+    role: 'admin', args: '<0-3>', help: 'G3b3, solo en la arena: el campamento, la aldea o el maderero más cercano pasa a esa variante (campamento: 0 abierto, 1 empalizada, 2 pasillo, 3 doble cerco; aldea: 0 abierta, 1 empalizada, 2 muralla, 3 muralla y casa del jefe cercada; maderero: 0–1 abierto, 2–3 empalizada) y se repuebla',
     run: (ctx, [v]) => {
       const f = int(v, undefined, 0, 3);
       if (!ctx.arena) return ctx.reply('warn', 'Solo en la arena: en el mundo la variante la decide la generación (más fortificado cerca de la ciudad).');
       if (f === null) return ctx.reply('warn', 'Uso: /fort <0-3> (0 abierto, 1 empalizada, 2 pasillo, 3 doble cerco).');
       const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
-      if (!n || !ctx.setFort(n.l.id, f)) return ctx.reply('warn', 'La guarida más cercana no es un campamento.');
+      if (!n || !ctx.setFort(n.l.id, f)) return ctx.reply('warn', 'La guarida más cercana no tiene variantes (campamento, aldea o maderero).');
       ctx.resetLair(n.l.id);
-      ctx.reply('sys', `Guarida #${n.l.id}: campamento ${['abierto', 'con empalizada', 'con pasillo en la entrada', 'con doble cerco'][f]}; se repuebla en un momento.`);
+      const names = { campamento: ['abierto', 'con empalizada', 'con pasillo en la entrada', 'con doble cerco'], aldea: ['abierta', 'con empalizada', 'con muralla de piedra', 'con muralla y la casa del jefe cercada'], maderero: ['abierto', 'abierto', 'con empalizada', 'con empalizada'] };
+      const st = LAIRS[n.l.kind].structure;
+      ctx.reply('sys', `Guarida #${n.l.id}: ${st} ${names[st][f]}; se repuebla en un momento.`);
     },
   },
   comida: {
@@ -538,12 +540,20 @@ export const COMMANDS = {
     },
   },
   vetas: {
-    role: 'admin', args: '', help: 'las vetas del plano de la guarida más cercana (minas) rebrotan ya (las de una guarida rebrotan solas cada día de juego)',
+    role: 'admin', args: '', help: 'las vetas y los árboles del plano de la guarida más cercana (minas y madereros) rebrotan ya (solos, cada día de juego)',
     run: (ctx) => {
       const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
       if (!n) return ctx.reply('warn', 'No hay guaridas en este mundo.');
-      if (!lairVeinSpots(n.l).length) return ctx.reply('warn', `La guarida #${n.l.id} (${LAIRS[n.l.kind].name}) no tiene vetas.`);
-      ctx.reply('sys', `Guarida #${n.l.id}: rebrotan ${ctx.lairVeins(n.l.id)} vetas (las que tienen a alguien o algo encima, no).`);
+      if (!lairVeinSpots(n.l).length) return ctx.reply('warn', `La guarida #${n.l.id} (${LAIRS[n.l.kind].name}) no tiene vetas ni árboles.`);
+      ctx.reply('sys', `Guarida #${n.l.id}: rebrotan ${ctx.lairVeins(n.l.id)} vetas o árboles (los que tienen a alguien o algo encima, no).`);
+    },
+  },
+  lamparas: {
+    role: 'admin', args: '', help: 'G4a1: se encienden ya las lámparas de la aldea más cercana (las que faltan o están apagadas; solas, de noche)',
+    run: (ctx) => {
+      const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
+      if (!n) return ctx.reply('warn', 'No hay guaridas en este mundo.');
+      ctx.reply('sys', `Guarida #${n.l.id}: se encienden ${ctx.lairLights(n.l.id)} lámparas (las que siguen encendidas o perdieron su muro, no).`);
     },
   },
   vaciar: {

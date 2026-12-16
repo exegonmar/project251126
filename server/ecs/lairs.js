@@ -6,7 +6,7 @@ import { Position, Creature, Lair, Hoarder, Miner, Sentry, Leader, Pile, Drunk }
 import { label, darkness, freeTileNear, isOccupied, spawnCreature, activeAreas, attacker, nearest, dist, isPlayer, targetable, edible, lineOfSight } from './systems.js';
 import { world as gameMap, isWalkable, tileAt, CHUNK } from '../world/map.js';
 import { LAIRS, lairSlots, lairSpots, structureOf, lairVeinSpots, lairPits } from '../world/lairs.js';
-import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_H, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable, pantryFood, LAIR_HUNT_R, HUNT_MS, VEIN_REGROW_MS, TRAP_REARM_MS } from '../rules/lairs.js';
+import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_H, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable, pantryFood, LAIR_HUNT_R, HUNT_MS, VEIN_REGROW_MS, TRAP_REARM_MS, LAMP_EVERY } from '../rules/lairs.js';
 import { TILES } from '../world/tiles.js';
 import { ITEMS, LIQUIDS } from '../rules/items.js';
 import { HUNGRY } from '../rules/needs.js';
@@ -50,22 +50,24 @@ function hoardStep(k, l) {
   if (best < 0) return null;
   return bd === 0 ? { state: 'juntar', target: best, mood: '', act: 'hoardTake' } : { state: 'juntar', x: Position.x[best], y: Position.y[best], mood: '', act: 'go' };
 }
-// Picar (componente Miner, G2): la veta del plano de su guarida más cercana que siga en pie y tenga una casilla transitable al
-// lado; va al lado (A*) y la pica el `ms` de su `work` (act `stay` mientras tanto); al terminar, act `mine`. null = nada que picar.
+// Picar o talar (componente Miner, G2; G4a1: también los leñadores): el recurso del plano de su guarida más cercano (veta o
+// árbol, lairVeinSpots) que siga en pie y tenga una casilla transitable al lado; va al lado (A*) y lo trabaja el `ms` de su `work`
+// (act `stay` mientras tanto); al terminar, act `mine`. null = nada que trabajar.
 function mineStep(k, l) {
   const { world, c, now } = k, x = Position.x[c], y = Position.y[c];
   const veins = lairVeinSpots(l).filter((v) => tileAt(v.x, v.y) === v.id);
+  const verb = (v) => (TILES[v.id].work?.skill === 'lenador' ? ['talar', 'talando'] : ['picar', 'picando']);
   if (Miner.until[c] > 0) {
     const v = veins.find((o) => o.x === Miner.x[c] && o.y === Miner.y[c]);
-    if (v && Math.max(Math.abs(v.x - x), Math.abs(v.y - y)) <= 1) return { state: 'picar', mood: 'picando', act: now >= Miner.until[c] ? 'mine' : 'stay' };
+    if (v && Math.max(Math.abs(v.x - x), Math.abs(v.y - y)) <= 1) return { state: verb(v)[0], mood: verb(v)[1], act: now >= Miner.until[c] ? 'mine' : 'stay' };
     Miner.until[c] = 0;
   }
   const open = (v) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isWalkable(v.x + dx, v.y + dy));
   const v = veins.filter(open).sort((a, b) => Math.max(Math.abs(a.x - x), Math.abs(a.y - y)) - Math.max(Math.abs(b.x - x), Math.abs(b.y - y)))[0];
   if (!v) return null;
-  if (Math.max(Math.abs(v.x - x), Math.abs(v.y - y)) > 1) return { state: 'picar', x: v.x, y: v.y, mood: '', act: 'go', near: 1 };
+  if (Math.max(Math.abs(v.x - x), Math.abs(v.y - y)) > 1) return { state: verb(v)[0], x: v.x, y: v.y, mood: '', act: 'go', near: 1 };
   [Miner.x[c], Miner.y[c], Miner.until[c]] = [v.x, v.y, now + (TILES[v.id].work?.ms ?? dnd.ROUND_MS)];
-  return { state: 'picar', mood: 'picando', act: 'stay' };
+  return { state: verb(v)[0], mood: verb(v)[1], act: 'stay' };
 }
 // ---------- G3b2 (#81): despensa, salir a cazar y distraer (decisión del usuario: reusar el hambre, `comer` y Hoarder) ----------
 // Comida de la despensa en el cofre del jefe (lo lee; lo escribe game/lairs.js: lairMeal, lairStash).
@@ -234,6 +236,11 @@ export function lairSystem(world, now) {
     if (now >= (st.veinsAt ?? 0) && lairVeinSpots(l).length) events.push({ type: 'lairVeins', id: l.id, next: now + VEIN_REGROW_MS });
     // G3a: los fosos frente a la entrada se rearman una vez por TRAP_REARM_MS (game/lairs.js: lairTraps; fija trapsAt).
     if (now >= (st.trapsAt ?? 0) && lairPits(l).length) events.push({ type: 'lairTraps', id: l.id, next: now + TRAP_REARM_MS });
+    // G4a1: de noche, las lámparas de la aldea (puntos `luz`) que faltan o se apagaron se vuelven a colgar encendidas
+    // (game/lairs.js: lairLights; fija lampsAt: a lo sumo una vez por LAMP_EVERY).
+    if (darkness(world, now) > 0 && now >= (st.lampsAt ?? 0) && lairSpots(l, 'luz').some((p) => !(world.lights?.get(`${p.x},${p.y}`)?.until > now))) {
+      events.push({ type: 'lairLights', id: l.id, next: now + LAMP_EVERY });
+    }
   }
   return events;
 }

@@ -16,6 +16,7 @@
 
 import { hash2 } from './noise.js';
 import { CAMP_W, CAMP_H, campPlan } from './camps.js';
+import { VILLAGE_W, VILLAGE_H, villagePlan, LUMBER_W, LUMBER_H, lumberPlan } from './villages.js';
 
 // Campamento: sus planos (variantes por `fort`, G3b3) en world/camps.js.
 // # empalizada (muro de madera)   . suelo del bioma   ^ saco de dormir tendido   F fogón (punto fogon: comida y relevo)   X cofre del jefe (punto cofre)
@@ -29,12 +30,24 @@ const CAMP_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centine
 // c centinela   G guerrero   H hondero   M minero   J jefe (suelo de cueva con su punto)
 export const CAVE = 24;
 const CAVE_LEGEND = { '.': ',', '^': '_', k: 'k', d: 'd', I: 'I' };
-const CAVE_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: [',', 'centinela'], G: [',', 'guerrero'], H: [',', 'hondero'], M: [',', 'minero'], J: [',', 'jefe'] };
+const CAVE_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: [',', 'centinela'], G: [',', 'guerrero'], H: [',', 'hondero'], M: [',', 'minero'], J: [',', 'jefe'], B: [',', 'bestia'], R: [',', 'bruto'] }; // G4a1: B bestias y R bruto (la mina orca)
 export const CAVE_VEINS = new Set(['k', 'd', 'I']);
+
+// Aldea y campamento maderero (G4a1, #86): planos y leyenda de los caracteres en world/villages.js. `res` = los recursos del
+// plano que trabajan los de `miner` (vetas o árboles; lairVeinSpots) y que rebrotan solo en la guarida (lairVeins).
+const VILLAGE_LEGEND = { '.': '', P: 'V', W: 'M', m: 'M', D: 'O', s: 'S', '^': '_', b: 'R', h: 'h', f: '\u00af' };
+const VILLAGE_MARKS = {
+  F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centinela'], G: ['', 'guerrero'], g: ['S', 'guerrero'], H: ['', 'hondero'],
+  R: ['', 'bruto'], j: ['S', 'jefe'], B: ['', 'bestia'], L: ['M', 'luz'],
+};
+const LUMBER_LEGEND = { '.': '', P: 'V', '^': '_', C: 'B', A: 'A', t: 't' };
+const LUMBER_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centinela'], G: ['', 'guerrero'], H: ['', 'hondero'], J: ['', 'jefe'], B: ['', 'bestia'], M: ['', 'minero'] };
 
 export const STRUCTURES = {
   campamento: { site: 'land', w: CAMP_W, h: CAMP_H, gen: campPlan, legend: CAMP_LEGEND, marks: CAMP_MARKS }, // G3b3: variantes por `fort`
-  cueva: { site: 'peak_edge', w: CAVE, h: CAVE, gen: cavePlan, legend: CAVE_LEGEND, marks: CAVE_MARKS },
+  cueva: { site: 'peak_edge', w: CAVE, h: CAVE, gen: cavePlan, legend: CAVE_LEGEND, marks: CAVE_MARKS, res: CAVE_VEINS },
+  aldea: { site: 'land', w: VILLAGE_W, h: VILLAGE_H, gen: villagePlan, legend: VILLAGE_LEGEND, marks: VILLAGE_MARKS, forts: true },
+  maderero: { site: 'land', w: LUMBER_W, h: LUMBER_H, gen: lumberPlan, legend: LUMBER_LEGEND, marks: LUMBER_MARKS, res: new Set(['A', 't']), forts: true },
 };
 const spotsOf = (plan, marks) => {
   const spots = {};
@@ -82,6 +95,75 @@ export const LAIRS = {
       { role: 'jefe', kind: 'kobold_jefe', spot: 'jefe', leader: true },
     ],
   },
+  // ---------- Tanda 2 (G4a1, #86): aldeas, mina orca y campamentos madereros ----------
+  // Gnolls con hienas (Manual de Monstruos 3.5: banda con 5–8 hienas). Aldea en pradera y sabana.
+  gnoll_aldea: {
+    name: 'aldea gnoll', art: 'la', tier: 2, biomes: 'PS', structure: 'aldea', pits: 4,
+    roles: [
+      { role: 'centinela', kind: 'gnoll', spot: 'centinela', sentry: true },
+      { role: 'guerrero', kind: 'gnoll', spot: 'guerrero' },
+      { role: 'arquero', kind: 'gnoll_arquero', spot: 'hondero' },
+      { role: 'bestia', spot: 'bestia', sentry: true, pick: [['hiena', 2], ['hiena', 1]] },
+      { role: 'jefe', kind: 'gnoll_jefe', spot: 'jefe', leader: true },
+    ],
+  },
+  // Orcos con su ogro (el bruto) y lobos (de la casa). Aldea en taiga, paso y tundra.
+  orco_aldea: {
+    name: 'aldea orca', art: 'la', tier: 2, biomes: 'TXU', structure: 'aldea', pits: 4,
+    roles: [
+      { role: 'centinela', kind: 'orco', spot: 'centinela', sentry: true },
+      { role: 'guerrero', kind: 'orco', spot: 'guerrero' },
+      { role: 'jabalinero', kind: 'orco_jabalinero', spot: 'hondero' },
+      { role: 'bruto', kind: 'ogro', spot: 'bruto' },
+      { role: 'bestia', spot: 'bestia', sentry: true, pick: [['lobo', 2]] },
+      { role: 'jefe', kind: 'orco_jefe', spot: 'jefe', leader: true },
+    ],
+  },
+  // Osgos (pícaros: sus roles de combate en G4a2, #94). Aldea en el bosque, sin bestias.
+  osgo_aldea: {
+    name: 'aldea osga', art: 'la', tier: 2, biomes: 'F', structure: 'aldea', pits: 4,
+    roles: [
+      { role: 'centinela', kind: 'osgo', spot: 'centinela', sentry: true },
+      { role: 'guerrero', kind: 'osgo', spot: 'guerrero' },
+      { role: 'osgo', kind: 'osgo', spot: 'hondero' },
+      { role: 'jefe', kind: 'osgo_jefe', spot: 'jefe', leader: true },
+    ],
+  },
+  // Mina orca en una cueva (montaña, cerros, paso, taiga y tundra): mineros, el ogro y lobos en la boca.
+  orco_mina: {
+    name: 'mina orca', art: 'la', tier: 2, biomes: 'MNXTU', structure: 'cueva', pits: 4,
+    roles: [
+      { role: 'centinela', kind: 'orco', spot: 'centinela', sentry: true },
+      { role: 'guerrero', kind: 'orco', spot: 'guerrero' },
+      { role: 'jabalinero', kind: 'orco_jabalinero', spot: 'hondero' },
+      { role: 'minero', kind: 'orco_minero', spot: 'minero' },
+      { role: 'bruto', kind: 'ogro', spot: 'bruto' },
+      { role: 'bestia', spot: 'bestia', sentry: true, pick: [['lobo', 2]] },
+      { role: 'jefe', kind: 'orco_jefe', spot: 'jefe', leader: true },
+    ],
+  },
+  // Campamentos madereros (pedido del usuario): los leñadores talan los árboles del plano, que rebrotan solo aquí.
+  orco_maderero: {
+    name: 'campamento maderero orco', art: 'el', tier: 2, biomes: 'TF', structure: 'maderero', pits: 4,
+    roles: [
+      { role: 'centinela', kind: 'orco', spot: 'centinela', sentry: true },
+      { role: 'guerrero', kind: 'orco', spot: 'guerrero' },
+      { role: 'jabalinero', kind: 'orco_jabalinero', spot: 'hondero' },
+      { role: 'lenador', kind: 'orco_lenador', spot: 'minero' },
+      { role: 'bestia', spot: 'bestia', sentry: true, pick: [['lobo', 2]] },
+      { role: 'jefe', kind: 'orco_jefe', spot: 'jefe', leader: true },
+    ],
+  },
+  osgo_maderero: {
+    name: 'campamento maderero osgo', art: 'el', tier: 2, biomes: 'F', structure: 'maderero', pits: 4,
+    roles: [
+      { role: 'centinela', kind: 'osgo', spot: 'centinela', sentry: true },
+      { role: 'guerrero', kind: 'osgo', spot: 'guerrero' },
+      { role: 'osgo', kind: 'osgo', spot: 'hondero' },
+      { role: 'lenador', kind: 'osgo_lenador', spot: 'minero' },
+      { role: 'jefe', kind: 'osgo_jefe', spot: 'jefe', leader: true },
+    ],
+  },
 };
 
 export const structureOf = (l) => STRUCTURES[LAIRS[l.kind]?.structure ?? 'campamento'];
@@ -93,7 +175,7 @@ const plans = new Map();
 export function planOf(l) {
   const s = structureOf(l);
   if (!s.gen) return s;
-  const k = `${l.x},${l.y},${l.door ?? 2},${l.fort ?? 1}`; // G3b3: el campamento cambia de plano con `fort`
+  const k = `${LAIRS[l.kind]?.structure},${l.x},${l.y},${l.door ?? 2},${l.fort ?? 1},${l.b}`; // G3b3: cambia con `fort`; G4a1: el maderero, con el bioma
   let p = plans.get(k);
   if (!p) {
     const plan = s.gen(l);
@@ -111,10 +193,12 @@ export function lairTile(l, x, y) {
 }
 // Roca de una cueva (G2): chunk.js deja el terreno si ya es roca y si no pone montaña.
 export const caveWall = (l, x, y) => !!structureOf(l).gen && inLairRect(l, x, y) && planOf(l).plan[y - l.y][x - l.x] === '#';
-// Las vetas del plano de la guarida l (G2: las que pican los mineros y rebrotan): [{x, y, id}].
+// Los recursos del plano de la guarida l (G2: las vetas que pican los mineros; G4a1: también los árboles que talan los
+// leñadores; `res` de su estructura) y que rebrotan solo ahí: [{x, y, id}] (id = el tile del recurso entero).
 export function lairVeinSpots(l) {
-  const out = [];
-  planOf(l).plan.forEach((row, y) => [...row].forEach((ch, x) => { if (CAVE_VEINS.has(ch)) out.push({ x: l.x + x, y: l.y + y, id: ch }); }));
+  const out = [], res = structureOf(l).res;
+  if (!res) return out;
+  planOf(l).plan.forEach((row, y) => [...row].forEach((ch, x) => { if (res.has(ch)) out.push({ x: l.x + x, y: l.y + y, id: structureOf(l).legend[ch] }); }));
   return out;
 }
 
@@ -254,6 +338,10 @@ function cavePlan(l) {
   spread('G', 4);
   spread('H', 2);
   spread('^', 4);
+  // G4a1: el bruto (ogro de la mina orca) en lo abierto, y las bestias (lobos) en la boca, detrás de los centinelas. Después de
+  // todo lo anterior: las cuevas de antes no cambian sus puntos (las marcas nuevas quedan en suelo de cueva, el mismo tile).
+  spread('R', 1);
+  for (const p of [{ x: D - 1, y: N - 4 }, { x: D, y: N - 4 }]) if (out[p.y][p.x] === '.') put(p, 'B');
   // Rotar para que la boca dé al lado `door` (la base tiene la boca al sur, 2): cada giro horario lleva el sur al oeste.
   let grid = out;
   for (let k = ((l.door ?? 2) + 2) % 4; k > 0; k--) grid = grid.map((row, y) => row.map((_, x) => grid[N - 1 - x][y]));

@@ -1,7 +1,7 @@
 // Arena de pruebas (`npm run arena`): círculo de piedra (chunk 0,0) con obstáculos para probar
 // combate, FOV, persecución, oficios (árboles, rocas, montaña) y pesca: un río que la cruza con dos vados, mar con playa
 // al sur, estanque, hierba, barro y un charco de lava junto a la montaña. Al este, la ciudad de arranque (world/town.js),
-// unida al círculo por un pasillo que llega a su portón, con su puerto (camino y embarcadero) sobre un mar al sureste, y una ermita (world/hermitage.js) dentro del círculo. Al sur, por un pasillo, el claro de una guarida de monstruos (world/lairs.js). Función pura (mismo resultado siempre), como chunk.js.
+// unida al círculo por un pasillo que llega a su portón, con su puerto (camino y embarcadero) sobre un mar al sureste, y una ermita (world/hermitage.js) dentro del círculo. Al sur, por un pasillo, el claro de una guarida de monstruos (world/lairs.js); al sureste, el de la tanda 2 (aldea y maderero). Función pura (mismo resultado siempre), como chunk.js.
 import { CHUNK } from './generate.js';
 import { townTile } from './town.js';
 import { hermitTile } from './hermitage.js';
@@ -23,6 +23,11 @@ export const ARENA_LAIR = { id: 1, x: 12, y: 90, kind: 'kobold_campamento', tier
 // G2: mina kobold (cueva procedural de 24×24, x 41–64, y 88–111) metida en un macizo de roca (x 41–64, y 84–118) pegado al
 // claro, con la boca al oeste (door 3) hacia el claro. Guarida #2.
 export const ARENA_CAVE = { id: 2, x: 41, y: 88, kind: 'kobold_mina', tier: 1, b: 'M', door: 3 };
+// G4a1 (#86): tanda 2 en un claro de hierba al sureste (x 66–126, y 82–126), unido al de la guarida por un pasillo al sur de la
+// mina (x 1–65, y 119–122). Aldea orca de 32×20 (x 68–99, y 84–103) con muralla de piedra (fort 2) y campamento maderero orco de
+// 24×14 (x 102–125, y 84–97) con empalizada (fort 2), en taiga (coníferas). Guaridas #3 y #4.
+export const ARENA_VILLAGE = { id: 3, x: 68, y: 84, kind: 'orco_aldea', tier: 2, b: 'T', fort: 2 };
+export const ARENA_LUMBER = { id: 4, x: 102, y: 84, kind: 'orco_maderero', tier: 2, b: 'T', fort: 2 };
 
 function tileAt(x, y) {
   const town = townTile(ARENA_TOWN, x, y);
@@ -33,6 +38,9 @@ function tileAt(x, y) {
   if (lair !== null) return lair || 'g';
   const cave = lairTile(ARENA_CAVE, x, y);
   if (cave !== null) return cave || 'g';
+  for (const l of [ARENA_VILLAGE, ARENA_LUMBER]) { const t = lairTile(l, x, y); if (t !== null) return t || 'g'; }
+  if (x >= 66 && x <= 126 && y >= 82 && y <= 126) return 'g';         // claro de la tanda 2 (aldea y maderero)
+  if (x >= 1 && x <= 65 && y >= 119 && y <= 122) return 'g';          // pasillo del claro de la guarida al de la tanda 2
   if (x >= 41 && x <= 64 && y >= 84 && y <= 118) return 'm';          // macizo de la mina kobold (las paredes de la cueva)
   if (x >= 1 && x <= 3 && y >= 30 && y <= 77) return 'S';            // pasillo del círculo al claro de la guarida
   if (x >= 1 && x <= 40 && y >= 78 && y <= 118) return 'g';           // claro de la guarida

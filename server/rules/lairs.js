@@ -28,10 +28,17 @@ export const LAIR_LOOT = {
     ['mineral_cobre', 2, 6], ['mineral_hierro', 1, 4, 0.6], ['piedras_de_honda', 10, 20], ['flechas', 5, 15, 0.5],
     ['piel', 1, 3], ['antorcha', 1, 3], ['cuerda', 1, 1, 0.4], ['lanza_corta', 1, 1, 0.5], ['escudo_ligero_de_madera', 1, 1, 0.3],
   ],
+  // G4a1 (#86): la tanda 2, con hierro y algo de acero (pedido del usuario: mejores materiales).
+  2: [
+    ['mineral_hierro', 2, 6], ['barra_hierro', 1, 3, 0.6], ['barra_acero', 1, 1, 0.25], ['carbon', 3, 8, 0.7], ['flechas', 10, 20, 0.6],
+    ['jabalina', 2, 5, 0.5], ['piel', 2, 4], ['cuero_curtido', 1, 3, 0.5], ['lampara_hierro', 1, 1, 0.4], ['cuerda', 1, 2, 0.5],
+    ['hacha_de_batalla', 1, 1, 0.4], ['camisote_de_mallas', 1, 1, 0.2], ['escudo_pesado_de_madera', 1, 1, 0.3], ['remedio_de_hierbas', 1, 2, 0.4],
+  ],
 };
 // G3b2 (#81): la despensa con la que se puebla el cofre (comida para unas cuantas comidas; se pudre como siempre).
 export const LAIR_FOOD = {
   1: [['pan', 2, 4], ['queso', 1, 3], ['carne', 1, 3, 0.5]],
+  2: [['pan', 3, 6], ['queso', 2, 4], ['carne', 2, 4, 0.6]],
 };
 // Lo que sale de la tabla de la tanda `tier` (rnd = Math.random): [[clave, cantidad]]. `table`: LAIR_LOOT o LAIR_FOOD.
 export function rollLoot(tier, rnd = Math.random, table = LAIR_LOOT) {
@@ -84,3 +91,8 @@ export const MINE_NOISE = 10;
 export const VEIN_REGROW_MS = DAY_MS;
 // G3a (#73): los fosos de una guarida poblada se rearman (los disparados y los desarmados) una vez por día de juego.
 export const TRAP_REARM_MS = DAY_MS;
+// G4a1: cuánto más difícil es ver un foso de una guarida, por tanda (se suma a la CD de su fila en PITS).
+export const LAIR_PIT_DC = { 1: 0, 2: 4, 3: 8, 4: 12 };
+// G4a1: lámparas de las aldeas (puntos `luz`). De noche, si falta o está apagada, la reponen; a lo sumo una vez por LAMP_EVERY.
+export const LAIR_LAMP = 'lampara_hierro';
+export const LAMP_EVERY = DAY_MS / 4;

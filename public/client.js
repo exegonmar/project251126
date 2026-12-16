@@ -155,6 +155,7 @@ const STATUS = [
   { when: (p) => p.mood === 'comiendo', glyph: '%', cls: 'st-eat' },
   { when: (p) => p.mood === 'relevo', glyph: '…', cls: 'st-rest' }, // guaridas (épica #70): el centinela deja la entrada por el relevo
   { when: (p) => p.mood === 'picando', glyph: '%', cls: 'st-eat' }, // guaridas, G2: el minero pica una veta (alterna con %, el glifo de las vetas)
+  { when: (p) => p.mood === 'talando', glyph: '/', cls: 'st-eat' }, // G4a1: el leñador tala un árbol (alterna con /, el hacha)
   { when: (p) => p.mood?.startsWith('esperando'), glyph: '?', cls: 'st-hungry' },
   { when: (p) => p.mood === 'cantando', glyph: '♪', cls: 'st-sing' }, // vida de los NPC, fase 6: el bardo canta
   // Mascotas: la tuya alterna con ♥; la de otro se tiñe (así se distingue de la fauna salvaje).

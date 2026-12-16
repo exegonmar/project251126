@@ -791,11 +791,179 @@ Object.assign(CREATURES, {
   },
 });
 
+// G4a (#86): tanda 2 (nivel 5–10). Humanoides de aldea con `doors` (abren puertas como la gente de la ciudad: canEnter/tryStep),
+// `hoard`, `drinks` y su `prey` para salir a cazar. Los leñadores y mineros llevan `miner` (componente Miner: trabajan los
+// recursos del plano, vetas o árboles).
+// Gnoll (Manual de Monstruos 3.5, VD 1): Mediano, 2d8+2, cuero y escudo pesado (CA 15), hacha de batalla +3 (1d8+2, ×3) o arco
+// largo +1 (1d8, ×3). Adaptado: activos de noche (cazan de noche con sus hienas). El jefe, +2 niveles de guerrero (como los otros).
+const GNOLL = {
+  name: 'gnoll', article: 'el', glyph: 'G', color: '#ca6', perception: 13,
+  traits: [],
+  diet: 'carnivoro', temper: 'hostil', prey: ['ciervo', 'jabali', 'conejo', 'camello', 'bisonte'], pack: true, courage: 0.3, hungerMin: 10, meat: 0,
+  drinks: true, doors: true, active: 'noche', hoard: true,
+  loot: [['hacha_de_batalla', 1], ['cuero', 1], ['escudo_pesado_de_madera', 1]],
+  size: 'mediano', type: 'humanoide (gnoll)', hd: '2d8+2', hpAvg: 11, init: 0,
+  speed: { land: 30 },
+  ac: { total: 15, natural: 1, armor: 2, shield: 2, touch: 10, flat: 15 },
+  bab: 1, grapple: 3,
+  attacks: [{ name: 'hacha de batalla', verb: 'ataca con su hacha de batalla', bonus: 3, dmg: '1d8+2', crit: [20, 3], dmgType: 'cortante' }],
+  space: 5, reach: 5,
+  special: ['visión en la oscuridad 60 pies'],
+  saves: { fort: 4, ref: 0, vol: 0 },
+  abilities: { fue: 15, des: 10, con: 13, int: 8, sab: 11, car: 8 },
+  skills: { escuchar: 2, avistar: 3 },
+  feats: ['Ataque poderoso'],
+  environment: 'llanuras templadas', organization: 'banda (10–100) con 5–8 hienas',
+  cr: 1, treasure: 'estándar', alignment: 'normalmente caótico malvado',
+};
+// Orco (Manual de Monstruos 3.5, guerrero 1, VD 1/2): 1d8+1, cuero tachonado (CA 13), sensibilidad a la luz (activo de noche).
+// Adaptado: gran hacha +4 (1d12+4, ×3) en lugar del alfanje (no hay alfanje entre los objetos). Jabalinero: jabalina +1 (1d6+3,
+// incremento 30 pies = 6 casillas). Jefe: +2 niveles de guerrero, camisote de mallas.
+const ORC = {
+  name: 'orco', article: 'el', glyph: 'o', color: '#8a5', perception: 11,
+  traits: [],
+  diet: 'omnivoro', temper: 'hostil', prey: ['ciervo', 'jabali', 'conejo', 'bisonte'], pack: true, courage: 0.3, hungerMin: 10, meat: 0,
+  drinks: true, doors: true, active: 'noche', hoard: true,
+  loot: [['gran_hacha', 1], ['cuero_tachonado', 1]],
+  size: 'mediano', type: 'humanoide (orco)', hd: '1d8+1', hpAvg: 5, init: 0,
+  speed: { land: 30 },
+  ac: { total: 13, armor: 3, touch: 10, flat: 13 },
+  bab: 1, grapple: 4,
+  attacks: [{ name: 'gran hacha', verb: 'ataca con su gran hacha', bonus: 4, dmg: '1d12+4', crit: [20, 3], dmgType: 'cortante' }],
+  space: 5, reach: 5,
+  special: ['visión en la oscuridad 60 pies', 'sensibilidad a la luz'],
+  saves: { fort: 3, ref: 0, vol: -2 },
+  abilities: { fue: 17, des: 11, con: 12, int: 8, sab: 7, car: 6 },
+  skills: { escuchar: 1, avistar: 1 },
+  feats: ['Alerta'],
+  environment: 'colinas templadas', organization: 'banda (10–100), con lobos (de la casa)',
+  cr: 1 / 2, treasure: 'estándar', alignment: 'normalmente caótico malvado',
+};
+// Osgo (bugbear, Manual de Monstruos 3.5, VD 2): goblinoide Mediano, 3d8+3, cuero y escudo ligero (CA 17), lucero del alba +5
+// (1d8+2), muy sigiloso (Moverse sigilosamente +6, Esconderse +4), olfato. Sin `active`: despiertos de día, como los goblins.
+const BUGBEAR = {
+  name: 'osgo', article: 'el', glyph: 'b', color: '#a64', perception: 14,
+  traits: ['olfato'],
+  diet: 'omnivoro', temper: 'hostil', prey: ['ciervo', 'jabali', 'conejo', 'perdiz'], pack: true, courage: 0.25, hungerMin: 10, meat: 0,
+  drinks: true, doors: true, hoard: true,
+  loot: [['lucero_del_alba_hierro', 1], ['cuero', 1], ['escudo_ligero_de_madera', 1]],
+  size: 'mediano', type: 'humanoide (goblinoide)', hd: '3d8+3', hpAvg: 16, init: 1,
+  speed: { land: 30 },
+  ac: { total: 17, dex: 1, natural: 3, armor: 2, shield: 1, touch: 11, flat: 16 },
+  bab: 2, grapple: 4,
+  attacks: [{ name: 'lucero del alba', verb: 'ataca con su lucero del alba', bonus: 5, dmg: '1d8+2', crit: [20, 2], dmgType: 'contundente y perforante' }],
+  space: 5, reach: 5,
+  special: ['visión en la oscuridad 60 pies', 'olfato'],
+  saves: { fort: 2, ref: 4, vol: 1 },
+  abilities: { fue: 15, des: 12, con: 13, int: 10, sab: 10, car: 9 },
+  skills: { trepar: 3, esconderse: 4, escuchar: 4, moverse_sigilosamente: 6, avistar: 4 },
+  feats: ['Alerta', 'Soltura con un arma (lucero del alba)'],
+  environment: 'montañas templadas', organization: 'banda (2–4), tribu (11–20)',
+  cr: 2, treasure: 'estándar', alignment: 'normalmente caótico malvado',
+};
+const AXE = { name: 'hacha de batalla', verb: 'ataca con su hacha de batalla', crit: [20, 3], dmgType: 'cortante' };
+Object.assign(CREATURES, {
+  gnoll: GNOLL,
+  gnoll_arquero: {
+    ...GNOLL, name: 'gnoll arquero',
+    attacks: [
+      { ...AXE, bonus: 3, dmg: '1d8+2' },
+      { name: 'arco largo', verb: 'le dispara una flecha', bonus: 1, dmg: '1d8', crit: [20, 3], dmgType: 'perforante', ranged: { inc: 20, max: 40, ammo: 'flechas' } },
+    ],
+    loot: [['arco_largo', 1], ['flechas', 15], ['cuero', 1]],
+  },
+  gnoll_jefe: {
+    ...GNOLL, name: 'jefe gnoll', color: '#eb7', courage: 0.15,
+    hd: '4d8+4', hpAvg: 22,
+    ac: { total: 17, natural: 1, armor: 4, shield: 2, touch: 10, flat: 17 },
+    bab: 3, grapple: 6,
+    attacks: [{ ...AXE, bonus: 7, dmg: '1d8+3' }],
+    saves: { fort: 6, ref: 0, vol: 0 },
+    abilities: { fue: 16, des: 10, con: 13, int: 8, sab: 11, car: 10 },
+    feats: ['Ataque poderoso', 'Soltura con un arma (hacha de batalla)'],
+    organization: 'jefe de una banda', cr: 2, treasure: 'la llave del cofre de la aldea',
+    loot: [['hacha_de_batalla', 1], ['camisote_de_mallas', 1], ['escudo_pesado_de_madera', 1]],
+  },
+  orco: ORC,
+  orco_jabalinero: {
+    ...ORC, name: 'orco jabalinero',
+    attacks: [
+      ORC.attacks[0],
+      { name: 'jabalina', verb: 'le arroja una jabalina', bonus: 1, dmg: '1d6+3', crit: [20, 2], dmgType: 'perforante', ranged: { inc: 6, max: 12, ammo: 'jabalina' } },
+    ],
+    loot: [['gran_hacha', 1], ['jabalina', 4], ['cuero_tachonado', 1]],
+  },
+  orco_jefe: {
+    ...ORC, name: 'jefe orco', color: '#ad6', courage: 0.15,
+    hd: '3d8+3', hpAvg: 16,
+    ac: { total: 14, armor: 4, touch: 10, flat: 14 },
+    bab: 3, grapple: 6,
+    attacks: [{ ...ORC.attacks[0], bonus: 7, dmg: '1d12+5' }],
+    saves: { fort: 4, ref: 1, vol: -1 },
+    abilities: { fue: 18, des: 11, con: 12, int: 8, sab: 7, car: 8 },
+    feats: ['Alerta', 'Soltura con un arma (gran hacha)'],
+    organization: 'jefe de una banda', cr: 1, treasure: 'la llave del cofre de la aldea',
+    loot: [['gran_hacha', 1], ['camisote_de_mallas', 1]],
+  },
+  // Adaptado: orco con pico pesado (1d6+3, ×4) o hacha de batalla (1d8+3, ×3): mineros y leñadores de sus guaridas (`miner`).
+  orco_minero: {
+    ...ORC, name: 'orco minero', miner: true,
+    attacks: [{ name: 'pico pesado', verb: 'ataca con su pico', bonus: 4, dmg: '1d6+3', crit: [20, 4], dmgType: 'perforante' }],
+    loot: [['pico_pesado_hierro', 1], ['cuero_tachonado', 1]],
+  },
+  orco_lenador: {
+    ...ORC, name: 'orco leñador', miner: true,
+    attacks: [{ ...AXE, bonus: 4, dmg: '1d8+3' }],
+    loot: [['hacha_de_batalla', 1], ['cuero_tachonado', 1]],
+  },
+  // Ogro (Manual de Monstruos 3.5, VD 3): gigante Grande, 4d8+11, armadura de pieles (CA 16), gran clava +8 (2d8+7), alcance
+  // 10 pies. El bruto de los orcos (de la casa). Activo de noche con ellos.
+  ogro: {
+    name: 'ogro', article: 'el', glyph: 'O', color: '#b96', perception: 12,
+    traits: [],
+    diet: 'omnivoro', temper: 'hostil', prey: ['ciervo', 'jabali', 'bisonte', 'caballo'], pack: true, courage: 0.2, hungerMin: 8, meat: 0,
+    drinks: true, doors: true, active: 'noche', hoard: true,
+    loot: [['gran_clava', 1], ['armadura_de_pieles', 1]],
+    size: 'grande', type: 'gigante', hd: '4d8+11', hpAvg: 29, init: -1,
+    speed: { land: 30 },
+    ac: { total: 16, size: -1, dex: -1, natural: 5, armor: 3, touch: 8, flat: 16 },
+    bab: 3, grapple: 12,
+    attacks: [{ name: 'gran clava', verb: 'lo aplasta con su gran clava', bonus: 8, dmg: '2d8+7', crit: [20, 2], dmgType: 'contundente' }],
+    space: 10, reach: 10,
+    special: ['visión en la oscuridad 60 pies', 'visión en la penumbra'],
+    saves: { fort: 6, ref: 0, vol: 1 },
+    abilities: { fue: 21, des: 8, con: 15, int: 6, sab: 10, car: 7 },
+    skills: { trepar: 5, escuchar: 2, avistar: 2 },
+    feats: ['Dureza', 'Soltura con un arma (gran clava)'],
+    environment: 'colinas templadas', organization: 'solitario, pareja, banda (3–4)',
+    cr: 3, treasure: 'estándar', alignment: 'normalmente caótico malvado',
+  },
+  osgo: BUGBEAR,
+  osgo_jefe: {
+    ...BUGBEAR, name: 'jefe osgo', color: '#c75', courage: 0.15,
+    hd: '5d8+5', hpAvg: 27,
+    ac: { total: 19, dex: 1, natural: 3, armor: 4, shield: 1, touch: 11, flat: 18 },
+    bab: 4, grapple: 7,
+    attacks: [{ ...BUGBEAR.attacks[0], bonus: 8, dmg: '1d8+3' }],
+    saves: { fort: 5, ref: 4, vol: 1 },
+    abilities: { fue: 16, des: 12, con: 13, int: 10, sab: 10, car: 11 },
+    organization: 'jefe de una tribu', cr: 3, treasure: 'la llave del cofre de la aldea',
+    loot: [['lucero_del_alba_hierro', 1], ['camisote_de_mallas', 1], ['escudo_ligero_de_madera', 1]],
+  },
+  // Adaptado: osgo con hacha de batalla (1d8+2, ×3): el leñador de su campamento maderero.
+  osgo_lenador: {
+    ...BUGBEAR, name: 'osgo leñador', miner: true,
+    attacks: [{ ...AXE, bonus: 4, dmg: '1d8+2' }],
+    loot: [['hacha_de_batalla', 1], ['cuero', 1]],
+  },
+});
+
 // Día y noche, fase 2: visión del Manual de Monstruos 3.5 (rules/light.js). 'penumbra' = visión en la penumbra (casi todos
 // los animales, también los adaptados: el gato del conejo, las aves del cuervo); un número = visión en la oscuridad en
 // casillas (60 pies = 12). Sin entrada: visión normal (personas, la víbora, peces y critters).
 const SIGHT = {
-  perro: 'penumbra', lobo: 'penumbra', rata: 'penumbra', kobold: 12, kobold_hondero: 12, kobold_jefe: 12, kobold_minero: 12, goblin: 12, goblin_arquero: 12, goblin_jefe: 12, huargo: 12, conejo: 'penumbra', ciervo: 'penumbra',
+  perro: 'penumbra', lobo: 'penumbra', rata: 'penumbra', kobold: 12, kobold_hondero: 12, kobold_jefe: 12, kobold_minero: 12, goblin: 12, goblin_arquero: 12, goblin_jefe: 12, huargo: 12,
+  gnoll: 12, gnoll_arquero: 12, gnoll_jefe: 12, orco: 12, orco_jabalinero: 12, orco_jefe: 12, orco_minero: 12, orco_lenador: 12, ogro: 12, osgo: 12, osgo_jefe: 12, osgo_lenador: 12, conejo: 'penumbra', ciervo: 'penumbra',
   jabali: 'penumbra', oso: 'penumbra', oso_polar: 'penumbra', bisonte: 'penumbra', caballo: 'penumbra', leon: 'penumbra',
   hiena: 'penumbra', camello: 'penumbra', cocodrilo: 'penumbra', halcon: 'penumbra', buho: 'penumbra', cuervo: 'penumbra',
   aguila: 'penumbra', gorrion: 'penumbra', paloma: 'penumbra', perdiz: 'penumbra', gallina: 'penumbra', pato: 'penumbra',

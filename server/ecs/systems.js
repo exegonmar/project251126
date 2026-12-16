@@ -911,6 +911,8 @@ export function greetSystem(world, now) {
 // La gente de la ciudad (`npc`) y el perro del cazador (vida de los NPC, fase 4: lo sigue a todos lados) caminan con A* (`npcStep`)
 // y abren puertas; los demás animales van en línea recta (`step`) y se traban contra los muros.
 const townFolk = (world, e) => !!traitsOf(world, e)?.npc || !!world.dogs?.has(e);
+// Quién abre puertas además de los jugadores: la gente de la ciudad y, G4a1, las criaturas con `doors` (humanoides de las aldeas).
+const opensDoors = (world, e) => townFolk(world, e) || !!traitsOf(world, e)?.doors;
 // Vida de los NPC, fase 4: estados del cazador fuera de la ciudad (cansan como la jornada y hacen aparecer fauna a su alrededor).
 const OUT_HUNTING = new Set(['batida', 'cazar_npc', 'despiezar']); // fatigueSystem
 const HUNT_R = 30;            // recorre hasta HUNT_R casillas más allá de la muralla
@@ -1044,7 +1046,7 @@ export function canEnter(world, eid, x, y) {
   // Peces: solo su agua (la de debajo de una nasa o una red tendida cuenta: así caen en ella).
   if (fish && hasTrait(fish, 'acuatico')) return fish.waters.includes(world.traps?.get(key(x, y))?.under ?? tileAt(x, y));
   if (isWalkable(x, y)) return true;
-  if (townFolk(world, eid) && TILES[tileAt(x, y)]?.door) return true; // la gente de la ciudad (y el perro del cazador) abre puertas (tryStep)
+  if (opensDoors(world, eid) && TILES[tileAt(x, y)]?.door) return true; // la gente de la ciudad (y el perro del cazador) abre puertas (tryStep); G4a1: y los de `doors`
   if (hasComponent(world, eid, Ghost)) return inBounds(x, y); // muerte y resurrección, fase 1: incorpóreo, atraviesa todo (muros, puertas, agua)
   const t = tileAt(x, y), c = traitsOf(world, eid);
   if (WATER[t] !== undefined) return c ? hasTrait(c, 'nadar') : isPlayer(world, eid) && moveOn(world, eid, 'swim');
@@ -1723,7 +1725,7 @@ function tryStep(world, eid, dx, dy, now, events) {
   if (hasComponent(world, eid, Jailed) && !cellSet().has(key(nx, ny))) return breakOut(world, eid, now, events, nx, ny), false;
   if (hasComponent(world, eid, Aboard)) return rowStep(world, eid, dx, dy, now, events); // embarcaciones: remar (o ir de pasajero)
   const door = TILES[tileAt(nx, ny)];
-  if (door?.door && !door.walkable && (isPlayer(world, eid) || townFolk(world, eid)) && canAct(world, eid) && !hasComponent(world, eid, Prone)
+  if (door?.door && !door.walkable && (isPlayer(world, eid) || opensDoors(world, eid)) && canAct(world, eid) && !hasComponent(world, eid, Prone)
     && !hasComponent(world, eid, Grappled) && !hasComponent(world, eid, Entangled)) {
     // Cerrajería: con cerradura, solo la abre quien lleva su llave (la gente de la ciudad abre las suyas).
     if (isPlayer(world, eid) && !opensLock(world, eid, nx, ny)) events.push({ type: 'locked', a: eid, x: nx, y: ny, what: door.name, at: [nx, ny], private: true });
@@ -3041,12 +3043,13 @@ function act(world, c, d, now, events, seen = []) {
       break;
     }
     case 'mine': { // guaridas (G2): termina el golpe de pico; game.js deja el mineral a sus pies y, si se agotó, la veta queda en suelo de cueva
-      const x = Miner.x[c], y = Miner.y[c], w = TILES[tileAt(x, y)]?.work;
+      // G4a1: o el hachazo de un leñador (evento lairChop): el árbol cae (su `into`) y los troncos quedan a sus pies.
+      const x = Miner.x[c], y = Miner.y[c], w = TILES[tileAt(x, y)]?.work, chop = w?.skill === 'lenador';
       Miner.until[c] = 0;
-      if (!w?.vein) break;
+      if (!w?.vein && !chop) break;
       const ms = w.ms ?? dnd.ROUND_MS;
-      events.push({ type: 'lairMine', a: c, aName: label(world, c), x, y, item: Array.isArray(w.item) ? weighted(w.item) : w.item, qty: w.qty,
-        spent: Math.random() < 1 / (w.left ?? 1), fx: Position.x[c], fy: Position.y[c], at: [x, y], noise: MINE_NOISE });
+      events.push({ type: chop ? 'lairChop' : 'lairMine', a: c, aName: label(world, c), x, y, item: Array.isArray(w.item) ? weighted(w.item) : w.item, qty: w.qty,
+        spent: Math.random() < 1 / (w.left ?? 1), into: chop ? w.into : ',', fx: Position.x[c], fy: Position.y[c], at: [x, y], noise: MINE_NOISE });
       tire(world, c, ms / 1000 / FATIGUE.workSecs, events); // picar cansa como al jugador
       break;
     }

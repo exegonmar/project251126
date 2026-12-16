@@ -56,10 +56,10 @@ import * as db from './db.js';
 import { describe } from './messages.js';
 import { runCommand, ROLES, BAN_MOD_DAYS } from './commands.js';
 import { barterCheck, barters, doBarter, endBarter, offerValue, other, sendBarter, setOffer } from './game/barter.js';
-import { VEIN_REGROW_MS, TRAP_REARM_MS } from './rules/lairs.js';
+import { VEIN_REGROW_MS, TRAP_REARM_MS, LAMP_EVERY } from './rules/lairs.js';
 import { PITS } from './rules/traps.js';
 import { loadPits, pitsIn, setPit, dropPit, openPit, learnPit } from './game/pits.js';
-import { dropLoad, dropLoot, lairDeath, lairMeal, lairMine, lairRepop, lairStash, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair, setPantry, setFort } from './game/lairs.js';
+import { dropLoad, dropLoot, lairDeath, lairLights, lairMeal, lairMine, lairRepop, lairStash, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair, setPantry, setFort } from './game/lairs.js';
 import {
   bardLine, busyWith, forSale, hunterButcher, hunterDeath, hunterSell, npcBuy, npcCarry, npcCraft, npcEat, pay, payroll,
   purse, putIn, repairTown, rumorOf, rumors, sendShop, stockTools, takeCoins, townDay, townLocks, vendorAt, vendorChest, vendors,
@@ -561,6 +561,7 @@ const FLASH = {
   lairClear: () => 'found', // la guarida quedó vacía (en el último que cayó)
   lairStash: () => 'found', // un acumulador guarda lo que juntó (ev.at: el cofre)
   lairMine: () => 'hit', // G2: un minero da un golpe de pico en la veta (ev.at)
+  lairChop: () => 'hit', // G4a1: un leñador da un hachazo en el árbol
   jailBreak: (ev) => (ev.ok ? 'hit' : null),
   arrest: () => 'down', // ciudad, fase 4: el apresado
   wanted: () => 'hit',  // y el que pasa a buscado
@@ -644,9 +645,10 @@ export function handleEvents(events) {
     if (ev.type === 'lairStock') lairStock(ev); // guaridas (épica #70): el tesoro del cofre y su cerradura (lairSystem)
     if (ev.type === 'lairRepop') lairRepop(ev); // la guarida vacía vuelve a poblarse
     if (ev.type === 'lairStash') lairStash(ev); // un acumulador deja su carga en el cofre
-    if (ev.type === 'lairMine') lairMine(ev); // G2: el mineral del golpe de pico, y la veta agotada
+    if (ev.type === 'lairMine' || ev.type === 'lairChop') lairMine(ev); // G2: el mineral del golpe de pico, y la veta agotada (G4a1: o el árbol talado)
     if (ev.type === 'lairVeins') lairVeins(ev); // G2: rebrotan las vetas de la guarida
     if (ev.type === 'lairTraps') lairTraps(ev); // G3a: se rearman los fosos frente a la entrada
+    if (ev.type === 'lairLights') lairLights(ev); // G4a1: de noche, encienden las lámparas de la aldea
     if (ev.type === 'lairMeal') lairMeal(ev); // G3b2: la olla del fogón sale de la despensa
     if (ev.type === 'creatureDrink') pileSip(ev.pile, ev.item); // G3b2: una criatura bebió un trago del alcohol tirado
     if (ev.type === 'hoardTake' && ev.empty) despawn(ev.pile); // se llevó lo último del montón
@@ -1185,6 +1187,7 @@ function commandCtx(eid) {
     rushLair,
     lairVeins: (id) => lairVeins({ id, next: Date.now() + VEIN_REGROW_MS }), // G2, /vetas: rebrotan ya (cuántas)
     lairTraps: (id) => lairTraps({ id, next: Date.now() + TRAP_REARM_MS }), // G3a, /rearmar: se rearman ya (cuántos)
+    lairLights: (id) => lairLights({ id, next: Date.now() + LAMP_EVERY }), // G4a1, /lamparas: se encienden ya (cuántas)
     // G3b2: /despensa (vaciar o poner n panes en el cofre) y /comida (la comida empieza ya: ¿hubo qué comer?).
     setPantry,
     setFort, // G3b3, /fort (arena): el campamento cambia de variante y se reestampa
