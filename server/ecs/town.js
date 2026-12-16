@@ -238,6 +238,8 @@ export function crimeOf(world, ev) {
   if ((ev.type === 'pick' || ev.type === 'pickFail') && player(ev.a) && inTownArea(ev.x, ev.y) && !isMine(world, ev.a, ev.x, ev.y)) {
     return judge(world, ev.a, 'robo', -1, ev.seen ?? []); // cerrajería, fase 2: forzar lo ajeno (solo si lo notó un guardia)
   }
+  // Guaridas, G3a: cavar un foso en la zona de la guardia (fuera de la muralla; adentro no se construye) es agresión: cárcel.
+  if (ev.type === 'craft' && ev.pit && player(ev.a) && inTownArea(ev.pit.x, ev.pit.y)) return judge(world, ev.a, 'agresion');
   if (ev.type === 'steal' && player(ev.a)) return judge(world, ev.a, 'robo', ev.noticed ? ev.b : -1, ev.seen ?? []); // la víctima solo grita o pide auxilio si lo notó; los demás, si ganaron Avistar
   if (ev.type === 'cartGrab' && player(ev.a) && player(ev.b) && protectedFrom(world, ev.a, ev.b)) return judge(world, ev.a, 'agresion', victimOf(world, ev.b)); // vehículos, fase 4: arrastrar a alguien
   return null;

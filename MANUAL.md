@@ -206,6 +206,7 @@ Nivel y XP, estilo, PG, CA (desglosada), ataque y daño con tu arma, iniciativa,
 | Mampostero | Inteligencia | bloques de piedra, muros, suelos, columnas; colocar puertas | fabricando y construyendo (`C`), desmontando lo de piedra (`c`) |
 | Herrero | Inteligencia | fundir barras, forjar herramientas, armas y armaduras, puntas de flecha, balas de honda, joyería | fundiendo y forjando (`C`) |
 | Flechero | Inteligencia | arcos, ballesta, flechas y virotes de hueso, hierro y acero | fabricando sus recetas (`C`) |
+| Trampero | Inteligencia | cavar fosos y fosos con estacas que atrapan a personas y animales; cuanto mejor la tirada, más difícil verlos | cavándolos (`B` → Trampas) |
 | Montar | Destreza | subir a una montura y no caerse al recibir daño | montando y galopando en peligro |
 | Trato con animales | Carisma | domesticar animales, mantener tus mascotas y que te obedezcan | dándoles de comer y dándoles órdenes |
 | Demolición | Fuerza | demoler lo que construyó otro (muros, puertas, muebles): más daño por golpe y golpes más seguidos | demoliendo (`c` hacia algo que no es tuyo) |
@@ -852,6 +853,7 @@ Los **oficios** tienen las tres con la misma idea y un nombre propio cada uno:
 | Cocina | Buena sazón | Fogón rápido | Olla generosa |
 | Cervecería | Malta cuidada | Fermento vivo | Maestro cervecero |
 | Cerrajería | Lima fina | Torno rápido | Cerrajero generoso |
+| Trampero | Mano de trampero | Cavador rápido | Trampa invisible (+2 a la tirada: fosos más difíciles de ver) |
 
 ### Competencias
 Saber llevar una armadura o un escudo.
@@ -1246,6 +1248,23 @@ Lejos de la ciudad hay **guaridas**: lugares donde vive una banda de monstruos, 
 - **Si te matan, se quedan con tus cosas**: cuando no ven a nadie (tu fantasma no cuenta) y no están durmiendo, los kobolds van a lo que hay tirado cerca del campamento —lo tuyo, flechas, el equipo de sus muertos; no tu cadáver ni la comida que se pudre—, levantan lo que pueden cargar y lo llevan **al cofre del jefe**, viaje a viaje (el que carga se ve tintado). Si el cofre se llena, lo que no entra queda amontonado a su lado. Vuelve rápido con un amigo: si matan al que carga, suelta todo ahí mismo. Para recuperarlo del cofre hace falta la llave del jefe, ganzúas o romperlo.
 - **Vacía**: cuando cae el último, la guarida queda vacía. A los **7 días de juego** vuelve a poblarse, quizás con otra banda, y el cofre se vuelve a llenar. Si te vas a mitad de camino, los que mataste no vuelven (los vivos sí te esperan).
 - La guarida no es de nadie: puedes construir, desmontar o demoler adentro (la empalizada, el fogón) y levantar sus sacos de dormir. Al repoblarse se rearma y vuelven los sacos.
+- **Fosos ocultos**: frente a la entrada de cada guarida hay 3 o 4 fosos tapados (algunos con estacas) entre 2 y 6 casillas afuera. Sus habitantes saben dónde están y no caen. Mientras la guarida esté poblada, **se rearman cada día de juego** (los que cayeron o desarmaste).
+
+### Fosos y trampero
+- Un **foso** está tapado: **no lo ves** hasta descubrirlo. Si lo pisas sin saberlo, tiras **Reflejos** (dificultad 20): si sale, saltas a tiempo; si no, **caes**: 1d6 de daño (el **foso con estacas**, además 1d4+2) y **quedas dentro** (`v` alterna con tu `@`; la barra dice «EN UN FOSO»). Cada vez que te mueves (una vez por asalto) intentas **trepar** para salir (Trepar contra 15); puedes seguir peleando desde adentro. Las criaturas también caen y también tienen que trepar. Una vez disparado, el foso queda **abierto**: lo ve todo el mundo (`^` ocre) y ya no atrapa.
+- **Verlo**: al acercarte (a 2 casillas o menos) tiras automáticamente la mejor de **Supervivencia** o **Percepción** contra su dificultad (20 o más), una vez por minuto por foso; **buscando** con `e` tienes +10 (la casilla y las de al lado) y **leyendo la zona** con `E` +5 (todo lo que ves a tu alrededor). Lo que descubres queda marcado `^` rojo en el mapa y mirar dice «foso oculto»; al salir del juego y volver, solo recuerdas los tuyos.
+- **Desarmarlo**: hace falta un **desarmador** (alambres y cuñas). Mirar el foso → `Enter` → *desarmar el foso* (también de lejos: tu personaje camina hasta ahí). Se tira **Juego de manos** más lo que da el desarmador contra la dificultad del foso; cada intento dura unos segundos, cansa y **gasta un uso**. Si sale, el foso desaparece. **Si fallas por 5 o más, el borde cede y caes dentro.**
+
+| Desarmador | Bono | Usos | Cómo se hace |
+|---|---|---|---|
+| de madera | −2 | 3 | Supervivencia (novato), con cuchillo (1 tronco), `C` → Cerrajería |
+| de hueso | −2 | 5 | Supervivencia (novato), con cuchillo (1 hueso) |
+| de hierro | +0 | 15 | Cerrajería (novato), en el torno con cincel (1 barra de hierro) |
+| de acero | +2 | 30 | Cerrajería (experto), en el torno con cincel (1 barra de acero) |
+
+- **Cavar fosos** (oficio **Trampero**, Inteligencia): con una **azada**, `B` → pestaña **Trampas**, o mirar una casilla de tierra → `Enter` → *cavar un foso*. Se cava en hierba, pasto, musgo, flores, tierra, nieve, arena, barro o suelo de cueva, en una casilla vecina libre. El **foso** (novato, dificultad 10) no pide material y tarda unos 20 s; el **foso con estacas** (aprendiz, dificultad 17) pide 2 troncos (al fallar pierdes 1) y tarda unos 30 s. **Cuanto mejor la tirada, más difícil de ver**: +1 a su dificultad por cada 5 que pases, hasta +5.
+- **Tus fosos** los ves siempre (`^` rojo) y **no caes en ellos**; tus mascotas tampoco. Atrapan a cualquier otro: personas y animales. Para quitar uno tuyo, mirar → `Enter` → *tapar tu foso* (sin tirada; el de estacas te devuelve un tronco).
+- **Junto a la ciudad** (la zona que vigila la guardia), cavar un foso es **agresión**: si un guardia te ve, te busca. Dentro de la muralla no se puede.
 
 ## 9. Comandos y arena de pruebas
 Los **jugadores** tienen `/ayuda` y `/estado` (integridad de lo construido a tu alrededor). Los **moderadores** y **administradores** tienen además comandos que se escriben en el chat. Casi todos se pueden usar sobre otro jugador conectado agregando `@nombre` (por ejemplo `/heal @Ana` o `/tp 100 200 @Ana`); sin `@`, actúan sobre ti. Un moderador no puede usarlos sobre otro moderador ni sobre un administrador.
@@ -1319,6 +1338,9 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/guaridas` | mod | las 8 **guaridas de monstruos** más cercanas: número, tipo, tanda, distancia, coordenadas y si siguen con vida o están vacías (con `/tp x y` vas) |
 | `/guarida [tipo]` | admin | vuelve a poblar entera ya la guarida más cercana (con ese tipo si se da y usa la misma estructura: `kobold_campamento`, `kobold_mina`) |
 | `/vaciar` | admin | mata a todos los habitantes de la guarida más cercana (prueba el botín, la llave del jefe y la guarida vacía) |
+| `/foso [dir] [estacas]` | admin | un foso oculto de nadie a 2 casillas en esa dirección (`n`, `s`, `e`, `o`, `ne`…; este si no se dice); con `estacas`, con estacas. Para probar caer, salir, verlo y desarmarlo |
+| `/fosos` | mod | muestra los fosos ocultos a 20 casillas o menos (los descubres) |
+| `/rearmar` | admin | los fosos de la guarida más cercana se rearman ya (solos lo hacen una vez por día de juego) |
 | `/vetas` | admin | las vetas de la mina más cercana vuelven a crecer ya (solas lo hacen una vez por día de juego) |
 | `/repoblar` | admin | la guarida vacía más cercana se repuebla ya, sin esperar los 7 días |
 | `/dormitar` | admin | los centinelas de la guarida más cercana se quedan dormidos en su puesto |

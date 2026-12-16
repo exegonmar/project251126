@@ -20,6 +20,8 @@
 //   vehicle clave de VEHICLES (rules/vehicles.js): sale el vehículo en una casilla libre a tu lado (no va al inventario)
 // En `needs` vale un grupo: `tronco` acepta cualquier objeto con `is: 'tronco'` (matches en rules/items.js).
 import { TRAP_WATERS, TRAP_LANDS } from './fishing.js';
+// Guaridas, G3a: dónde se cava un foso (la tierra de las trampas de lazo, la arena, el barro y el suelo de cueva).
+const PIT_LANDS = [...TRAP_LANDS, 's', 'b', ','];
 import { ITEMS, COPPER, SPECIALS, DARKWOOD, PREDATOR_LEATHER } from './items.js';
 import { GRADES, GRADE_DC, gradeOfDc } from './dnd.js';
 
@@ -218,6 +220,15 @@ export const RECIPES = {
   ganzua_hueso: { name: 'Ganzúa de hueso', skill: 'supervivencia', dc: 10, needs: { hueso: 1 }, lose: { hueso: 1 }, item: 'ganzua_hueso', tool: 'cuchillo', ms: 6000, verb: 'tallar', tab: 'Cerrajería' },
   ganzua_hierro: { name: 'Ganzúa de hierro', skill: 'cerrajeria', dc: 10, needs: { barra_hierro: 1 }, lose: { barra_hierro: 1 }, item: 'ganzua_hierro', station: ['\u00e9'], tool: 'cincel', ms: 10000, tab: 'Cerrajería' },
   ganzua_acero: { name: 'Ganzúa de acero', skill: 'cerrajeria', dc: 22, needs: { barra_acero: 1 }, lose: { barra_acero: 1 }, item: 'ganzua_acero', station: ['\u00e9'], tool: 'cincel', ms: 15000, tab: 'Cerrajería' },
+  // Guaridas, G3a (#73): desarmadores de trampas, igual que las ganzúas (improvisados con cuchillo; los de metal en el torno).
+  desarmador_madera: { name: 'Desarmador de madera', skill: 'supervivencia', dc: 10, needs: { tronco: 1 }, lose: { tronco: 1 }, item: 'desarmador_madera', tool: 'cuchillo', ms: 6000, verb: 'tallar', tab: 'Cerrajería' },
+  desarmador_hueso: { name: 'Desarmador de hueso', skill: 'supervivencia', dc: 10, needs: { hueso: 1 }, lose: { hueso: 1 }, item: 'desarmador_hueso', tool: 'cuchillo', ms: 6000, verb: 'tallar', tab: 'Cerrajería' },
+  desarmador_hierro: { name: 'Desarmador de hierro', skill: 'cerrajeria', dc: 10, needs: { barra_hierro: 1 }, lose: { barra_hierro: 1 }, item: 'desarmador_hierro', station: ['\u00e9'], tool: 'cincel', ms: 10000, tab: 'Cerrajería' },
+  desarmador_acero: { name: 'Desarmador de acero', skill: 'cerrajeria', dc: 22, needs: { barra_acero: 1 }, lose: { barra_acero: 1 }, item: 'desarmador_acero', station: ['\u00e9'], tool: 'cincel', ms: 15000, tab: 'Cerrajería' },
+  // Fosos (Trampero): se cavan con azada en una casilla vecina libre (`pit` = fila de PITS de rules/traps.js; no es un tile: capa
+  // `pits`). La tirada sube la CD para verlo (pitDc). El de estacas lleva troncos.
+  foso: { name: 'Cavar un foso', skill: 'trampero', grade: 'novato', needs: {}, pit: 'foso', on: PIT_LANDS, tool: 'azada', ms: 20000, verb: 'cavar', tab: 'Trampas' },
+  foso_estacas: { name: 'Cavar un foso con estacas', skill: 'trampero', grade: 'aprendiz', needs: { tronco: 2 }, lose: { tronco: 1 }, pit: 'foso_estacas', on: PIT_LANDS, tool: 'azada', ms: 30000, verb: 'cavar', tab: 'Trampas' },
   barra_cobre: { name: 'Barra de cobre', skill: 'herrero', dc: 10, needs: { mineral_cobre: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_cobre', station: ['Y'], ms: 15000, verb: 'fundir' },
   barra_hierro: { name: 'Barra de hierro', skill: 'herrero', grade: 'aprendiz', needs: { mineral_hierro: 2, carbon: 2 }, lose: { carbon: 1 }, item: 'barra_hierro', station: ['Y'], ms: 20000, verb: 'fundir' },
   barra_plata: { name: 'Barra de plata', skill: 'herrero', grade: 'experto', needs: { mineral_plata: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_plata', station: ['Y'], ms: 20000, verb: 'fundir' },

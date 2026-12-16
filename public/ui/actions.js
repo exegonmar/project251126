@@ -152,6 +152,14 @@ export const TILE_ACTIONS = [
   },
   // Cerrajería, fase 2: trancar con su llave una cerradura que forzaron (quedó destrancada).
   { name: () => 'trancar la cerradura (estaba forzada; con su llave)', when: (c) => c.lock?.loose && c.key, reach: [1, 1], run: (c, go) => go({ t: 'relock' }) },
+  // Guaridas, G3a: un foso que conoces. El ajeno se desarma con un desarmador (Juego de manos; cada intento gasta un uso; fallar
+  // por mucho te hace caer); el tuyo se tapa sin tirada (el de estacas devuelve un tronco).
+  {
+    name: () => 'desarmar el foso (desarmador, Juego de manos)',
+    when: (c) => c.pit && !c.pit.mine && !c.who && (c.self?.items ?? []).some((i) => c.catalog[i.base]?.tool === 'desarmar'),
+    reach: [1, 1], run: (c, go) => go({ t: 'disarm' }),
+  },
+  { name: () => 'tapar tu foso', when: (c) => c.pit?.mine && !c.who, reach: [1, 1], run: (c, go) => go({ t: 'cover' }) },
   // Cerrajería, fase 2: forzar con ganzúa una cerradura cerrada sin su llave (Juego de manos; en la ciudad, lo ajeno es robo).
   {
     name: () => 'forzar la cerradura (ganzúa, Juego de manos)',

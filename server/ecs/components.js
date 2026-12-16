@@ -55,7 +55,7 @@ export const Hidden = {};                           // oculto: solo lo ven quien
 // Trabajando el tile (x, y) (tecla c) hasta `until` (ms); search: inspeccionándolo (tecla e); recipe: fabricando esa receta
 // (tecla C; x, y = la estación, la casilla donde se coloca o la propia).
 // train: entrenando a una mascota ({pet, trick}, mascotas fase 3; x, y = donde estaba la mascota).
-export const Working = { x: [], y: [], until: [], search: [], recipe: [], train: [], repair: [], pick: [] }; // repair: reparar (estructuras, fase 2); pick: forzar una cerradura (cerrajería, fase 2)
+export const Working = { x: [], y: [], until: [], search: [], recipe: [], train: [], repair: [], pick: [], disarm: [] }; // disarm: desarmar un foso (guaridas, G3a) // repair: reparar (estructuras, fase 2); pick: forzar una cerradura (cerrajería, fase 2)
 // Fauna, fase 4 (rasgos): derribado hasta `until`; agarrado por `by` (próximo daño y escape, ms); bajo el agua
 // con `air` asaltos de aire, `extra` asaltos ahogándose y el próximo asalto en `next`.
 export const Prone = { until: [] };
@@ -71,6 +71,9 @@ export const Entangled = { nextEscape: [], item: [] };
 // próximo intento de soltarse (SNARE_ESCAPE_MS). Revisar la trampa con c la mata y da su cadáver (checkTrap). Cualquier
 // criatura puede tenerlo (lo pone `trapStep`).
 export const Snared = { x: [], y: [], next: [] };
+// Guaridas, G3a (#73): cayó en el foso de (x, y) (capa `pits` de game.js) y no sale de esa casilla hasta ganar Trepar contra
+// la CD de salir del foso (`PITS`); next = próximo intento. Cualquier entidad que se mueve puede tenerlo (lo pone `fallInPit`).
+export const Pitted = { x: [], y: [], next: [] };
 // Huellas (grados, fase 5.2c): las últimas pisadas de una entidad, steps[eid] = [[x, y, hora]…] (TRAIL_KEEP); las lee
 // leer la zona (E). Lo agrega `footprint` en tryStep (con un arreglo nuevo). Cualquier entidad que camine lo tiene.
 export const Trail = { steps: [] };

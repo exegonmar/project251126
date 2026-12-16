@@ -62,7 +62,7 @@ for (const s of Object.values(STRUCTURES)) {
 export const LAIRS = {
   // Tanda 1 (VD 1/4–1): banda de kobolds (Manual de Monstruos 3.5: banda 4–9 + jefe). Activos de noche (sensibilidad a la luz).
   kobold_campamento: {
-    name: 'campamento kobold', art: 'el', tier: 1, biomes: 'FPTS', structure: 'campamento',
+    name: 'campamento kobold', art: 'el', tier: 1, biomes: 'FPTS', structure: 'campamento', pits: 3, // G3a: fosos ocultos frente a la entrada (lairPits)
     roles: [
       { role: 'centinela', kind: 'kobold', spot: 'centinela', sentry: true },
       { role: 'guerrero', kind: 'kobold', spot: 'guerrero' },
@@ -72,7 +72,7 @@ export const LAIRS = {
   },
   // Tanda 1, G2: mina kobold en una cueva (montaña o cerro). Los mineros pican las vetas del plano (rebrotan solo aquí).
   kobold_mina: {
-    name: 'mina kobold', art: 'la', tier: 1, biomes: 'MNFPTS', structure: 'cueva',
+    name: 'mina kobold', art: 'la', tier: 1, biomes: 'MNFPTS', structure: 'cueva', pits: 3,
     roles: [
       { role: 'centinela', kind: 'kobold', spot: 'centinela', sentry: true },
       { role: 'guerrero', kind: 'kobold', spot: 'guerrero' },
@@ -118,6 +118,24 @@ export function lairVeinSpots(l) {
 }
 
 // Los puntos `name` de la guarida l, en coordenadas del mundo.
+// G3a (#73): los fosos de la guarida l ({x, y, kind}): `pits` de su tipo en LAIRS (3 o 4, mezclados foso y foso con estacas) en la
+// franja de 2 a 6 casillas afuera de su entrada (los puntos `centinela`, hacia el lado de la boca `door`). Pura, con hash2.
+export function lairPits(l) {
+  const n = LAIRS[l.kind]?.pits ?? 0, guards = lairSpots(l, 'centinela');
+  if (!n || !guards.length) return [];
+  const s = structureOf(l), door = l.door ?? 2, out = [], seen = new Set();
+  const cx = Math.round(guards.reduce((t, p) => t + p.x, 0) / guards.length), cy = Math.round(guards.reduce((t, p) => t + p.y, 0) / guards.length);
+  const total = n + (hash2(l.x, l.y, 7400) < 0.5 ? 1 : 0);
+  for (let i = 0; i < total * 4 && out.length < total; i++) {
+    const d = 2 + Math.floor(hash2(l.x + i, l.y, 7410) * 5), side = Math.floor(hash2(l.x, l.y + i, 7420) * 5) - 2;
+    const x = door === 1 ? l.x + s.w - 1 + d : door === 3 ? l.x - d : cx + side;
+    const y = door === 0 ? l.y - d : door === 2 ? l.y + s.h - 1 + d : cy + side;
+    if (seen.has(`${x},${y}`)) continue;
+    seen.add(`${x},${y}`);
+    out.push({ x, y, kind: hash2(x, y, 7430) < 0.5 ? 'foso_estacas' : 'foso' });
+  }
+  return out;
+}
 export const lairSpots = (l, name) => (planOf(l).spots[name] ?? []).map(([x, y]) => ({ x: l.x + x, y: l.y + y }));
 
 // Los puestos de la guarida l: uno por punto de cada rol, con su clave estable (`slot`: rol + número; la tabla `lairs` guarda

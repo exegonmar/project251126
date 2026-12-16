@@ -8,7 +8,8 @@
 //   emit(events), despawn(eid), giveItem(base, eid), setLock(x, y, nivel), giveKey(código), teleport(eid, x, y), findPlayer(nombre), kick(eid, motivo),
 //   mute(eid, ms), setRole(personaje o usuario, rol), ban(personaje o usuario, ms | -1 | 0, motivo), account(personaje o usuario), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
 //   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown(), townDay(), jail(eid, ms), freeJail(eid), wantFor(eid, crimen|null),
-//   auxilio(), slay(eid), rotNear(x, y, r), newVehicle(kind, x, y, charId), nearestLair(x, y), resetLair(id, tipo?), rushLair(id), lairVeins(id) }
+//   auxilio(), slay(eid), rotNear(x, y, r), newVehicle(kind, x, y, charId), nearestLair(x, y), resetLair(id, tipo?), rushLair(id), lairVeins(id),
+//   lairTraps(id), setPit(x, y, kind), pitsNear(x, y, r), learnPit(charId, x, y) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player, Look, Bard, Lair, Sentry } from './ecs/components.js';
 import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, petDays, isMine, setNick, label, entangle, conceal, unconceal } from './ecs/systems.js';
@@ -23,7 +24,8 @@ import { CREATURES, DUMMY_GRADES } from './rules/creatures.js';
 import { VEHICLES } from './rules/vehicles.js';
 import { TILES } from './world/tiles.js';
 import { townSpots } from './world/town.js';
-import { LAIRS, lairSlots, structureOf, lairVeinSpots } from './world/lairs.js';
+import { LAIRS, lairSlots, structureOf, lairVeinSpots, lairPits } from './world/lairs.js';
+import { PITS } from './rules/traps.js';
 import { REPOP_MS } from './rules/lairs.js';
 import { DAY_MS, shiftTo, hourOf, phaseOf, clockText } from './rules/time.js';
 import { ITEMS, itemName, coinsFor, money } from './rules/items.js';
@@ -475,6 +477,34 @@ export const COMMANDS = {
       if (!list.length) return ctx.reply('warn', `No hay centinelas de la guarida #${n.l.id} en el mundo (acércate para que aparezcan).`);
       for (const c of list) { Lair.doze[c] = 1; Creature.nextThink[c] = 0; }
       ctx.reply('sys', `Guarida #${n.l.id}: ${list.length} centinelas se duermen.`);
+    },
+  },
+  // Guaridas, G3a (#73): fosos.
+  foso: {
+    role: 'admin', args: '[n|s|e|o|ne|no|se|so] [estacas]', help: 'un foso oculto de nadie a 2 casillas en esa dirección (este si no se dice), para probar caer, salir, verlo y desarmarlo',
+    run: (ctx, args) => {
+      const d = DIRS[args.find((a) => DIRS[a]) ?? 'e'], kind = args.includes('estacas') ? 'foso_estacas' : 'foso';
+      const x = Position.x[ctx.eid] + 2 * d[0], y = Position.y[ctx.eid] + 2 * d[1];
+      if (!TILES[tileAt(x, y)]?.walkable || ctx.world.pits.has(`${x},${y}`)) return ctx.reply('warn', 'Ahí no se puede: la casilla tiene que ser transitable y sin otro foso.');
+      ctx.setPit(x, y, kind);
+      ctx.reply('sys', `Un ${PITS[kind].name} oculto en ${x},${y} (CD ${PITS[kind].spot} para verlo). No lo ves: búscalo (e, E) o písalo.`);
+    },
+  },
+  fosos: {
+    role: 'mod', args: '', help: 'muestra los fosos ocultos a 20 casillas o menos (los descubres)',
+    run: (ctx) => {
+      const list = ctx.pitsNear(Position.x[ctx.eid], Position.y[ctx.eid], 20);
+      for (const [x, y] of list) ctx.learnPit(Player.charId[ctx.eid], x, y);
+      ctx.reply('sys', list.length ? `Fosos: ${list.map(([x, y, p]) => `${PITS[p.kind].name} en ${x},${y}${p.open ? ' (abierto)' : ''}${p.lair ? ` (guarida #${p.lair})` : ''}`).join('; ')}.` : 'No hay fosos a 20 casillas.');
+    },
+  },
+  rearmar: {
+    role: 'admin', args: '', help: 'los fosos de la guarida más cercana se rearman ya (se rearman solos cada día de juego)',
+    run: (ctx) => {
+      const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
+      if (!n) return ctx.reply('warn', 'No hay guaridas en este mundo.');
+      if (!lairPits(n.l).length) return ctx.reply('warn', `La guarida #${n.l.id} (${LAIRS[n.l.kind].name}) no tiene fosos.`);
+      ctx.reply('sys', `Guarida #${n.l.id}: se arman ${ctx.lairTraps(n.l.id)} fosos (los que tienen a alguien o algo encima, no).`);
     },
   },
   vetas: {

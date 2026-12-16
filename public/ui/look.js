@@ -110,6 +110,8 @@ export function lookView(ctx, { camera = false } = {}) {
     const parts = [t ? tileText(t, ctx.seen(x, y) ? ctx.damage?.(x, y) : 0) : '¿?'];
     const crop = ctx.crop?.(x, y); // agricultura: lo sembrado en el surco
     if (crop) parts.push(crop);
+    const pit = ctx.pit?.(x, y); // guaridas, G3a: un foso que conoces
+    if (pit) parts.push(pit);
     const lock = ctx.lock?.(x, y); // cerrajería
     if (lock) parts.push(lock);
     const pr = ctx.print?.(x, y); // grados, fase 5.2c: huellas leídas con E (como el modo aventura de DF)

@@ -47,6 +47,11 @@ const chunks = new Map();
 const damage = new Map();
 // Cerrajería: la cerradura de cada casilla ("x,y" → {lvl, code}); llega con cada chunk (`locks`) y con el mensaje `lockAt`.
 const locks = new Map();
+// Guaridas, G3a: los fosos que conoces ("x,y" → {kind, open, mine}): los tuyos, los que descubriste y los ya disparados. El
+// servidor no manda los que no conoces. Llegan con cada chunk (`pits`) y con el mensaje `pit`. Armado: ^ rojo; abierto: ^ ocre.
+const pits = new Map();
+const PIT_LOOK = { armed: { glyph: '^', color: '#e33', name: 'foso' }, open: { glyph: '^', color: '#b84', name: 'foso abierto' } };
+const PIT_NAMES = { foso: 'foso', foso_estacas: 'foso con estacas' };
 const LOCK_NAMES = ['', 'simple', 'media', 'buena', 'excelente'];
 // ¿Llevas la llave de la cerradura `l`? (el código de cada llave viene en su `fill`)
 const hasKey = (l) => (self?.items ?? []).some((i) => catalog[i.base]?.key && i.fill === l.code);
@@ -134,6 +139,7 @@ const STATUS = [
   { when: (p) => p.under, glyph: null, cls: 'st-under' },
   { when: (p) => p.grappled, glyph: null, cls: 'st-grappled' },
   { when: (p) => p.net, glyph: '#', cls: 'st-net' }, // enredado en una red (pesca, fase 3)
+  { when: (p) => p.pit, glyph: 'v', cls: 'st-net' }, // guaridas, G3a: dentro de un foso (alterna con v)
   { when: (p) => p.lassoed, glyph: '&', cls: 'st-lassoed' }, // enlazado (lazo): alterna con &
   { when: (p) => p.prone, glyph: '_', cls: 'st-prone' },
   { when: (p) => p.sprint, glyph: '»', cls: 'st-sprint' }, // dotes, D3: en sprint (×10), alterna con »
@@ -232,6 +238,11 @@ const ON = {
         if (Math.floor(x / chunkSize) === c.cx && Math.floor(y / chunkSize) === c.cy) locks.delete(k);
       }
       for (const [x, y, lvl, code, loose] of c.locks ?? []) locks.set(`${x},${y}`, { lvl, code, loose: !!loose });
+      for (const k of pits.keys()) { // guaridas, G3a: igual con los fosos
+        const [x, y] = k.split(',').map(Number);
+        if (Math.floor(x / chunkSize) === c.cx && Math.floor(y / chunkSize) === c.cy) pits.delete(k);
+      }
+      for (const [x, y, kind, open, mine] of c.pits ?? []) pits.set(`${x},${y}`, { kind, open: !!open, mine: !!mine });
       for (const k of crops.keys()) { // agricultura: igual con los cultivos
         const [x, y] = k.split(',').map(Number);
         if (Math.floor(x / chunkSize) === c.cx && Math.floor(y / chunkSize) === c.cy) crops.delete(k);
@@ -263,6 +274,11 @@ const ON = {
   barrel(msg) {
     if (msg.v) setBarrel(msg.v);
     else barrels.delete(`${msg.x},${msg.y}`);
+  },
+  // Guaridas, G3a: un foso que conoces apareció, se abrió o ya no está (v null).
+  pit(msg) {
+    if (msg.v) pits.set(`${msg.x},${msg.y}`, msg.v);
+    else pits.delete(`${msg.x},${msg.y}`);
   },
   // Cerrajería: cambió la cerradura de una casilla (v null = ya no tiene).
   lockAt(msg) {
@@ -556,7 +572,8 @@ function render() {
       }
       const k = y * worldW + x;
       const seen = visible.has(k), known = seen || memory.has(k);
-      const tile = known && x >= 0 && y >= 0 && x < worldW ? lamps.get(key)?.look ?? crops.get(key) ?? (tileAt(x, y) === '}' ? barrels.get(key)?.look : null) ?? tileset[tileAt(x, y)] : undefined; // lo sembrado tapa el surco; la luz colocada, el muro o el suelo
+      const pitAt = known ? pits.get(key) : null; // guaridas, G3a: un foso que conoces tapa el suelo
+      const tile = known && x >= 0 && y >= 0 && x < worldW ? (pitAt && PIT_LOOK[pitAt.open ? 'open' : 'armed']) ?? lamps.get(key)?.look ?? crops.get(key) ?? (tileAt(x, y) === '}' ? barrels.get(key)?.look : null) ?? tileset[tileAt(x, y)] : undefined; // lo sembrado tapa el surco; la luz colocada, el muro o el suelo
       const st = seen ? damage.get(key) : 0; // daño de lo construido (estructuras, fase 2): color por etapa; la crítica parpadea
       const c0 = tile ? (st && !(st === 3 && blink()) ? DAMAGE_COLORS[st] : tileColor(tile, seen)) : null;
       const [lf, warm] = seen ? lightOf(k) : [1, false];
@@ -646,6 +663,7 @@ function render() {
   if (self?.prone) conds.push(tag('log-warn', 'DERRIBADO'));
   if (self?.grappled) conds.push(tag('log-death', 'AGARRADO'));
   if (self?.net) conds.push(tag('log-warn', 'ENREDADO · muévete para soltarte'));
+  if (self?.pit) conds.push(tag('log-warn', 'EN UN FOSO · muévete para trepar')); // guaridas, G3a
   if (self?.lassoed) conds.push(tag('log-warn', 'TE ENLAZARON'));
   if (s?.poisoned) conds.push(tag('st-sick', 'ENVENENADO'));
   if (s?.sick) conds.push(tag('st-sick', 'ENFERMO'));
@@ -990,6 +1008,7 @@ function tileCtx(x, y) {
     x, y, dx, dy, d: Math.max(Math.abs(dx), Math.abs(dy)), id, t, seen, pile, who,
     corpse: pile?.items?.some((i) => catalog[i.base]?.cat === 'cadaver'), damaged: damage.has(`${x},${y}`), crop: crops.get(`${x},${y}`), barrel: barrels.get(`${x},${y}`), lamp: lamps.get(`${x},${y}`),
     lock: locks.get(`${x},${y}`), key: locks.has(`${x},${y}`) && hasKey(locks.get(`${x},${y}`)), // cerrajería
+    pit: pits.get(`${x},${y}`), // guaridas, G3a: un foso que conoces
     mine: who?.kind === 'creature' && who.owner === me.name, myName: me.name, self, recipes, catalog, brews, ui,
     pet: who && (self?.pets ?? []).find((p) => p.id === who.id),
   };
@@ -1027,6 +1046,7 @@ const lookCtx = {
   read: () => self?.read ?? 10, // grados, fase 5.2c: Supervivencia tomando 10 (leer animales)
   print: (x, y) => { const pr = prints.get(`${x},${y}`); return pr && printColor(pr, Date.now()) ? pr : null; }, // y las huellas
   damage: (x, y) => damage.get(`${x},${y}`) ?? 0,
+  pit: (x, y) => { const p = pits.get(`${x},${y}`); return p && `${PIT_NAMES[p.kind] ?? 'foso'}${p.open ? ' abierto (ya disparado)' : ' oculto'}${p.mine ? ' (tuyo)' : ''}`; }, // guaridas, G3a
   lock: (x, y) => { const l = locks.get(`${x},${y}`); return l && `cerradura ${LOCK_NAMES[l.lvl]}${l.loose ? ' destrancada (forzada)' : ''}${hasKey(l) ? ' (tienes su llave)' : ''}`; }, // cerrajería
   crop: (x, y) => crops.get(`${x},${y}`)?.text ?? barrels.get(`${x},${y}`)?.text ?? lamps.get(`${x},${y}`)?.text, // agricultura; fase 7: lo que tiene el barril; día y noche: la luz colocada
   act: (x, y) => ui.tileMenu(x, y),

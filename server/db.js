@@ -162,6 +162,19 @@ db.exec(`
     owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     PRIMARY KEY (x, y)
   ) WITHOUT ROWID;
+  -- Guaridas, G3a (#73): los fosos (trampas para personas; no son tiles: el cliente solo recibe los que conoce). kind = fila de
+  -- PITS (rules/traps.js); owner = id de personaje de quien lo cavo (0 = de nadie: una guarida o el comando /foso); lair = id de
+  -- la guarida que lo arma (0 = ninguna); dc = CD para verlo; open = 1 si ya se disparo (se ve). La borra npm run generate.
+  CREATE TABLE IF NOT EXISTS pits (
+    x     INTEGER NOT NULL,
+    y     INTEGER NOT NULL,
+    kind  TEXT NOT NULL,
+    owner INTEGER NOT NULL DEFAULT 0,
+    lair  INTEGER NOT NULL DEFAULT 0,
+    dc    INTEGER NOT NULL,
+    open  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (x, y)
+  ) WITHOUT ROWID;
   -- Cerrajería: la cerradura de cada casilla (cofre o puerta). lvl = nivel (1-4, rules/locks.js); code = el de sus llaves
   -- (items.fill de cada objeto llave); loose = 1 si quedo destrancada (forzada, fase 2) hasta que la tranque quien tiene la llave.
   -- Sin fila = sin cerradura. La borra npm run generate.
@@ -384,6 +397,9 @@ const q = {
   integrity: db.prepare('SELECT x, y, hp FROM integrity'),
   setLock: db.prepare('INSERT OR REPLACE INTO locks (x, y, lvl, code, loose) VALUES (?, ?, ?, ?, ?)'),
   deleteLock: db.prepare('DELETE FROM locks WHERE x = ? AND y = ?'),
+  setPit: db.prepare('INSERT OR REPLACE INTO pits (x, y, kind, owner, lair, dc, open) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+  deletePit: db.prepare('DELETE FROM pits WHERE x = ? AND y = ?'),
+  pits: db.prepare('SELECT x, y, kind, owner, lair, dc, open FROM pits'),
   locks: db.prepare('SELECT x, y, lvl, code, loose FROM locks'),
   setLair: db.prepare('INSERT OR REPLACE INTO lairs (id, kind, dead, cleared_at, stocked) VALUES (?, ?, ?, ?, ?)'),
   lairs: db.prepare('SELECT id, kind, dead, cleared_at, stocked FROM lairs'),
@@ -432,6 +448,7 @@ export function saveWorld(w) {
     db.exec('DELETE FROM builds');
     db.exec('DELETE FROM integrity');
     db.exec('DELETE FROM locks'); // cerrajería
+    db.exec('DELETE FROM pits'); // guaridas, G3a: los fosos del mundo viejo
     db.exec('DELETE FROM regrow');
     db.exec('DELETE FROM lairs'); // guaridas (épica #70): eran las del mundo viejo
     db.exec('DELETE FROM crops');
@@ -564,6 +581,10 @@ export const loadIntegrity = () => q.integrity.all();
 export const setLock = (x, y, lvl, code, loose = 0) => q.setLock.run(x, y, lvl, code, loose);
 export const deleteLock = (x, y) => q.deleteLock.run(x, y);
 export const loadLocks = () => q.locks.all();
+// Guaridas, G3a: fosos.
+export const setPit = (x, y, p) => q.setPit.run(x, y, p.kind, p.owner, p.lair, p.dc, p.open ? 1 : 0);
+export const deletePit = (x, y) => q.deletePit.run(x, y);
+export const loadPits = () => q.pits.all();
 
 // ---------- Guaridas de monstruos (épica #70) ----------
 export const setLair = (id, kind, dead, cleared, stocked) => q.setLair.run(id, kind, dead, cleared, stocked);

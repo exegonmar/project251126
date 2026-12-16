@@ -11,12 +11,14 @@ import { CREATURES } from '../rules/creatures.js';
 import { ITEMS } from '../rules/items.js';
 import { LAIR_LOCK, rollLoot } from '../rules/lairs.js';
 import { newCode } from '../rules/locks.js';
-import { LAIRS, lairSlots, lairSpots, lairTile, lairVeinSpots, structureOf } from '../world/lairs.js';
-import { tileAt, world as gameMap } from '../world/map.js';
+import { LAIRS, lairPits, lairSlots, lairSpots, lairTile, lairVeinSpots, structureOf } from '../world/lairs.js';
+import { PITS } from '../rules/traps.js';
+import { isWalkable, tileAt, world as gameMap } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
 import { repairPlan } from './city.js';
 import { chestAt, locks, setFill, setLock } from './items.js';
 import { changeTile } from '../game.js';
+import { pits, setPit } from './pits.js';
 import { world } from './state.js';
 
 export const lairState = (world.lairState = new Map());
@@ -107,6 +109,24 @@ export function lairMine(ev) {
 
 // Rebrote de las vetas de la guarida (G2, evento `lairVeins` de lairSystem, una vez por día de juego; decisión del usuario: solo
 // en la guarida): cada veta del plano que esté picada (suelo de cueva o de piedra) vuelve, si no hay nadie ni nada encima.
+// G3a (#73): arma los fosos de la guarida que falten o estén abiertos (disparados), en suelo transitable sin nadie ni nada encima
+// y sin el foso de otro (uno de un jugador se respeta). Son de nadie (owner 0) y de la guarida (sus habitantes no caen). Devuelve
+// cuántos armó (/rearmar).
+export function lairTraps(ev) {
+  const l = lairOf(ev.id), st = lairState.get(ev.id);
+  if (!st) return 0;
+  st.trapsAt = ev.next;
+  let n = 0;
+  for (const p of lairPits(l)) {
+    const k = `${p.x},${p.y}`, have = pits.get(k);
+    if (have && (!have.open || have.lair !== l.id)) continue;
+    if (!have && (!isWalkable(p.x, p.y) || world.occupancy.has(k) || world.piles.has(k) || world.traps?.has(k))) continue;
+    setPit(p.x, p.y, p.kind, 0, l.id, PITS[p.kind].spot);
+    n++;
+  }
+  return n;
+}
+
 export function lairVeins(ev) {
   const l = lairOf(ev.id), st = lairState.get(ev.id);
   if (!st) return 0;

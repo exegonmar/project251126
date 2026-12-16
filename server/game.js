@@ -5,7 +5,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { createWorld, addComponent, removeComponent, hasComponent, query, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Net, Look, Actor, AttackIntent, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working,
-  Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
+  Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Pitted, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
   Busy, Robbed, Purse, Hunter, Bard, NpcJob, ClimbIntent, Lair, Hoarder,
 } from './ecs/components.js';
 import {
@@ -16,7 +16,7 @@ import {
   movementSystem, combatSystem, aiSystem, dyingSystem, regenSystem, stealthSystem, runSystem, startSprint, stealChoices, breathMax, enqueueMove, stepQueued,
   isOccupied, lbOf, updateVision, raiseAbility, toggleLock, toggleTrainMode, toggleTrain, toggleFeat,
   perceives, darkness, lightOf, heldLight, resetLight, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
-  startWork, startRepair, startPick, isBusy, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, lairSystem, freeTileNear, vacate, occupy,
+  startWork, startRepair, startPick, startDisarm, coverPit, isBusy, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, lairSystem, freeTileNear, vacate, occupy,
   conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, senseAltar, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee, startExplore,
@@ -56,8 +56,10 @@ import * as db from './db.js';
 import { describe } from './messages.js';
 import { runCommand, ROLES, BAN_MOD_DAYS } from './commands.js';
 import { barterCheck, barters, doBarter, endBarter, offerValue, other, sendBarter, setOffer } from './game/barter.js';
-import { VEIN_REGROW_MS } from './rules/lairs.js';
-import { dropLoad, dropLoot, lairDeath, lairMine, lairRepop, lairStash, lairStock, lairVeins, loadLairs, nearestLair, resetLair, rushLair } from './game/lairs.js';
+import { VEIN_REGROW_MS, TRAP_REARM_MS } from './rules/lairs.js';
+import { PITS } from './rules/traps.js';
+import { loadPits, pitsIn, setPit, dropPit, openPit, learnPit } from './game/pits.js';
+import { dropLoad, dropLoot, lairDeath, lairMine, lairRepop, lairStash, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair } from './game/lairs.js';
 import {
   bardLine, busyWith, forSale, hunterButcher, hunterDeath, hunterSell, npcBuy, npcCarry, npcCraft, npcEat, pay, payroll,
   purse, putIn, repairTown, rumorOf, rumors, sendShop, stockTools, takeCoins, townDay, townLocks, vendorAt, vendorChest, vendors,
@@ -70,7 +72,7 @@ import {
   addToInventory, checkTrap, chestAt, chestDir, consume, consumeNear, copyFrom, crafted, eatMeal, fillVessels, fills,
   fits, giveKey, giveOrDrop, giveOrDropItem, hasKeyFor, inner, packChest, placeFrom, itemIds, launchOne, lockUp, locks, locksIn, names, noteFill, ownerNear, pickWorn,
   picked, place, plain, rot, rotAt, sendChest, setFill, setIntegrity, setLock, setOwner, sip, spendLiquid, spillChest,
-  withFill, rushRot
+  withFill, rushRot, wearItem
 } from './game/items.js';
 import {
   AUXILIO_MS, applyCrime, arrest, confiscate, crime, freeJail, giveBackHeld, isGuard, jail, lastCrime, releaseJail,
@@ -89,7 +91,7 @@ export const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 // Ir y hacer (handler goto): acciones que se pueden pedir a distancia (el personaje va y al llegar se pasan a su handler)
 // y hasta dónde. Una acción nueva sobre una casilla o entidad = su `t` aquí y su fila en TILE_ACTIONS (public/ui/actions.js).
-const GOTO_THEN = new Set(['hang', 'lamp', 'grab', 'hitch', 'drive', 'board', 'pour', 'draw', 'brew', 'tavern', 'sow', 'water', 'reap', 'treat', 'cure', 'drink', 'fill', 'tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray', 'fitLock', 'pick', 'relock']);
+const GOTO_THEN = new Set(['hang', 'lamp', 'grab', 'hitch', 'drive', 'board', 'pour', 'draw', 'brew', 'tavern', 'sow', 'water', 'reap', 'treat', 'cure', 'drink', 'fill', 'tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray', 'fitLock', 'pick', 'relock', 'disarm', 'cover']);
 const GOTO_MAX = FOV_RADIUS * 2;
 const CHASE = new Set(['attack', 'fire', 'throw']); // acciones que se repiten persiguiendo (goto con chase; throw: autodisparo de jabalinas, issue #8)
 // Lo que corta el viaje si el jugador lo hace a mano mientras va (dar órdenes a una mascota no).
@@ -229,6 +231,7 @@ function entView(eid) {
     if (hasComponent(world, eid, Underwater)) v.under = true;
     if (hasComponent(world, eid, Prone)) v.prone = true;
     if (hasComponent(world, eid, Grappled)) v.grappled = true;
+    if (hasComponent(world, eid, Pitted)) v.pit = true; // guaridas, G3a: dentro de un foso
     if (hasComponent(world, eid, Entangled) || hasComponent(world, eid, Snared)) v.net = true; // enredado en una red (pesca, fase 3) o presa de una trampa (grados, 5.2b)
     if (Actor.stats[eid].poison || Actor.stats[eid].disease) v.sick = true;
   }
@@ -260,7 +263,7 @@ function sendSelf(eid) {
     weather: s.sky ?? 'despejado', // clima, fase 4: lo que hace donde está (barra y lluvia o nieve en el mapa)
     place: zoneSet(eid), // panel del personaje: ciudad, ermita o bioma
     air: hasComponent(world, eid, Underwater) ? Underwater.air[eid] : null, // asaltos de aire bajo el agua
-    prone: hasComponent(world, eid, Prone), grappled: hasComponent(world, eid, Grappled), net: hasComponent(world, eid, Entangled),
+    prone: hasComponent(world, eid, Prone), grappled: hasComponent(world, eid, Grappled), net: hasComponent(world, eid, Entangled), pit: hasComponent(world, eid, Pitted),
     breath: { used: Actor.breath[eid], max: breathMax(world, eid) },
     winded: Math.max(0, Actor.windedUntil[eid] - Date.now()), // ms que faltan para poder volver a correr
     work: hasComponent(world, eid, Working) // trabajo en curso (oficios, inspeccionar): verbo y ms que faltan
@@ -366,7 +369,7 @@ function syncChunks(eid, force = false) {
       const k = `${x},${y}`;
       if (v.sent.has(k)) continue;
       v.sent.add(k);
-      list.push({ cx: x, cy: y, data: Buffer.from(getChunk(x, y)).toString('latin1'), dmg: damageIn(x, y), crops: cropsIn(x, y, Date.now()), barrels: barrelsIn(x, y), lights: lightsIn(x, y), locks: locksIn(x, y) });
+      list.push({ cx: x, cy: y, data: Buffer.from(getChunk(x, y)).toString('latin1'), dmg: damageIn(x, y), crops: cropsIn(x, y, Date.now()), barrels: barrelsIn(x, y), lights: lightsIn(x, y), locks: locksIn(x, y), pits: pitsIn(x, y, eid) });
     }
   }
   if (list.length) send(sockets.get(eid), { t: 'chunks', list });
@@ -522,6 +525,15 @@ const FLASH = {
   sense: (ev) => (ev.ok ? 'sense' : 'miss'), // fantasmas: hacia dónde queda el altar (ev.at: 3 pasos en ese rumbo)
   locked: () => 'miss', // cerrajería: cerrado con llave (ev.at: la puerta o el cofre)
   pick: () => 'found', // fase 2: forzaste la cerradura
+  // Guaridas, G3a: fosos (ev.at = la casilla del foso).
+  pitFall: () => 'down',
+  pitDodge: () => 'miss',
+  pitSpot: () => 'found',
+  pitOut: () => 'found',
+  pitStuck: () => 'miss',
+  pitDisarm: () => 'found',
+  pitDisarmFail: () => 'miss',
+  pitCover: () => 'found',
   relock: () => 'found', // fase 2: la trancaste con su llave
   pickFail: () => 'miss', // fase 2: no cedió
   sprint: (ev) => (ev.ok ? 'found' : null), // dotes, D3: arrancas el sprint
@@ -632,6 +644,7 @@ export function handleEvents(events) {
     if (ev.type === 'lairStash') lairStash(ev); // un acumulador deja su carga en el cofre
     if (ev.type === 'lairMine') lairMine(ev); // G2: el mineral del golpe de pico, y la veta agotada
     if (ev.type === 'lairVeins') lairVeins(ev); // G2: rebrotan las vetas de la guarida
+    if (ev.type === 'lairTraps') lairTraps(ev); // G3a: se rearman los fosos frente a la entrada
     if (ev.type === 'hoardTake' && ev.empty) despawn(ev.pile); // se llevó lo último del montón
     if (ev.type === 'campEat') { // campamento: come o bebe lo que lleva (campSystem)
       const sub = [];
@@ -744,6 +757,16 @@ export function handleEvents(events) {
     else if (ev.type === 'door' && TILES[tileAt(ev.x, ev.y)]?.door) changeTile(ev.x, ev.y, ev.into); // chocar abre la puerta
     else if (ev.type === 'pick') picked(ev);
     else if (ev.type === 'pickFail') pickWorn(ev);
+    // Guaridas, G3a: fosos. Disparado queda abierto; descubierto, lo sabe ese personaje; desarmar gasta un uso del desarmador.
+    else if (ev.type === 'pitFall' || ev.type === 'pitDodge') openPit(ev.x, ev.y);
+    else if (ev.type === 'pitSpot') learnPit(ev.charId, ev.x, ev.y);
+    else if (ev.type === 'pitDisarm' || ev.type === 'pitDisarmFail') {
+      if (ev.type === 'pitDisarm') dropPit(ev.x, ev.y);
+      if (ev.id !== null) wearItem(ev.a, ev.id, ev.left);
+    } else if (ev.type === 'pitCover') {
+      dropPit(ev.x, ev.y);
+      for (const [base, n] of Object.entries(ev.back ?? {})) giveOrDrop(ev.a, base, n);
+    }
     else if (['tame', 'tameSet', 'obey', 'wild', 'release', 'train', 'fetchTake', 'fetchDrop', 'petGear', 'produce', 'lay', 'birth', 'grown', 'bond'].includes(ev.type)) petEvent(ev, now);
     if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'competence', 'feat', 'steal', 'raise', 'revive', 'harvest', 'demolish', 'repair', 'butcher', 'meal', 'need', 'starve', 'drink', 'treat', 'cure', 'sow', 'water', 'reap', 'beer', 'sober', 'tavern', 'expose', 'brew', 'pour', 'draw', 'fill', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
       for (const e of [ev.a, ev.b]) {
@@ -886,7 +909,7 @@ export function joinPlayer(ws, user, char) {
     chunk: CHUNK, keep: KEEP_R, fov: FOV_RADIUS, tileset: TILES, items: ITEMS, arena: ARENA,
     brews: BREWS, // grados, fase 5.1: lo que se prepara en el barril (mirar → Enter)
     recipes: Object.entries(RECIPES).map(([key, r]) => ({
-      key, name: r.name, needs: r.needs, liquid: r.liquid ?? null, place: !!r.place, fire: !!r.fire, skill: SKILLS[r.skill].name, skillKey: r.skill, on: r.on ?? null,
+      key, name: r.name, needs: r.needs, liquid: r.liquid ?? null, place: !!(r.place || r.pit), pit: !!r.pit, fire: !!r.fire, skill: SKILLS[r.skill].name, skillKey: r.skill, on: r.on ?? null,
       grade: r.grade, lose: r.lose ?? null, tool: r.tool ?? null, station: r.station ?? null, stationName: r.station?.map((id) => TILES[id].name).join(' o ') ?? null,
       tab: recipeTab(r), dc: r.dc, item: r.item ?? null, vehicle: r.vehicle ? VEHICLES[r.vehicle].name : null, verb: r.verb ?? 'fabricar', // menús de construir/fabricar (fase 4)
     })),
@@ -1059,7 +1082,7 @@ export function teleport(eid, x, y) {
   const net = []; // la red no viaja: cae donde estaba (issue #29)
   freeNet(world, eid, net);
   for (const e of net) db.groundItems([e.itemId], e.x, e.y);
-  for (const C of [MoveIntent, Working, Resting, Running, Fishing, Entangled, Travel]) removeComponent(world, eid, C);
+  for (const C of [MoveIntent, Working, Resting, Running, Fishing, Entangled, Pitted, Travel]) removeComponent(world, eid, C);
   if (hasComponent(world, eid, Jailed)) { // sacarlo de la celda lo libera (jail() lo vuelve a poner después)
     removeComponent(world, eid, Jailed);
     delete Actor.stats[eid].jailUntil;
@@ -1157,6 +1180,11 @@ function commandCtx(eid) {
     },
     rushLair,
     lairVeins: (id) => lairVeins({ id, next: Date.now() + VEIN_REGROW_MS }), // G2, /vetas: rebrotan ya (cuántas)
+    lairTraps: (id) => lairTraps({ id, next: Date.now() + TRAP_REARM_MS }), // G3a, /rearmar: se rearman ya (cuántos)
+    // G3a: /foso pone uno oculto de nadie; /fosos los muestra (los aprende el personaje).
+    setPit: (x, y, kind) => setPit(x, y, kind, 0, 0, PITS[kind].spot),
+    pitsNear: (x, y, r) => [...world.pits].map(([k, p]) => [...k.split(',').map(Number), p]).filter(([px, py]) => Math.max(Math.abs(px - x), Math.abs(py - y)) <= r),
+    learnPit,
     rotNear: (x, y, r) => {
       const now = Date.now();
       let n = 0;
@@ -1955,6 +1983,24 @@ const HANDLERS = {
     handleEvents(events);
   },
 
+  // Guaridas, G3a: desarmar el foso de la casilla vecina {dx, dy} con un desarmador (Juego de manos), o tapar el tuyo.
+  disarm(eid, msg) {
+    if (!canHandle(eid)) return;
+    const x = Position.x[eid] + Math.sign(Number(msg.dx) || 0), y = Position.y[eid] + Math.sign(Number(msg.dy) || 0);
+    if (!inBounds(x, y)) return;
+    const r = startDisarm(world, eid, x, y, Date.now());
+    if (typeof r === 'string') return log(eid, 'warn', r);
+    handleEvents([r]);
+  },
+  cover(eid, msg) {
+    if (!canHandle(eid)) return;
+    const x = Position.x[eid] + Math.sign(Number(msg.dx) || 0), y = Position.y[eid] + Math.sign(Number(msg.dy) || 0);
+    if (!inBounds(x, y)) return;
+    const r = coverPit(world, eid, x, y, Date.now());
+    if (typeof r === 'string') return log(eid, 'warn', r);
+    handleEvents(r);
+  },
+
   // Cerrajería, fase 2: forzar con ganzúa la cerradura de la casilla vecina {dx, dy} (mirar → Enter; a distancia: GOTO_THEN).
   pick(eid, msg) {
     if (!canHandle(eid)) return;
@@ -2689,7 +2735,7 @@ function areaTick(now) {
 // solo se les revisa lo que cambió (el tick siguiente hace la pasada completa, como siempre).
 function flushMoves(moved, events, partial = false) {
   // Un jugador arrastrado (vehículos, fase 4) también cambia de lugar sin haber pedido el paso.
-  const movedPlayers = [...new Set([...moved, ...[...world.dirty].filter((e) => hasComponent(world, e, Dragged) || hasComponent(world, e, Aboard))])].filter((e) => hasComponent(world, e, Player)); // y los pasajeros de una embarcación
+  const movedPlayers = [...new Set([...moved, ...[...world.dirty].filter((e) => hasComponent(world, e, Dragged) || hasComponent(world, e, Aboard) || hasComponent(world, e, Pitted))])].filter((e) => hasComponent(world, e, Player)); // y los pasajeros de una embarcación
   for (const eid of movedPlayers) updateVision(world, eid);
   handleEvents(events);
   settleFurniture(); // vehículos, fase 4: el mueble soltado vuelve a ser tile
@@ -2731,6 +2777,7 @@ export function startLoop() {
   for (const t of db.loadTraps()) traps.set(`${t.x},${t.y}`, { kind: t.kind, under: t.under, since: t.since });
   for (const b of db.loadBuilds()) world.builds.set(`${b.x},${b.y}`, b.owner); // dueños de lo construido
   for (const r of db.loadIntegrity()) world.integrity.set(`${r.x},${r.y}`, r.hp); // lo construido con daño
+  loadPits(); // guaridas, G3a: los fosos (los de las guaridas se rearman con lairTraps)
   for (const r of db.loadLocks()) locks.set(`${r.x},${r.y}`, { lvl: r.lvl, code: r.code, loose: !!r.loose }); // cerrajería (loose: forzada, fase 2)
   townLocks(); // fase 3: las de la ciudad (un mundo generado antes las recibe ahora)
   loadLairs(); // guaridas de monstruos (épica #70): quién murió, si están vacías y su tipo

@@ -72,6 +72,9 @@ export const SKILLS = {
   // Cerrajería, fase 1 (Artesanía (cerrajería) de D&D 3.5): cerraduras en el torno de cerrajero y duplicar llaves (rules/locks.js).
   // Forzar una cerradura es Juego de manos (robar), no esta.
   cerrajeria:      { name: 'Cerrajería', ab: 'int', group: 'Oficios', text: 'Hacer cerraduras en el torno de cerrajero y duplicar llaves (forzarlas es Juego de manos). Se entrena fabricando sus recetas.' },
+  // Guaridas, G3a (#73): Artesanía (trampas) de D&D 3.5: cavar fosos para personas (rules/traps.js). Cuanto mejor la tirada, más
+  // difícil de ver. Desarmarlos es Juego de manos y verlos, Supervivencia o Percepción. Las trampas de caza y pesca siguen en Supervivencia.
+  trampero:        { name: 'Trampero', ab: 'int', group: 'Oficios', text: 'Cavar fosos y fosos con estacas que atrapan a quien no los ve; cuanto mejor la tirada, más difícil verlos. Se entrena haciéndolos (B → Trampas).' },
 };
 // Tope total: la suma de rangos de todas las habilidades. Al llegar no se aprende nada más (grados, fase 0: sin olvido);
 // la barra de la que iba a subir espera llena. = LEVEL_SKILLS (dnd.js) × MAX_LEVEL: 4 habilidades al máximo, lo que pide
@@ -182,6 +185,7 @@ const CRAFT_FEATS = {
   cocina:       ['Buena sazón', 'Fogón rápido', 'Olla generosa'],
   cerveceria:   ['Malta cuidada', 'Fermento vivo', 'Maestro cervecero'],
   cerrajeria:   ['Lima fina', 'Torno rápido', 'Cerrajero generoso'],
+  trampero:     ['Mano de trampero', 'Cavador rápido', 'Trampa invisible'],
 };
 const TRADE_TEXT = {
   lose: 'al fallar pierdes solo la mitad del material (redondeando hacia abajo).',
@@ -192,7 +196,7 @@ const TRADE_TEXT = {
 for (const [k, [n5, n10, n15]] of Object.entries(CRAFT_FEATS)) {
   const noMaterial = k === 'minero' || k === 'demolicion'; // sin recetas: al fallar no pierden nada
   const last = k === 'demolicion' ? { siege: { dmg: 1 }, text: '+1 al daño de cada golpe al demoler.' }
-    : k === 'cerveceria' ? { skill: { [k]: 2 }, text: TRADE_TEXT.skill } : { yield: { [k]: 1 }, text: TRADE_TEXT.yield };
+    : k === 'cerveceria' || k === 'trampero' ? { skill: { [k]: 2 }, text: TRADE_TEXT.skill } : { yield: { [k]: 1 }, text: TRADE_TEXT.yield }; // el trampero no hace más fosos: los esconde mejor
   FEATS[`${k}_5`] = { name: n5, requires: { skills: { [k]: 5 } }, ...(noMaterial ? { skill: { [k]: 2 }, text: TRADE_TEXT.skill } : { lose: { [k]: 0.5 }, text: TRADE_TEXT.lose }) };
   FEATS[`${k}_10`] = { name: n10, requires: { skills: { [k]: 10 } }, pace: { [k]: 0.75 }, text: k === 'cerveceria' ? 'el barril fermenta un 25 % más rápido.' : TRADE_TEXT.pace };
   FEATS[`${k}_15`] = { name: n15, requires: { skills: { [k]: 15 } }, ...last };

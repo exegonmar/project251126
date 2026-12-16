@@ -40,6 +40,9 @@ export const FATIGUE = {
   kindle: 0.1,       // encender una luz con el pedernal
   pick: 0.3,         // cerrajería, fase 2: cada intento de forzar una cerradura con ganzúa
   relock: 0.05,      // fase 2: trancar con la llave una cerradura forzada
+  disarm: 0.3,       // guaridas, G3a: cada intento de desarmar un foso
+  climbOut: 0.3,     // G3a: cada intento de trepar para salir de un foso
+  cover: 0.3,        // G3a: tapar tu propio foso
   lock: 0.3,         // cerrajería, fase 1: poner o cambiar una cerradura (duplicar una llave cansa por su duración, como fabricar)
   hang: 0.2,         // fase 4: colocar o descolgar una luz
   tame: 0.5,         // +0,5 por intento de alimentar/domesticar un animal (mascotas)

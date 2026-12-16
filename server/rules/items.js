@@ -271,6 +271,12 @@ export const ITEMS = {
   ganzua_hueso:       { name: 'ganzúa de hueso', plural: 'ganzúas de hueso', cat: 'herramienta', glyph: '~', color: '#eed', tool: 'ganzua', toolBonus: -2, cap: 5, uses: true, stack: 1, cost: '2 pc', lb: 0.1 },
   ganzua_hierro:      { name: 'ganzúa de hierro', plural: 'ganzúas de hierro', cat: 'herramienta', glyph: '~', color: '#99a', tool: 'ganzua', toolBonus: 0, cap: 15, uses: true, stack: 1, cost: '5 po', lb: 0.1 },
   ganzua_acero:       { name: 'ganzúa de acero', plural: 'ganzúas de acero', cat: 'herramienta', glyph: '~', color: '#dde', tool: 'ganzua', toolBonus: 2, cap: 30, uses: true, stack: 1, cost: '30 po', lb: 0.1 },
+  // Guaridas, G3a (#73): herramientas de desarmar trampas (alambres y cuñas), como las ganzúas: improvisadas de madera o hueso
+  // (Supervivencia y cuchillo) y profesionales de hierro o acero (el cerrajero en el torno). Cada intento gasta un uso.
+  desarmador_madera:  { name: 'desarmador de madera', plural: 'desarmadores de madera', cat: 'herramienta', glyph: '/', color: '#a73', tool: 'desarmar', toolBonus: -2, cap: 3, uses: true, stack: 1, cost: '1 pc', lb: 0.2 },
+  desarmador_hueso:   { name: 'desarmador de hueso', plural: 'desarmadores de hueso', cat: 'herramienta', glyph: '/', color: '#eed', tool: 'desarmar', toolBonus: -2, cap: 5, uses: true, stack: 1, cost: '2 pc', lb: 0.2 },
+  desarmador_hierro:  { name: 'desarmador de hierro', plural: 'desarmadores de hierro', cat: 'herramienta', glyph: '/', color: '#99a', tool: 'desarmar', toolBonus: 0, cap: 15, uses: true, stack: 1, cost: '5 po', lb: 0.2 },
+  desarmador_acero:   { name: 'desarmador de acero', plural: 'desarmadores de acero', cat: 'herramienta', glyph: '/', color: '#dde', tool: 'desarmar', toolBonus: 2, cap: 30, uses: true, stack: 1, cost: '30 po', lb: 0.2 },
   // Pesca (fase 2)
   fibra:              { ...R('fibra', 'fibras', '~', '#9b6', 0.5), group: ['fibra', 'fibras'] },  // cortando juncos con cuchillo
   // Grados, fase 5.1: fibras cultivadas (Agricultura de aprendiz y de experto); cuentan como fibra en las recetas.

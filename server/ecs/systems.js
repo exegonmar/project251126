@@ -16,7 +16,7 @@
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
-  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Trail, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
+  Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Pitted, Trail, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
   Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Sentry, Leader, Hoarder, Miner,
 } from './components.js';
 import {
@@ -27,8 +27,8 @@ import { townSpots, townSize, inTownRect } from '../world/town.js';
 import { inHermitRect, HERMIT_ALTAR } from '../world/hermitage.js';
 import { findPath } from './path.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, groundAt, inTown, lairAt, CHUNK } from '../world/map.js';
-import { LAIRS, lairSlots, lairSpots, structureOf, lairVeinSpots } from '../world/lairs.js';
-import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable, MINE_NOISE, VEIN_REGROW_MS } from '../rules/lairs.js';
+import { LAIRS, lairSlots, lairSpots, structureOf, lairVeinSpots, lairPits } from '../world/lairs.js';
+import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable, MINE_NOISE, VEIN_REGROW_MS, TRAP_REARM_MS } from '../rules/lairs.js';
 import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
 import { computeFov, line } from '../../public/fov.js';
@@ -48,6 +48,7 @@ import { NEEDS, RATE, CHECK_MS, NEED_TICK, NEED_MAX, NEED_FATIGUE, BEER_DC, BEER
 import { loadOf, FATIGUE, FATIGUED, fatigueState, conFactor, FATIGUE_PENALTY } from '../rules/load.js';
 import { CREATURES } from '../rules/creatures.js';
 import { LOCKS, lockName, PICK_MS } from '../rules/locks.js';
+import { PITS, NOTICE_R, NOTICE_EVERY, PIT_CLIMB_MS, DISARM_MS, PIT_FALL_BY, pitDc, pitDmg } from '../rules/traps.js';
 import * as dnd from '../rules/dnd.js';
 import { SNEAK_HAND, SNEAK_NOTICE, BUSY_NOTICE, SNEAK_RANGE, STUDY_ROUNDS, HEAR_R, HEAR_EVERY, WINDED_ROUNDS, RUN_XP, SKILLS, FEATS, SPRINT_MULT, SPRINT_ROUNDS } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT, COMFORT, SHELTER_MAX, FIRE_LIGHT, CRAFT_R } from '../rules/recipes.js';
@@ -698,7 +699,7 @@ function makeGhost(world, eid, ev) {
   addToPile(world, ev.x, ev.y, items.map(({ id, base, qty }) => ({ id, base, qty })));
   vacate(world, eid);
   reveal(world, eid);
-  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Travel, Jailed]) removeComponent(world, eid, C);
+  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Pitted, Travel, Jailed]) removeComponent(world, eid, C);
   delete Actor.stats[eid].jailUntil; // muerto, la condena se acaba
   addComponent(world, eid, Ghost);
   Actor.stats[eid].ghost = true;
@@ -1315,6 +1316,12 @@ export function conditionSystem(world, now) {
     world.dirty.add(e);
     if (tr) events.push({ type: 'snareFree', a: e, aName: label(world, e), trap: TRAPS[tr.kind].item, roll, bonus, dc, at: [Position.x[e], Position.y[e]] });
   }
+  // Guaridas, G3a: quien cayó en un foso. Sin foso (lo taparon o lo desarmaron) o fuera de él, queda libre; una criatura intenta
+  // trepar cada PIT_CLIMB_MS (un jugador, al moverse: climbOut desde tryStep).
+  for (const e of [...query(world, [Pitted])]) {
+    if (!world.pits.has(key(Pitted.x[e], Pitted.y[e])) || Position.x[e] !== Pitted.x[e] || Position.y[e] !== Pitted.y[e]) unpit(world, e);
+    else if (!isPlayer(world, e)) climbOut(world, e, now, events);
+  }
   for (const e of [...query(world, [Underwater])]) {
     if (!inWater(world, e) || !targetable(world, e)) {
       removeComponent(world, e, Underwater);
@@ -1722,6 +1729,8 @@ function tryStep(world, eid, dx, dy, now, events) {
   const off = mount < 0 && isPlayer(world, eid) && !hasComponent(world, eid, Ghost) && !hasComponent(world, eid, Grabbing)
     ? (WATER[tileAt(nx, ny)] !== undefined && !moveOn(world, eid, 'swim') ? 'nadar' : TREES.has(tileAt(nx, ny)) && !moveOn(world, eid, 'climb') ? 'trepar' : null) : null;
   if (off) return events.push({ type: 'moveOff', a: eid, what: off, private: true }), false;
+  // Guaridas, G3a: en un foso, moverse es intentar trepar (un jugador; las criaturas lo intentan en conditionSystem).
+  if (hasComponent(world, eid, Pitted)) return isPlayer(world, eid) && climbOut(world, eid, now, events), false;
   if (hasComponent(world, eid, Dying) || hasComponent(world, eid, Prone) || !canEnter(world, mount >= 0 ? mount : eid, nx, ny)) return false;
   if (hasComponent(world, eid, Grappled)) return escape(world, eid, now, events), false; // moverse = intentar soltarse
   if (hasComponent(world, eid, Entangled)) return escapeNet(world, eid, now, events), false; // enredado: intentar soltarse de la red
@@ -1754,6 +1763,10 @@ function tryStep(world, eid, dx, dy, now, events) {
   Position.y[eid] = ny;
   if (solid) occupy(world, eid);
   if (hasComponent(world, eid, Creature)) trapStep(world, eid, now, events); // grados, fase 5.2b: pisó una trampa
+  if (world.pits.size && actor) { // guaridas, G3a: un foso oculto bajo los pies, o cerca (una tirada para verlo)
+    pitStep(world, eid, now, events);
+    if (isPlayer(world, eid)) pitNotice(world, eid, now, events);
+  }
   if (!hasComponent(world, eid, Ghost)) footprint(world, eid, nx - dx, ny - dy, now); // grados, fase 5.2c: deja una huella donde estaba
   if (cart >= 0) { // lo agarrado, a la casilla de cartStep (después de que eid dejó la suya: tirar de él o acomodarse la ocupa)
     const cx = Position.x[cart], cy = Position.y[cart], veh = hasComponent(world, cart, Vehicle), t = veh ? Vehicle.tail[cart] : -1;
@@ -3476,6 +3489,8 @@ export function lairSystem(world, now) {
     if (spawned && !st.stocked) events.push({ type: 'lairStock', id: l.id });
     // G2: las vetas del plano rebrotan una vez por VEIN_REGROW_MS (game/lairs.js: lairVeins las vuelve a poner y fija veinsAt).
     if (now >= (st.veinsAt ?? 0) && lairVeinSpots(l).length) events.push({ type: 'lairVeins', id: l.id, next: now + VEIN_REGROW_MS });
+    // G3a: los fosos frente a la entrada se rearman una vez por TRAP_REARM_MS (game/lairs.js: lairTraps; fija trapsAt).
+    if (now >= (st.trapsAt ?? 0) && lairPits(l).length) events.push({ type: 'lairTraps', id: l.id, next: now + TRAP_REARM_MS });
   }
   return events;
 }
@@ -4221,7 +4236,7 @@ const pickOf = (world, x, y) => {
   return l && { skill: 'robar', tool: 'ganzua', verb: 'forzar', dc: LOCKS[l.lvl].dc, ms: PICK_MS, pick: true, name: `${lockName(l.lvl)} (${TILES[tileAt(x, y)].name})` };
 };
 // El trabajo en curso de eid (entrenar, fabricar, inspeccionar o el oficio de la casilla), o undefined.
-const currentWork = (world, eid) => (Working.pick[eid] ? pickOf(world, Working.x[eid], Working.y[eid]) : Working.repair[eid] ? repairOf(Working.x[eid], Working.y[eid])
+const currentWork = (world, eid) => (Working.pick[eid] ? pickOf(world, Working.x[eid], Working.y[eid]) : Working.disarm[eid] ? disarmOf(world, Working.x[eid], Working.y[eid]) : Working.repair[eid] ? repairOf(Working.x[eid], Working.y[eid])
   : Working.train[eid] ? trainWork(Working.train[eid]) : Working.recipe[eid] ? recipeWork(Working.recipe[eid])
   : Working.search[eid] ? searchOf() : workOf(world, Working.x[eid], Working.y[eid], eid));
 // Verbo del trabajo en curso (barra de estado del cliente: TALANDO, INSPECCIONANDO…).
@@ -4257,6 +4272,7 @@ function beginWork(world, eid, x, y, w, now) {
   Working.train[eid] = w.train ?? null;
   Working.repair[eid] = !!w.repair;
   Working.pick[eid] = !!w.pick;
+  Working.disarm[eid] = !!w.disarm;
   world.dirty.add(eid); // los que lo ven reciben `work` (el tile trabajado parpadea)
   world.dirtySelf.add(eid);
   // Demoler lo de otro no es privado: lo ven los testigos (y destella la casilla); cada golpe además se oye (demolish).
@@ -4305,6 +4321,10 @@ export function workSystem(world, now) {
     }
     if (w.pick) { // forzar una cerradura (cerrajería, fase 2)
       events.push(...finishPick(world, eid, x, y, w, tool, now));
+      continue;
+    }
+    if (w.disarm) { // desarmar un foso (guaridas, G3a)
+      events.push(...finishDisarm(world, eid, x, y, w, tool, now));
       continue;
     }
     if (w.recipe) { // fabricar (industria): game.js aplica lo que devuelve (crafted)
@@ -4419,6 +4439,8 @@ function keepWorking(world, eid, x, y, until, repair) {
   Working.recipe[eid] = null;
   Working.train[eid] = null;
   Working.repair[eid] = repair;
+  Working.pick[eid] = false;
+  Working.disarm[eid] = false;
 }
 
 // Empezar a reparar la casilla (x, y) (handler `repair`, estructuras fase 2). Devuelve `workStart` o un texto de error.
@@ -4471,6 +4493,7 @@ function search(world, eid, x, y) {
     trainSkill(world, eid, 'percepcion', dnd.rollXp(r.need, r.seen), events);
     if (r.seen) spot(world, eid, o, events);
   }
+  if (world.pits.size) pitsAround(world, eid, x, y, 1, SEARCH_SPOT, events); // guaridas, G3a: un foso oculto ahí o al lado
   let pick = weighted(forageList(tileAt, x, y));
   if (NIGHT_FINDS.has(pick) && phaseOf(hourOf(Date.now(), world.clockShift)) !== 'noche') pick = null; // grados, 5.2b: la flor de luna, solo de noche
   if (!pick) {
@@ -5114,6 +5137,7 @@ export function survey(world, eid, pop, now) {
   }
   // Grados, fase 5.2c: huellas de lo que no ves a ≤ TRACKS_R[grado], con la misma tirada (total contra trackDc de cada una).
   const tracks = trackList(world, eid, roll + bonus, now);
+  if (world.pits.size) pitsAround(world, eid, x, y, SURVEY_R, SURVEY_SPOT, events); // guaridas, G3a: fosos ocultos a la vista
   events.unshift({
     type: 'survey', a: eid, biome: b == null ? null : BIOME_NAMES[b], waters: [...waters], ok, roll, bonus, dc: SURVEY_DC, life, bait, seen, found, heard, tracks, private: true,
     weather: weatherAt(world, Position.x[eid], Position.y[eid], now), // clima, fase 4
@@ -5344,6 +5368,141 @@ function trapStep(world, c, now, events) {
   Snared.next[c] = now + SNARE_ESCAPE_MS;
   world.dirty.add(c);
 }
+// ---------- Guaridas, G3a (#73): fosos (capa `pits` de game.js: "x,y" → {kind, owner, lair, dc, open, known}) ----------
+// El foso no es un tile: el cliente solo recibe los que conoce cada jugador. Los sistemas lo leen; lo escribe game/pits.js.
+// ¿eid sabe que ahí hay un foso? Abierto (ya disparado), todos; un jugador, si es suyo o lo descubrió; una criatura, si es de
+// su guarida o la mascota de su dueño.
+export function knowsPit(world, eid, p) {
+  if (p.open) return true;
+  if (isPlayer(world, eid)) return p.owner === Player.charId[eid] || p.known.has(Player.charId[eid]);
+  if (!hasComponent(world, eid, Creature)) return false;
+  if (p.lair && hasComponent(world, eid, Lair) && Lair.id[eid] === p.lair) return true;
+  return p.owner > 0 && Creature.owner[eid] === p.owner;
+}
+// eid pisó su casilla: si hay un foso armado que no conoce, Reflejos contra el de su fila; falla → cae (fallInPit), sale →
+// `pitDodge`. Las dos dejan el foso abierto (game.js, `open` del evento). Montado, a bordo o en el pescante no cae (va encima de otro).
+function pitStep(world, eid, now, events) {
+  const x = Position.x[eid], y = Position.y[eid], p = world.pits.get(key(x, y));
+  if (!p || knowsPit(world, eid, p) || hasComponent(world, eid, Ghost) || hasComponent(world, eid, Pitted)) return;
+  if (hasComponent(world, eid, Mounted) || hasComponent(world, eid, Aboard) || hasComponent(world, eid, Driving)) return;
+  const t = PITS[p.kind], roll = dnd.d20(), bonus = refOf(world, eid), check = { roll, bonus, dc: t.ref };
+  if (roll + bonus >= t.ref) return void events.push({ type: 'pitDodge', a: eid, aName: label(world, eid), what: t.name, x, y, at: [x, y], open: true, ...check });
+  fallInPit(world, eid, p, now, events, check);
+}
+// eid cae en el foso p de su casilla: queda dentro (Pitted) y recibe el daño de su fila (la caída y las estacas).
+function fallInPit(world, eid, p, now, events, check) {
+  const x = Position.x[eid], y = Position.y[eid], t = PITS[p.kind], dmg = pitDmg(p.kind, dnd.roll);
+  addComponent(world, eid, Pitted);
+  Pitted.x[eid] = x;
+  Pitted.y[eid] = y;
+  Pitted.next[eid] = now + PIT_CLIMB_MS;
+  if (hasComponent(world, eid, MoveIntent)) removeComponent(world, eid, MoveIntent);
+  if (hasComponent(world, eid, Running)) removeComponent(world, eid, Running);
+  stopWork(world, eid, events);
+  stopRest(world, eid, events);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+  events.push({ type: 'pitFall', a: eid, aName: label(world, eid), what: t.name, stakes: !!t.stakes, dmg, x, y, at: [x, y], open: true, ...(check ?? {}) });
+  damage(world, eid, dmg, -1, now, events);
+}
+function unpit(world, eid) {
+  removeComponent(world, eid, Pitted);
+  world.dirty.add(eid);
+  world.dirtySelf.add(eid);
+}
+const climbBonus = (world, e) => (hasComponent(world, e, Creature) ? dnd.creatureSkill(CREATURES[Creature.kind[e]], 'trepar') : dnd.skillBonus(Actor.stats[e], gear(world, e), 'trepar'));
+// Un intento de salir del foso (uno por PIT_CLIMB_MS): Trepar contra la CD de su fila. Cansa y, a un jugador, lo entrena.
+function climbOut(world, eid, now, events) {
+  if (now < Pitted.next[eid] || !canAct(world, eid)) return;
+  Pitted.next[eid] = now + PIT_CLIMB_MS;
+  const x = Pitted.x[eid], y = Pitted.y[eid], p = world.pits.get(key(x, y));
+  if (!p) return unpit(world, eid);
+  const dc = PITS[p.kind].climb, bonus = climbBonus(world, eid), roll = dnd.d20(), ok = roll + bonus >= dc;
+  if (isPlayer(world, eid)) trainSkill(world, eid, 'trepar', dnd.rollXp(dc - bonus, ok), events);
+  tire(world, eid, FATIGUE.climbOut, events);
+  if (ok) unpit(world, eid);
+  events.push({ type: ok ? 'pitOut' : 'pitStuck', a: eid, aName: label(world, eid), what: PITS[p.kind].name, roll, bonus, dc, at: [x, y], private: !ok });
+}
+// Tirada para ver el foso p de (x, y): d20 + la mejor de Supervivencia o Percepción (+ extra: buscar, leer la zona) contra su
+// CD. Entrena la que usó; si sale, evento privado `pitSpot` (game.js lo agrega a los que sabe ese personaje).
+function pitRoll(world, eid, x, y, p, extra, events) {
+  const s = Actor.stats[eid], g = gear(world, eid), sur = dnd.skillBonus(s, g, 'supervivencia'), per = dnd.skillBonus(s, g, 'percepcion');
+  const sk = sur >= per ? 'supervivencia' : 'percepcion', bonus = Math.max(sur, per) + extra, roll = dnd.d20(), ok = roll + bonus >= p.dc;
+  trainSkill(world, eid, sk, dnd.rollXp(p.dc - bonus, ok), events);
+  if (ok) events.push({ type: 'pitSpot', a: eid, charId: Player.charId[eid], x, y, what: PITS[p.kind].name, roll, bonus, dc: p.dc, at: [x, y], private: true });
+  return ok;
+}
+// Los fosos que eid no conoce a ≤ r de (cx, cy) y que tiene a la vista: una tirada por cada uno (buscar, leer la zona).
+function pitsAround(world, eid, cx, cy, r, extra, events) {
+  const vis = world.vision.get(eid);
+  for (const [k, p] of world.pits) {
+    const [x, y] = k.split(',').map(Number);
+    if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) > r || knowsPit(world, eid, p) || !vis?.has(y * gameMap.width + x)) continue;
+    pitRoll(world, eid, x, y, p, extra, events);
+  }
+}
+// Al moverse, una tirada automática (sin bono) por cada foso desconocido a ≤ NOTICE_R, cada NOTICE_EVERY por personaje y foso
+// (`world.pitTried`: "charId|x,y" → cuándo puede volver a tirar; por personaje, no por eid: sobrevive a reciclarse).
+function pitNotice(world, eid, now, events) {
+  const x = Position.x[eid], y = Position.y[eid], cid = Player.charId[eid], vis = world.vision.get(eid);
+  if (world.pitTried.size > 5000) world.pitTried.clear();
+  for (let dy = -NOTICE_R; dy <= NOTICE_R; dy++) {
+    for (let dx = -NOTICE_R; dx <= NOTICE_R; dx++) {
+      const k = key(x + dx, y + dy), p = world.pits.get(k), tk = `${cid}|${k}`;
+      if (!p || knowsPit(world, eid, p) || !vis?.has((y + dy) * gameMap.width + x + dx) || (world.pitTried.get(tk) ?? 0) > now) continue;
+      world.pitTried.set(tk, now + NOTICE_EVERY);
+      pitRoll(world, eid, x + dx, y + dy, p, 0, events);
+    }
+  }
+}
+// Desarmar el foso de (x, y) (handler `disarm`, mirar → Enter): Juego de manos + el desarmador contra la CD del foso. Es un
+// trabajo (Working.disarm, finishDisarm). Devuelve `workStart` o un texto de error.
+const disarmOf = (world, x, y) => {
+  const p = world.pits.get(key(x, y));
+  return p && { skill: 'robar', tool: 'desarmar', verb: 'desarmar', dc: p.dc, ms: DISARM_MS, disarm: true, name: PITS[p.kind].name };
+};
+export function startDisarm(world, eid, x, y, now) {
+  const p = world.pits.get(key(x, y));
+  if (!p || !knowsPit(world, eid, p)) return 'Ahí no hay ningún foso que conozcas.';
+  if (p.owner && p.owner === Player.charId[eid]) return 'Es tu foso: tápalo (mirar → Enter).';
+  if (world.occupancy.get(key(x, y)) !== undefined) return 'Hay alguien dentro del foso.';
+  if (!bestTool(Inventory.items[eid], 'desarmar')) return 'Necesitas un desarmador (de madera o de hueso se tallan con un cuchillo; C → Cerrajería).';
+  return beginWork(world, eid, x, y, disarmOf(world, x, y), now);
+}
+// Termina un intento: cada intento gasta un uso del desarmador (de los de mejor bono, el más gastado). Sale: `pitDisarm` (game.js
+// quita el foso). Falla: `pitDisarmFail`; por PIT_FALL_BY o más, la tierra cede y cae dentro (si la casilla está libre).
+function finishDisarm(world, eid, x, y, w, tool, now) {
+  const events = [], s = Actor.stats[eid], p = world.pits.get(key(x, y));
+  const bonus = dnd.skillBonus(s, gear(world, eid), 'robar') + (tool.toolBonus ?? 0), roll = dnd.d20(), ok = roll + bonus >= w.dc;
+  trainSkill(world, eid, 'robar', dnd.rollXp(w.dc - bonus, ok), events);
+  tire(world, eid, FATIGUE.disarm, events);
+  const it = wornest(world, Inventory.items[eid], (i) => ITEMS[i.base].tool === 'desarmar' && (ITEMS[i.base].toolBonus ?? 0) === (tool.toolBonus ?? 0));
+  const free = world.occupancy.get(key(x, y)) === undefined && hasComponent(world, eid, Collider) && !hasComponent(world, eid, Grabbing) && !hasComponent(world, eid, Mounted);
+  const fall = !ok && w.dc - roll - bonus >= PIT_FALL_BY && free;
+  events.unshift({ type: ok ? 'pitDisarm' : 'pitDisarmFail', a: eid, aName: label(world, eid), x, y, at: [x, y], what: w.name, roll, bonus, dc: w.dc,
+    id: it?.id ?? null, item: it ? ITEMS[it.base].name : null, left: it ? fillOf(world, it) - 1 : 0, fall, private: true });
+  if (fall) { // la tierra cede: va a la casilla del foso y cae
+    vacate(world, eid);
+    Position.x[eid] = x;
+    Position.y[eid] = y;
+    occupy(world, eid);
+    fallInPit(world, eid, p, now, events, null);
+  }
+  return events;
+}
+// Tapar tu propio foso (handler `cover`): sin tirada; el de estacas devuelve lo que diga su fila (`back`). Gasta el asalto y cansa.
+export function coverPit(world, eid, x, y, now) {
+  const p = world.pits.get(key(x, y));
+  if (!p || !p.owner || p.owner !== Player.charId[eid]) return 'Ahí no hay ningún foso tuyo.';
+  if (world.occupancy.get(key(x, y)) !== undefined) return 'Hay alguien dentro del foso.';
+  if (now < Actor.nextAttack[eid]) return 'Todavía te estás recuperando de tu última acción.';
+  Actor.nextAttack[eid] = now + dnd.ROUND_MS;
+  const events = [];
+  tire(world, eid, FATIGUE.cover, events);
+  events.unshift({ type: 'pitCover', a: eid, x, y, at: [x, y], what: PITS[p.kind].name, back: PITS[p.kind].back, private: true });
+  return events;
+}
+
 // La trampa libre más cercana a ≤ TRAP_LURE_R en la que podría caer c: [x, y] o null.
 function trapNear(world, c, info) {
   let best = null, bd = Infinity;
@@ -5505,10 +5664,12 @@ function craftCheck(world, eid, r, x, y) {
   if (r.fire && !nearFire(px, py)) return `Necesitas una fogata encendida a ${REST_R} casillas o menos para ${r.name.toLowerCase()}.`;
   if (r.station && !stationNear(px, py, r.station)) return `Necesitas estar junto a: ${r.station.map((id) => TILES[id].name).join(' o ')}.`;
   if (r.copyKey && !Inventory.items[eid].some((i) => ITEMS[i.base].key)) return 'Necesitas llevar la llave que quieres copiar.'; // cerrajería
-  if (r.place) {
+  if (r.pit && (world.pits.has(key(x, y)) || world.traps?.has(key(x, y)))) return 'Ahí ya hay una trampa.'; // guaridas, G3a: un foso por casilla
+  if (r.place || r.pit) {
     if (inTown(x, y)) return 'Dentro de la ciudad o de una ermita no se construye.';
     const t = tileAt(x, y);
-    const ok = r.on ? r.on.includes(t) && !isOccupied(world, x, y)
+    const ok = r.pit ? r.on.includes(t) && !isOccupied(world, x, y) && pileAt(world, x, y) === undefined
+      : r.on ? r.on.includes(t) && !isOccupied(world, x, y)
       : (isWalkable(x, y) || t === 'e') && !isOccupied(world, x, y) && pileAt(world, x, y) === undefined;
     if (!ok) return r.on ? `Ahí no hay nada que ${r.name.toLowerCase()}.` : 'Ahí no cabe: elige una casilla libre, sin objetos.';
   }
@@ -5522,7 +5683,7 @@ export function craft(world, eid, key, x, y, now) {
   const r = RECIPES[key], why = craftCheck(world, eid, r, x, y);
   if (why) return why;
   const st = r.station ? stationNear(Position.x[eid], Position.y[eid], r.station) : null;
-  const at = r.place ? { x, y } : st ?? { x: Position.x[eid], y: Position.y[eid] };
+  const at = r.place || r.pit ? { x, y } : st ?? { x: Position.x[eid], y: Position.y[eid] };
   return beginWork(world, eid, at.x, at.y, recipeWork(key), now);
 }
 
@@ -5550,7 +5711,9 @@ function finishCraft(world, eid, key, x, y, tool) {
     type: 'craft', a: eid, aName: label(world, eid), ...check, spend: r.needs, liquid: r.liquid ?? null,
     item: r.item ?? null, qty,
     vehicle: r.vehicle ?? null, vehicleName: r.vehicle ? VEHICLES[r.vehicle].name : null, vehicleIndef: r.vehicle ? VEHICLES[r.vehicle].indef : null, // vehículos: game.js lo crea a su lado
-    place: r.place ? { x, y, id: r.place } : null, placed: r.place ? TILES[r.place].name : null, art: TILES[r.place]?.art ?? 'una', trap: !!TILES[r.place]?.trap, fire: !!TILES[r.place]?.fireOut, verb: r.verb ?? 'fabricar',
+    place: r.place ? { x, y, id: r.place } : null, placed: r.place ? TILES[r.place].name : r.pit ? PITS[r.pit].name : null, art: r.pit ? 'un' : TILES[r.place]?.art ?? 'una', trap: !!TILES[r.place]?.trap, fire: !!TILES[r.place]?.fireOut, verb: r.verb ?? 'fabricar',
+    // Guaridas, G3a: el foso va a la capa `pits` (game.js), oculto; la tirada sube la CD para verlo. Nadie más ve el texto.
+    pit: r.pit ? { x, y, kind: r.pit, dc: pitDc(r.pit, roll + bonus - r.dc) } : null,
   });
   return events;
 }

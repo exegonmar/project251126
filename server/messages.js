@@ -24,6 +24,8 @@ const compass = (dx, dy) => {
 // Leer la zona (E): "a unos 6 m al norte". Junto lo visible por rumbo ("al norte, a unos 4 m, un ciervo y Juan").
 const near = (w) => (w.d <= 1 ? 'a tu lado' : `${compass(w.dx, w.dy)}, a unos ${w.d} m`);
 const NOISE = { diminuto: 'un leve roce', pequeño: 'algo pequeño', mediano: 'algo moverse', grande: 'algo grande' };
+// Lo que le queda a la herramienta con usos (ganzúa, desarmador) tras un intento.
+const wornText = (e) => (!e.item ? '' : e.left > 0 ? ` A tu ${e.item} le ${e.left === 1 ? 'queda 1 uso' : `quedan ${e.left} usos`}.` : ` ¡Tu ${e.item} se rompe!`);
 const counted = (names) => [...new Set(names)].map((n) => { const k = names.filter((m) => m === n).length; return k > 1 ? `${n} (×${k})` : n; }).join(', ');
 function aroundText(e) {
   const out = [], by = new Map();
@@ -227,10 +229,12 @@ const FORMAT = {
   craft(e, v) {
     const what = e.item ? itemName(e.item, e.qty) : e.vehicleName ? `${e.vehicleIndef} ${e.vehicleName}, a tu lado (G para agarrar, o para abrir la carga)` : e.placed;
     const colocar = e.verb === 'colocar';
+    if (v !== e.a && e.pit) return null; // guaridas, G3a: el foso es oculto
     if (v !== e.a) return e.placed ? { kind: 'info', text: `${cap(e.aName)} ${e.trap ? 'tiende' : e.fire ? 'enciende' : colocar ? 'coloca' : 'construye'} ${e.art} ${e.placed}.` } : null;
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
     return { kind: 'hit', text: e.key?.startsWith('avivar')
       ? `Avivas el fuego (${tirada}): arderá un buen rato más.`
+      : e.pit ? `Cavas ${e.art} ${e.placed} (${tirada}): queda oculto (CD ${e.pit.dc} para verlo). Tú lo ves marcado ^ y no caes en él; mirar → Enter para taparlo.`
       : e.trap ? `Tiendes la ${e.placed} (${tirada}). Vuelve en un rato y revísala con c.`
         : e.fire ? `Enciendes ${e.art} ${e.placed} (${tirada}). Pulsa z a su lado para descansar.`
           : e.placed ? `${colocar ? 'Colocas' : 'Construyes'} ${e.art} ${e.placed} (${tirada}).${e.placed === 'cama' ? ' Pulsa z a su lado para descansar.' : ''}`
@@ -479,6 +483,21 @@ const FORMAT = {
   pickFail: (e, v) => (v === e.a
     ? { kind: 'miss', text: `La ${e.lock} no cede: ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}.${!e.item ? '' : e.left > 0 ? ` A tu ${e.item} le ${e.left === 1 ? 'queda 1 uso' : `quedan ${e.left} usos`}.` : ` ¡Tu ${e.item} se rompe!`}` }
     : { kind: 'warn', text: `${cap(e.aName)} intenta forzar la cerradura de ${/^cofre/.test(e.what) ? 'un' : 'una'} ${e.what}.` }),
+  // Guaridas, G3a (#73): fosos (trampas para personas).
+  pitFall: (e, v) => (v === e.a
+    ? { kind: 'death', text: `¡Caes en un ${e.what}!${e.roll !== undefined ? ` (Reflejos ${tirada(e)})` : ''} ${e.stakes ? 'Las estacas se te clavan: ' : ''}${e.dmg} de daño. Quedas atrapado: muévete para intentar trepar (Trepar).` }
+    : { kind: 'warn', text: `${cap(e.aName)} cae en un ${e.what} (${e.dmg} de daño).` }),
+  pitDodge: (e, v) => (v === e.a
+    ? { kind: 'hit', text: `¡El suelo cede bajo tus pies: un ${e.what}! Saltas a tiempo (Reflejos ${tirada(e)}). Ahora está a la vista.` }
+    : { kind: 'info', text: `${cap(e.aName)} esquiva un ${e.what} oculto.` }),
+  pitSpot: (e) => ({ kind: 'hit', text: `Descubres un ${e.what} oculto (${tirada(e)}): queda marcado ^ en el mapa. Para desarmarlo, mirar → Enter (con un desarmador).` }),
+  pitOut: (e, v) => (v === e.a
+    ? { kind: 'hit', text: `Trepas y sales del ${e.what} (Trepar ${tirada(e)}).` }
+    : { kind: 'info', text: `${cap(e.aName)} sale trepando del ${e.what}.` }),
+  pitStuck: (e) => ({ kind: 'miss', text: `Resbalas por la pared del ${e.what} (Trepar ${tirada(e)}). Sigue intentando.` }),
+  pitDisarm: (e) => ({ kind: 'hit', text: `Desarmas el ${e.what} (Juego de manos ${tirada(e)}): ya no es una trampa.${wornText(e)}` }),
+  pitDisarmFail: (e) => ({ kind: 'miss', text: `No logras desarmar el ${e.what} (Juego de manos ${tirada(e)}).${e.fall ? ' ¡El borde cede y caes dentro!' : ''}${wornText(e)}` }),
+  pitCover: (e) => ({ kind: 'info', text: `Tapas tu ${e.what}.${Object.keys(e.back ?? {}).length ? ` Recuperas ${Object.entries(e.back).map(([b, n]) => needName(b, n)).join(', ')}.` : ''}` }),
   hang: (e) => ({ kind: 'info', text: `${e.wall ? 'Cuelgas' : 'Pones'} la ${e.name} ${e.wall ? 'del muro' : 'en el suelo'}${e.lit ? ': sigue encendida' : ' (enciéndela con un pedernal: mirar → Enter)'}.` }),
   lampTake: (e) => ({ kind: 'info', text: `Descuelgas la ${e.name}.` }),
   lampTaken: (e) => ({ kind: 'warn', text: `${e.who} se llevó tu ${e.name} (${e.at[0]}, ${e.at[1]}).` }),

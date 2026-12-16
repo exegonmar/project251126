@@ -23,6 +23,7 @@ import { CHUNK, tileAt } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
 import { room } from './city.js';
 import { lightFire, litItems } from './lights.js';
+import { setPit } from './pits.js';
 import { world } from './state.js';
 import { cargoChanged, newVehicle } from './vehicles.js';
 
@@ -173,6 +174,7 @@ export function crafted(ev) {
   else if (ev.item) giveOrDrop(ev.a, ev.item, ev.qty);
   if (ev.vehicle && !newVehicle(ev.vehicle, ...here(ev.a), Player.charId[ev.a])) log(ev.a, 'warn', 'No hay sitio libre a tu lado para dejarlo: no se hizo.');
   if (ev.place) place(ev.place.x, ev.place.y, ev.place.id, Player.userId[ev.a]);
+  if (ev.pit) setPit(ev.pit.x, ev.pit.y, ev.pit.kind, Player.charId[ev.a], 0, ev.pit.dc); // guaridas, G3a: el foso es de su personaje
   if (box) {
     unpackChest(box.id, ev.place.x, ev.place.y);
     db.deleteItem(box.id);

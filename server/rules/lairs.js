@@ -66,3 +66,5 @@ export const hoardable = (it) => !it.rotMin;
 // plano de una guarida poblada rebrotan cada VEIN_REGROW_MS (decisión del usuario: solo en la guarida; las del mundo no rebrotan).
 export const MINE_NOISE = 10;
 export const VEIN_REGROW_MS = DAY_MS;
+// G3a (#73): los fosos de una guarida poblada se rearman (los disparados y los desarmados) una vez por día de juego.
+export const TRAP_REARM_MS = DAY_MS;
