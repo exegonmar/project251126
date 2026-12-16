@@ -17,7 +17,7 @@ import { query, addEntity, removeEntity, addComponent, removeComponent, hasCompo
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Trail, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
-  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Sentry, Leader, Hoarder,
+  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Sentry, Leader, Hoarder, Miner,
 } from './components.js';
 import {
   VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC, ROW_DC, HELM_DC, BAD_WEATHER, BOARD_DC, CAPSIZE_BY, HELM_SPEED,
@@ -27,8 +27,8 @@ import { townSpots, townSize, inTownRect } from '../world/town.js';
 import { inHermitRect, HERMIT_ALTAR } from '../world/hermitage.js';
 import { findPath } from './path.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, groundAt, inTown, lairAt, CHUNK } from '../world/map.js';
-import { LAIRS, lairSlots, lairSpots, structureOf } from '../world/lairs.js';
-import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable } from '../rules/lairs.js';
+import { LAIRS, lairSlots, lairSpots, structureOf, lairVeinSpots } from '../world/lairs.js';
+import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable, MINE_NOISE, VEIN_REGROW_MS } from '../rules/lairs.js';
 import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
 import { computeFov, line } from '../../public/fov.js';
@@ -204,6 +204,7 @@ export function spawnCreature(world, kind, x, y) {
   Creature.nick[eid] = '';
   if (c.witness) addComponent(world, eid, Witness); // da la voz si nota un crimen (judge de town.js)
   if (c.hoard) { addComponent(world, eid, Hoarder); Hoarder.load[eid] = []; } // guaridas: lleva al cofre lo que hay tirado
+  if (c.miner) { addComponent(world, eid, Miner); Miner.x[eid] = Miner.y[eid] = -1; Miner.until[eid] = 0; } // guaridas (G2): pica las vetas de su cueva
   if (c.guardian) { // protege una zona de las amenazas (regla `proteger`): 'town' = la ciudad y GUARD_ZONE alrededor; true = su territorio
     const z = c.guardian === 'town' ? townArea() : { x0: x - c.territory, y0: y - c.territory, x1: x + c.territory, y1: y + c.territory };
     if (z) setGuardian(world, eid, z, 0);
@@ -2272,6 +2273,23 @@ function hoardStep(k, l) {
   if (best < 0) return null;
   return bd === 0 ? { state: 'juntar', target: best, mood: '', act: 'hoardTake' } : { state: 'juntar', x: Position.x[best], y: Position.y[best], mood: '', act: 'go' };
 }
+// Picar (componente Miner, G2): la veta del plano de su guarida más cercana que siga en pie y tenga una casilla transitable al
+// lado; va al lado (A*) y la pica el `ms` de su `work` (act `stay` mientras tanto); al terminar, act `mine`. null = nada que picar.
+function mineStep(k, l) {
+  const { world, c, now } = k, x = Position.x[c], y = Position.y[c];
+  const veins = lairVeinSpots(l).filter((v) => tileAt(v.x, v.y) === v.id);
+  if (Miner.until[c] > 0) {
+    const v = veins.find((o) => o.x === Miner.x[c] && o.y === Miner.y[c]);
+    if (v && Math.max(Math.abs(v.x - x), Math.abs(v.y - y)) <= 1) return { state: 'picar', mood: 'picando', act: now >= Miner.until[c] ? 'mine' : 'stay' };
+    Miner.until[c] = 0;
+  }
+  const open = (v) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isWalkable(v.x + dx, v.y + dy));
+  const v = veins.filter(open).sort((a, b) => Math.max(Math.abs(a.x - x), Math.abs(a.y - y)) - Math.max(Math.abs(b.x - x), Math.abs(b.y - y)))[0];
+  if (!v) return null;
+  if (Math.max(Math.abs(v.x - x), Math.abs(v.y - y)) > 1) return { state: 'picar', x: v.x, y: v.y, mood: '', act: 'go', near: 1 };
+  [Miner.x[c], Miner.y[c], Miner.until[c]] = [v.x, v.y, now + (TILES[v.id].work?.ms ?? dnd.ROUND_MS)];
+  return { state: 'picar', mood: 'picando', act: 'stay' };
+}
 // La decisión de quien vive en una guarida: (1) si cayó el jefe, tira Voluntad una vez y, si falla, huye de los intrusos;
 // (2) quien despierto ve a un intruso, o recibe un golpe, da la alarma a todos los suyos (evento `lairAlarm`, con ruido); el
 // que come o está en el relevo (distraído) solo ve a los que están a ≤ MEAL_NOTICE; (3) con alarma, va por el intruso (el que lo
@@ -2318,6 +2336,9 @@ function lairDecide(k) {
   }
   const hoard = hasComponent(world, c, Hoarder) && !sentry && !sleeps && !all.length && Lair.alarm[c] <= now && hoardStep(k, l);
   if (hoard) return hoard;
+  const mine = hasComponent(world, c, Miner) && !sentry && !sleeps && !routine && !all.length && Lair.alarm[c] <= now && mineStep(k, l);
+  if (mine) return mine;
+  if (hasComponent(world, c, Miner)) Miner.until[c] = 0; // lo interrumpieron (alarma, comida, sueño): el golpe vuelve a empezar
   const seat = routine && fireSeat(l, c), to = seat ?? { x: Creature.homeX[c], y: Creature.homeY[c] };
   if (Position.x[c] !== to.x || Position.y[c] !== to.y) return { state: routine ?? 'volver', x: to.x, y: to.y, mood: routine ?? '', act: 'go' };
   if (routine) return { state: routine, mood: routine, act: 'stay' };
@@ -3090,6 +3111,16 @@ function act(world, c, d, now, events, seen = []) {
       events.push({ type: 'lairStash', a: c, aName: label(world, c), items, x: spot.x, y: spot.y, fx: Position.x[c], fy: Position.y[c], at: [spot.x, spot.y] });
       break;
     }
+    case 'mine': { // guaridas (G2): termina el golpe de pico; game.js deja el mineral a sus pies y, si se agotó, la veta queda en suelo de cueva
+      const x = Miner.x[c], y = Miner.y[c], w = TILES[tileAt(x, y)]?.work;
+      Miner.until[c] = 0;
+      if (!w?.vein) break;
+      const ms = w.ms ?? dnd.ROUND_MS;
+      events.push({ type: 'lairMine', a: c, aName: label(world, c), x, y, item: Array.isArray(w.item) ? weighted(w.item) : w.item, qty: w.qty,
+        spent: Math.random() < 1 / (w.left ?? 1), fx: Position.x[c], fy: Position.y[c], at: [x, y], noise: MINE_NOISE });
+      tire(world, c, ms / 1000 / FATIGUE.workSecs, events); // picar cansa como al jugador
+      break;
+    }
     case 'fetch': { // traer: toma del montón lo que pueda llevar (primero un cadáver)
       const lb = CARRY_LB[CREATURES[Creature.kind[c]].size] ?? 0;
       const it = Pile.items[t]?.filter((i) => ITEMS[i.base].lb * i.qty <= lb).sort((a, b) => (ITEMS[b.base].cat === 'cadaver') - (ITEMS[a.base].cat === 'cadaver'))[0];
@@ -3240,11 +3271,11 @@ function chase(world, c) {
 
 // Paso codicioso hacia (dx, dy); si está bloqueado prueba las direcciones vecinas. false si no pudo.
 // La gente de la ciudad (`npc`: vendedores y guardias) camina con A* (findPath) en vez del paso codicioso: rodea edificios
-// y abre puertas. Hasta quedar a `near` casillas de (tx, ty). false si no es npc o no hay camino (entonces, paso codicioso).
+// y abre puertas. Los de una guarida (componente Lair, G2) también, sin abrir puertas: no se traban en las galerías. Hasta quedar a `near` casillas de (tx, ty). false si no es npc o no hay camino (entonces, paso codicioso).
 // El camino se guarda (componente NpcPath) y se sigue mientras el destino no se mueva más de 3 casillas y el próximo paso esté libre:
 // así un guardia vuelve de lejos rodeando el foso hasta el puente sin recalcular cada vez.
 function npcStep(world, c, tx, ty, near) {
-  if (!townFolk(world, c)) return false;
+  if (!townFolk(world, c) && !hasComponent(world, c, Lair)) return false; // G2: los de una guarida, por las galerías de su cueva
   const x = Position.x[c], y = Position.y[c], ok = (px, py) => canEnter(world, c, px, py) && !isOccupied(world, px, py);
   const P = NpcPath, has = hasComponent(world, c, P);
   const keep = has && P.near[c] === near && Math.max(Math.abs(P.tx[c] - tx), Math.abs(P.ty[c] - ty)) <= 3 && P.x[c] === x && P.y[c] === y
@@ -3443,6 +3474,8 @@ export function lairSystem(world, now) {
       spawned = true;
     }
     if (spawned && !st.stocked) events.push({ type: 'lairStock', id: l.id });
+    // G2: las vetas del plano rebrotan una vez por VEIN_REGROW_MS (game/lairs.js: lairVeins las vuelve a poner y fija veinsAt).
+    if (now >= (st.veinsAt ?? 0) && lairVeinSpots(l).length) events.push({ type: 'lairVeins', id: l.id, next: now + VEIN_REGROW_MS });
   }
   return events;
 }
@@ -3848,6 +3881,9 @@ export function darkness(world, now = Date.now()) {
   const ph = phaseOf(hourOf(now, world.clockShift));
   return ph === 'dia' ? 0 : ph === 'noche' ? 2 : 1;
 }
+// Oscuridad en la casilla (x, y): la del momento, salvo en un tile `dark` (G2: suelo de cueva), noche cerrada a toda hora.
+// Toda pregunta de «¿se ve ahí?» usa esta (visibleAt, darkSpot), no darkness a secas.
+export const darknessAt = (world, x, y, now = Date.now()) => (TILES[tileAt(x, y)]?.dark ? 2 : darkness(world, now));
 // La luz que empuña un jugador (fase 3: antorcha o lámpara, ranura `light`) o null.
 export const heldLight = (world, eid) => (hasComponent(world, eid, Player)
   ? Inventory.items[eid]?.find((i) => i.equipped && ITEMS[i.base]?.cat === 'luz') ?? null : null);
@@ -3899,7 +3935,7 @@ const sightOf = (world, r) => (hasComponent(world, r, Creature) ? CREATURES[Crea
 // ¿La luz deja que r vea a p? De día siempre; a oscuras, si p está iluminado, cerca (nightRadius: Percepción o Avistar,
 // el doble en la penumbra) o dentro de la visión en la oscuridad de r.
 export function visibleAt(world, r, p) {
-  const dark = darkness(world);
+  const dark = darknessAt(world, Position.x[p], Position.y[p]);
   if (!dark) return true;
   const d = dist(r, p), sight = sightOf(world, r);
   if (typeof sight === 'number' && d <= sight) return true;
@@ -3909,7 +3945,7 @@ export function visibleAt(world, r, p) {
 // Modificador a Avistar de o contra p por la oscuridad (sigilo y robo): p a oscuras para o → DARK_SPOT (DIM_SPOT al
 // amanecer o al atardecer); 0 si hay luz o si o ve en la oscuridad hasta ahí.
 function darkSpot(world, o, p) {
-  const dark = darkness(world);
+  const dark = darknessAt(world, Position.x[p], Position.y[p]);
   if (!dark) return 0;
   const sight = sightOf(world, o);
   if (typeof sight === 'number' && dist(o, p) <= sight) return 0;

@@ -56,7 +56,8 @@ import * as db from './db.js';
 import { describe } from './messages.js';
 import { runCommand, ROLES, BAN_MOD_DAYS } from './commands.js';
 import { barterCheck, barters, doBarter, endBarter, offerValue, other, sendBarter, setOffer } from './game/barter.js';
-import { dropLoad, dropLoot, lairDeath, lairRepop, lairStash, lairStock, loadLairs, nearestLair, resetLair, rushLair } from './game/lairs.js';
+import { VEIN_REGROW_MS } from './rules/lairs.js';
+import { dropLoad, dropLoot, lairDeath, lairMine, lairRepop, lairStash, lairStock, lairVeins, loadLairs, nearestLair, resetLair, rushLair } from './game/lairs.js';
 import {
   bardLine, busyWith, forSale, hunterButcher, hunterDeath, hunterSell, npcBuy, npcCarry, npcCraft, npcEat, pay, payroll,
   purse, putIn, repairTown, rumorOf, rumors, sendShop, stockTools, takeCoins, townDay, townLocks, vendorAt, vendorChest, vendors,
@@ -545,6 +546,7 @@ const FLASH = {
   rout: () => 'miss', // cayó su jefe: huye
   lairClear: () => 'found', // la guarida quedó vacía (en el último que cayó)
   lairStash: () => 'found', // un acumulador guarda lo que juntó (ev.at: el cofre)
+  lairMine: () => 'hit', // G2: un minero da un golpe de pico en la veta (ev.at)
   jailBreak: (ev) => (ev.ok ? 'hit' : null),
   arrest: () => 'down', // ciudad, fase 4: el apresado
   wanted: () => 'hit',  // y el que pasa a buscado
@@ -628,6 +630,8 @@ export function handleEvents(events) {
     if (ev.type === 'lairStock') lairStock(ev); // guaridas (épica #70): el tesoro del cofre y su cerradura (lairSystem)
     if (ev.type === 'lairRepop') lairRepop(ev); // la guarida vacía vuelve a poblarse
     if (ev.type === 'lairStash') lairStash(ev); // un acumulador deja su carga en el cofre
+    if (ev.type === 'lairMine') lairMine(ev); // G2: el mineral del golpe de pico, y la veta agotada
+    if (ev.type === 'lairVeins') lairVeins(ev); // G2: rebrotan las vetas de la guarida
     if (ev.type === 'hoardTake' && ev.empty) despawn(ev.pile); // se llevó lo último del montón
     if (ev.type === 'campEat') { // campamento: come o bebe lo que lleva (campSystem)
       const sub = [];
@@ -1152,6 +1156,7 @@ function commandCtx(eid) {
       resetLair(id, kind);
     },
     rushLair,
+    lairVeins: (id) => lairVeins({ id, next: Date.now() + VEIN_REGROW_MS }), // G2, /vetas: rebrotan ya (cuántas)
     rotNear: (x, y, r) => {
       const now = Date.now();
       let n = 0;

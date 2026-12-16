@@ -237,6 +237,9 @@ export const TILES = {
   // Guaridas de monstruos (épica #70, G1; world/lairs.js): solo los pone el plano de una guarida. No son zona protegida: se
   // desmontan como lo construido de nadie. El fogón es una fogata que no se apaga (como el hogar). Para dormir, el campamento
   // usa sacos de dormir tendidos (`_`, decisión del usuario: nada de tiendas sin receta); levantarlos da el saco.
+  // G2: suelo de cueva (galerías de las cuevas, world/lairs.js). `dark`: adentro es noche cerrada a toda hora (darknessAt de
+  // systems.js y el render del cliente): solo se ve lo iluminado o con visión en la oscuridad.
+  ',': { name: 'suelo de cueva',     glyph: '.', color: '#665', walkable: true, dark: true },
   '\u00af': { name: 'fogón',              glyph: '&', color: '#f80', walkable: false, art: 'un', light: 4, fire: true, scare: 8, anim: ['#f40', '#f80', '#fc0', '#f80'], work: BUILT('mampostero', 'piedra', 2, 'piedra', 'suelo') }, // 175
   '&': { name: 'hogar',              glyph: '&', color: '#f80', walkable: false, light: 5, fire: true, scare: 8, art: 'un', anim: ['#f40', '#f80', '#fc0', '#f80'] },
   ':': { name: 'empedrado',          glyph: '.', color: '#bba', walkable: true, art: 'un' },

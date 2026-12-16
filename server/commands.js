@@ -8,7 +8,7 @@
 //   emit(events), despawn(eid), giveItem(base, eid), setLock(x, y, nivel), giveKey(código), teleport(eid, x, y), findPlayer(nombre), kick(eid, motivo),
 //   mute(eid, ms), setRole(personaje o usuario, rol), ban(personaje o usuario, ms | -1 | 0, motivo), account(personaje o usuario), deleteItems(ids), ecologyArea(eid, horas?), dropItem(base, x, y, qty),
 //   placeTile(x, y, id), setIntegrity(x, y, hp), repairTown(), townDay(), jail(eid, ms), freeJail(eid), wantFor(eid, crimen|null),
-//   auxilio(), slay(eid), rotNear(x, y, r), newVehicle(kind, x, y, charId), nearestLair(x, y), resetLair(id, tipo?), rushLair(id) }
+//   auxilio(), slay(eid), rotNear(x, y, r), newVehicle(kind, x, y, charId), nearestLair(x, y), resetLair(id, tipo?), rushLair(id), lairVeins(id) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player, Look, Bard, Lair, Sentry } from './ecs/components.js';
 import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, petDays, isMine, setNick, label, entangle, conceal, unconceal } from './ecs/systems.js';
@@ -23,7 +23,7 @@ import { CREATURES, DUMMY_GRADES } from './rules/creatures.js';
 import { VEHICLES } from './rules/vehicles.js';
 import { TILES } from './world/tiles.js';
 import { townSpots } from './world/town.js';
-import { LAIRS, lairSlots, structureOf } from './world/lairs.js';
+import { LAIRS, lairSlots, structureOf, lairVeinSpots } from './world/lairs.js';
 import { REPOP_MS } from './rules/lairs.js';
 import { DAY_MS, shiftTo, hourOf, phaseOf, clockText } from './rules/time.js';
 import { ITEMS, itemName, coinsFor, money } from './rules/items.js';
@@ -475,6 +475,15 @@ export const COMMANDS = {
       if (!list.length) return ctx.reply('warn', `No hay centinelas de la guarida #${n.l.id} en el mundo (acércate para que aparezcan).`);
       for (const c of list) { Lair.doze[c] = 1; Creature.nextThink[c] = 0; }
       ctx.reply('sys', `Guarida #${n.l.id}: ${list.length} centinelas se duermen.`);
+    },
+  },
+  vetas: {
+    role: 'admin', args: '', help: 'las vetas del plano de la guarida más cercana (minas) rebrotan ya (las de una guarida rebrotan solas cada día de juego)',
+    run: (ctx) => {
+      const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
+      if (!n) return ctx.reply('warn', 'No hay guaridas en este mundo.');
+      if (!lairVeinSpots(n.l).length) return ctx.reply('warn', `La guarida #${n.l.id} (${LAIRS[n.l.kind].name}) no tiene vetas.`);
+      ctx.reply('sys', `Guarida #${n.l.id}: rebrotan ${ctx.lairVeins(n.l.id)} vetas (las que tienen a alguien o algo encima, no).`);
     },
   },
   vaciar: {

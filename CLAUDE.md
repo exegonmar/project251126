@@ -79,7 +79,7 @@ Juego ASCII MMO en el navegador: Node + `ws` + `node:sqlite` + bitECS. Arquitect
 - **Módulos de `server/game/`** (ciclo de ESM con game.js): al cargarse solo usan `world` (`state.js`) y lo de fuera; un `let` importado no se reasigna (el dueño exporta una función, como `rushRot`). `node --check` no ve ninguna de las dos cosas.
 - bitECS 0.4 difiere las bajas de las queries hasta la siguiente `query()`: no llamar a `query()` dentro de un bucle que itera otra query y quita componentes (armar los Maps antes del bucle, como `owners` en `aiSystem`).
 - **Cuenta ≠ personaje**: `Player.userId` es la cuenta (rol, silencio, una conexión por cuenta, dueño de `builds`) y `Player.charId` el personaje (stats, posición, inventario, mascotas). `items.owner` y `pets.owner` son ids de personaje; `builds.owner` es id de cuenta.
-- Las entidades se envían filtradas por FOV (`syncVisibility`), nunca con `broadcast` (solo chat y `online`). Visibilidad: `perceives(world, r, p)`, no `sees` (incluye la luz de noche: `visibleAt`/`litAt` de systems.js).
+- Las entidades se envían filtradas por FOV (`syncVisibility`), nunca con `broadcast` (solo chat y `online`). Visibilidad: `perceives(world, r, p)`, no `sees` (incluye la luz de noche: `visibleAt`/`litAt` de systems.js; la oscuridad de una casilla con `darknessAt`, que hace de las cuevas noche cerrada).
 - `public/fov.js` lo usan cliente y servidor: ESM puro y **simétrico**; `line()` la comparten el apuntado y los proyectiles. La regla de descarte de chunks (`KEEP_R` / `keep`) debe ser la misma en ambos lados.
 - En combate **1 casilla = 5 pies** (`msPerTile`, alcances); en el mundo 1 tile = 1 m. `ROUND_MS` (1,5 s) es la base de ataques y velocidades.
 

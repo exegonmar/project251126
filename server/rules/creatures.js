@@ -714,13 +714,20 @@ Object.assign(CREATURES, {
     organization: 'jefe de una banda', cr: 1, treasure: 'la llave del cofre del campamento',
     loot: [['lanza', 1], ['cuero_tachonado', 1], ['escudo_ligero_de_madera', 1]],
   },
+  // G2: el minero de la mina kobold (cueva). Los kobolds del Manual de Monstruos son mineros (Oficio (minero) +2). Adaptado: ficha
+  // del kobold con un pico ligero Pequeño (1d3, ×4) en lugar de la lanza; `miner`: pica las vetas de su cueva (componente Miner).
+  kobold_minero: {
+    ...CREATURES.kobold, name: 'kobold minero', miner: true,
+    attacks: [{ name: 'pico', verb: 'ataca con su pico', bonus: 1, dmg: '1d3-1', crit: [20, 4], dmgType: 'perforante' }],
+    loot: [['pico_ligero', 1], ['cuero', 1]],
+  },
 });
 
 // Día y noche, fase 2: visión del Manual de Monstruos 3.5 (rules/light.js). 'penumbra' = visión en la penumbra (casi todos
 // los animales, también los adaptados: el gato del conejo, las aves del cuervo); un número = visión en la oscuridad en
 // casillas (60 pies = 12). Sin entrada: visión normal (personas, la víbora, peces y critters).
 const SIGHT = {
-  perro: 'penumbra', lobo: 'penumbra', rata: 'penumbra', kobold: 12, kobold_hondero: 12, kobold_jefe: 12, conejo: 'penumbra', ciervo: 'penumbra',
+  perro: 'penumbra', lobo: 'penumbra', rata: 'penumbra', kobold: 12, kobold_hondero: 12, kobold_jefe: 12, kobold_minero: 12, conejo: 'penumbra', ciervo: 'penumbra',
   jabali: 'penumbra', oso: 'penumbra', oso_polar: 'penumbra', bisonte: 'penumbra', caballo: 'penumbra', leon: 'penumbra',
   hiena: 'penumbra', camello: 'penumbra', cocodrilo: 'penumbra', halcon: 'penumbra', buho: 'penumbra', cuervo: 'penumbra',
   aguila: 'penumbra', gorrion: 'penumbra', paloma: 'penumbra', perdiz: 'penumbra', gallina: 'penumbra', pato: 'penumbra',

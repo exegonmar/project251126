@@ -153,6 +153,9 @@ export const Witness = {};
 // dropLoad de game/lairs.js, también en despawn). Lo pone spawnCreature a las criaturas con `hoard` en CREATURES; la conducta,
 // la regla `guarida` (systems.js).
 export const Hoarder = { load: [] };
+// Minero (rol reutilizable, guaridas G2): pica las vetas del plano de su guarida (regla `guarida`, mineStep de systems.js) y
+// deja el mineral a sus pies. (x, y) = la veta que pica (-1: ninguna); until = cuándo termina el golpe (0: no está picando).
+export const Miner = { x: [], y: [], until: [] };
 // Guardián (pedido del usuario): protege una zona (rectángulo x0..x1, y0..y1) de las amenazas (`threat` de systems.js: criaturas
 // hostiles o que atacan a una persona, un NPC o una mascota) con la regla `proteger` (y el truco `guardar` de las mascotas). Rol
 // reutilizable: lo pone spawnCreature con `guardian` en CREATURES (los guardias: 'town') o, a una mascota, la orden «guardar»

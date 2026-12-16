@@ -37,6 +37,7 @@ function measure() {
 window.addEventListener('resize', () => { measure(); render(); });
 
 let ws, tileset = {}, catalog = {}, selfId = null;
+const CAVE_AMB = ambient(0); // G2: la luz de adentro de una cueva (`dark`), la de medianoche a toda hora
 let quitting = false; // salir del juego (S): el cierre de la conexión no es un error
 // Chunks recibidos: "cx,cy" -> string de chunkSize² ids de tile. Se descartan los que quedan
 // a más de keepR chunks del jugador (la misma regla que aplica el servidor).
@@ -147,6 +148,7 @@ const STATUS = [
   { when: (p) => p.mood === 'durmiendo', glyph: 'z', cls: 'st-rest' },
   { when: (p) => p.mood === 'comiendo', glyph: '%', cls: 'st-eat' },
   { when: (p) => p.mood === 'relevo', glyph: '…', cls: 'st-rest' }, // guaridas (épica #70): el centinela deja la entrada por el relevo
+  { when: (p) => p.mood === 'picando', glyph: '%', cls: 'st-eat' }, // guaridas, G2: el minero pica una veta (alterna con %, el glifo de las vetas)
   { when: (p) => p.mood?.startsWith('esperando'), glyph: '?', cls: 'st-hungry' },
   { when: (p) => p.mood === 'cantando', glyph: '♪', cls: 'st-sing' }, // vida de los NPC, fase 6: el bardo canta
   // Mascotas: la tuya alterna con ♥; la de otro se tiñe (así se distingue de la fauna salvaje).
@@ -496,8 +498,10 @@ function render() {
   // Fantasmas: el plano etéreo es penumbroso a toda hora, los altares alumbran (sin fuego) y nada da luz cálida.
   const ghost = !!self?.sheet?.ghost, tint = ghost ? ghostly : (c) => c;
   const hour = hourNow(), amb = ghost ? Math.min(ambient(hour), GHOST_AMB) : ambient(hour), ph = phase();
-  let lit = null, shadow = null;
-  if (amb < 1) { // fuentes: tiles con `light` (también las de fuera de la vista que alumbran dentro) y entidades que llevan luz
+  let lit = null, shadow = null, anyDark = false;
+  // G2: el suelo de cueva (`dark`) es noche cerrada a toda hora: si hay alguno a la vista, se calculan las luces también de día.
+  for (let y = oy; y < oy + viewH && !anyDark; y++) for (let x = ox; x < ox + viewW; x++) if (tileset[tileAt(x, y)]?.dark) { anyDark = true; break; }
+  if (amb < 1 || anyDark) { // fuentes: tiles con `light` (también las de fuera de la vista que alumbran dentro) y entidades que llevan luz
     const sources = [];
     for (let y = oy - MAX_LIGHT; y < oy + viewH + MAX_LIGHT; y++) {
       for (let x = ox - MAX_LIGHT; x < ox + viewW + MAX_LIGHT; x++) {
@@ -509,7 +513,8 @@ function render() {
     for (const p of ents.values()) if (p.light) sources.push({ x: p.x, y: p.y, r: p.light, fire: true });
     for (const [k, l] of lamps) if (l.on) { const [x, y] = k.split(',').map(Number); sources.push({ x, y, r: catalog[l.kind].light, fire: true }); } // fase 4
     lit = lightMap(sources, isOpaque, worldW, ph);
-  } else {
+  }
+  if (amb >= 1) {
     const [sdx, len] = sunShadow(hour);
     if (len) { // cada tile alto (opaco o `tall`) tapa el sol a `len` casillas del lado contrario
       shadow = new Set();
@@ -527,9 +532,10 @@ function render() {
   }
   // Luz de una casilla vista (0–1 cuantizada) y si la alumbra el fuego.
   const lightOf = (k) => {
-    if (shadow) return shadow.has(k) ? [0.75, false] : [1, false];
+    const cave = anyDark && tileset[tileAt(k % worldW, Math.floor(k / worldW))]?.dark, a = cave ? Math.min(amb, CAVE_AMB) : amb;
+    if (shadow && !cave) return shadow.has(k) ? [0.75, false] : [1, false];
     const l = lit?.get(k);
-    return l && l.f > amb ? [quant(l.f), l.warm && !ghost] : [quant(amb), false];
+    return l && l.f > a ? [quant(l.f), l.warm && !ghost] : [quant(a), false];
   };
   let html = '';
   const sky = SKY[self?.weather];

@@ -11,11 +11,12 @@ import { CREATURES } from '../rules/creatures.js';
 import { ITEMS } from '../rules/items.js';
 import { LAIR_LOCK, rollLoot } from '../rules/lairs.js';
 import { newCode } from '../rules/locks.js';
-import { LAIRS, lairSlots, lairSpots, lairTile, structureOf } from '../world/lairs.js';
+import { LAIRS, lairSlots, lairSpots, lairTile, lairVeinSpots, structureOf } from '../world/lairs.js';
 import { tileAt, world as gameMap } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
 import { repairPlan } from './city.js';
 import { chestAt, locks, setFill, setLock } from './items.js';
+import { changeTile } from '../game.js';
 import { world } from './state.js';
 
 export const lairState = (world.lairState = new Map());
@@ -90,6 +91,34 @@ export function lairStock(ev) {
     else for (let i = 0; i < n; i++) list.push({ id: db.createItem(null, base, { x, y }), base, qty: 1 });
   }
   setLock(x, y, { lvl: LAIR_LOCK[l.tier] ?? 1, code: newCode() });
+}
+
+// Un minero terminó un golpe de pico (G2, evento `lairMine` de la regla `guarida`): el mineral cae a sus pies (los acumuladores
+// lo llevan al cofre) y, si la veta se agotó, queda suelo de cueva (rebrota con lairVeins).
+export function lairMine(ev) {
+  const base = ev.item, n = ev.qty ?? 1, x = ev.fx, y = ev.fy;
+  if (ITEMS[base]) {
+    const got = ITEMS[base].stack ? [{ id: db.createItem(null, base, { x, y, qty: n }), base, qty: n }]
+      : Array.from({ length: n }, () => ({ id: db.createItem(null, base, { x, y }), base, qty: 1 }));
+    addToPile(world, x, y, got);
+  }
+  if (ev.spent) changeTile(ev.x, ev.y, ',');
+}
+
+// Rebrote de las vetas de la guarida (G2, evento `lairVeins` de lairSystem, una vez por día de juego; decisión del usuario: solo
+// en la guarida): cada veta del plano que esté picada (suelo de cueva o de piedra) vuelve, si no hay nadie ni nada encima.
+export function lairVeins(ev) {
+  const l = lairOf(ev.id), st = lairState.get(ev.id);
+  if (!st) return 0;
+  st.veinsAt = ev.next;
+  let n = 0;
+  for (const v of lairVeinSpots(l)) {
+    const t = tileAt(v.x, v.y), k = `${v.x},${v.y}`;
+    if (t === v.id || (t !== ',' && t !== 'S') || world.occupancy.has(k) || world.piles.has(k)) continue;
+    changeTile(v.x, v.y, v.id);
+    n++;
+  }
+  return n;
 }
 
 // Pasaron los días (lairSystem, evento `lairRepop`): vuelve a estar poblada, quizá por otro tipo de su tanda; el plano se

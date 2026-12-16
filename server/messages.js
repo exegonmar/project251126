@@ -197,7 +197,8 @@ const FORMAT = {
   // Oído automático (stealthSystem): alguien en sigilo se mueve cerca y no lo ves. Solo lo lee quien oye (no se le avisa al otro).
   heard: (e, v) => (v === e.a ? { kind: 'warn', text: e.player ? `Oyes pasos sigilosos ${near(e)}.` : `Oyes ${NOISE[e.size] ?? 'algo'} ${near(e)}.` } : null),
   noise: (e) => ({ kind: 'warn', text: e.what === 'demolish' ? `Oyes golpes ${compass(e.dx, e.dy)}, como si alguien demoliera algo.`
-    : e.what === 'lairAlarm' ? `Oyes gritos de alarma ${compass(e.dx, e.dy)}.` : `Oyes ruido ${compass(e.dx, e.dy)}.` }),
+    : e.what === 'lairAlarm' ? `Oyes gritos de alarma ${compass(e.dx, e.dy)}.`
+    : e.what === 'lairMine' ? `Oyes golpes de pico ${compass(e.dx, e.dy)}.` : `Oyes ruido ${compass(e.dx, e.dy)}.` }),
   workStop: () => ({ kind: 'warn', text: 'Dejas de trabajar.' }),
   // Ir y hacer (travelSystem): llegar solo avisa si no había acción (la acción tiene su propio texto).
   arrive: (e) => (e.msg ? null : { kind: 'info', text: 'Llegas.' }),
@@ -390,6 +391,7 @@ const FORMAT = {
   rout: (e) => ({ kind: 'info', text: `${cap(e.aName)} pierde el valor: cayó su jefe.` }),
   hoardTake: (e) => ({ kind: 'info', text: `${cap(e.aName)} levanta ${e.n === 1 ? 'algo' : `${e.n} cosas`} del suelo.` }),
   lairStash: (e) => ({ kind: 'info', text: `${cap(e.aName)} guarda ${e.items.length === 1 ? 'algo' : `${e.items.length} cosas`} en su cofre.` }),
+  lairMine: (e) => ({ kind: 'info', text: `${cap(e.aName)} ${e.spent ? 'agota la veta a golpes de pico' : 'pica la veta'}.` }), // G2: los mineros
   lairClear: (e) => ({ kind: 'info', text: `${cap(e.art)} ${e.lair} queda ${e.art === 'la' ? 'vacía' : 'vacío'}. Volverá a poblarse en unos días.` }),
   eat: (e) => ({ kind: 'info', text: e.name.startsWith('cadáver') ? `${cap(e.aName)} devora el ${e.name}.` : `${cap(e.aName)} se come un ${e.name}${e.chest ? ' del comedero' : ''}.` }),
   // Caza (fauna, fase 5): despiece y comida de campamento.

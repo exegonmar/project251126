@@ -2,7 +2,7 @@ import { loadWorld, saveWorld, loadChunk, saveChunk } from '../db.js';
 import { generateWorld, CHUNK, ZONE } from './generate.js';
 import { generateChunk, indexFeatures, baseOf } from './chunk.js';
 import { TILES } from './tiles.js';
-import { arenaChunk, ARENA_SIZE, ARENA_SPAWN, ARENA_TOWN, ARENA_HERMIT, ARENA_LAIR } from './arena.js';
+import { arenaChunk, ARENA_SIZE, ARENA_SPAWN, ARENA_TOWN, ARENA_HERMIT, ARENA_LAIR, ARENA_CAVE } from './arena.js';
 import { inTownRect } from './town.js';
 import { inHermitRect } from './hermitage.js';
 import { inLairRect, LAIRS } from './lairs.js';
@@ -14,7 +14,7 @@ export const ARENA = process.env.ARENA === '1';
 // Mundo en memoria; se rellena con ensureWorld() al arrancar. Los tiles viven en chunks (getChunk).
 // town = ciudad de arranque ({x, y}: esquina del plano de world/town.js) o null (mundo viejo, generado sin ciudad).
 // hermits = ermitas ([{x, y}, …], world/hermitage.js); vacío en un mundo generado antes de la fase 2 de muerte y resurrección.
-// lairs = guaridas de monstruos ([{id, x, y, kind, tier, b}], world/lairs.js; épica #70); vacío en un mundo generado antes.
+// lairs = guaridas de monstruos ([{id, x, y, kind, tier, b, door?}], world/lairs.js; épica #70); vacío en un mundo generado antes.
 // El `kind` de cada una puede cambiar al repoblarse (game/lairs.js lo pisa con el de la tabla `lairs`).
 export const world = { seed: 0, width: 0, height: 0, spawn: { x: 0, y: 0 }, town: null, hermits: [], lairs: [] };
 
@@ -32,7 +32,7 @@ for (const [id, t] of Object.entries(TILES)) {
 // Carga el mundo de la DB; si no existe, lo genera con los valores por defecto y lo guarda.
 export function ensureWorld() {
   if (ARENA) {
-    Object.assign(world, { seed: 0, width: ARENA_SIZE, height: ARENA_SIZE, spawn: ARENA_SPAWN, town: ARENA_TOWN, hermits: [ARENA_HERMIT], lairs: [{ ...ARENA_LAIR }] });
+    Object.assign(world, { seed: 0, width: ARENA_SIZE, height: ARENA_SIZE, spawn: ARENA_SPAWN, town: ARENA_TOWN, hermits: [ARENA_HERMIT], lairs: [{ ...ARENA_LAIR }, { ...ARENA_CAVE }] });
     cache.clear();
     console.log(`Arena ${ARENA_SIZE}x${ARENA_SIZE} m`);
     return;

@@ -20,6 +20,9 @@ export const ARENA_HERMIT = { x: 36, y: 34 }; // ermita 7×5 (world/hermitage.js
 // Guaridas de monstruos (épica #70, G1): campamento kobold de 20×11 (x 12–31, y 90–100) en un claro de hierba (x 1–40,
 // y 78–118) al sur del círculo, unido a él por un pasillo pegado al borde oeste (x 1–3, y 30–77). Tanda 1, bosque.
 export const ARENA_LAIR = { id: 1, x: 12, y: 90, kind: 'kobold_campamento', tier: 1, b: 'F' };
+// G2: mina kobold (cueva procedural de 24×24, x 41–64, y 88–111) metida en un macizo de roca (x 41–64, y 84–118) pegado al
+// claro, con la boca al oeste (door 3) hacia el claro. Guarida #2.
+export const ARENA_CAVE = { id: 2, x: 41, y: 88, kind: 'kobold_mina', tier: 1, b: 'M', door: 3 };
 
 function tileAt(x, y) {
   const town = townTile(ARENA_TOWN, x, y);
@@ -28,6 +31,9 @@ function tileAt(x, y) {
   if (hermit) return hermit;
   const lair = lairTile(ARENA_LAIR, x, y);
   if (lair !== null) return lair || 'g';
+  const cave = lairTile(ARENA_CAVE, x, y);
+  if (cave !== null) return cave || 'g';
+  if (x >= 41 && x <= 64 && y >= 84 && y <= 118) return 'm';          // macizo de la mina kobold (las paredes de la cueva)
   if (x >= 1 && x <= 3 && y >= 30 && y <= 77) return 'S';            // pasillo del círculo al claro de la guarida
   if (x >= 1 && x <= 40 && y >= 78 && y <= 118) return 'g';           // claro de la guarida
   if (x >= 50 && x <= 99 && y >= 51 && y <= 53) return 'S';         // pasillo del círculo al puente de la ciudad

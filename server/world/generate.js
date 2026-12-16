@@ -5,7 +5,8 @@ import { hash2, fbm, valueNoise } from './noise.js';
 import { shortestPath, neighbors } from './path.js';
 import { TOWN_W, TOWN_H, PIER, QUAY, townSpots, townSize, townAt, gateOf } from './town.js';
 import { HERMIT_W, HERMIT_H } from './hermitage.js';
-import { LAIRS, STRUCTURES } from './lairs.js';
+import { LAIRS, STRUCTURES, CAVE } from './lairs.js';
+import { hill } from './hills.js';
 import { tierAt } from '../rules/lairs.js';
 
 export const CHUNK = 64;  // lado de un chunk en tiles
@@ -514,12 +515,20 @@ function placeHermits(bio, walk, flow, mw, mh, town, seed, count) {
   return out;
 }
 
-// Guaridas de monstruos (épica #70, G1; world/lairs.js): hasta `count`, en zonas de tierra de la región principal sin río con
-// HERMIT_RING zonas de tierra alrededor (como las ermitas), a ≥ LAIR_GAP entre sí y de las ermitas y a ≥ LAIR_TOWN de la ciudad.
+// Guaridas de monstruos (épica #70; world/lairs.js): hasta `count`, a ≥ LAIR_GAP entre sí y de las ermitas y a ≥ LAIR_TOWN de
+// la ciudad. Dos clases de lugar, según el `site` de la estructura, mezcladas en el mismo orden (hash2, seed + 7100):
+// Se turnan (la clase con menos guaridas elige primero).
+// - 'land' (G1): zonas de tierra de la región principal sin río con HERMIT_RING zonas de tierra alrededor (como las ermitas).
+// - 'peak_edge' (G2, cuevas): una zona de tierra de la región principal sin río (la boca) junto a roca (montaña o cerro) hacia
+//   un lado; la cueva de CAVE × CAVE va metida en la roca con la boca (lado `door`: 0 N, 1 E, 2 S, 3 O) en el borde de la zona.
+//   Solo vale si la roca (la misma que dibuja chunk.js: biomeOf + hill) cubre ≥ CAVE_ROCK del rectángulo, ningún río lo cruza
+//   y delante de la boca hay tierra (caveFits; se mide al final, es caro).
 // La tanda sale de la distancia al centro de la ciudad (tierAt, anillos escalados por `scale` = lado / lado por defecto) y el
-// tipo, de los de esa tanda que viven en el bioma de la zona (decisión del usuario: distancia + bioma); si no hay ninguno, la
-// zona no lleva guarida. Devuelve [{id, x, y, kind, tier, b}] (esquina del plano en metros; id = 1, 2, … estable: la tabla
-// `lairs` lo usa; b = letra del bioma macro).
+// tipo, de los de esa tanda que viven en el bioma (decisión del usuario: distancia + bioma) y cuya estructura va en esa clase de
+// lugar; si no hay ninguno, no lleva guarida. Devuelve [{id, x, y, kind, tier, b, door?}] (esquina del plano en metros; id = 1,
+// 2, … estable: la tabla `lairs` lo usa; b = letra del bioma macro: el de la roca si es montaña, si no el de la boca).
+const CAVE_ROCK = 0.75, CAVE_SLIDE = 32; // roca mínima del rectángulo; hasta cuántos m se corre la cueva buscando el borde de la roca
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // N, E, S, O
 function placeLairs(bio, walk, flow, mw, mh, town, hermits, seed, count, scale) {
   if (count <= 0) return [];
   const { region, main } = labelRegions(walk, mw, mh);
@@ -527,23 +536,83 @@ function placeLairs(bio, walk, flow, mw, mh, town, hermits, seed, count, scale) 
   const R = HERMIT_RING, cand = [];
   for (let zy = R; zy < mh - R; zy++) {
     for (let zx = R; zx < mw - R; zx++) {
+      const h = hash2(zx, zy, seed + 7100);
       let fits = true;
       for (let y = zy - R; fits && y <= zy + R; y++) for (let x = zx - R; fits && x <= zx + R; x++) fits = ok(y * mw + x);
-      if (fits) cand.push([zx, zy, hash2(zx, zy, seed + 7100)]);
+      if (fits) cand.push({ zx, zy, h, site: 'land' });
+      // Boca de una cueva: la zona es tierra y la de al lado (del lado contrario a la boca) es montaña o cerro.
+      if (!ok(zy * mw + zx)) continue;
+      for (let k = 0; k < 4; k++) {
+        const door = (Math.floor(h * 4) + k) % 4, [dx, dy] = DIRS[door], ri = (zy - dy) * mw + zx - dx, rb = bio[ri];
+        if (flow[ri] || isWater(rb)) continue;
+        if (isPeak(rb) || (rb !== B.PASS && hill((zx - dx) * ZONE + ZONE / 2, (zy - dy) * ZONE + ZONE / 2, seed) === 'm')) {
+          cand.push({ zx, zy, h, site: 'peak_edge', door, b: isPeak(rb) ? rb : bio[zy * mw + zx] });
+          break;
+        }
+      }
     }
   }
-  cand.sort((a, b) => a[2] - b[2]);
+  const ctx = { seed, macro: bio, mw, mh };
+  const rock = (x, y) => { const b = biomeOf(ctx, x, y); return isPeak(b) || (!isWater(b) && b !== B.PASS && hill(x, y, seed) === 'm'); };
+  // ¿Entra la cueva en (x, y) con la boca al lado door? Roca ≥ CAVE_ROCK (cada 2 m), sin río en sus zonas y tierra delante.
+  const caveFits = (x, y, door) => {
+    let n = 0, r = 0;
+    for (let ty = y; ty < y + CAVE; ty += 2) for (let tx = x; tx < x + CAVE; tx += 2) { n++; if (rock(tx, ty)) r++; }
+    if (r < n * CAVE_ROCK) return false;
+    for (let zy = Math.floor(y / ZONE); zy <= Math.floor((y + CAVE - 1) / ZONE); zy++) {
+      for (let zx = Math.floor(x / ZONE); zx <= Math.floor((x + CAVE - 1) / ZONE); zx++) if (zx < 0 || zy < 0 || zx >= mw || zy >= mh || flow[zy * mw + zx]) return false;
+    }
+    const [dx, dy] = DIRS[door], c = CAVE >> 1;
+    const mx = door === 1 ? x + CAVE : door === 3 ? x - 1 : x + c - 1, my = door === 2 ? y + CAVE : door === 0 ? y - 1 : y + c - 1;
+    for (let i = 0; i < 3; i++) {
+      for (const [ax, ay] of [[0, 0], [Math.abs(dy), Math.abs(dx)]]) { // las dos casillas de la boca, 3 m hacia afuera
+        const tx = mx + ax + dx * i, ty = my + ay + dy * i, b = biomeOf(ctx, tx, ty);
+        if (rock(tx, ty) || isWater(b)) return false;
+      }
+    }
+    return true;
+  };
   const out = [], dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const ts = town && townSize(town), center = town ? { x: town.x + ts.w / 2, y: town.y + ts.h / 2 } : { x: mw * ZONE / 2, y: mh * ZONE / 2 };
-  for (const [zx, zy, h] of cand) {
+  // Las dos clases de lugar se turnan: cada vez se sigue con la que tiene menos guaridas (si no, los candidatos de tierra, muchos
+  // más, llenan los pocos lugares del primer anillo antes de que llegue una cueva). Dentro de cada clase, el orden del hash.
+  const lists = { land: cand.filter((c) => c.site === 'land'), peak_edge: cand.filter((c) => c.site === 'peak_edge') };
+  const at = { land: 0, peak_edge: 0 }, placed = { land: 0, peak_edge: 0 };
+  const next = () => {
+    const open = Object.keys(lists).filter((k) => at[k] < lists[k].length).sort((a, b) => placed[a] - placed[b] || lists[a][at[a]].h - lists[b][at[b]].h);
+    return open.length ? lists[open[0]][at[open[0]]++] : null;
+  };
+  for (let c = next(); c; c = next()) {
     if (out.length >= count) break;
-    const b = String.fromCharCode(bio[zy * mw + zx]), mid = { x: zx * ZONE + ZONE / 2, y: zy * ZONE + ZONE / 2 };
+    const zm = { x: c.zx * ZONE + ZONE / 2, y: c.zy * ZONE + ZONE / 2 };
+    let x, y, w, h2;
+    if (c.site === 'land') ({ x, y } = { x: zm.x, y: zm.y });
+    else {
+      // La cueva, metida en la roca del otro lado de la boca: se corre de a 2 m desde la mitad de la zona de la boca hacia la
+      // roca hasta que entra (el borde real de la roca lo mueven el warp y el ruido de los cerros).
+      const half = CAVE >> 1;
+      x = c.door === 1 ? zm.x - CAVE : c.door === 3 ? zm.x + 1 : zm.x - half + 1;
+      y = c.door === 2 ? zm.y - CAVE : c.door === 0 ? zm.y + 1 : zm.y - half + 1;
+      w = h2 = CAVE;
+    }
+    const b = String.fromCharCode(c.site === 'land' ? bio[c.zy * mw + c.zx] : c.b);
+    const mid = c.site === 'land' ? zm : { x: x + (w >> 1), y: y + (h2 >> 1) };
     const tier = tierAt(dist(mid, center), scale);
-    const kinds = Object.keys(LAIRS).filter((k) => LAIRS[k].tier === tier && LAIRS[k].biomes.includes(b) && STRUCTURES[LAIRS[k].structure].site === 'land');
+    const kinds = Object.keys(LAIRS).filter((k) => LAIRS[k].tier === tier && LAIRS[k].biomes.includes(b) && STRUCTURES[LAIRS[k].structure].site === c.site);
     if (!kinds.length || (town && dist(mid, center) < LAIR_TOWN)) continue;
     if (out.some((o) => dist(mid, o.mid) < LAIR_GAP) || hermits.some((e) => dist(mid, e) < LAIR_GAP)) continue;
-    const kind = kinds[Math.floor(h * 1e6) % kinds.length], s = STRUCTURES[LAIRS[kind].structure];
-    out.push({ id: out.length + 1, x: mid.x - (s.w >> 1), y: mid.y - (s.h >> 1), kind, tier, b, mid });
+    if (c.site === 'peak_edge') { // (caro: al final) se corre de a 2 m hacia la roca hasta que entra
+      const [dx, dy] = DIRS[c.door];
+      let off = 0;
+      while (off <= CAVE_SLIDE && !caveFits(x - dx * off, y - dy * off, c.door)) off += 2;
+      if (off > CAVE_SLIDE) continue;
+      x -= dx * off;
+      y -= dy * off;
+    }
+    const kind = kinds[Math.floor(c.h * 1e6) % kinds.length], s = STRUCTURES[LAIRS[kind].structure];
+    if (c.site === 'land') out.push({ id: out.length + 1, x: mid.x - (s.w >> 1), y: mid.y - (s.h >> 1), kind, tier, b, mid });
+    else out.push({ id: out.length + 1, x, y, kind, tier, b, door: c.door, mid });
+    placed[c.site]++;
   }
   return out.map(({ mid, ...l }) => l);
 }

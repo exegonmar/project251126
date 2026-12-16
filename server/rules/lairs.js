@@ -61,3 +61,8 @@ export const DOZE_EVERY = 60_000;
 // sin intrusos a la vista, juntan los montones a ≤ LAIR_LEASH de la guarida (lo que no se pudre: ni cadáveres ni carne) y los
 // llevan al cofre de a una carga (carryMax de la especie; siempre al menos un objeto).
 export const hoardable = (it) => !it.rotMin;
+
+// Minas (G2): los golpes de pico de un minero se oyen a MINE_NOISE casillas (ayudan a encontrarlo y a colarse). Las vetas del
+// plano de una guarida poblada rebrotan cada VEIN_REGROW_MS (decisión del usuario: solo en la guarida; las del mundo no rebrotan).
+export const MINE_NOISE = 10;
+export const VEIN_REGROW_MS = DAY_MS;

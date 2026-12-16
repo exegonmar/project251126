@@ -4,7 +4,8 @@ import { hash2, fbm } from './noise.js';
 import { B, CHUNK, isPeak, biomeOf } from './generate.js';
 import { townTile, townSize } from './town.js';
 import { hermitTile, HERMIT_W, HERMIT_H } from './hermitage.js';
-import { lairTile, structureOf } from './lairs.js';
+import { lairTile, structureOf, caveWall } from './lairs.js';
+import { hill } from './hills.js';
 
 const GORGE = 3; // metros de paso a cada lado de un río que cruza montañas
 
@@ -102,24 +103,8 @@ function rareTree(t, biome, patch, x, y, seed) {
   return h > 0.88 ? ASH : t;
 }
 
-// Cerros: elevaciones de roca (montaña 'm', con las vetas de VEINS) en cualquier tierra. Dos capas: cerros grandes y raros
-// y peñascos chicos, estos solo donde la máscara (ruido de baja frecuencia) los deja, para que salgan dispersos.
-// [seed, escala (m), umbral, seed de la máscara, escala de la máscara, umbral de la máscara (null = sin máscara)].
-const HILLS = [
-  [9250, 60, 0.74, null, 0, 0],      // cerros grandes (40–80 m)
-  [9260, 8, 0.74, 9270, 90, 0.60],   // peñascos chicos (5–15 m)
-];
-const HILL_RIM = 0.02, RIM_P = 0.10; // al pie del cerro grande (umbral − HILL_RIM), piedras sueltas
+// Cerros: `hill` de hills.js (lo comparte generate.js para ubicar las cuevas, G2).
 const HILL_GAP = 16;                 // m libres de cerros alrededor de la ciudad y las ermitas (no tapar las puertas)
-function hill(x, y, seed) {
-  for (const [s, scale, th, ms, mscale, mth] of HILLS) {
-    if (ms !== null && fbm(x / mscale, y / mscale, seed + ms, 2) <= mth) continue;
-    const v = fbm(x / scale, y / scale, seed + s, 2);
-    if (v > th) return 'm';
-    if (ms === null && v > th - HILL_RIM && hash2(x, y, seed + 9280) < RIM_P) return STONES;
-  }
-  return null;
-}
 
 // biomeOf (bioma macro con domain warp) vive en generate.js: placeTown mide la costa con el mismo.
 // Suelo base en (x, y) (el de su mancha si la hay): lo que queda al recoger un recurso con `into: 'suelo'` (groundAt de map.js).
@@ -128,6 +113,8 @@ const WET = new Set([B.OCEAN, B.LAKE]);
 const nearSea = (ctx, x, y) => [[SHORE, 0], [-SHORE, 0], [0, SHORE], [0, -SHORE]].some(([dx, dy]) => WET.has(biomeOf(ctx, x + dx, y + dy)));
 
 const key = (cx, cy) => cy * 65536 + cx;
+// Roca natural (montaña, cumbre y sus vetas): la pared de una cueva la conserva (caveWall).
+const ROCKY = new Set(['m', 'K', ...VEINS.map((v) => v[0])]);
 
 // Índice por chunk de los segmentos de río y los vados (se arma al cargar el mundo).
 export function indexFeatures({ rivers, fords }) {
@@ -175,7 +162,7 @@ export function generateChunk(ctx, cx, cy) {
   const G = HILL_GAP, rects = [];
   if (t0) rects.push([t0.x, t0.y, ts.w, ts.h]);
   for (const h of ctx.hermits ?? []) rects.push([h.x, h.y, HERMIT_W, HERMIT_H]);
-  for (const l of ctx.lairs ?? []) { const s = structureOf(l); rects.push([l.x, l.y, s.w, s.h]); }
+  for (const l of ctx.lairs ?? []) { const s = structureOf(l); if (s.site === 'land') rects.push([l.x, l.y, s.w, s.h]); } // la cueva (G2) necesita su roca
   const clear = rects.filter(([rx, ry, w, h]) => rx - G < x0 + CHUNK && rx + w + G > x0 && ry - G < y0 + CHUNK && ry + h + G > y0);
 
   const out = new Uint8Array(CHUNK * CHUNK);
@@ -216,7 +203,11 @@ export function generateChunk(ctx, cx, cy) {
       if (vols.some(([vx, vy, r]) => (px - vx) ** 2 + (py - vy) ** 2 <= r * r)) t = 'L';
       if (town) t = townTile(town, x, y) ?? t;
       for (const h of hermits) t = hermitTile(h, x, y) ?? t;
-      for (const l of lairs) { const lt = lairTile(l, x, y); if (lt !== null) t = lt || base; } // '' = el suelo del bioma
+      for (const l of lairs) {
+        const lt = lairTile(l, x, y);
+        if (lt !== null) t = lt || base; // '' = el suelo del bioma
+        else if (caveWall(l, x, y) && !ROCKY.has(t)) t = 'm'; // roca de la cueva (G2): la natural si ya lo es
+      }
       out[ly * CHUNK + lx] = t.charCodeAt(0);
     }
   }

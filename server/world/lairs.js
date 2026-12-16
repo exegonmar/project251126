@@ -4,14 +4,17 @@
 // zona protegida (inTown): se puede construir, desmontar y demoler adentro. Función pura: la misma guarida da siempre los
 // mismos tiles.
 //
-// STRUCTURES: cómo se ve cada estructura. `site` = dónde puede ir (G1: 'land', tierra abierta; G2 suma 'peak_edge' para las
-// cuevas); plano fijo: PLAN + LEGEND (carácter → id de tile; '' = el suelo del bioma, ' ' = transparente: queda el terreno)
-// + MARKS (carácter → [tile, nombre del punto]: lairSpots).
+// STRUCTURES: cómo se ve cada estructura. `site` = dónde puede ir ('land', tierra abierta; 'peak_edge', G2: en el borde de la
+// roca de una montaña o un cerro, la boca hacia la tierra, lado `door` de la guarida: 0 N, 1 E, 2 S, 3 O); plano: fijo (`plan`)
+// o procedural (`gen(l)`, G2: la cueva) + LEGEND (carácter → id de tile; '' = el suelo del bioma, sin entrada o ' ' =
+// transparente: queda el terreno) + MARKS (carácter → [tile, nombre del punto]: lairSpots). El plano de cada guarida: planOf.
 // LAIRS: los tipos de guarida (la clave se guarda en la DB, tabla `lairs`: no renombrar; art = artículo para el log). tier = tanda (1: nivel 0–5, 2: 5–10,
 // 3: 10–15, 4: 15–20; rules/lairs.js), biomes = códigos de bioma macro donde puede ir (letras de B en generate.js), roles =
 // quién vive ahí: cada rol pone una criatura `kind` en cada punto `spot` del plano (`sentry`: centinela, no duerme en sus horas de
 // descanso (puede dormirse en el puesto) y da la alarma; `leader`: el jefe, lleva la llave del cofre y al morir los demás pueden huir). Los demás duermen en las horas de
 // descanso de su especie (`active` en CREATURES; regla `guarida` de systems.js).
+
+import { hash2 } from './noise.js';
 
 const CAMP_PLAN = [
   '####################',
@@ -31,14 +34,29 @@ const CAMP_PLAN = [
 const CAMP_LEGEND = { '#': 'V', '.': '', '^': '_' };
 const CAMP_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centinela'], G: ['', 'guerrero'], H: ['', 'hondero'], J: ['', 'jefe'] };
 
+// Cueva (G2): galerías procedurales de CAVE × CAVE en la roca (cavePlan). # roca (transparente: queda la roca natural con
+// sus vetas; chunk.js pone montaña donde el terreno no es roca: caveWall)   . suelo de cueva (oscuro)   ^ saco de dormir
+// k d I vetas del plano (carbón, cobre, hierro: las pican los mineros y rebrotan solo aquí, lairVeins)   F fogón   X cofre
+// c centinela   G guerrero   H hondero   M minero   J jefe (suelo de cueva con su punto)
+export const CAVE = 24;
+const CAVE_LEGEND = { '.': ',', '^': '_', k: 'k', d: 'd', I: 'I' };
+const CAVE_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: [',', 'centinela'], G: [',', 'guerrero'], H: [',', 'hondero'], M: [',', 'minero'], J: [',', 'jefe'] };
+export const CAVE_VEINS = new Set(['k', 'd', 'I']);
+
 export const STRUCTURES = {
   campamento: { site: 'land', plan: CAMP_PLAN, legend: CAMP_LEGEND, marks: CAMP_MARKS },
+  cueva: { site: 'peak_edge', w: CAVE, h: CAVE, gen: cavePlan, legend: CAVE_LEGEND, marks: CAVE_MARKS },
+};
+const spotsOf = (plan, marks) => {
+  const spots = {};
+  plan.forEach((row, y) => [...row].forEach((ch, x) => { if (marks[ch]) (spots[marks[ch][1]] ??= []).push([x, y]); }));
+  return spots;
 };
 for (const s of Object.values(STRUCTURES)) {
+  if (s.gen) continue;
   s.w = s.plan[0].length;
   s.h = s.plan.length;
-  s.spots = {};
-  s.plan.forEach((row, y) => [...row].forEach((ch, x) => { if (s.marks[ch]) (s.spots[s.marks[ch][1]] ??= []).push([x, y]); }));
+  s.spots = spotsOf(s.plan, s.marks);
 }
 
 export const LAIRS = {
@@ -52,21 +70,55 @@ export const LAIRS = {
       { role: 'jefe', kind: 'kobold_jefe', spot: 'jefe', leader: true },
     ],
   },
+  // Tanda 1, G2: mina kobold en una cueva (montaña o cerro). Los mineros pican las vetas del plano (rebrotan solo aquí).
+  kobold_mina: {
+    name: 'mina kobold', art: 'la', tier: 1, biomes: 'MNFPTS', structure: 'cueva',
+    roles: [
+      { role: 'centinela', kind: 'kobold', spot: 'centinela', sentry: true },
+      { role: 'guerrero', kind: 'kobold', spot: 'guerrero' },
+      { role: 'hondero', kind: 'kobold_hondero', spot: 'hondero' },
+      { role: 'minero', kind: 'kobold_minero', spot: 'minero' },
+      { role: 'jefe', kind: 'kobold_jefe', spot: 'jefe', leader: true },
+    ],
+  },
 };
 
 export const structureOf = (l) => STRUCTURES[LAIRS[l.kind]?.structure ?? 'campamento'];
 export const inLairRect = (l, x, y) => { const s = structureOf(l); return x >= l.x && y >= l.y && x < l.x + s.w && y < l.y + s.h; };
 
+// El plano de la guarida l: {plan, spots}. Fijo, el de su estructura; procedural, calculado una vez por lugar (la misma guarida
+// da siempre la misma cueva; repoblarse no cambia de estructura).
+const plans = new Map();
+export function planOf(l) {
+  const s = structureOf(l);
+  if (!s.gen) return s;
+  const k = `${l.x},${l.y},${l.door ?? 2}`;
+  let p = plans.get(k);
+  if (!p) {
+    const plan = s.gen(l);
+    plans.set(k, p = { plan, spots: spotsOf(plan, s.marks) });
+  }
+  return p;
+}
+
 // Tile de la guarida l en (x, y): id de tile, '' (el suelo del bioma) o null (fuera o transparente: queda el terreno).
 export function lairTile(l, x, y) {
   if (!inLairRect(l, x, y)) return null;
-  const s = structureOf(l), ch = s.plan[y - l.y][x - l.x];
+  const s = structureOf(l), ch = planOf(l).plan[y - l.y][x - l.x];
   if (ch === ' ') return null;
   return s.marks[ch]?.[0] ?? s.legend[ch] ?? null;
 }
+// Roca de una cueva (G2): chunk.js deja el terreno si ya es roca y si no pone montaña.
+export const caveWall = (l, x, y) => !!structureOf(l).gen && inLairRect(l, x, y) && planOf(l).plan[y - l.y][x - l.x] === '#';
+// Las vetas del plano de la guarida l (G2: las que pican los mineros y rebrotan): [{x, y, id}].
+export function lairVeinSpots(l) {
+  const out = [];
+  planOf(l).plan.forEach((row, y) => [...row].forEach((ch, x) => { if (CAVE_VEINS.has(ch)) out.push({ x: l.x + x, y: l.y + y, id: ch }); }));
+  return out;
+}
 
 // Los puntos `name` de la guarida l, en coordenadas del mundo.
-export const lairSpots = (l, name) => (structureOf(l).spots[name] ?? []).map(([x, y]) => ({ x: l.x + x, y: l.y + y }));
+export const lairSpots = (l, name) => (planOf(l).spots[name] ?? []).map(([x, y]) => ({ x: l.x + x, y: l.y + y }));
 
 // Los puestos de la guarida l: uno por punto de cada rol, con su clave estable (`slot`: rol + número; la tabla `lairs` guarda
 // los muertos por esa clave).
@@ -74,4 +126,113 @@ export function lairSlots(l) {
   const out = [];
   for (const r of LAIRS[l.kind]?.roles ?? []) lairSpots(l, r.spot).forEach((p, i) => out.push({ ...r, slot: `${r.role}${i}`, x: p.x, y: p.y }));
   return out;
+}
+
+// Cueva procedural (G2): función pura de (l.x, l.y) y la boca (l.door). Se arma con la boca al sur y se rota. Salas (círculos
+// de borde irregular) unidas por túneles de 2 m a la boca, dos pasadas de autómata celular y solo lo conectado a la boca.
+// Puntos: centinelas en la boca, fogón en la sala grande, jefe y cofre en lo más hondo (BFS), el resto repartido; vetas del
+// plano en paredes que dan a la galería, con un minero al lado de cada una de las dos primeras.
+function cavePlan(l) {
+  const N = CAVE, D = N >> 1;
+  let n = 0;
+  const rnd = () => hash2(l.x * 31 + n, l.y * 17 + n++, 7300);
+  const g = Array.from({ length: N }, () => new Array(N).fill(false)); // true = galería
+  const inside = (x, y) => x >= 1 && y >= 1 && x < N - 1 && y < N - 1;
+  const dig = (x, y) => { if (inside(x, y)) g[y][x] = true; };
+  const tunnel = (a, b) => { // en L de 2 m: horizontal en a.y, vertical en b.x
+    for (let x = Math.min(a.x, b.x); x <= Math.max(a.x, b.x); x++) { dig(x, a.y); dig(x, a.y + 1); }
+    for (let y = Math.min(a.y, b.y); y <= Math.max(a.y, b.y); y++) { dig(b.x, y); dig(b.x + 1, y); }
+  };
+  // La boca: un túnel de 2 m desde el borde sur.
+  const mouth = { x: D - 1, y: N - 5 };
+  for (let y = N - 5; y < N; y++) { g[y][D - 1] = true; g[y][D] = true; }
+  const rooms = [{ x: D - 1 + Math.floor(rnd() * 5) - 2, y: D - 1 + Math.floor(rnd() * 3) - 1, r: 4 }]; // la sala grande (fogón)
+  const more = 2 + (rnd() < 0.5 ? 1 : 0);
+  for (let i = 0; i < more; i++) rooms.push({ x: 5 + Math.floor(rnd() * (N - 10)), y: 4 + Math.floor(rnd() * (N - 13)), r: 3 + (rnd() < 0.5 ? 1 : 0) });
+  for (const r of rooms) {
+    for (let y = r.y - r.r - 1; y <= r.y + r.r + 1; y++) {
+      for (let x = r.x - r.r - 1; x <= r.x + r.r + 1; x++) if ((x - r.x) ** 2 + (y - r.y) ** 2 <= r.r * r.r + rnd() * 3) dig(x, y);
+    }
+  }
+  tunnel(mouth, rooms[0]);
+  for (let i = 1; i < rooms.length; i++) tunnel(rooms[i - 1], rooms[i]);
+  // Autómata celular: la roca rodeada de galería se cae, la galería suelta se cierra (la boca queda).
+  for (let pass = 0; pass < 2; pass++) {
+    const next = g.map((row) => [...row]);
+    for (let y = 1; y < N - 1; y++) {
+      for (let x = 1; x < N - 1; x++) {
+        let f = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && g[y + dy][x + dx]) f++;
+        if (!g[y][x] && f >= 5) next[y][x] = true;
+        else if (g[y][x] && f <= 2 && y < N - 5) next[y][x] = false;
+      }
+    }
+    for (let y = 0; y < N; y++) g[y] = next[y];
+  }
+  // Solo lo conectado a la boca; distancia (BFS, 4 vecinos) desde ella.
+  const dist = Array.from({ length: N }, () => new Array(N).fill(-1)), q = [[D - 1, N - 1], [D, N - 1]];
+  for (const [x, y] of q) dist[y][x] = 0;
+  for (let i = 0; i < q.length; i++) {
+    const [x, y] = q[i];
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= N || ny >= N || !g[ny][nx] || dist[ny][nx] >= 0) continue;
+      dist[ny][nx] = dist[y][x] + 1;
+      q.push([nx, ny]);
+    }
+  }
+  const out = g.map((row, y) => row.map((f, x) => (f && dist[y][x] >= 0 ? '.' : '#')));
+  const floor = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (out[y][x] === '.') floor.push({ x, y, d: dist[y][x], h: hash2(l.x + x, l.y + y, 7310) });
+  const around = (x, y) => { let f = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && out[y + dy]?.[x + dx] && out[y + dy][x + dx] !== '#') f++; return f; };
+  const taken = [];
+  const near = (p, r) => taken.some((t) => Math.max(Math.abs(t.x - p.x), Math.abs(t.y - p.y)) <= r);
+  const put = (p, ch) => { out[p.y][p.x] = ch; taken.push(p); };
+  // Boca: los centinelas, en la primera fila de adentro.
+  put({ x: D - 1, y: N - 2 }, 'c');
+  put({ x: D, y: N - 2 }, 'c');
+  // Lo más hondo: el cofre, y el jefe al lado (más cerca de la boca).
+  const deep = [...floor].sort((a, b) => b.d - a.d || a.h - b.h)[0];
+  put(deep, 'X');
+  const boss = floor.filter((p) => Math.max(Math.abs(p.x - deep.x), Math.abs(p.y - deep.y)) === 1 && p.d < deep.d).sort((a, b) => b.d - a.d)[0];
+  if (boss) put(boss, 'J');
+  // El fogón en el centro de la sala grande (si es galería), lejos de la boca.
+  const hall = floor.filter((p) => !near(p, 2) && p.d >= 4 && around(p.x, p.y) === 8).sort((a, b) => Math.hypot(a.x - rooms[0].x, a.y - rooms[0].y) - Math.hypot(b.x - rooms[0].x, b.y - rooms[0].y))[0];
+  if (hall) put(hall, 'F');
+  // Vetas del plano: paredes con galería al lado (4 vecinos), separadas; carbón, cobre o hierro.
+  const veins = [];
+  for (let y = 1; y < N - 1; y++) {
+    for (let x = 1; x < N - 1; x++) {
+      if (out[y][x] !== '#') continue;
+      const by = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: x + dx, y: y + dy })).find((p) => out[p.y][p.x] === '.' && dist[p.y][p.x] >= 3);
+      if (by) veins.push({ x, y, by, h: hash2(l.x + x, l.y + y, 7320) });
+    }
+  }
+  veins.sort((a, b) => a.h - b.h);
+  const placed = [];
+  for (const v of veins) {
+    if (placed.length >= 8) break;
+    if (placed.some((p) => Math.max(Math.abs(p.x - v.x), Math.abs(p.y - v.y)) <= 2)) continue;
+    const t = hash2(l.x + v.x, l.y + v.y, 7330);
+    out[v.y][v.x] = t < 0.45 ? 'k' : t < 0.8 ? 'd' : 'I';
+    placed.push(v);
+  }
+  for (const v of placed) if (taken.filter((t) => out[t.y][t.x] === 'M').length < 2 && out[v.by.y][v.by.x] === '.' && !near(v.by, 0)) put(v.by, 'M');
+  // El resto, en lo abierto y separados: guerreros, honderos, sacos de dormir.
+  const open = floor.filter((p) => p.d >= 4).sort((a, b) => a.h - b.h);
+  const spread = (ch, count) => {
+    for (const p of open) {
+      if (!count) return;
+      if (out[p.y][p.x] !== '.' || near(p, 1) || around(p.x, p.y) < 5) continue;
+      put(p, ch);
+      count--;
+    }
+  };
+  spread('G', 4);
+  spread('H', 2);
+  spread('^', 4);
+  // Rotar para que la boca dé al lado `door` (la base tiene la boca al sur, 2): cada giro horario lleva el sur al oeste.
+  let grid = out;
+  for (let k = ((l.door ?? 2) + 2) % 4; k > 0; k--) grid = grid.map((row, y) => row.map((_, x) => grid[N - 1 - x][y]));
+  return grid.map((row) => row.join(''));
 }
