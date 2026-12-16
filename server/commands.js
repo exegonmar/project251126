@@ -459,6 +459,24 @@ export const COMMANDS = {
       ctx.reply('sys', `Guarida #${n.l.id} (${LAIRS[n.l.kind].name}, a ${n.d} m): se puebla entera en un momento.`);
     },
   },
+  despensa: {
+    role: 'admin', args: '[n]', help: 'G3b2: vacía la comida del cofre de la guarida más cercana, o le pone n panes (con /comida se ve si comen o salen a cazar)',
+    run: (ctx, [v]) => {
+      const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]), k = int(v ?? '0', undefined, 0, 99);
+      if (!n) return ctx.reply('warn', 'No hay guaridas en este mundo.');
+      if (k === null) return ctx.reply('warn', 'Uso: /despensa [0-99].');
+      if (ctx.setPantry(n.l.id, k) === null) return ctx.reply('warn', `La guarida #${n.l.id} no tiene cofre (lo desmontaron).`);
+      ctx.reply('sys', `Guarida #${n.l.id}: ${k ? `${k} panes en la despensa` : 'despensa vacía'}.`);
+    },
+  },
+  comida: {
+    role: 'admin', args: '', help: 'G3b2: la guarida más cercana come ya (sale una comida de la despensa; sin comida, siguen con hambre)',
+    run: (ctx) => {
+      const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
+      if (!n) return ctx.reply('warn', 'No hay guaridas en este mundo.');
+      ctx.reply('sys', ctx.lairMeal(n.l.id) ? `Guarida #${n.l.id}: la olla salió de la despensa; los que coman en el fogón a su hora se llenan.` : `Guarida #${n.l.id}: no hay comida en la despensa; siguen con hambre y, con hambre, uno sale a cazar.`);
+    },
+  },
   repoblar: {
     role: 'admin', args: '', help: 'la guarida vacía más cercana se repuebla ya (como si hubieran pasado los días)',
     run: (ctx) => {
@@ -895,15 +913,17 @@ export const COMMANDS = {
     run: (ctx, [v]) => needCmd(ctx, 'thirst', v),
   },
   hambre: {
-    role: 'admin', target: true, args: '<0-100> [@jugador] | <criatura|todas> <0-100>',
-    help: 'fija el hambre de un jugador (50 con hambre; desde 80 famélico: la primera tirada de Con ya, después cada 5 min) o de las criaturas (desde 50 los depredadores cazan)',
+    role: 'admin', target: true, args: '<0-100> [@jugador] | <criatura|todas|guarida> <0-100>',
+    help: 'fija el hambre de un jugador (50 con hambre; desde 80 famélico: la primera tirada de Con ya, después cada 5 min) o de las criaturas (desde 50 los depredadores cazan; `guarida`: los de la guarida más cercana, desde 50 sale uno a cazar si no hay despensa)',
     run: (ctx, [kind, v]) => {
       if (v === undefined) return needCmd(ctx, 'hunger', kind); // supervivencia, fase 1: la de un jugador
       const value = int(v, undefined, 0, 100);
-      if ((kind !== 'todas' && !Object.hasOwn(CREATURES, kind ?? '')) || value === null) return ctx.reply('warn', 'Uso: /hambre <0-100> [@jugador] o /hambre <criatura|todas> <0-100>.');
+      if ((!['todas', 'guarida'].includes(kind) && !Object.hasOwn(CREATURES, kind ?? '')) || value === null) return ctx.reply('warn', 'Uso: /hambre <0-100> [@jugador] o /hambre <criatura|todas|guarida> <0-100>.');
+      const lair = kind === 'guarida' && ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]); // G3b2
+      if (kind === 'guarida' && !lair) return ctx.reply('warn', 'No hay guaridas en este mundo.');
       let n = 0;
       for (const c of query(ctx.world, [Creature])) {
-        if (kind !== 'todas' && Creature.kind[c] !== kind) continue;
+        if (lair ? !hasComponent(ctx.world, c, Lair) || Lair.id[c] !== lair.l.id : kind !== 'todas' && Creature.kind[c] !== kind) continue;
         Creature.hunger[c] = value;
         Creature.nextThink[c] = 0;
         n++;

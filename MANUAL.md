@@ -1246,6 +1246,11 @@ Lejos de la ciudad hay **guaridas**: lugares donde vive una banda de monstruos, 
 - **Mineros**: despiertos y tranquilos, van a las vetas de la cueva y las pican (`%`); el mineral queda en el suelo y los demás lo llevan al cofre. Sus **golpes de pico se oyen** desde lejos (te dicen hacia dónde están). Las vetas de la mina **vuelven a crecer cada día de juego** mientras la cueva esté poblada (solo las de la mina: las vetas del resto del mundo no rebrotan). Tú también puedes picarlas si te dejan.
 - **Si cae el jefe**, cada kobold tira su Voluntad: los que fallan pierden el valor y huyen.
 - **El botín** (no hay monedas): lo que lleva cada uno (lanzas, armaduras de cuero, la honda y sus piedras, el escudo del jefe) cae donde muere. El **jefe lleva la llave del cofre**, que tiene mineral, pieles, munición, antorchas y algo de equipo; también se puede forzar con ganzúas o romper.
+- **Comen de su despensa**: la comida del fogón sale del **cofre del jefe** (pan, queso, carne, lo que cazan). Si no queda, **pasan hambre** y uno sale **a cazar** por los alrededores (unas 40 casillas): los kobolds y los goblins traen la presa al cofre; el lobo o el huargo se la comen ahí. Robarles la despensa los deja con hambre y con uno menos en el campamento.
+- **Distraerlos**:
+  - **Comida**: con hambre, van por la comida que ven tirada cerca (carne y lo que coma cada uno) y se la comen, aunque sean el centinela o el lobo de la entrada. Tírala (`t`) sin que te vean: si te ven, dan la alarma.
+  - **Objetos**: lo que dejas tirado, los que no tienen hambre lo llevan al cofre (comida incluida).
+  - **Alcohol**: los kobolds y los goblins **no se resisten**: si ven un odre o un balde de cerveza, hidromiel o aguardiente tirado, van y beben. Cada trago es una tirada de Fortaleza: **ebrios** solo notan a quien está muy cerca; **mareados** se echan a dormir la borrachera (solo los despierta un golpe). Las bestias no beben.
 - **Si te matan, se quedan con tus cosas**: cuando no ven a nadie (tu fantasma no cuenta) y no están durmiendo, los kobolds van a lo que hay tirado cerca del campamento —lo tuyo, flechas, el equipo de sus muertos; no tu cadáver ni la comida que se pudre—, levantan lo que pueden cargar y lo llevan **al cofre del jefe**, viaje a viaje (el que carga se ve tintado). Si el cofre se llena, lo que no entra queda amontonado a su lado. Vuelve rápido con un amigo: si matan al que carga, suelta todo ahí mismo. Para recuperarlo del cofre hace falta la llave del jefe, ganzúas o romperlo.
 - **Vacía**: cuando cae el último, la guarida queda vacía. A los **7 días de juego** vuelve a poblarse, quizás con otra banda, y el cofre se vuelve a llenar. Si te vas a mitad de camino, los que mataste no vuelven (los vivos sí te esperan).
 - La guarida no es de nadie: puedes construir, desmontar o demoler adentro (la empalizada, el fogón) y levantar sus sacos de dormir. Al repoblarse se rearma y vuelven los sacos.
@@ -1332,7 +1337,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/fermentar [@j]` | admin | los barriles que fermentan a 10 casillas o menos tienen su cerveza o hidromiel en unos segundos |
 | `/crecer [días] [cuidado] [@j]` | admin | lo sembrado a 10 casillas o menos crece esos días de juego (1 si no dices; 0 = solo regarlo) y queda regado un día; con *cuidado* (0-3) fija su cuidado |
 | `/sed <0-100> [@j]` | admin | fija tu sed (50 con sed, desde 80 deshidratado: la primera tirada de Constitución ya, después cada 5 min) |
-| `/hambre <criatura\|todas> <0-100>` | admin | fija el hambre de las criaturas (desde 50 los depredadores cazan) |
+| `/hambre <criatura\|todas\|guarida> <0-100>` | admin | fija el hambre de las criaturas (desde 50 los depredadores cazan; `guarida`: los de la guarida más cercana, desde 50 uno sale a cazar si no hay comida en su cofre) |
 | `/fatiga_npc <criatura\|todas> <0-100>` | admin | fija el agotamiento de las criaturas (50 fatigado: los vendedores van a dormir a la taberna) |
 | `/sueldo` | admin | paga ya el sueldo semanal del ayuntamiento a los vendedores y al garito (por los guardias) |
 | `/renombrar_npc <criatura>` | admin | le sortea otro nombre (y sexo) a los NPC de ese tipo, como si hubiera aparecido otro |
@@ -1351,6 +1356,8 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/foso [dir] [estacas]` | admin | un foso oculto de nadie a 2 casillas en esa dirección (`n`, `s`, `e`, `o`, `ne`…; este si no se dice); con `estacas`, con estacas. Para probar caer, salir, verlo y desarmarlo |
 | `/fosos` | mod | muestra los fosos ocultos a 20 casillas o menos (los descubres) |
 | `/rearmar` | admin | los fosos de la guarida más cercana se rearman ya (solos lo hacen una vez por día de juego) |
+| `/despensa [n]` | admin | vacía la comida del cofre de la guarida más cercana, o le pone n panes (guaridas, G3b2) |
+| `/comida` | admin | la guarida más cercana saca ya su comida de la despensa (sin comida, siguen con hambre; comen en el fogón a su hora) |
 | `/vetas` | admin | las vetas de la mina más cercana vuelven a crecer ya (solas lo hacen una vez por día de juego) |
 | `/repoblar` | admin | la guarida vacía más cercana se repuebla ya, sin esperar los 7 días |
 | `/dormitar` | admin | los centinelas de la guarida más cercana se quedan dormidos en su puesto |

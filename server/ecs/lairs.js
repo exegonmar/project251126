@@ -2,16 +2,18 @@
 // town.js). La regla `guarida` de BEHAVIOR llama a lairDecide; lairSystem (aparecer, llenar el cofre, repoblar, vetas, fosos)
 // lo corre game.js. Devuelven eventos: el estado persistente (world.lairState) solo lo escribe server/game/lairs.js.
 import { query, addComponent, hasComponent } from 'bitecs';
-import { Position, Creature, Lair, Hoarder, Miner, Sentry, Leader, Pile } from './components.js';
-import { label, darkness, freeTileNear, isOccupied, spawnCreature, activeAreas, attacker, nearest, dist, isPlayer, targetable } from './systems.js';
+import { Position, Creature, Lair, Hoarder, Miner, Sentry, Leader, Pile, Drunk } from './components.js';
+import { label, darkness, freeTileNear, isOccupied, spawnCreature, activeAreas, attacker, nearest, dist, isPlayer, targetable, edible, lineOfSight } from './systems.js';
 import { world as gameMap, isWalkable, tileAt, CHUNK } from '../world/map.js';
 import { LAIRS, lairSlots, lairSpots, structureOf, lairVeinSpots, lairPits } from '../world/lairs.js';
-import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable, VEIN_REGROW_MS, TRAP_REARM_MS } from '../rules/lairs.js';
+import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_H, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable, pantryFood, LAIR_HUNT_R, HUNT_MS, VEIN_REGROW_MS, TRAP_REARM_MS } from '../rules/lairs.js';
 import { TILES } from '../world/tiles.js';
-import { ITEMS } from '../rules/items.js';
+import { ITEMS, LIQUIDS } from '../rules/items.js';
+import { HUNGRY } from '../rules/needs.js';
+import { LURE_HUNGER } from '../rules/pets.js';
 import { CREATURES } from '../rules/creatures.js';
 import * as dnd from '../rules/dnd.js';
-import { hourOf } from '../rules/time.js';
+import { hourOf, DAY_MS } from '../rules/time.js';
 
 // ---------- Guaridas de monstruos (épica #70, G1; world/lairs.js, rules/lairs.js) ----------
 // Intruso de una guarida: una persona o la mascota de alguien.
@@ -41,7 +43,7 @@ function hoardStep(k, l) {
   let best = -1, bd = Infinity;
   for (const [, p] of world.piles) {
     const x = Position.x[p], y = Position.y[p];
-    if (Math.max(Math.abs(x - spot.x), Math.abs(y - spot.y)) <= 1 || !nearLair(l, x, y, LAIR_LEASH) || !Pile.items[p]?.some((i) => hoardable(ITEMS[i.base]))) continue;
+    if (Math.max(Math.abs(x - spot.x), Math.abs(y - spot.y)) <= 1 || !nearLair(l, x, y, LAIR_LEASH) || !Pile.items[p]?.some((i) => hoardable(i.base))) continue;
     const d = Math.max(Math.abs(Position.x[c] - x), Math.abs(Position.y[c] - y));
     if (d < bd) [best, bd] = [p, d];
   }
@@ -65,6 +67,67 @@ function mineStep(k, l) {
   [Miner.x[c], Miner.y[c], Miner.until[c]] = [v.x, v.y, now + (TILES[v.id].work?.ms ?? dnd.ROUND_MS)];
   return { state: 'picar', mood: 'picando', act: 'stay' };
 }
+// ---------- G3b2 (#81): despensa, salir a cazar y distraer (decisión del usuario: reusar el hambre, `comer` y Hoarder) ----------
+// Comida de la despensa en el cofre del jefe (lo lee; lo escribe game/lairs.js: lairMeal, lairStash).
+function pantry(world, l) {
+  const [ch] = lairSpots(l, 'cofre');
+  return ch ? (world.chests.get(`${ch.x},${ch.y}`) ?? []).reduce((t, i) => t + (pantryFood(i.base) ? i.qty : 0), 0) : 0;
+}
+// El montón más cercano a la vista, a ≤ LAIR_LEASH de la guarida, que tenga algo que cumpla `test` (los de junto al cofre no:
+// son el tesoro que no entró). -1 si no hay.
+function pileNear(k, l, test, r = LAIR_LEASH) {
+  const { world, c, info } = k, [ch] = lairSpots(l, 'cofre');
+  let best = -1, bd = Infinity;
+  for (const [, p] of world.piles) {
+    const x = Position.x[p], y = Position.y[p], d = Math.max(Math.abs(Position.x[c] - x), Math.abs(Position.y[c] - y));
+    if (d >= bd || d > info.perception || !nearLair(l, x, y, r) || (ch && Math.max(Math.abs(x - ch.x), Math.abs(y - ch.y)) <= 1)) continue;
+    if (!Pile.items[p]?.some(test) || !lineOfSight(c, p)) continue;
+    [best, bd] = [p, d];
+  }
+  return best;
+}
+const goOrDo = (k, p, state, act, extra = {}) => (dist(k.c, p) === 0 ? { state, target: p, mood: '', act, ...extra } : { state, x: Position.x[p], y: Position.y[p], mood: '', act: 'go' });
+// Distraer con comida: con hambre (≥ LURE_HUNGER) va por la comida de su dieta que ve tirada y se la come (act `eat`).
+function foodStep(k, l) {
+  const p = pileNear(k, l, (i) => edible(k.info.diet, i.base));
+  return p < 0 ? null : goOrDo(k, p, 'comer', 'eat');
+}
+// Alcohol: los de `drinks` no se resisten; van y beben un trago (act `drinkPile`: Fortaleza; game.js gasta el trago).
+const boozy = (i) => !!LIQUIDS[ITEMS[i.base]?.holds]?.beer;
+function drinkStep(k, l) {
+  const p = pileNear(k, l, boozy);
+  return p < 0 ? null : goOrDo(k, p, 'beber', 'drinkPile', { item: Pile.items[p].find(boozy).id });
+}
+// Salir a cazar: con hambre (≥ HUNGRY) y sin comida en la despensa, uno a la vez (Lair.hunt) sale de batida a ≤ LAIR_HUNT_R del
+// fogón por HUNT_MS. No sale el jefe ni un centinela que acumula (las bestias de la entrada sí). Ataca la primera presa de su
+// `prey` que ve; muerta, un acumulador carga el cadáver y lo lleva al cofre (hoardTake/hoardStash) y una bestia se lo come.
+// Termina al haber comida en la despensa o al quitarse el hambre. null = no caza (sigue su rutina).
+function huntStep(k, l, sentry, free) {
+  const { world, c, info, now } = k, hoarder = hasComponent(world, c, Hoarder);
+  if (!info.prey?.length || hasComponent(world, c, Leader) || (sentry && hoarder)) return null;
+  if (!(Lair.hunt[c] > now)) {
+    if (!free || k.hunger < HUNGRY || pantry(world, l) || (k.lairs.get(l.id) ?? []).some((m) => m !== c && Lair.hunt[m] > now)) return null;
+    Lair.hunt[c] = now + HUNT_MS;
+    Lair.hx[c] = -1;
+    k.events.push({ type: 'lairHunt', a: c, aName: label(world, c) });
+  }
+  const load = hoarder && Hoarder.load[c].length;
+  if (!load && (k.hunger < HUNGRY || pantry(world, l))) { Lair.hunt[c] = 0; return null; }
+  if (load) return hoardStep(k, l);
+  const corpse = pileNear(k, l, (i) => ITEMS[i.base]?.cat === 'cadaver' && info.prey.includes(ITEMS[i.base].kind), LAIR_HUNT_R);
+  if (corpse >= 0) return hoarder ? goOrDo(k, corpse, 'cazar', 'hoardTake') : goOrDo(k, corpse, 'comer', 'eat');
+  const t = nearest(world, c, k.seen.filter((o) => hasComponent(world, o, Creature) && info.prey.includes(Creature.kind[o]) && !Creature.owner[o] && targetable(world, o)));
+  if (t >= 0) return { state: 'cazar', target: t, mood: 'hostil', act: 'attack' };
+  const [f] = lairSpots(l, 'fogon'), hx = f?.x ?? Creature.homeX[c], hy = f?.y ?? Creature.homeY[c];
+  if (Lair.hx[c] < 0 || Math.max(Math.abs(Position.x[c] - Lair.hx[c]), Math.abs(Position.y[c] - Lair.hy[c])) <= 2) {
+    for (let i = 0; i < 10; i++) {
+      const x = hx + Math.round((Math.random() * 2 - 1) * LAIR_HUNT_R), y = hy + Math.round((Math.random() * 2 - 1) * LAIR_HUNT_R);
+      if (isWalkable(x, y)) { [Lair.hx[c], Lair.hy[c]] = [x, y]; break; }
+    }
+  }
+  return Lair.hx[c] < 0 ? null : { state: 'batida', x: Lair.hx[c], y: Lair.hy[c], near: 2, mood: '', act: 'go' };
+}
+
 // La decisión de quien vive en una guarida: (1) si cayó el jefe, tira Voluntad una vez y, si falla, huye de los intrusos;
 // (2) quien despierto ve a un intruso, o recibe un golpe, da la alarma a todos los suyos (evento `lairAlarm`, con ruido); el
 // que come o está en el relevo (distraído) solo ve a los que están a ≤ MEAL_NOTICE; (3) con alarma, va por el intruso (el que lo
@@ -72,6 +135,9 @@ function mineStep(k, l) {
 // buscarlo; (4) sin alarma, su rutina (pedido del usuario: ventanas para colarse): el relevo de los centinelas y la comida
 // alrededor del fogón (rules/lairs.js); si no, vuelve a su puesto y ahí duerme en sus horas de descanso (el centinela, solo si
 // se durmió: Voluntad contra DOZE_DC) o espera de guardia. El dormido no ve: lo despierta la alarma o un golpe.
+// G3b2: sin alarma ni intrusos a la vista, antes que la rutina: beber el alcohol tirado (`drinks`), comer la comida tirada (con
+// hambre), salir a cazar (sin despensa), acumular, picar. En el fogón, si hubo comida (st.fed, lairMeal), se le quita el hambre.
+// Ebrio (Drunk 1) solo nota a ≤ MEAL_NOTICE; mareado (2) duerme la borrachera (solo lo despierta un golpe).
 export function lairDecide(k) {
   const { world, c, info, now } = k, l = gameMap.lairs.find((o) => o.id === Lair.id[c]), st = l && world.lairState?.get(l.id);
   if (!st) return null;
@@ -86,7 +152,8 @@ export function lairDecide(k) {
     const t = nearest(world, c, all);
     return t < 0 ? null : { state: 'huir', target: t, mood: 'huye', act: 'flee' };
   }
-  const a = attacker(k);
+  const a = attacker(k), drunk = hasComponent(world, c, Drunk) ? Drunk.level[c] : 0;
+  if (drunk >= 2 && a < 0) return { state: 'dormir', mood: 'durmiendo la borrachera', act: 'stay' };
   if (a >= 0 || Lair.alarm[c] > now || (sentry && relief(h))) Lair.doze[c] = 0; // lo despiertan un golpe, la alarma o el relevo
   if (sentry && rest && !Lair.doze[c] && now >= Lair.dozeAt[c]) {
     Lair.dozeAt[c] = now + DOZE_EVERY;
@@ -94,7 +161,7 @@ export function lairDecide(k) {
   }
   const sleeps = sentry ? !!Lair.doze[c] : rest;
   const routine = sentry ? (relief(h) ? 'relevo' : null) : !sleeps && mealTime(info.active, h) ? 'comiendo' : null;
-  const foes = routine ? all.filter((o) => dist(c, o) <= MEAL_NOTICE) : all;
+  const foes = routine || drunk ? all.filter((o) => dist(c, o) <= MEAL_NOTICE) : all;
   const asleep = Creature.state[c] === 'dormir' && a < 0;
   if (Lair.alarm[c] <= now && !asleep) {
     const t = a >= 0 ? a : nearest(world, c, foes);
@@ -109,13 +176,21 @@ export function lairDecide(k) {
     if (t >= 0 && nearLair(l, Position.x[t], Position.y[t], LAIR_LEASH)) return { state: 'guarida', target: t, mood: 'hostil', act: 'attack' };
     if (t < 0 && known && nearLair(l, Position.x[foe], Position.y[foe], LAIR_LEASH)) return { state: 'alerta', x: Position.x[foe], y: Position.y[foe], mood: 'alerta', act: 'go' };
   }
-  const hoard = hasComponent(world, c, Hoarder) && !sentry && !sleeps && !all.length && Lair.alarm[c] <= now && hoardStep(k, l);
+  const free = !sleeps && !all.length && Lair.alarm[c] <= now;
+  const drink = free && info.drinks && drinkStep(k, l);
+  if (drink) return drink;
+  const food = free && k.hunger >= LURE_HUNGER && foodStep(k, l);
+  if (food) return food;
+  const hunt = huntStep(k, l, sentry, free);
+  if (hunt) return hunt;
+  const hoard = hasComponent(world, c, Hoarder) && !sentry && free && hoardStep(k, l);
   if (hoard) return hoard;
   const mine = hasComponent(world, c, Miner) && !sentry && !sleeps && !routine && !all.length && Lair.alarm[c] <= now && mineStep(k, l);
   if (mine) return mine;
   if (hasComponent(world, c, Miner)) Miner.until[c] = 0; // lo interrumpieron (alarma, comida, sueño): el golpe vuelve a empezar
   const seat = routine && fireSeat(l, c), to = seat ?? { x: Creature.homeX[c], y: Creature.homeY[c] };
   if (Position.x[c] !== to.x || Position.y[c] !== to.y) return { state: routine ?? 'volver', x: to.x, y: to.y, mood: routine ?? '', act: 'go' };
+  if (routine === 'comiendo' && st.fed) Creature.hunger[c] = 0; // la olla del fogón (lairMeal sacó comida del cofre)
   if (routine) return { state: routine, mood: routine, act: 'stay' };
   return sleeps ? { state: 'dormir', mood: 'durmiendo', act: 'stay' } : { state: 'guardia', mood: '', act: 'stay' };
 }
@@ -153,6 +228,8 @@ export function lairSystem(world, now) {
       spawned = true;
     }
     if (spawned && !st.stocked) events.push({ type: 'lairStock', id: l.id });
+    // G3b2: al empezar cada comida de su especie, la olla sale de la despensa (game/lairs.js: lairMeal fija mealAt y fed).
+    if (mealTime(CREATURES[LAIRS[l.kind].roles[0].kind]?.active, hourOf(now, world.clockShift)) && now - (st.mealAt ?? 0) > (MEAL_H * DAY_MS) / 24) events.push({ type: 'lairMeal', id: l.id, at: now });
     // G2: las vetas del plano rebrotan una vez por VEIN_REGROW_MS (game/lairs.js: lairVeins las vuelve a poner y fija veinsAt).
     if (now >= (st.veinsAt ?? 0) && lairVeinSpots(l).length) events.push({ type: 'lairVeins', id: l.id, next: now + VEIN_REGROW_MS });
     // G3a: los fosos frente a la entrada se rearman una vez por TRAP_REARM_MS (game/lairs.js: lairTraps; fija trapsAt).
@@ -177,6 +254,9 @@ function spawnLairMember(world, l, p, pos) {
   Lair.morale[c] = 0;
   Lair.doze[c] = 0;
   Lair.dozeAt[c] = 0;
+  Lair.hunt[c] = 0;
+  Lair.hx[c] = -1;
+  Lair.hy[c] = -1;
   if (p.sentry) addComponent(world, c, Sentry);
   if (p.leader) addComponent(world, c, Leader);
   Creature.homeX[c] = p.x;

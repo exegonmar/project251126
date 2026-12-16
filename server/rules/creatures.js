@@ -82,7 +82,9 @@ export const CREATURES = {
   kobold: {
     name: 'kobold', article: 'el', glyph: 'k', color: '#d55', perception: 12,
     traits: [],
-    diet: 'omnivoro', temper: 'hostil', prey: [], pack: true, courage: 0.3, hungerMin: 10, meat: 0,
+    diet: 'omnivoro', temper: 'hostil', prey: ['conejo', 'rata', 'perdiz'], pack: true, courage: 0.3, hungerMin: 10, meat: 0,
+    // G3b2: `prey` = lo que sale a cazar si la despensa de su guarida está vacía; `drinks` = no se resiste al alcohol tirado.
+    drinks: true,
     // Guaridas (épica #70, G1): `active` = cuándo está despierto en su guarida (sensibilidad a la luz: de noche; de día duerme
     // salvo los centinelas). `loot` = su equipo, que cae al morir ([clave de ITEMS, cantidad]). `hoard` = acumula: en su guarida,
     // sin intrusos a la vista, lleva al cofre lo que hay tirado (componente Hoarder; lo heredan el hondero y el jefe).
@@ -726,7 +728,7 @@ Object.assign(CREATURES, {
   goblin: {
     name: 'goblin', article: 'el', glyph: 'g', color: '#7b4', perception: 12,
     traits: [],
-    diet: 'omnivoro', temper: 'hostil', prey: [], pack: true, courage: 0.35, hungerMin: 10, meat: 0,
+    diet: 'omnivoro', temper: 'hostil', prey: ['conejo', 'ciervo', 'jabali', 'perdiz'], pack: true, courage: 0.35, hungerMin: 10, meat: 0, drinks: true,
     loot: [['lucero_del_alba', 1], ['cuero', 1], ['escudo_ligero_de_madera', 1]], hoard: true,
     size: 'pequeño', type: 'humanoide (goblinoide)', hd: '1d8+1', hpAvg: 5, init: 1,
     speed: { land: 30 },

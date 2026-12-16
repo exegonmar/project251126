@@ -394,6 +394,8 @@ const FORMAT = {
   lairAlarm: (e, v) => ({ kind: 'warn', text: v === e.b ? `¡${cap(e.aName)} te descubre y da la alarma en ${e.art} ${e.lair}!` : `¡${cap(e.aName)} da la alarma en ${e.art} ${e.lair}!` }),
   rout: (e) => ({ kind: 'info', text: `${cap(e.aName)} pierde el valor: cayó su jefe.` }),
   hoardTake: (e) => ({ kind: 'info', text: `${cap(e.aName)} levanta ${e.n === 1 ? 'algo' : `${e.n} cosas`} del suelo.` }),
+  lairHunt: (e) => ({ kind: 'info', text: `${cap(e.aName)} sale a cazar: no queda comida en su despensa.` }), // G3b2
+  creatureDrink: (e) => ({ kind: 'info', text: `${cap(e.aName)} bebe del ${e.name}${e.ok ? '.' : e.level >= 2 ? ': se tambalea y se echa a dormir la borrachera.' : ': se le suben los humos (ebrio).'}` }),
   lairStash: (e) => ({ kind: 'info', text: `${cap(e.aName)} guarda ${e.items.length === 1 ? 'algo' : `${e.items.length} cosas`} en su cofre.` }),
   lairMine: (e) => ({ kind: 'info', text: `${cap(e.aName)} ${e.spent ? 'agota la veta a golpes de pico' : 'pica la veta'}.` }), // G2: los mineros
   lairClear: (e) => ({ kind: 'info', text: `${cap(e.art)} ${e.lair} queda ${e.art === 'la' ? 'vacía' : 'vacío'}. Volverá a poblarse en unos días.` }),

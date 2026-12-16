@@ -1,6 +1,7 @@
 // Guaridas de monstruos (épica #70, G1): reglas puras. Los planos y los tipos están en world/lairs.js; el estado (quién murió,
 // cuándo quedó vacía) en game/lairs.js y la tabla `lairs`; la conducta en la regla `guarida` de BEHAVIOR (systems.js).
 import { DAY_MS } from './time.js';
+import { ITEMS, PERSON_CORPSE } from './items.js';
 
 // Tanda por distancia a la ciudad (decisión del usuario: distancia + bioma). Anillos en metros para un mundo del tamaño por
 // defecto (DEFAULTS.size de generate.js); se escalan con el lado del mundo. Tanda 1 = nivel 0–5, 2 = 5–10, 3 = 10–15, 4 = 15–20.
@@ -28,10 +29,14 @@ export const LAIR_LOOT = {
     ['piel', 1, 3], ['antorcha', 1, 3], ['cuerda', 1, 1, 0.4], ['lanza_corta', 1, 1, 0.5], ['escudo_ligero_de_madera', 1, 1, 0.3],
   ],
 };
-// Lo que sale de la tabla de la tanda `tier` (rnd = Math.random): [[clave, cantidad]].
-export function rollLoot(tier, rnd = Math.random) {
+// G3b2 (#81): la despensa con la que se puebla el cofre (comida para unas cuantas comidas; se pudre como siempre).
+export const LAIR_FOOD = {
+  1: [['pan', 2, 4], ['queso', 1, 3], ['carne', 1, 3, 0.5]],
+};
+// Lo que sale de la tabla de la tanda `tier` (rnd = Math.random): [[clave, cantidad]]. `table`: LAIR_LOOT o LAIR_FOOD.
+export function rollLoot(tier, rnd = Math.random, table = LAIR_LOOT) {
   const out = [];
-  for (const [base, lo, hi, p = 1] of LAIR_LOOT[tier] ?? []) {
+  for (const [base, lo, hi, p = 1] of table[tier] ?? []) {
     if (rnd() >= p) continue;
     out.push([base, lo + Math.floor(rnd() * (hi - lo + 1))]);
   }
@@ -60,7 +65,18 @@ export const DOZE_EVERY = 60_000;
 // Acumular (pedido del usuario: si matan a los jugadores, se quedan con sus cosas y las guardan en su cofre): los de `hoard`,
 // sin intrusos a la vista, juntan los montones a ≤ LAIR_LEASH de la guarida (lo que no se pudre: ni cadáveres ni carne) y los
 // llevan al cofre de a una carga (carryMax de la especie; siempre al menos un objeto).
-export const hoardable = (it) => !it.rotMin;
+// G3b2: también la comida y los cadáveres de animales (van a la despensa), pero nunca el cadáver de una persona.
+export const hoardable = (base) => !!ITEMS[base] && base !== PERSON_CORPSE && (!ITEMS[base].rotMin || ITEMS[base].cat === 'comida' || ITEMS[base].cat === 'cadaver');
+// Despensa (G3b2, decisión del usuario): la comida del fogón sale del cofre del jefe. Lo que cuenta como comida de la despensa.
+export const pantryFood = (base) => !!ITEMS[base] && (ITEMS[base].cat === 'cadaver' ? base !== PERSON_CORPSE : ITEMS[base].cat === 'comida' && !ITEMS[base].drink);
+// En la guarida el hambre llega a «hambriento» (HUNGRY) en LAIR_HUNGER_MS: más o menos de una comida a la siguiente (no los
+// minutos de `hungerMin`, que son para la fauna). Sin despensa, uno a la vez sale a cazar a ≤ LAIR_HUNT_R casillas del fogón,
+// como mucho HUNT_MS. Con hambre desde LURE_HUNGER (rules/pets.js) se distraen con la comida tirada.
+export const LAIR_HUNGER_MS = DAY_MS / 2;
+export const LAIR_HUNT_R = 40;
+export const HUNT_MS = DAY_MS / 4;
+// Alcohol (G3b2, decisión del usuario): los de `drinks` (kobolds, goblins; no las bestias) no se resisten al alcohol tirado.
+// Fortaleza contra BEER_DC (+ strong) como el jugador; ebrio: solo notan a ≤ MEAL_NOTICE; mareado: se duermen la borrachera.
 
 // Minas (G2): los golpes de pico de un minero se oyen a MINE_NOISE casillas (ayudan a encontrarlo y a colarse). Las vetas del
 // plano de una guarida poblada rebrotan cada VEIN_REGROW_MS (decisión del usuario: solo en la guarida; las del mundo no rebrotan).

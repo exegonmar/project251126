@@ -59,7 +59,7 @@ import { barterCheck, barters, doBarter, endBarter, offerValue, other, sendBarte
 import { VEIN_REGROW_MS, TRAP_REARM_MS } from './rules/lairs.js';
 import { PITS } from './rules/traps.js';
 import { loadPits, pitsIn, setPit, dropPit, openPit, learnPit } from './game/pits.js';
-import { dropLoad, dropLoot, lairDeath, lairMine, lairRepop, lairStash, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair } from './game/lairs.js';
+import { dropLoad, dropLoot, lairDeath, lairMeal, lairMine, lairRepop, lairStash, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair, setPantry } from './game/lairs.js';
 import {
   bardLine, busyWith, forSale, hunterButcher, hunterDeath, hunterSell, npcBuy, npcCarry, npcCraft, npcEat, pay, payroll,
   purse, putIn, repairTown, rumorOf, rumors, sendShop, stockTools, takeCoins, townDay, townLocks, vendorAt, vendorChest, vendors,
@@ -72,7 +72,7 @@ import {
   addToInventory, checkTrap, chestAt, chestDir, consume, consumeNear, copyFrom, crafted, eatMeal, fillVessels, fills,
   fits, giveKey, giveOrDrop, giveOrDropItem, hasKeyFor, inner, packChest, placeFrom, itemIds, launchOne, lockUp, locks, locksIn, names, noteFill, ownerNear, pickWorn,
   picked, place, plain, rot, rotAt, sendChest, setFill, setIntegrity, setLock, setOwner, sip, spendLiquid, spillChest,
-  withFill, rushRot, wearItem
+  withFill, rushRot, wearItem, pileSip
 } from './game/items.js';
 import {
   AUXILIO_MS, applyCrime, arrest, confiscate, crime, freeJail, giveBackHeld, isGuard, jail, lastCrime, releaseJail,
@@ -555,6 +555,7 @@ const FLASH = {
   sell: () => 'found', // fase 5: y al venderle
   arrestTry: (ev) => (ev.ok ? 'down' : 'miss'), // ciudad, fase 4: el guardia intenta agarrar al buscado
   lairAlarm: () => 'miss', // guaridas (épica #70): el que da la alarma
+  creatureDrink: () => 'found', // G3b2: bebe el alcohol tirado
   rout: () => 'miss', // cayó su jefe: huye
   lairClear: () => 'found', // la guarida quedó vacía (en el último que cayó)
   lairStash: () => 'found', // un acumulador guarda lo que juntó (ev.at: el cofre)
@@ -645,6 +646,8 @@ export function handleEvents(events) {
     if (ev.type === 'lairMine') lairMine(ev); // G2: el mineral del golpe de pico, y la veta agotada
     if (ev.type === 'lairVeins') lairVeins(ev); // G2: rebrotan las vetas de la guarida
     if (ev.type === 'lairTraps') lairTraps(ev); // G3a: se rearman los fosos frente a la entrada
+    if (ev.type === 'lairMeal') lairMeal(ev); // G3b2: la olla del fogón sale de la despensa
+    if (ev.type === 'creatureDrink') pileSip(ev.pile, ev.item); // G3b2: una criatura bebió un trago del alcohol tirado
     if (ev.type === 'hoardTake' && ev.empty) despawn(ev.pile); // se llevó lo último del montón
     if (ev.type === 'campEat') { // campamento: come o bebe lo que lleva (campSystem)
       const sub = [];
@@ -1181,6 +1184,9 @@ function commandCtx(eid) {
     rushLair,
     lairVeins: (id) => lairVeins({ id, next: Date.now() + VEIN_REGROW_MS }), // G2, /vetas: rebrotan ya (cuántas)
     lairTraps: (id) => lairTraps({ id, next: Date.now() + TRAP_REARM_MS }), // G3a, /rearmar: se rearman ya (cuántos)
+    // G3b2: /despensa (vaciar o poner n panes en el cofre) y /comida (la comida empieza ya: ¿hubo qué comer?).
+    setPantry,
+    lairMeal: (id) => lairMeal({ id, at: Date.now() }),
     // G3a: /foso pone uno oculto de nadie; /fosos los muestra (los aprende el personaje).
     setPit: (x, y, kind) => setPit(x, y, kind, 0, 0, PITS[kind].spot),
     pitsNear: (x, y, r) => [...world.pits].map(([k, p]) => [...k.split(',').map(Number), p]).filter(([px, py]) => Math.max(Math.abs(px - x), Math.abs(py - y)) <= r),

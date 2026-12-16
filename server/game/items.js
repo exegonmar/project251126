@@ -564,6 +564,20 @@ export function sip(eid, it, n = 1) {
   }
   world.dirtySelf.add(eid);
 }
+// G3b2 (evento `creatureDrink`): una criatura bebe un trago del odre o balde `itemId` del montón `pile`; vacío, queda el
+// recipiente vacío en el mismo montón.
+export function pileSip(pile, itemId) {
+  const it = Pile.items[pile]?.find((i) => i.id === itemId);
+  if (!it) return;
+  const left = fillOf(world, it) - 1;
+  if (left > 0) return setFill(it, left);
+  const x = Position.x[pile], y = Position.y[pile], empty = ITEMS[it.base].empty;
+  if (empty) addToPile(world, x, y, [{ id: db.createItem(null, empty, { x, y }), base: empty, qty: 1 }]);
+  takeFromPile(world, pile, [it.id]);
+  fills.delete(it.id);
+  db.deleteItem(it.id);
+  if (!Pile.items[pile].length) despawn(pile);
+}
 // Gasta n tragos de `liquid` de los odres y baldes de eid (ya se comprobó que alcanzan: tragosIn).
 export function spendLiquid(eid, liquid, n) {
   for (const it of vessels(eid, (i) => ITEMS[i.base].holds === liquid)) {

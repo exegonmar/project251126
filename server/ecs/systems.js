@@ -17,7 +17,7 @@ import { query, addEntity, removeEntity, addComponent, removeComponent, hasCompo
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Pitted, Trail, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
-  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Hoarder, Miner,
+  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Hoarder, Miner, Drunk,
 } from './components.js';
 import {
   VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC, ROW_DC, HELM_DC, BAD_WEATHER, BOARD_DC, CAPSIZE_BY, HELM_SPEED,
@@ -28,7 +28,7 @@ import { inHermitRect, HERMIT_ALTAR } from '../world/hermitage.js';
 import { findPath } from './path.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, groundAt, inTown, lairAt, CHUNK } from '../world/map.js';
 import { lairSpots } from '../world/lairs.js';
-import { hoardable, MINE_NOISE } from '../rules/lairs.js';
+import { hoardable, MINE_NOISE, LAIR_HUNGER_MS } from '../rules/lairs.js';
 import { lairDecide } from './lairs.js';
 export { lairSystem } from './lairs.js';
 import { TILES } from '../world/tiles.js';
@@ -1320,6 +1320,12 @@ export function conditionSystem(world, now) {
   }
   // Guaridas, G3a: quien cayó en un foso. Sin foso (lo taparon o lo desarmaron) o fuera de él, queda libre; una criatura intenta
   // trepar cada PIT_CLIMB_MS (un jugador, al moverse: climbOut desde tryStep).
+  // G3b2: se le pasa la borrachera (componente Drunk de una criatura; los jugadores usan stats.drunk en needsSystem).
+  for (const e of [...query(world, [Drunk])]) {
+    if (now < Drunk.until[e]) continue;
+    removeComponent(world, e, Drunk);
+    world.dirty.add(e);
+  }
   for (const e of [...query(world, [Pitted])]) {
     if (!world.pits.has(key(Pitted.x[e], Pitted.y[e])) || Position.x[e] !== Pitted.x[e] || Position.y[e] !== Pitted.y[e]) unpit(world, e);
     else if (!isPlayer(world, e)) climbOut(world, e, now, events);
@@ -2825,7 +2831,7 @@ export function lassoSystem(world, now) {
 }
 
 // ¿Se come eso una criatura de esa dieta? Cadáveres si come carne; si no, lo que tenga su dieta en `feeds` (items.js).
-const edible = (diet, base) => (EATS_MEAT.has(diet) && ITEMS[base].cat === 'cadaver') || feeds(base, diet);
+export const edible = (diet, base) => (EATS_MEAT.has(diet) && ITEMS[base].cat === 'cadaver') || feeds(base, diet);
 
 // Comedero más cercano a ≤ FEEDER_R de c con algo de su dieta ({x, y}) o null (mascotas, fase 2). Lo huele: sin línea de visión.
 function feederNear(world, c, diet) {
@@ -2986,6 +2992,21 @@ function act(world, c, d, now, events, seen = []) {
       }
       break;
     }
+    case 'drinkPile': { // G3b2: bebe un trago del alcohol tirado (Fortaleza como el jugador); game.js gasta el trago
+      const it = Pile.items[t]?.find((i) => i.id === d.item);
+      if (!it) break;
+      const L = LIQUIDS[ITEMS[it.base].holds], info = CREATURES[Creature.kind[c]], roll = dnd.d20(), bonus = info.saves.fort;
+      const dc = BEER_DC + (L.strong ?? 0) + (hasComponent(world, c, Drunk) ? BEER_STEP * Drunk.level[c] : 0), ok = roll + bonus >= dc;
+      if (!ok) {
+        const level = Math.min(2, (hasComponent(world, c, Drunk) ? Drunk.level[c] : 0) + 1);
+        addComponent(world, c, Drunk);
+        Drunk.level[c] = level;
+        Drunk.until[c] = now + DRUNK_MS;
+        world.dirty.add(c);
+      }
+      events.push({ type: 'creatureDrink', a: c, aName: label(world, c), pile: t, item: it.id, name: ITEMS[it.base].name, ok, level: hasComponent(world, c, Drunk) ? Drunk.level[c] : 0 });
+      break;
+    }
     case 'eatFeeder': {
       const r = eatFromFeeder(world, d.x, d.y, CREATURES[Creature.kind[c]].diet);
       if (r) {
@@ -2995,12 +3016,12 @@ function act(world, c, d, now, events, seen = []) {
       }
       break;
     }
-    case 'hoardTake': { // guaridas: levanta del montón lo que no se pudre, hasta su carga (al menos un objeto)
+    case 'hoardTake': { // guaridas: levanta del montón lo que guarda (hoardable: G3b2 también comida), hasta su carga (al menos un objeto)
       const cap = carryMax(CREATURES[Creature.kind[c]]), ids = [];
       let lb = 0;
       for (const i of Pile.items[t] ?? []) {
         const it = ITEMS[i.base];
-        if (!hoardable(it) || (ids.length && lb + it.lb * i.qty > cap)) continue;
+        if (!hoardable(i.base) || (ids.length && lb + it.lb * i.qty > cap)) continue;
         ids.push(i.id);
         lb += it.lb * i.qty;
       }
@@ -3084,7 +3105,8 @@ export function aiSystem(world, now) {
     const info = { ...CREATURES[Creature.kind[c]], key: Creature.kind[c] };
     // El hambre llega a HUNGRY en hungerMin minutos.
     const dt = now - Creature.lastThink[c], before = Creature.hunger[c];
-    Creature.hunger[c] = Math.min(100, Creature.hunger[c] + (dt * HUNGRY) / (info.hungerMin * 60_000));
+    // G3b2: en una guarida, al ritmo de sus comidas (LAIR_HUNGER_MS), no al de la fauna.
+    Creature.hunger[c] = Math.min(100, Creature.hunger[c] + (dt * HUNGRY) / (hasComponent(world, c, Lair) ? LAIR_HUNGER_MS : info.hungerMin * 60_000));
     Creature.lastThink[c] = now;
     const owner = Creature.owner[c] ? owners.get(Creature.owner[c]) ?? -1 : -1;
     if (Creature.owner[c]) petNeeds(world, c, owner, before, dt, events);
@@ -3714,7 +3736,7 @@ const inView = (world, o, p) =>
 
 // Línea de visión entre dos entidades sin visión calculada (criaturas): nada opaco entre ellas, hasta FOV_RADIUS.
 // Se traza siempre desde el mismo extremo (el menor por y, x) para que sea simétrica.
-function lineOfSight(a, b) {
+export function lineOfSight(a, b) {
   const ax = Position.x[a], ay = Position.y[a], bx = Position.x[b], by = Position.y[b];
   if (Math.max(Math.abs(ax - bx), Math.abs(ay - by)) > FOV_RADIUS) return false;
   const pts = ay < by || (ay === by && ax <= bx) ? line(ax, ay, bx, by) : line(bx, by, ax, ay);

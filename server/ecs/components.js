@@ -168,8 +168,12 @@ export const Guardian = { x0: [], y0: [], x1: [], y1: [], pet: [] };
 // clave estable del rol: la tabla `lairs` guarda los muertos por ella). `alarm` = hasta cuándo (ms) dura la alarma que le llegó y
 // `foe` = el intruso (eid; se valida con targetable: los eid se reciclan); `morale` = 0 sin tirar, 1 aguantó, 2 huye (al caer su
 // jefe); `doze` = 1 si el centinela se durmió en el puesto, `dozeAt` = cuándo vuelve a tirar Voluntad para no dormirse. Lo
-// pone lairSystem (systems.js) con todos sus campos.
-export const Lair = { id: [], slot: [], alarm: [], foe: [], morale: [], doze: [], dozeAt: [] };
+// pone lairSystem (ecs/lairs.js: spawnLairMember) con todos sus campos.
+// G3b2: hunt = hasta cuándo está de caza (0: no; uno a la vez por guarida), (hx, hy) = el punto de la batida.
+export const Lair = { id: [], slot: [], alarm: [], foe: [], morale: [], doze: [], dozeAt: [], hunt: [], hx: [], hy: [] };
+// Borracho (rol reutilizable, G3b2: alcohol en las guaridas; cualquier criatura): level 1 ebrio (solo nota lo muy cercano),
+// 2 mareado (se duerme la borrachera); until = cuándo se le pasa. Los jugadores usan stats.drunk.
+export const Drunk = { level: [], until: [] };
 // Centinela (rol reutilizable): al percibir a un intruso da la alarma a todos los de su grupo (hoy, los de su guarida).
 export const Sentry = {};
 // Jefe (rol reutilizable): si cae, los de su grupo tiran Voluntad o huyen; en una guarida lleva la llave del cofre.

@@ -9,7 +9,7 @@ import { addToPile } from '../ecs/systems.js';
 import { CHEST_MAX } from '../ecs/town.js';
 import { CREATURES } from '../rules/creatures.js';
 import { ITEMS } from '../rules/items.js';
-import { LAIR_LOCK, rollLoot } from '../rules/lairs.js';
+import { LAIR_LOCK, LAIR_FOOD, rollLoot, pantryFood } from '../rules/lairs.js';
 import { newCode } from '../rules/locks.js';
 import { LAIRS, lairPits, lairSlots, lairSpots, lairTile, lairVeinSpots, structureOf } from '../world/lairs.js';
 import { PITS } from '../rules/traps.js';
@@ -85,7 +85,7 @@ export function lairStock(ev) {
   const [chest] = lairSpots(l, 'cofre');
   if (!chest || !TILES[tileAt(chest.x, chest.y)]?.chest) return;
   const list = chestAt(chest.x, chest.y), { x, y } = chest;
-  for (const [base, n] of rollLoot(l.tier)) {
+  for (const [base, n] of [...rollLoot(l.tier), ...rollLoot(l.tier, Math.random, LAIR_FOOD)]) { // G3b2: y la despensa
     if (!ITEMS[base]) continue;
     const same = ITEMS[base].stack && list.find((i) => i.base === base);
     if (same) { same.qty += n; db.setQty(same.id, same.qty); }
@@ -93,6 +93,34 @@ export function lairStock(ev) {
     else for (let i = 0; i < n; i++) list.push({ id: db.createItem(null, base, { x, y }), base, qty: 1 });
   }
   setLock(x, y, { lvl: LAIR_LOCK[l.tier] ?? 1, code: newCode() });
+}
+
+// La comida del cofre del jefe (G3b2): {x, y, list} o null si ya no hay cofre.
+function lairChest(l) {
+  const [ch] = lairSpots(l, 'cofre');
+  return ch && TILES[tileAt(ch.x, ch.y)]?.chest ? { ...ch, list: chestAt(ch.x, ch.y) } : null;
+}
+// Hora de comer (G3b2, evento `lairMeal` de lairSystem): la olla del fogón sale de la despensa, una comida para todos (la que
+// antes se pudre). Sin comida, st.fed = false: siguen con hambre y uno sale a cazar (huntStep de ecs/lairs.js).
+export function lairMeal(ev) {
+  const l = lairOf(ev.id), st = lairState.get(ev.id);
+  if (!st) return false;
+  st.mealAt = ev.at;
+  const list = lairChest(l)?.list ?? [];
+  const food = list.filter((i) => pantryFood(i.base)).sort((a, b) => (ITEMS[a.base].rotMin ?? Infinity) - (ITEMS[b.base].rotMin ?? Infinity))[0];
+  st.fed = !!food;
+  if (!food) return false;
+  if (--food.qty > 0) db.setQty(food.id, food.qty);
+  else { list.splice(list.indexOf(food), 1); db.deleteItem(food.id); }
+  return true;
+}
+// /despensa (arena): vacía la comida del cofre de la guarida id o le pone n panes. Devuelve cuánta comida quedó, o null sin cofre.
+export function setPantry(id, n) {
+  const ch = lairChest(lairOf(id));
+  if (!ch) return null;
+  for (const i of ch.list.filter((o) => pantryFood(o.base))) { ch.list.splice(ch.list.indexOf(i), 1); db.deleteItem(i.id); }
+  if (n > 0) ch.list.push({ id: db.createItem(null, 'pan', { x: ch.x, y: ch.y, qty: n }), base: 'pan', qty: n });
+  return n;
 }
 
 // Un minero terminó un golpe de pico (G2, evento `lairMine` de la regla `guarida`): el mineral cae a sus pies (los acumuladores
