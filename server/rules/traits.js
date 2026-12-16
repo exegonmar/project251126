@@ -52,6 +52,13 @@ export const TRAITS = {
   // En una guarida, su correa es la `leash` del tipo de guarida (la cripta, corta). Un efecto en cada lugar de systems.js y
   // ecs/lairs.js, preguntando siempre por el rasgo (hasTrait), nunca por la especie.
   no_muerto: { name: 'muerto viviente' },
+  // G4b2 (#87): cómo pelean los no muertos. Lento (el zombi; 3.5: solo acciones parciales): en el asalto en que se movió no ataca
+  // y en el que atacó no se mueve. Parálisis (el necrófago, al impactar): Fortaleza CD `dc` o paralizado `rounds` asaltos; los no
+  // muertos son inmunes. Come muertos (el necrófago): sin alarma ni intrusos a la vista, va al cadáver más cercano de su guarida
+  // (también el de una persona) y se lo come, aunque no tenga hambre; mientras come solo nota a quien está muy cerca.
+  lento: { name: 'lento' },
+  paralisis: { name: 'parálisis', dc: 12, rounds: '1d4+1' },
+  come_muertos: { name: 'devora cadáveres' },
 };
 // G4a2 (3.5): flanquear da +2 al ataque cuerpo a cuerpo (a todos); el dormido (descansando con z) tiene −10 a notar un robo.
 export const FLANK_ATK = 2;

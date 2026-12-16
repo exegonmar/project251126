@@ -437,6 +437,7 @@ export function characterProfile(s, eq) {
   return {
     ac, flat: ac - Math.max(0, dexAc), acParts: { armor: armor?.ac ?? 0, shield: shield?.ac ?? 0, dex: dexAc },
     atk, base, skill, dmg: withBonus(w.dmg, strDmg), crit: keen(s, w.crit, 'melee'), weapon: w.name, verb: null,
+    dmgType: w.dmgType ?? 'contundente', // G4b2: la RD por tipo de arma (esqueletos, zombis)
     init: dex, speed, missing, dr: armor?.dr ?? 0, // adamantina: reducción de daño (grados, fase 4.2)
   };
 }
@@ -463,7 +464,7 @@ export function rangedProfile(s, eq, w, mode, tiles, ammo = null) {
     + featSum(s, 'dmg', mode, tiles);
   return {
     atk, skill, dmg: withBonus(improvised ? '1d4' : ammo?.ammoDmg ?? w.dmg, strDmg), crit: improvised ? [20, 2] : keen(s, w.crit, mode),
-    weapon: w.name, verb: null, missing: {},
+    weapon: w.name, verb: null, missing: {}, dmgType: improvised ? 'contundente' : w.dmgType ?? 'contundente', // G4b2
   };
 }
 
@@ -475,7 +476,7 @@ export function newCreature(kind, c) {
 // Perfil de combate de una criatura con su ataque `i` (el primero por defecto; el ataque completo usa todos).
 export function creatureProfile(c, i = 0) {
   const a = c.attacks[i];
-  return { ac: c.ac.total, flat: c.ac.flat ?? c.ac.total, atk: a.bonus, dmg: a.dmg, crit: a.crit, weapon: a.name, verb: a.verb, init: c.init, speed: c.speed.land, missing: {} };
+  return { ac: c.ac.total, flat: c.ac.flat ?? c.ac.total, atk: a.bonus, dmg: a.dmg, crit: a.crit, weapon: a.name, verb: a.verb, dmgType: a.dmgType ?? 'contundente', init: c.init, speed: c.speed.land, missing: {} };
 }
 
 // Milisegundos por casilla: la velocidad D&D (pies por asalto, 5 pies = 1 casilla) escalada a ROUND_MS.

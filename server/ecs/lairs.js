@@ -3,12 +3,12 @@
 // lo corre game.js. Devuelven eventos: el estado persistente (world.lairState) solo lo escribe server/game/lairs.js.
 import { query, addComponent, hasComponent } from 'bitecs';
 import { Position, Creature, Lair, Hoarder, Miner, Sentry, Leader, Pile, Drunk, Dying, Prone, Resting } from './components.js';
-import { label, darkness, freeTileNear, isOccupied, spawnCreature, activeAreas, attacker, nearest, dist, isPlayer, targetable, edible, lineOfSight } from './systems.js';
+import { label, darkness, freeTileNear, isOccupied, spawnCreature, activeAreas, attacker, nearest, dist, isPlayer, targetable, edible, lineOfSight, stealStep, sleeping, boozy, downed } from './systems.js';
 import { world as gameMap, isWalkable, tileAt, CHUNK } from '../world/map.js';
 import { LAIRS, lairSlots, lairSpots, structureOf, lairVeinSpots, lairPits } from '../world/lairs.js';
 import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_H, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable, pantryFood, riseTime, LAIR_HUNT_R, HUNT_MS, VEIN_REGROW_MS, TRAP_REARM_MS, LAMP_EVERY } from '../rules/lairs.js';
 import { TILES } from '../world/tiles.js';
-import { ITEMS, LIQUIDS } from '../rules/items.js';
+import { ITEMS, LIQUIDS, PERSON_CORPSE } from '../rules/items.js';
 import { HUNGRY } from '../rules/needs.js';
 import { LURE_HUNGER } from '../rules/pets.js';
 import { CREATURES } from '../rules/creatures.js';
@@ -98,8 +98,8 @@ function foodStep(k, l) {
   const p = pileNear(k, l, (i) => edible(k.info.diet, i.base));
   return p < 0 ? null : goOrDo(k, p, 'comer', 'eat');
 }
-// Alcohol: los de `drinks` no se resisten; van y beben un trago (act `drinkPile`: Fortaleza; game.js gasta el trago).
-const boozy = (i) => !!LIQUIDS[ITEMS[i.base]?.holds]?.beer;
+// Alcohol: los de `drinks` no se resisten; van y beben un trago (act `drinkPile`: Fortaleza; game.js gasta el trago). `boozy` es
+// de systems.js (G4b2: también beben fuera de la guarida, regla `beber`).
 function drinkStep(k, l) {
   const p = pileNear(k, l, boozy);
   return p < 0 ? null : goOrDo(k, p, 'beber', 'drinkPile', { item: Pile.items[p].find(boozy).id });
@@ -147,15 +147,18 @@ function huntStep(k, l, sentry, free) {
 // G4a2, rasgo `ladron` (el osgo): despierto, sin alarma y fuera de la espera de TRAITS.ladron.every, va en sigilo hacia el
 // jugador que duerme (descansa con z) cerca de la guarida y, a su lado, le roba (act `steal`). null = nada que robar.
 function thiefStep(k, l, sleeps, all) {
-  const { world, c, info, now } = k;
-  if (!hasTrait(info, 'ladron') || sleeps || hasComponent(world, c, Sentry) || Lair.alarm[c] > now || now < Lair.thief[c] || hasComponent(world, c, Hoarder) && Hoarder.load[c].length) return null;
-  const t = nearest(world, c, all.filter((o) => nearLair(l, Position.x[o], Position.y[o], leashOf(l))));
-  if (t < 0) return null;
-  return dist(c, t) <= 1 ? { state: 'robar', target: t, mood: '', act: 'steal' }
-    : { state: 'robar', target: t, x: Position.x[t], y: Position.y[t], mood: '', act: 'go', sneak: true };
+  const { world, c, now } = k;
+  if (sleeps || hasComponent(world, c, Sentry) || Lair.alarm[c] > now || hasComponent(world, c, Hoarder) && Hoarder.load[c].length) return null;
+  return stealStep(k, all.filter((o) => nearLair(l, Position.x[o], Position.y[o], leashOf(l)))); // G4b2: la regla común (systems.js)
 }
-// G4a2, rasgo `rematador` (gnolls): el caído (derribado o moribundo) más cercano a ≤ TRAITS.rematador.range, o −1.
-const downed = (world, c, list) => nearest(world, c, list.filter((o) => (hasComponent(world, o, Dying) || hasComponent(world, o, Prone)) && dist(c, o) <= TRAITS.rematador.range));
+// G4b2, rasgo `come_muertos` (el necrófago): el cadáver más cercano a la vista cerca de la guarida (de animal o de persona); va y
+// se lo come (act `eat`, mood `comiendo`: el % en el mapa). null = no hay.
+const corpseOf = (i) => ITEMS[i.base]?.cat === 'cadaver' || i.base === PERSON_CORPSE;
+function corpseStep(k, l) {
+  const p = pileNear(k, l, corpseOf);
+  if (p < 0) return null;
+  return dist(k.c, p) === 0 ? { state: 'comer', target: p, mood: 'comiendo', act: 'eat' } : { state: 'comer', x: Position.x[p], y: Position.y[p], mood: 'comiendo', act: 'go' };
+}
 export function lairDecide(k) {
   const { world, c, info, now } = k, l = gameMap.lairs.find((o) => o.id === Lair.id[c]), st = l && world.lairState?.get(l.id);
   if (!st) return null;
@@ -167,7 +170,7 @@ export function lairDecide(k) {
     if (Lair.morale[c] === 2) k.events.push({ type: 'rout', a: c, aName: label(world, c) });
   }
   // G4a2: para una especie ladrona (rasgo `ladron`) el jugador dormido no es un intruso (no da la alarma): es a quien robarle.
-  const sleeper = hasTrait(info, 'ladron') ? (o) => isPlayer(world, o) && hasComponent(world, o, Resting) : () => false;
+  const sleeper = hasTrait(info, 'ladron') ? (o) => sleeping(world, o) : () => false;
   const all = k.seen.filter((o) => intruder(world, o) && !sleeper(o));
   if (Lair.morale[c] === 2) {
     const t = nearest(world, c, all);
@@ -183,7 +186,9 @@ export function lairDecide(k) {
   const sleeps = sentry ? !!Lair.doze[c] : rest;
   // G4b1: un no muerto no tiene rutina (ni relevo ni comida): siempre en su puesto, sin ventanas para colarse.
   const routine = hasTrait(info, 'no_muerto') ? null : sentry ? (relief(h) ? 'relevo' : null) : !sleeps && mealTime(info.active, h) ? 'comiendo' : null;
-  const foes = routine || drunk ? all.filter((o) => dist(c, o) <= MEAL_NOTICE) : all;
+  // G4b2: el necrófago comiendo un cadáver también está distraído (solo nota a ≤ MEAL_NOTICE).
+  const eating = hasTrait(info, 'come_muertos') && Creature.state[c] === 'comer';
+  const foes = routine || drunk || eating ? all.filter((o) => dist(c, o) <= MEAL_NOTICE) : all;
   const asleep = Creature.state[c] === 'dormir' && a < 0;
   const thief = a < 0 && thiefStep(k, l, sleeps, k.seen.filter(sleeper)); // antes de la alarma: al dormido no lo delata, le roba
   if (thief) return thief;
@@ -202,6 +207,9 @@ export function lairDecide(k) {
     if (t >= 0 && nearLair(l, Position.x[t], Position.y[t], leashOf(l))) return { state: 'guarida', target: t, mood: 'hostil', act: 'attack', sneak: hasTrait(info, 'furtivo') && dist(c, t) > 1 };
     if (t < 0 && known && nearLair(l, Position.x[foe], Position.y[foe], leashOf(l))) return { state: 'alerta', x: Position.x[foe], y: Position.y[foe], mood: 'alerta', act: 'go' };
   }
+  // G4b2: sin alarma ni nadie que note (comiendo, solo lo que esté muy cerca), el necrófago come cadáveres antes que nada.
+  const ghoul = !sleeps && !foes.length && Lair.alarm[c] <= now && hasTrait(info, 'come_muertos') && corpseStep(k, l);
+  if (ghoul) return ghoul;
   const free = !sleeps && !all.length && Lair.alarm[c] <= now;
   const drink = free && info.drinks && drinkStep(k, l);
   if (drink) return drink;
@@ -297,7 +305,6 @@ function spawnLairMember(world, l, p, pos) {
   Lair.hunt[c] = 0;
   Lair.hx[c] = -1;
   Lair.hy[c] = -1;
-  Lair.thief[c] = 0;
   if (p.sentry) addComponent(world, c, Sentry);
   if (p.leader) addComponent(world, c, Leader);
   // Su sitio es el punto del puesto; G4b1: si no se pisa (una tumba: el muerto sale a su lado), la casilla donde apareció.

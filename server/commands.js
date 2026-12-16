@@ -12,7 +12,7 @@
 //   lairTraps(id), lairLights(id), setPit(x, y, kind), pitsNear(x, y, r), learnPit(charId, x, y) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player, Look, Bard, Lair, Sentry } from './ecs/components.js';
-import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, petDays, isMine, setNick, label, entangle, conceal, unconceal } from './ecs/systems.js';
+import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, petDays, isMine, setNick, label, entangle, conceal, unconceal, paralyzeFor } from './ecs/systems.js';
 import { personFor } from './rules/names.js';
 import { STARVING } from './rules/needs.js';
 import { TRICKS } from './rules/pets.js';
@@ -308,6 +308,25 @@ export const COMMANDS = {
       ctx.world.dirtySelf.add(ctx.target);
       ctx.emit(events);
       ctx.reply('sys', `Agotamiento = ${value}${whom(ctx)}.`);
+    },
+  },
+  // G4b2: probar la parálisis (la del necrófago) sin pelear: a ti (o a @jugador) o, con `criatura`, a la más cercana (≤ 8).
+  paralizar: {
+    role: 'admin', target: true, args: '[asaltos] [criatura]', help: 'G4b2: te paraliza (o a @jugador) n asaltos (3 por defecto; no te mueves ni actúas y te pegan desprevenido); con `criatura`, a la criatura más cercana',
+    run: (ctx, [v, who]) => {
+      if (v === 'criatura') [v, who] = [undefined, v];
+      const n = int(v, 3, 1, 20);
+      if (n === null || (who && who !== 'criatura')) return ctx.reply('warn', 'Uso: /paralizar [1-20] [criatura] [@jugador].');
+      let e = ctx.target;
+      if (who) {
+        const x = Position.x[ctx.eid], y = Position.y[ctx.eid], d = (c) => Math.max(Math.abs(Position.x[c] - x), Math.abs(Position.y[c] - y));
+        e = [...query(ctx.world, [Creature])].filter((c) => hasComponent(ctx.world, c, Actor) && d(c) <= 8).sort((a, b) => d(a) - d(b))[0] ?? -1;
+        if (e < 0) return ctx.reply('warn', 'No hay ninguna criatura a ≤ 8 casillas.');
+      }
+      const events = [];
+      paralyzeFor(ctx.world, e, n, Date.now(), events);
+      ctx.emit(events);
+      ctx.reply('sys', `${who ? label(ctx.world, e) : `Paralizado${whom(ctx)}`}: ${n} asaltos de parálisis.`);
     },
   },
   give: {

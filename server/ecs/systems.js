@@ -17,7 +17,7 @@ import { query, addEntity, removeEntity, addComponent, removeComponent, hasCompo
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Pitted, Trail, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
-  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Hoarder, Miner, Drunk, Rage,
+  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Hoarder, Miner, Drunk, Rage, Paralyzed,
 } from './components.js';
 import {
   VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC, ROW_DC, HELM_DC, BAD_WEATHER, BOARD_DC, CAPSIZE_BY, HELM_SPEED,
@@ -34,7 +34,7 @@ export { lairSystem } from './lairs.js';
 import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
 import { computeFov, line } from '../../public/fov.js';
-import { ITEMS, equipped, itemName, bestTool, toolIs, matches, needName, LIQUIDS, itemGrade, priceOf } from '../rules/items.js';
+import { ITEMS, equipped, itemName, bestTool, toolIs, matches, needName, LIQUIDS, itemGrade, priceOf, PERSON_CORPSE } from '../rules/items.js';
 
 // Líquidos (supervivencia y agricultura, fase 7): tragos que le quedan al odre o balde lleno `it` (world.fills, lo lleva game.js:
 // id → n; sin entrada = lleno) y cuántos tragos de `liquid` hay en una lista de objetos.
@@ -204,6 +204,7 @@ export function spawnCreature(world, kind, x, y) {
   Creature.bag[eid] = [];
   Creature.rider[eid] = -1;
   Creature.mealAt[eid] = 0;
+  Creature.stealAt[eid] = 0;
   Creature.nick[eid] = '';
   if (c.witness) addComponent(world, eid, Witness); // da la voz si nota un crimen (judge de town.js)
   if (c.hoard) { addComponent(world, eid, Hoarder); Hoarder.load[eid] = []; } // guaridas: lleva al cofre lo que hay tirado
@@ -568,7 +569,7 @@ export function gear(world, eid) {
 export const targetable = (world, e) =>
   e >= 0 && entityExists(world, e) && hasComponent(world, e, Actor) && !hasComponent(world, e, Ghost) && Actor.stats[e].hp > (hasComponent(world, e, Creature) ? 0 : -10);
 // Puede actuar (moverse por su cuenta o atacar).
-const canAct = (world, e) => targetable(world, e) && !hasComponent(world, e, Dying);
+const canAct = (world, e) => targetable(world, e) && !hasComponent(world, e, Dying) && !hasComponent(world, e, Paralyzed); // G4b2: paralizado tampoco
 export const isPlayer = (world, e) => hasComponent(world, e, Player);
 
 function setDying(world, eid, now) {
@@ -706,7 +707,7 @@ function makeGhost(world, eid, ev) {
   addToPile(world, ev.x, ev.y, items.map(({ id, base, qty }) => ({ id, base, qty })));
   vacate(world, eid);
   reveal(world, eid);
-  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Pitted, Travel, Jailed]) removeComponent(world, eid, C);
+  for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Pitted, Travel, Jailed, Paralyzed]) removeComponent(world, eid, C);
   delete Actor.stats[eid].jailUntil; // muerto, la condena se acaba
   addComponent(world, eid, Ghost);
   Actor.stats[eid].ghost = true;
@@ -759,7 +760,7 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   reveal(world, a);
   reveal(world, b);
   // Quien corre también está desprevenido (sin Des a la CA), pero sin el +2 de no ser visto.
-  const flat = unseen || hasComponent(world, b, Running);
+  const flat = unseen || hasComponent(world, b, Running) || hasComponent(world, b, Paralyzed); // G4b2: el paralizado, también
   stopWork(world, a, events); // pelear interrumpe el trabajo (oficios) y el descanso
   stopWork(world, b, events);
   stopRest(world, a, events);
@@ -810,7 +811,10 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
     ? dnd.featSum(sa, 'mount', 'charge') : 0;
   dmg += charge;
   // Armadura de adamantina: reducción de daño a cada golpe (3.5: puede dejarlo en 0). La lleva el perfil del defensor.
-  const dr = hit && !net && q.dr ? Math.min(q.dr, dmg) : 0;
+  // G4b2 (3.5): RD por tipo de arma de la ficha (`dr: {n, by}`: esqueleto 5/contundente, zombi 5/cortante): la resta todo golpe
+  // cuyo tipo de daño no incluya `by` ('perforante o cortante' o 'contundente y perforante' cuentan como los dos).
+  const typed = traitsOf(world, b)?.dr, byType = typed && !(p.dmgType ?? 'contundente').includes(typed.by) ? typed.n : 0;
+  const dr = hit && !net && (q.dr || byType) ? Math.min((q.dr ?? 0) + byType, dmg) : 0;
   dmg -= dr;
   const deadly = hit && !ranged && unseen && studied && isPlayer(world, a) && dnd.hasFeat(sa, 'golpe_mortal');
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
@@ -824,7 +828,7 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   }
   const ev = {
     type: 'attack', a, b, aName: label(world, a), bName: label(world, b), weapon: p.weapon, verb: p.verb,
-    roll, bonus: atk, total, ac, hit, crit, dmg, dr, unseen, flat, flank, sneak, sneakDmg, charge, parried, ...extra,
+    roll, bonus: atk, total, ac, hit, crit, dmg, dr, drBy: byType ? typed.by : null, unseen, flat, flank, sneak, sneakDmg, charge, parried, ...extra,
   };
   events.push(ev);
   // XP según lo difícil que era impactar (lo que necesitaba el d20): la habilidad del arma y, si el
@@ -1228,6 +1232,7 @@ function onHit(world, a, b, now, events) {
   if (hasTrait(c, 'embestida')) shove(world, a, b, now, events); // G4a2: el ogro empuja
   if (hasTrait(c, 'veneno')) poison(world, a, b, now, events);
   if (hasTrait(c, 'fiebre')) infect(world, a, b, now, events);
+  if (hasTrait(c, 'paralisis')) paralyze(world, a, b, now, events); // G4b2: el necrófago
   if (hasTrait(c, 'derribo') && !hasComponent(world, b, Prone)) {
     // Fuerza (+ tamaño) contra la mejor de Fuerza o Destreza del objetivo (+ tamaño).
     const mine = dnd.d20() + strMod(world, a) + sizeMod(world, a);
@@ -1258,6 +1263,24 @@ function onHit(world, a, b, now, events) {
 
 // Veneno (3.5): Fortaleza o pierde `dmg` de la característica (las criaturas, PG); la salvación secundaria queda
 // pendiente en stats.poison (toxinSystem).
+// G4b2: parálisis (3.5, el necrófago): Fortaleza contra TRAITS.paralisis.dc o paralizado unos asaltos. Inmunes los no muertos.
+function paralyze(world, a, b, now, events) {
+  if (hasTrait(traitsOf(world, b) ?? {}, 'no_muerto') || hasComponent(world, b, Paralyzed)) return;
+  const t = TRAITS.paralisis, roll = dnd.d20(), bonus = fortOf(world, b), saved = roll + bonus >= t.dc, rounds = saved ? 0 : dnd.roll(t.rounds);
+  events.push({ type: 'paralyze', a, b, aName: label(world, a), bName: label(world, b), roll, bonus, dc: t.dc, saved, rounds, at: [Position.x[b], Position.y[b]] });
+  if (!saved) paralyzeFor(world, b, rounds, now, events);
+}
+// Paraliza a e `rounds` asaltos (si ya lo estaba, se queda con lo que dure más). Corta lo que estaba haciendo. También /paralizar.
+export function paralyzeFor(world, e, rounds, now, events) {
+  const was = hasComponent(world, e, Paralyzed);
+  if (!was) addComponent(world, e, Paralyzed);
+  Paralyzed.until[e] = Math.max(was ? Paralyzed.until[e] : 0, now + rounds * dnd.ROUND_MS);
+  stopWork(world, e, events);
+  stopRest(world, e, events);
+  for (const C of [AttackIntent, MoveIntent, Running, Travel]) removeComponent(world, e, C);
+  world.dirty.add(e);
+  world.dirtySelf.add(e);
+}
 function poison(world, a, b, now, events) {
   if (hasTrait(traitsOf(world, b) ?? {}, 'no_muerto')) return; // G4b1: inmune al veneno
   const t = TRAITS.veneno, roll = dnd.d20(), bonus = fortOf(world, b), saved = roll + bonus >= t.dc;
@@ -1357,6 +1380,13 @@ export function conditionSystem(world, now) {
     tire(world, e, TRAITS.furia.fatigue, events);
     world.dirty.add(e);
     events.push({ type: 'rageEnd', a: e, aName: label(world, e) });
+  }
+  for (const e of [...query(world, [Paralyzed])]) { // G4b2: se le pasa la parálisis
+    if (now < Paralyzed.until[e]) continue;
+    removeComponent(world, e, Paralyzed);
+    world.dirty.add(e);
+    world.dirtySelf.add(e);
+    if (targetable(world, e)) events.push({ type: 'paralyzeEnd', a: e, aName: label(world, e) });
   }
   for (const e of [...query(world, [Prone])]) {
     if (now < Prone.until[e]) continue;
@@ -1788,6 +1818,9 @@ function rowStep(world, eid, dx, dy, now, events) {
 // Un paso: false si no se pudo (bloqueado, ocupado → choque, moribundo).
 function tryStep(world, eid, dx, dy, now, events) {
   const actor = hasComponent(world, eid, Actor);
+  if (hasComponent(world, eid, Paralyzed)) return false; // G4b2: paralizado, ni un paso
+  // G4b2, rasgo `lento` (el zombi): en el asalto en que atacó no se mueve.
+  if (!isPlayer(world, eid) && now < Actor.nextAttack[eid] && hasTrait(traitsOf(world, eid) ?? {}, 'lento')) return false;
   const nx = Position.x[eid] + dx, ny = Position.y[eid] + dy;
   // Puerta cerrada (industria, fase 2): un jugador que choca contra ella la abre (game.js cambia el tile); las criaturas no.
   // Preso (ciudad, fase 4): empujar la reja o la puerta de la celda es intentar fugarse (una tirada por asalto).
@@ -2209,6 +2242,8 @@ export function combatSystem(world, now) {
       continue;
     }
     if (now < Actor.nextAttack[a] || hasComponent(world, a, Prone)) continue; // queda en cola (derribado no ataca)
+    // G4b2, rasgo `lento` (el zombi): en el asalto en que se movió no ataca (queda en cola).
+    if (now - Actor.lastMove[a] < dnd.ROUND_MS && hasTrait(traitsOf(world, a) ?? {}, 'lento')) continue;
     removeComponent(world, a, AttackIntent);
     ready.push({ a, b, init: dnd.d20() + profile(world, a).init });
   }
@@ -2272,6 +2307,23 @@ export function attacker(k) {
   const a = Creature.lastHitBy[k.c];
   return a >= 0 && k.now - Creature.lastHit[k.c] < DEFEND_MS && k.seen.includes(a) ? a : -1;
 }
+// ---------- G4b2 (máxima del usuario: las cualidades son de la criatura, valen donde esté) ----------
+// Duerme: un jugador descansando (z). El rasgo `ladron` no lo ataca: le roba.
+export const sleeping = (world, o) => isPlayer(world, o) && hasComponent(world, o, Resting);
+// Alcohol tirado (un odre o balde de cerveza, hidromiel…): lo beben los de `drinks`.
+export const boozy = (i) => !!LIQUIDS[ITEMS[i.base]?.holds]?.beer;
+// Rasgo `ladron`: sin que lo ataquen y pasada su espera (Creature.stealAt), va en sigilo hacia el dormido más cercano de `list`
+// y, a su lado, le roba (act `steal`). null = nadie a quien robarle. La guarida lo llama con su propio filtro (thiefStep).
+export function stealStep(k, list) {
+  const { world, c, info, now } = k;
+  if (!hasTrait(info, 'ladron') || now < Creature.stealAt[c] || attacker(k) >= 0) return null;
+  const t = nearest(world, c, list.filter((o) => sleeping(world, o) && !friend(world, c, o)));
+  if (t < 0) return null;
+  return dist(c, t) <= 1 ? { state: 'robar', target: t, mood: '', act: 'steal' }
+    : { state: 'robar', target: t, x: Position.x[t], y: Position.y[t], mood: '', act: 'go', sneak: true };
+}
+// Rasgo `rematador`: el caído (derribado o moribundo) más cercano de `list` a ≤ TRAITS.rematador.range, o −1.
+export const downed = (world, c, list) => nearest(world, c, list.filter((o) => (hasComponent(world, o, Dying) || hasComponent(world, o, Prone)) && dist(c, o) <= TRAITS.rematador.range));
 // ¿Caza ahora? Con hambre (y come carne) o, si es un monstruo hostil, siempre.
 const hungryHunter = (k) => k.info.temper === 'hostil' || (k.hunger >= HUNGRY && EATS_MEAT.has(k.info.diet));
 // ¿o es presa para la criatura de k? Su especie está en `prey`; una persona, si es hostil o caza personas y está
@@ -2334,6 +2386,9 @@ const BEHAVIOR = [
   // Issue #8: maniquí de práctica (/maniqui): quieto, siempre hostil (el ataque automático lo elige) y sin atacar ni huir.
   { name: 'maniqui', decide: (k) => (k.info.dummy ? { state: 'maniqui', mood: 'hostil', act: 'stay' } : null) },
   // Grados, fase 5.2b: atrapada en una trampa (Snared): forcejea quieta (conditionSystem tira para soltarse).
+  // G4b2: mareado (Drunk 2, el alcohol tirado) duerme la borrachera; solo lo despierta un golpe. En todas partes (antes era solo
+  // en la guarida).
+  { name: 'borrachera', decide: (k) => (hasComponent(k.world, k.c, Drunk) && Drunk.level[k.c] >= 2 && attacker(k) < 0 ? { state: 'dormir', mood: 'durmiendo', act: 'stay' } : null) },
   { name: 'atrapada', decide: (k) => (hasComponent(k.world, k.c, Snared) ? { state: 'atrapada', mood: 'forcejea', act: 'stay' } : null) },
   { // Anzuelo (pesca, fase 2): el pez al que fishingSystem le asignó un anzuelo nada hasta él; al llegar, espera
     // (fishingSystem decide si pica). Va antes que huir: el pescador está en la orilla, a su lado.
@@ -2626,6 +2681,9 @@ const BEHAVIOR = [
       return dist(c, o) > FOLLOW_R ? { state: 'seguir', target: o, x: Position.x[o], y: Position.y[o], mood: '', act: 'go' } : null;
     },
   },
+  // G4b2 (cualidades en todas partes): el ladrón (osgo) le roba al que duerme a la vista, también fuera de su guarida (en ella lo
+  // decide `guarida`). Antes que `cazar`: al dormido no lo ataca.
+  { name: 'robar', decide: (k) => (Creature.owner[k.c] ? null : stealStep(k, k.seen)) },
   { // Territorio: avisa (gruñido) al que entra en su zona y, si no se va en WARN_MS, ataca. Lo persigue
     // hasta 1,5 veces el radio de su sitio.
     name: 'territorio',
@@ -2664,8 +2722,13 @@ const BEHAVIOR = [
       const { world, c, info } = k;
       if (!hungryHunter(k)) return null;
       const cur = Creature.target[c];
-      const t = ['cazar', 'acechar'].includes(Creature.state[c]) && k.seen.includes(cur) ? cur : nearest(world, c, k.seen.filter((o) => isPrey(k, o)));
-      return t < 0 ? null : { state: 'cazar', target: t, mood: 'hostil', act: 'attack', sneak: hasTrait(info, 'emboscada') && hasComponent(world, c, Hidden) };
+      // G4b2 (cualidades en todas partes): el ladrón no ataca al dormido (le roba: regla `robar`); el rematador va primero por
+      // el caído; el furtivo se acerca en sigilo para golpear desde lo oculto.
+      const prey = k.seen.filter((o) => isPrey(k, o) && !(hasTrait(info, 'ladron') && sleeping(world, o)));
+      const down = hasTrait(info, 'rematador') ? downed(world, c, prey) : -1;
+      const t = down >= 0 ? down : ['cazar', 'acechar'].includes(Creature.state[c]) && prey.includes(cur) ? cur : nearest(world, c, prey);
+      const sneak = (hasTrait(info, 'emboscada') && hasComponent(world, c, Hidden)) || (hasTrait(info, 'furtivo') && dist(c, t) > 1);
+      return t < 0 ? null : { state: 'cazar', target: t, mood: 'hostil', act: 'attack', sneak };
     },
   },
   { // Oportunismo: los carroñeros (y los depredadores con algo de hambre) van por lo que está en el suelo.
@@ -2677,6 +2740,18 @@ const BEHAVIOR = [
       return t < 0 ? null : { state: 'rematar', target: t, mood: 'hostil', act: 'attack' };
     },
   },
+  { // G4b2 (cualidades en todas partes): los de `drinks` van al alcohol que ven tirado y beben un trago (act `drinkPile`). En
+    // una guarida lo decide `guarida` (drinkStep); un monstruo que ve a alguien lo ataca antes (regla `cazar`).
+    name: 'beber',
+    decide(k) {
+      const { world, c, info } = k;
+      if (!info.drinks || Creature.owner[c]) return null;
+      const p = nearest(world, c, query(world, [Pile, Position]).filter((o) => dist(c, o) <= info.perception && Pile.items[o].some(boozy) && lineOfSight(c, o)));
+      if (p < 0) return null;
+      return dist(c, p) === 0 ? { state: 'beber', target: p, mood: '', act: 'drinkPile', item: Pile.items[p].find(boozy).id }
+        : { state: 'beber', x: Position.x[p], y: Position.y[p], mood: '', act: 'go' };
+    },
+  },
   { // Comer: comida de su dieta en el suelo (cadáveres y carne si come carne; forraje si pasta: también la que le dejan las
     // personas para domesticarla, desde LURE_HUNGER) o pasto bajo sus pies (si pasta, desde PECKISH).
     // Granja silvestre, fase 3: las aves granívoras (`seeds`) solo van por semillas y granos (GRAINS), desde el doble de lejos;
@@ -2684,9 +2759,13 @@ const BEHAVIOR = [
     name: 'comer',
     decide(k) {
       const { world, c, info } = k;
-      if (k.hunger < LURE_HUNGER) return null;
+      // G4b2, rasgo `come_muertos` (el necrófago): va por los cadáveres (también el de una persona) aunque no tenga hambre. En una
+      // guarida lo decide la regla `guarida` (corpseStep); esto es para el que anda suelto (/spawn).
+      const ghoul = hasTrait(info, 'come_muertos');
+      if (k.hunger < LURE_HUNGER && !ghoul) return null;
       const reach = info.seeds ? info.perception * 2 : info.perception;
-      const wants = (base) => edible(info.diet, base) && (!info.seeds || GRAINS.has(base) || ITEMS[base].cat === 'cadaver');
+      const wants = (base) => (ghoul && (ITEMS[base]?.cat === 'cadaver' || base === PERSON_CORPSE))
+        || (edible(info.diet, base) && (!info.seeds || GRAINS.has(base) || ITEMS[base].cat === 'cadaver'));
       const piles = query(world, [Pile, Position]).filter((p) => dist(c, p) <= reach
         && Pile.items[p].some((i) => wants(i.base)) && lineOfSight(c, p));
       const p = nearest(world, c, piles);
@@ -2972,8 +3051,10 @@ function eatFromFeeder(world, x, y, diet) {
 
 // Come del montón: un cadáver entero (CORPSE_FOOD de hambre) o una ración de su dieta (MEAT_FOOD). Baja la cantidad
 // en el mundo y devuelve lo que game.js persiste.
-function eatFromPile(world, pile, diet) {
-  const it = Pile.items[pile].find((i) => EATS_MEAT.has(diet) && ITEMS[i.base].cat === 'cadaver') ?? Pile.items[pile].find((i) => edible(diet, i.base));
+// people (G4b2, rasgo `come_muertos`: el necrófago): también el cadáver de una persona.
+function eatFromPile(world, pile, diet, people = false) {
+  const it = Pile.items[pile].find((i) => (EATS_MEAT.has(diet) && ITEMS[i.base].cat === 'cadaver') || (people && i.base === PERSON_CORPSE))
+    ?? Pile.items[pile].find((i) => edible(diet, i.base));
   if (!it) return null;
   const food = ITEMS[it.base].cat === 'cadaver' ? CORPSE_FOOD : MEAT_FOOD, name = ITEMS[it.base].name;
   it.qty--;
@@ -3047,7 +3128,7 @@ function act(world, c, d, now, events, seen = []) {
       const from = Inventory.items[t], best = from.filter((i) => !i.equipped).sort((x, y) => priceOf(y.base) * y.qty - priceOf(x.base) * x.qty)[0];
       const r = steal(world, c, t, now, from, best?.id ?? null);
       events.push(...r.events);
-      if (hasComponent(world, c, Lair)) Lair.thief[c] = now + TRAITS.ladron.every;
+      Creature.stealAt[c] = now + TRAITS.ladron.every;
       if (r.item) events.push({ type: 'lairSteal', a: c, b: t, item: r.item });
       if (r.events.some((e) => e.type === 'steal' && e.noticed)) stopRest(world, t, events); // lo sintió: se despierta
       break;
@@ -3085,7 +3166,7 @@ function act(world, c, d, now, events, seen = []) {
       if (!moving) step(world, c, Math.sign(Position.x[c] - d.x), Math.sign(Position.y[c] - d.y));
       break;
     case 'eat': {
-      const r = eatFromPile(world, t, CREATURES[Creature.kind[c]].diet);
+      const r = eatFromPile(world, t, CREATURES[Creature.kind[c]].diet, hasTrait(CREATURES[Creature.kind[c]], 'come_muertos'));
       if (r) {
         Creature.hunger[c] = Math.max(0, Creature.hunger[c] - r.food);
         events.push({ type: 'eat', a: c, aName: label(world, c), pile: t, ...r });

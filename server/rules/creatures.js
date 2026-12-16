@@ -971,9 +971,10 @@ const UNDEAD = {
   type: 'muerto viviente', space: 5, reach: 5, treasure: 'ninguno', alignment: 'siempre neutral malvado',
 };
 // Esqueleto humano (VD 1/3): 1d12, Des 13, armadura natural +2 y escudo pesado (CA 15), cimitarra +1 (1d6+1, 18–20). RD
-// 5/contundente (G4b2), inmune al frío.
+// 5/contundente (`dr`, G4b2), inmune al frío.
 const SKELETON = {
   ...UNDEAD, name: 'esqueleto', glyph: 'z', color: '#eed', traits: ['no_muerto'],
+  dr: { n: 5, by: 'contundente' }, // G4b2: lo que no es contundente (espadas, dagas, flechas, lanzas) pierde 5 de daño
   loot: [['cimitarra', 1], ['escudo_pesado_de_madera', 1], ['hueso', 2]],
   size: 'mediano', hd: '1d12', hpAvg: 6, init: 5,
   speed: { land: 30 },
@@ -987,10 +988,11 @@ const SKELETON = {
   feats: ['Iniciativa mejorada'],
   environment: 'cualquiera', organization: 'grupo (2–5), pelotón (6–11)', cr: 1 / 3,
 };
-// Zombi humano (VD 1/2): 2d12+3, Des 8, armadura natural +2 (CA 11), golpetazo +2 (1d6+1). Solo acciones parciales y RD
-// 5/cortante (G4b2).
+// Zombi humano (VD 1/2): 2d12+3, Des 8, armadura natural +2 (CA 11), golpetazo +2 (1d6+1). Solo acciones parciales (rasgo
+// `lento`) y RD 5/cortante (`dr`), G4b2.
 const ZOMBIE = {
-  ...UNDEAD, name: 'zombi', glyph: 'Z', color: '#8a7', traits: ['no_muerto'],
+  ...UNDEAD, name: 'zombi', glyph: 'Z', color: '#8a7', traits: ['no_muerto', 'lento'],
+  dr: { n: 5, by: 'cortante' }, // G4b2: lo que no es cortante (mazas, flechas, lanzas) pierde 5 de daño
   loot: [['hueso', 1]],
   size: 'mediano', hd: '2d12+3', hpAvg: 16, init: -1,
   speed: { land: 30 },
@@ -1033,7 +1035,7 @@ Object.assign(CREATURES, {
   // Necrófago (ghoul, VD 1): 2d12, Des 15, armadura natural +2 (CA 14), mordisco +2 (1d6+1) y dos garras +0 (1d3). Su toque
   // paraliza (G4b2). Único de la cripta con mente (Int 13): manda (jefe, la llave del cofre) y junta lo de los muertos (hoard).
   necrofago: {
-    ...UNDEAD, name: 'necrófago', glyph: 'G', color: '#b9c', traits: ['no_muerto'], diet: 'carronero', hoard: true, doors: true,
+    ...UNDEAD, name: 'necrófago', glyph: 'G', color: '#b9c', traits: ['no_muerto', 'paralisis', 'come_muertos'], diet: 'carronero', hoard: true, doors: true,
     loot: [['hueso', 1]],
     size: 'mediano', hd: '2d12', hpAvg: 13, init: 2,
     speed: { land: 30 },

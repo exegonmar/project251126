@@ -57,7 +57,7 @@ const EXPLORE_STOP = {
 const FORMAT = {
   attack(e, v) {
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.total} contra CA ${e.ac}${e.flat ? ' desprevenido' : ''}${e.roll === 20 ? ' (20 natural)' : e.roll === 1 ? ' (1 natural)' : ''}`;
-    const dmg = `${e.crit ? '¡Crítico! ' : ''}${e.dmg} de daño${e.sneak ? ` (ataque furtivo +${e.sneak}d6: ${e.sneakDmg})` : ''}${e.cripple ? ` (golpe incapacitante: ${e.crippleHp ? `+${e.cripple} de daño` : `−${e.cripple} de Fuerza`})` : ''}${e.charge ? ` (carga +${e.charge})` : ''}${e.dr ? ` (la armadura absorbe ${e.dr})` : ''}`;
+    const dmg = `${e.crit ? '¡Crítico! ' : ''}${e.dmg} de daño${e.sneak ? ` (ataque furtivo +${e.sneak}d6: ${e.sneakDmg})` : ''}${e.cripple ? ` (golpe incapacitante: ${e.crippleHp ? `+${e.cripple} de daño` : `−${e.cripple} de Fuerza`})` : ''}${e.charge ? ` (carga +${e.charge})` : ''}${e.dr ? e.drBy ? ` (RD ${e.dr}: solo el daño ${e.drBy} le hace todo)` : ` (la armadura absorbe ${e.dr})` : ''}`;
     // Combate montado (dotes, D3): el jinete aparta a su montura del golpe.
     const parry = e.parried ? ` ${cap(e.parried.name)} aparta a su montura del golpe (Montar ${e.parried.roll}${signed(e.parried.bonus)} = ${e.parried.roll + e.parried.bonus}).` : '';
     // A distancia: "Disparas con tu arco corto al lobo", "Arrojas tu daga al lobo" (posesivo: sin género).
@@ -377,6 +377,14 @@ const FORMAT = {
       ? { kind: 'dodge', text: `${cap(e.aName)} te inyecta veneno, pero resistes (Fortaleza ${tirada(e)}). Puede volver a afectarte en un minuto.` }
       : { kind: 'hurt', text: `¡Veneno! (Fortaleza ${tirada(e)}): pierdes ${e.dmg} de ${what}. En un minuto tendrás que resistir otra vez.` };
   },
+  // G4b2: el toque del necrófago (Fortaleza o paralizado unos asaltos) y cuando se pasa.
+  paralyze(e, v) {
+    if (v === e.b) return e.saved
+      ? { kind: 'dodge', text: `${cap(e.aName)} te toca y un frío te recorre, pero resistes (Fortaleza ${tirada(e)}).` }
+      : { kind: 'hurt', text: `¡${cap(e.aName)} te paraliza! (Fortaleza ${tirada(e)}): no puedes moverte ni actuar durante ${e.rounds} asaltos.` };
+    return e.saved ? null : { kind: 'info', text: `${cap(e.bName)} queda paralizado.` };
+  },
+  paralyzeEnd: (e, v) => (v === e.a ? { kind: 'info', text: 'Se te pasa la parálisis: vuelves a moverte.' } : { kind: 'info', text: `${cap(e.aName)} vuelve a moverse.` }),
   poison2: (e) => (e.saved
     ? { kind: 'dodge', text: `El veneno remite (Fortaleza ${tirada(e)}).` }
     : { kind: 'hurt', text: `El veneno sigue actuando (Fortaleza ${tirada(e)}): pierdes ${e.dmg} de ${ABILITY_NAMES[e.ab]}.` }),

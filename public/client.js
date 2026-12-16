@@ -139,6 +139,7 @@ const STATUS = [
   { when: (p) => p.under, glyph: null, cls: 'st-under' },
   { when: (p) => p.grappled, glyph: null, cls: 'st-grappled' },
   { when: (p) => p.net, glyph: '#', cls: 'st-net' }, // enredado en una red (pesca, fase 3)
+  { when: (p) => p.paralyzed, glyph: '=', cls: 'st-grappled' }, // G4b2: paralizado por el necrófago (alterna con =, rígido)
   { when: (p) => p.pit, glyph: 'v', cls: 'st-net' }, // guaridas, G3a: dentro de un foso (alterna con v)
   { when: (p) => p.lassoed, glyph: '&', cls: 'st-lassoed' }, // enlazado (lazo): alterna con &
   { when: (p) => p.prone, glyph: '_', cls: 'st-prone' },
@@ -665,6 +666,7 @@ function render() {
   if (self?.prone) conds.push(tag('log-warn', 'DERRIBADO'));
   if (self?.grappled) conds.push(tag('log-death', 'AGARRADO'));
   if (self?.net) conds.push(tag('log-warn', 'ENREDADO · muévete para soltarte'));
+  if (self?.paralyzed) conds.push(tag('log-warn', 'PARALIZADO · no puedes moverte ni actuar')); // G4b2
   if (self?.pit) conds.push(tag('log-warn', 'EN UN FOSO · muévete para trepar')); // guaridas, G3a
   if (self?.lassoed) conds.push(tag('log-warn', 'TE ENLAZARON'));
   if (s?.poisoned) conds.push(tag('st-sick', 'ENVENENADO'));

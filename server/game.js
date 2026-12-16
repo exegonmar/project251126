@@ -6,7 +6,7 @@ import { createWorld, addComponent, removeComponent, hasComponent, query, entity
 import {
   Position, Player, MoveIntent, Net, Look, Actor, AttackIntent, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working,
   Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Pitted, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
-  Busy, Robbed, Purse, Hunter, Bard, NpcJob, ClimbIntent, Lair, Hoarder, Drunk,
+  Busy, Robbed, Purse, Hunter, Bard, NpcJob, ClimbIntent, Lair, Hoarder, Drunk, Paralyzed,
 } from './ecs/components.js';
 import {
   relockSystem, jailSystem, npcEconomySystem, hunterPlan, judge, crimeOf, isGuard as isGuardOf, CHEST_MAX,
@@ -194,6 +194,7 @@ function entView(eid) {
   if (hasComponent(world, eid, Fishing)) v.hook = [Fishing.x[eid], Fishing.y[eid]]; // pesca: el anzuelo parpadea
   if (hasComponent(world, eid, Creature) && Creature.mood[eid]) v.mood = Creature.mood[eid]; // alerta / hostil / huye
   if (hasComponent(world, eid, Creature) && raging(world, eid)) v.rage = true; // G4a2: en furia (rasgo `furia`)
+  if (hasComponent(world, eid, Paralyzed)) v.paralyzed = true; // G4b2: paralizado (el toque del necrófago)
   if (hasComponent(world, eid, Creature) && Creature.owner[eid]) v.owner = Creature.ownerName[eid]; // mascota de ese personaje
   if (hasComponent(world, eid, Creature) && Creature.owner[eid]) v.bond = bondStage(CREATURES[Creature.kind[eid]], Creature.bond[eid]); // grados, fase 5.2b
   else if (hasComponent(world, eid, Creature) && tamable(CREATURES[Creature.kind[eid]])) v.tameGrade = tameGrade(CREATURES[Creature.kind[eid]]); // se doma: de qué grado
@@ -267,6 +268,7 @@ function sendSelf(eid) {
     place: zoneSet(eid), // panel del personaje: ciudad, ermita o bioma
     air: hasComponent(world, eid, Underwater) ? Underwater.air[eid] : null, // asaltos de aire bajo el agua
     prone: hasComponent(world, eid, Prone), grappled: hasComponent(world, eid, Grappled), net: hasComponent(world, eid, Entangled), pit: hasComponent(world, eid, Pitted),
+    paralyzed: hasComponent(world, eid, Paralyzed), // G4b2: el toque del necrófago
     breath: { used: Actor.breath[eid], max: breathMax(world, eid) },
     winded: Math.max(0, Actor.windedUntil[eid] - Date.now()), // ms que faltan para poder volver a correr
     work: hasComponent(world, eid, Working) // trabajo en curso (oficios, inspeccionar): verbo y ms que faltan
@@ -565,6 +567,7 @@ const FLASH = {
   lairMine: () => 'hit', // G2: un minero da un golpe de pico en la veta (ev.at)
   lairChop: () => 'hit', // G4a1: un leñador da un hachazo en el árbol
   rage: () => 'hit', // G4a2: entra en furia (ev.at)
+  paralyze: (ev) => (ev.saved ? 'miss' : 'down'), // G4b2: el toque del necrófago (ev.at: el tocado)
   shove: () => 'hit', // G4a2: el ogro lo empuja (ev.at: donde quedó)
   jailBreak: (ev) => (ev.ok ? 'hit' : null),
   arrest: () => 'down', // ciudad, fase 4: el apresado
@@ -1067,6 +1070,7 @@ function canHandle(eid) {
   if (hasComponent(world, eid, Dying)) return log(eid, 'warn', 'Estás en el suelo: no puedes hacer eso.'), false;
   if (!hasComponent(world, eid, Aboard) && WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined) return log(eid, 'warn', 'Estás nadando: no puedes hacer eso.'), false;
   if (hasComponent(world, eid, Grappled)) return log(eid, 'warn', 'Te tienen agarrado: muévete para intentar soltarte.'), false;
+  if (hasComponent(world, eid, Paralyzed)) return log(eid, 'warn', 'Estás paralizado: no puedes hacer nada.'), false; // G4b2
   return true;
 }
 
@@ -1094,7 +1098,7 @@ export function teleport(eid, x, y) {
   const net = []; // la red no viaja: cae donde estaba (issue #29)
   freeNet(world, eid, net);
   for (const e of net) db.groundItems([e.itemId], e.x, e.y);
-  for (const C of [MoveIntent, Working, Resting, Running, Fishing, Entangled, Pitted, Travel]) removeComponent(world, eid, C);
+  for (const C of [MoveIntent, Working, Resting, Running, Fishing, Entangled, Pitted, Travel, Paralyzed]) removeComponent(world, eid, C);
   if (hasComponent(world, eid, Jailed)) { // sacarlo de la celda lo libera (jail() lo vuelve a poner después)
     removeComponent(world, eid, Jailed);
     delete Actor.stats[eid].jailUntil;
