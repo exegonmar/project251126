@@ -29,7 +29,7 @@ import { PITS } from './rules/traps.js';
 import { REPOP_MS } from './rules/lairs.js';
 import { DAY_MS, shiftTo, hourOf, phaseOf, clockText } from './rules/time.js';
 import { ITEMS, itemName, coinsFor, money } from './rules/items.js';
-import { ABILITIES, setAbility, MAX_LEVEL, roll, ranks } from './rules/dnd.js';
+import { ABILITIES, setAbility, MAX_LEVEL, roll, ranks, hpMax } from './rules/dnd.js';
 import { TRAITS } from './rules/traits.js';
 import { SKILLS } from './rules/progression.js';
 import { role as ecoRole } from './rules/ecology.js';
@@ -965,6 +965,16 @@ export const COMMANDS = {
   sed: {
     role: 'admin', target: true, args: '<0-100>', help: 'fija la sed (50 con sed; desde 80 deshidratado: la primera tirada de Con ya, después cada 5 min)',
     run: (ctx, [v]) => needCmd(ctx, 'thirst', v),
+  },
+  pg: { // G4d3: probar lo que solo va por personas heridas (el cocodrilo caza a quien tiene menos de la mitad de sus PG)
+    role: 'admin', target: true, args: '<n> [@jugador]', help: 'fija los PG de un jugador (1 a su máximo): los depredadores que cazan personas van por quien tiene menos de la mitad',
+    run: (ctx, [v]) => {
+      const s = Actor.stats[ctx.target], n = int(v, undefined, 1, hpMax(s));
+      if (n === null) return ctx.reply('warn', `Uso: /pg <1-${hpMax(s)}> [@jugador].`);
+      s.hp = n;
+      ctx.world.dirtySelf.add(ctx.target);
+      ctx.reply('sys', `PG = ${n}/${hpMax(s)}${whom(ctx)}.`);
+    },
   },
   hambre: {
     role: 'admin', target: true, args: '<0-100> [@jugador] | <criatura|todas|guarida> <0-100>',

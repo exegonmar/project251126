@@ -8,6 +8,7 @@ export const BUTCHER = {
   pequeño: { ms: 6000, dc: 10, lb: 20, hide: 1, bone: 1 },
   mediano: { ms: 15000, dc: 12, lb: 120, hide: 2, bone: 2 },
   grande: { ms: 30000, dc: 15, lb: 600, hide: 4, bone: 4 },
+  enorme: { ms: 60000, dc: 18, lb: 3000, hide: 8, bone: 8 }, // G4d3: el cocodrilo gigante (se arrastra, no se carga)
 };
 // Lo que da despiezar un cadáver de la especie `c` (ficha de creatures.js): carne (o su `meatItem`), piel, hueso y plumas;
 // al fallar, la mitad de la carne y nada de piel. Lo usan el despiece de los jugadores y el cazador NPC (vida de los NPC, fase 4).
@@ -16,7 +17,7 @@ export const BUTCHER = {
 // sigue la CD del tamaño (`ok`). El cazador NPC despieza sin tirada (total por defecto).
 export const HIDES = {
   jabali: 'piel_gruesa', lobo: 'piel_gruesa', hiena: 'piel_gruesa', bisonte: 'piel_gruesa', caballo: 'piel_gruesa', camello: 'piel_gruesa',
-  oso: 'piel_oso', oso_polar: 'piel_oso', leon: 'piel_depredador', cocodrilo: 'piel_depredador',
+  oso: 'piel_oso', oso_polar: 'piel_oso', leon: 'piel_depredador', cocodrilo: 'piel_depredador', cocodrilo_gigante: 'piel_depredador',
 };
 export const HIDE_DC = { piel: 0, piel_gruesa: 17, piel_depredador: 22, piel_oso: 22 }; // la de oso se curte de maestro (5.3b)
 export const hideOf = (kind) => HIDES[kind] ?? 'piel';

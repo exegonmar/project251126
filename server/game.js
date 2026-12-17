@@ -596,6 +596,7 @@ const FLASH = {
   trip: () => 'down',
   grab: () => 'hit',
   crush: () => 'hit',
+  dragUnder: () => 'hit', // G4d3: el cocodrilo hunde a su presa (ev.at)
   trample: () => 'hit',
   drown: () => 'hit',
   fall: () => 'hit',

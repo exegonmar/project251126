@@ -63,6 +63,8 @@ export const TRAITS = {
   // golpear cuerpo a cuerpo, si detrás del objetivo hay agua, lo embiste (Fuerza enfrentada, como `embestida`) para tirarlo.
   sumergirse: { name: 'sumergirse' },
   al_agua: { name: 'tirar al agua' },
+  arrastrar: { name: 'arrastrar bajo el agua' },
+  orilla: { name: 'cazador de orilla' }, // G4d3: con hambre, caza a la persona sana que está en el agua o al lado (isPrey) // G4d3 (#103): el cocodrilo hunde lo que agarra (dragUnder de systems.js)
   come_muertos: { name: 'devora cadáveres' },
 };
 // G4a2 (3.5): flanquear da +2 al ataque cuerpo a cuerpo (a todos); el dormido (descansando con z) tiene −10 a notar un robo.

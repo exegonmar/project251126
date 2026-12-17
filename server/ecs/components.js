@@ -60,7 +60,7 @@ export const Working = { x: [], y: [], until: [], search: [], recipe: [], train:
 // Fauna, fase 4 (rasgos): derribado hasta `until`; agarrado por `by` (próximo daño y escape, ms); bajo el agua
 // con `air` asaltos de aire, `extra` asaltos ahogándose y el próximo asalto en `next`.
 export const Prone = { until: [] };
-export const Grappled = { by: [], nextCrush: [], nextEscape: [] };
+export const Grappled = { by: [], nextCrush: [], nextEscape: [], under: [] }; // under: lo hundió quien lo agarra (G4d3, `arrastrar`)
 export const Underwater = { air: [], extra: [], next: [] };
 export const Resting = {};                          // descansando (tecla z): recupera y cura más rápido (×comodidad)
 // Pesca (fase 2, tecla p): anzuelo en (x, y) con la carnada `bait` (clave de objeto) desde `since` (ms); `fish` = eid del

@@ -98,8 +98,9 @@ export const ORDERS = {
   liberar:  { name: 'liberar', text: 'deja de ser tuya y vuelve a ser salvaje' },
 };
 
-// Se domestica: animales (Int ≤ 2) que no sean bichos (carnada) ni peces. Los monstruos (kobold…) no.
-export const tamable = (c) => c.type === 'animal' && c.abilities.int <= 2 && !c.bait && !hasTrait(c, 'acuatico');
+// Se domestica: animales (Int ≤ 2) que no sean bichos (carnada) ni peces. Los monstruos (kobold…) no. G4d3: ni los `untamable`
+// (el cocodrilo: sin vínculo posible, decisión del usuario).
+export const tamable = (c) => c.type === 'animal' && c.abilities.int <= 2 && !c.bait && !c.untamable && !hasTrait(c, 'acuatico');
 
 // Dados de golpe (el número antes de la d: '2d8+4' → 2).
 export const hdOf = (c) => parseInt(c.hd, 10) || 1;

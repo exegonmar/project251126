@@ -315,15 +315,19 @@ export const CREATURES = {
   },
   cocodrilo: {
     name: 'cocodrilo', article: 'el', glyph: ':', color: '#463', perception: 10,
-    traits: ['nadar', 'agarron', 'emboscada', 'acecho'],
-    diet: 'carnivoro', temper: 'depredador', prey: ['ciervo', 'jabali', 'conejo', 'rata', 'caballo'], huntsPeople: true, pack: false, courage: 0.3, hungerMin: 12, meat: 5,
+    // G4d3 (#103): acecha sumergido (`sumergirse`), agarra con el mordisco y arrastra bajo el agua (`arrastrar`), come peces y no
+    // se domestica (`untamable`). Con hambre caza a quien esté en el agua o en la orilla, aunque esté sano (`orilla`). Mordisco o coletazo (3.5): un dado elige cuál en cada ataque (el coletazo, `alt`, no agarra);
+    // sujetando a su presa solo aprieta.
+    traits: ['nadar', 'agarron', 'emboscada', 'acecho', 'sumergirse', 'arrastrar', 'orilla'], untamable: true,
+    diet: 'carnivoro', temper: 'depredador', prey: ['ciervo', 'jabali', 'conejo', 'rata', 'caballo', 'bagre', 'anguila', 'carpa', 'lucio', 'perca', 'trucha'], huntsPeople: true, pack: false, courage: 0.3, hungerMin: 12, meat: 5,
     size: 'mediano', type: 'animal', hd: '3d8+9', hpAvg: 22, init: 1,
     speed: { land: 20, swim: 30 },
     ac: { total: 15, dex: 1, natural: 4, touch: 11, flat: 14 },
     bab: 2, grapple: 6,
-    attacks: [{ name: 'mordisco', verb: 'muerde', bonus: 6, dmg: '1d8+6', crit: [20, 2], dmgType: 'perforante' }],
+    attacks: [{ name: 'mordisco', verb: 'muerde', bonus: 6, dmg: '1d8+6', crit: [20, 2], dmgType: 'perforante' },
+      { name: 'coletazo', verb: 'da un coletazo a', bonus: 6, dmg: '1d12+6', crit: [20, 2], dmgType: 'contundente', alt: true }],
     space: 5, reach: 5,
-    special: ['agarrón mejorado (pendiente)', 'contener el aliento', 'nadar (pendiente)', 'visión en la penumbra'],
+    special: ['agarrón mejorado', 'arrastrar bajo el agua', 'contener el aliento', 'visión en la penumbra'],
     saves: { fort: 6, ref: 4, vol: 2 },
     abilities: { fue: 19, des: 12, con: 17, int: 1, sab: 12, car: 2 },
     skills: { esconderse: 7, escuchar: 4, avistar: 4, nadar: 12 },
@@ -331,6 +335,21 @@ export const CREATURES = {
     environment: 'pantanos cálidos', organization: 'solitario o colonia (6–11)',
     cr: 2, treasure: 'ninguno', alignment: 'siempre neutral',
   },
+};
+// G4d3: cocodrilo gigante (Manual de Monstruos 3.5): el del cocodrilo, Enorme. Bestia del chamán lagarto y raro en el pantano.
+CREATURES.cocodrilo_gigante = {
+  ...CREATURES.cocodrilo, name: 'cocodrilo gigante', color: '#352', meat: 20, hungerMin: 16, courage: 0.1,
+  size: 'enorme', hd: '7d8+28', hpAvg: 59, init: 1,
+  ac: { total: 16, dex: 1, natural: 7, touch: 9, flat: 15 },
+  bab: 5, grapple: 21,
+  attacks: [{ name: 'mordisco', verb: 'muerde', bonus: 11, dmg: '2d8+12', crit: [20, 2], dmgType: 'perforante' },
+    { name: 'coletazo', verb: 'da un coletazo a', bonus: 11, dmg: '1d12+12', crit: [20, 2], dmgType: 'contundente', alt: true }],
+  space: 15, reach: 10,
+  saves: { fort: 9, ref: 6, vol: 3 },
+  abilities: { fue: 27, des: 12, con: 19, int: 1, sab: 12, car: 2 },
+  skills: { esconderse: 1, escuchar: 5, avistar: 5, nadar: 16 },
+  feats: ['Alerta', 'Sigilo', 'Soltura con habilidad (esconderse)'],
+  organization: 'solitario', cr: 4,
 };
 
 // Aves (armas a distancia): Manual de Monstruos 3.5 (halcón, búho, cuervo, águila). Dan plumas al despiezarlas

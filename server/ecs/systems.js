@@ -853,7 +853,7 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   // Golpe incapacitante (dotes, D2): el furtivo además resta Fuerza (a una criatura, PG: harmAbility).
   const cripple = sneak && player && targetable(world, b) ? dnd.featSum(sa, 'sneak', 'str') : 0;
   if (cripple) Object.assign(ev, { crippleHp: !isPlayer(world, b), cripple: harmAbility(world, b, 'fue', cripple, a, now, events) });
-  if (hit && !ranged && hasComponent(world, a, Creature) && targetable(world, b)) onHit(world, a, b, now, events); // veneno, derribo, agarrón…
+  if (hit && !ranged && hasComponent(world, a, Creature) && targetable(world, b)) onHit(world, a, b, now, events, p); // veneno, derribo, agarrón…
   // G4d1: veneno del arma. Lo untado (el arma empuñada del jugador o la munición o lo arrojado: extra.coatId) se gasta en este golpe
   // (evento `uncoat`: game.js lo borra); una criatura con `Venom` envenena con cada golpe que acierta.
   if (hit && !net && targetable(world, b)) {
@@ -1047,6 +1047,7 @@ const strMod = (world, e) => (hasComponent(world, e, Creature) ? dnd.mod(traitsO
 const dexMod = (world, e) => (hasComponent(world, e, Creature) ? dnd.mod(traitsOf(world, e).abilities.des) : dnd.mod(dnd.eff(Actor.stats[e], 'des')));
 // Bono de presa: el `grapple` del bloque de la criatura; un jugador, Cuerpo a cuerpo + Fue (sin BAB por nivel).
 const grappleBonus = (world, e) => (hasComponent(world, e, Creature) ? traitsOf(world, e).grapple : dnd.ranks(Actor.stats[e], 'cuerpo_a_cuerpo') + strMod(world, e));
+const conMod = (world, e) => (hasComponent(world, e, Creature) ? dnd.mod(traitsOf(world, e).abilities.con) : dnd.mod(dnd.eff(Actor.stats[e], 'con')));
 const fortOf = (world, e) => (hasComponent(world, e, Creature) ? traitsOf(world, e).saves.fort : dnd.saves(Actor.stats[e]).fort);
 const refOf = (world, e) => (hasComponent(world, e, Creature) ? traitsOf(world, e).saves.ref : dnd.saves(Actor.stats[e]).ref);
 
@@ -1144,6 +1145,7 @@ function escape(world, eid, now, events) {
 }
 function release(world, eid, events, why) {
   const by = Grappled.by[eid];
+  if (Grappled.under[eid] && hasComponent(world, eid, Underwater)) removeComponent(world, eid, Underwater); // G4d3: suelto, sale a flote
   removeComponent(world, eid, Grappled);
   world.dirty.add(eid);
   world.dirtySelf.add(eid);
@@ -1242,12 +1244,41 @@ function shove(world, a, b, now, events) {
   (world.shoved ??= new Set()).add(b); // game.js (flushMoves) le recalcula la visión, como a quien se movió
   events.push({ type: 'shove', a, b, aName: label(world, a), bName: label(world, b), n: moved, at: [Position.x[b], Position.y[b]] });
 }
+// G4d3, rasgo `arrastrar` (el cocodrilo): cada asalto con la presa agarrada, la mete en una casilla de agua libre al lado de los
+// dos (como un empujón: `world.shoved`) y la hunde (`Underwater`: el jugador con su aire, Con × 2; la criatura sin aire, se ahoga
+// desde ya). `Grappled.under` la saca a flote al soltarse (`release`). Si no hay agua al lado, solo aprieta.
+function dragUnder(world, a, b, now, events) {
+  if (UNSHOVABLE.some((C) => C !== Grappled && hasComponent(world, b, C))) return;
+  if (!inWater(world, b)) {
+    let to = null;
+    for (let dy = -1; dy <= 1 && !to; dy++) for (let dx = -1; dx <= 1 && !to; dx++) {
+      const x = Position.x[b] + dx, y = Position.y[b] + dy;
+      if ((dx || dy) && WATER[tileAt(x, y)] !== undefined && !isOccupied(world, x, y) && Math.max(Math.abs(x - Position.x[a]), Math.abs(y - Position.y[a])) <= 1) to = [x, y];
+    }
+    if (!to) return;
+    vacate(world, b);
+    [Position.x[b], Position.y[b]] = to;
+    occupy(world, b);
+    removeComponent(world, b, MoveIntent);
+    stopWork(world, b, events);
+    (world.shoved ??= new Set()).add(b);
+  }
+  if (hasComponent(world, b, Underwater)) return;
+  addComponent(world, b, Underwater);
+  Underwater.air[b] = isPlayer(world, b) ? Math.max(1, 2 * dnd.eff(Actor.stats[b], 'con') * dnd.featMult(Actor.stats[b], 'air', 'hold')) : 0;
+  Underwater.extra[b] = 0;
+  Underwater.next[b] = now + dnd.ROUND_MS;
+  Grappled.under[b] = 1;
+  world.dirty.add(b);
+  world.dirtySelf.add(b);
+  events.push({ type: 'dragUnder', a, b, aName: label(world, a), bName: label(world, b), air: Underwater.air[b], at: [Position.x[b], Position.y[b]] });
+}
 // G4d2: ¿hay agua en la casilla de detrás de b, mirando desde a? (rasgo `al_agua`: solo embiste para tirarlo al agua)
 function behindWater(world, a, b) {
   const x = Position.x[b] + Math.sign(Position.x[b] - Position.x[a]), y = Position.y[b] + Math.sign(Position.y[b] - Position.y[a]);
   return WATER[tileAt(x, y)] !== undefined;
 }
-function onHit(world, a, b, now, events) {
+function onHit(world, a, b, now, events, p) {
   const c = traitsOf(world, a), aName = label(world, a), bName = label(world, b);
   if (hasTrait(c, 'embestida')) shove(world, a, b, now, events); // G4a2: el ogro empuja
   else if (hasTrait(c, 'al_agua') && behindWater(world, a, b)) shove(world, a, b, now, events); // G4d2: el lagarto tira al agua
@@ -1267,12 +1298,13 @@ function onHit(world, a, b, now, events) {
       events.push({ type: 'trip', a, b, aName, bName });
     }
   }
-  if (hasTrait(c, 'agarron') && !hasComponent(world, b, Grappled)) {
+  if (hasTrait(c, 'agarron') && !hasComponent(world, b, Grappled) && !c.attacks.find((x) => x.name === p?.weapon)?.alt) { // G4d3: el ataque `alt` (coletazo) no agarra
     if (dnd.d20() + grappleBonus(world, a) > dnd.d20() + grappleBonus(world, b)) {
       addComponent(world, b, Grappled);
       Grappled.by[b] = a;
       Grappled.nextCrush[b] = now + dnd.ROUND_MS;
       Grappled.nextEscape[b] = 0;
+      Grappled.under[b] = 0;
       removeComponent(world, b, MoveIntent);
       removeComponent(world, b, Running);
       world.dirty.add(b);
@@ -1468,6 +1500,7 @@ export function conditionSystem(world, now) {
     }
     if (now < Grappled.nextCrush[e]) continue;
     Grappled.nextCrush[e] = now + dnd.ROUND_MS;
+    if (hasTrait(traitsOf(world, by) ?? {}, 'arrastrar')) dragUnder(world, by, e, now, events); // G4d3: el cocodrilo la hunde
     const dmg = Math.max(1, dnd.roll(profile(world, by).dmg));
     Actor.lastFight[e] = Actor.lastFight[by] = now;
     events.push({ type: 'crush', a: by, b: e, aName: label(world, by), bName: label(world, e), dmg });
@@ -1511,7 +1544,7 @@ export function conditionSystem(world, now) {
       Underwater.air[e]--;
       continue;
     }
-    const roll = dnd.d20(), bonus = dnd.mod(dnd.eff(Actor.stats[e], 'con')), dc = 10 + Underwater.extra[e]++;
+    const roll = dnd.d20(), bonus = conMod(world, e), dc = 10 + Underwater.extra[e]++; // G4d3: también una criatura hundida
     if (roll + bonus >= dc) continue;
     const dmg = dnd.roll('1d6');
     events.push({ type: 'drown', a: e, aName: label(world, e), dmg, roll, bonus, dc });
@@ -2328,10 +2361,15 @@ export function combatSystem(world, now) {
     if (c && inTree(world, b) && !inTree(world, a) && !hasTrait(c, 'trepar')) continue; // no lo alcanza en el árbol
     // Ataque completo: con varios ataques, si no se movió este asalto o si se abalanzó (llegó corriendo).
     const pounce = c && hasTrait(c, 'abalanzarse') && now - Creature.chargedAt[a] < dnd.ROUND_MS;
-    const melee = c ? c.attacks.filter((x) => !x.ranged).length : 1; // el arco (`ranged`) no entra en el ataque completo
+    const melee = c ? c.attacks.filter((x) => !x.ranged && !x.alt).length : 1; // el arco (`ranged`) y el ataque alternativo (`alt`) no entran en el ataque completo
     const full = c && melee > 1 && (pounce || now - Actor.lastMove[a] >= dnd.ROUND_MS);
     if (pounce) events.push({ type: 'pounce', a, b, aName: label(world, a), bName: label(world, b) });
-    for (let i = 0; i < (full ? melee : 1) && targetable(world, b); i++) attack(world, a, b, now, events, profile(world, a, i));
+    // G4d3: «mordisco o coletazo» (3.5): con un ataque `alt`, un dado elige cuál (como DCSS); sujetando a su presa solo aprieta
+    // (el daño de la presa en conditionSystem), sin atacar aparte. Las criaturas sin `alt` (osos, león) siguen como antes.
+    const alt = c ? c.attacks.findIndex((x) => x.alt) : -1;
+    if (alt >= 0 && hasComponent(world, b, Grappled) && Grappled.by[b] === a) continue;
+    if (alt >= 0 && dnd.d20() > 10) attack(world, a, b, now, events, profile(world, a, alt));
+    else for (let i = 0; i < (full ? melee : 1) && targetable(world, b); i++) attack(world, a, b, now, events, profile(world, a, i));
   }
   return events;
 }
@@ -2400,13 +2438,18 @@ export const downed = (world, c, list) => nearest(world, c, list.filter((o) => (
 // ¿Caza ahora? Con hambre (y come carne) o, si es un monstruo hostil, siempre.
 const hungryHunter = (k) => k.info.temper === 'hostil' || (k.hunger >= HUNGRY && EATS_MEAT.has(k.info.diet));
 // ¿o es presa para la criatura de k? Su especie está en `prey`; una persona, si es hostil o caza personas y está
-// herida (< ½ PG), en el suelo o la manada es de 3 o más.
+// herida (< ½ PG), en el suelo o la manada es de 3 o más. G4d3, rasgo `orilla` (el cocodrilo; reutilizable para cualquier
+// cazador del agua): también la persona sana que está en el agua o al lado (`atShore`); si se aleja del agua, deja de serlo.
+const atShore = (world, o) => {
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (WATER[tileAt(Position.x[o] + dx, Position.y[o] + dy)] !== undefined) return true;
+  return false;
+};
 function isPrey(k, o) {
   const { world, info } = k, kind = kindOf(world, o);
   if (friend(world, k.c, o)) return false;
   if (kind) return info.prey.includes(kind);
   if (Creature.owner[k.c]) return false; // una mascota no caza personas (para eso, la orden atacar)
-  return info.temper === 'hostil' || (!!info.huntsPeople && (hpFrac(world, o) < 0.5 || hasComponent(world, o, Dying) || k.allies.length >= 2));
+  return info.temper === 'hostil' || (!!info.huntsPeople && (hpFrac(world, o) < 0.5 || hasComponent(world, o, Dying) || k.allies.length >= 2 || (hasTrait(info, 'orilla') && atShore(world, o))));
 }
 // ¿o es de los suyos? Para una mascota: su dueño y las otras mascotas del mismo dueño (no los ataca ni los caza).
 const friend = (world, c, o) => world.dogs?.get(c) === o || world.dogs?.get(o) === c || Creature.owner[c] > 0 && (hasComponent(world, o, Player)

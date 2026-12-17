@@ -207,7 +207,8 @@ export const LAIRS = {
       { role: 'centinela', kind: 'hombre_lagarto', spot: 'centinela', sentry: true },
       { role: 'guerrero', kind: 'hombre_lagarto', spot: 'guerrero' },
       { role: 'cazador', kind: 'hombre_lagarto_cazador', spot: 'hondero', venom: true },
-      { role: 'bestia', spot: 'bestia', sentry: true, pick: [['cocodrilo', 2]] },
+      { role: 'bestia', spot: 'bestia', sentry: true, kind: 'cocodrilo', n: 1 },
+      { role: 'bestia_jefe', spot: 'bestia', from: 1, sentry: true, kind: 'cocodrilo_gigante' }, // G4d3: el del chamán
       { role: 'jefe', kind: 'chaman_lagarto', spot: 'jefe', leader: true, venom: true },
     ],
   },
@@ -276,8 +277,9 @@ export const lairSpots = (l, name) => (planOf(l).spots[name] ?? []).map(([x, y])
 export function lairSlots(l) {
   const out = [];
   for (const r of LAIRS[l.kind]?.roles ?? []) {
-    const [kind, n] = r.pick ? r.pick[Math.floor(hash2(l.x, l.y, 7500) * r.pick.length)] : [r.kind, Infinity];
-    lairSpots(l, r.spot).slice(0, n).forEach((p, i) => out.push({ ...r, kind, slot: `${r.role}${i}`, x: p.x, y: p.y }));
+    const [kind, n] = r.pick ? r.pick[Math.floor(hash2(l.x, l.y, 7500) * r.pick.length)] : [r.kind, r.n ?? Infinity];
+    const from = r.from ?? 0; // G4d3: dos roles en el mismo punto (`from` = desde qué punto, `n` = cuántos)
+    lairSpots(l, r.spot).slice(from, from + n).forEach((p, i) => out.push({ ...r, kind, slot: `${r.role}${i}`, x: p.x, y: p.y }));
   }
   return out;
 }

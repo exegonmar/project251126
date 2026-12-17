@@ -363,6 +363,9 @@ const FORMAT = {
     : { kind: 'info', text: `${cap(e.aName)} apresa ${toA(e.bName)} (${e.dmg}).` }),
   escape: (e, v) => (v === e.a ? { kind: 'hit', text: `Te sueltas de ${e.bName}.` } : { kind: 'info', text: `${cap(e.aName)} se suelta.` }),
   escapeFail: (e) => ({ kind: 'miss', text: `No consigues soltarte de ${e.bName}.` }),
+  dragUnder: (e, v) => (v === e.b // G4d3: el cocodrilo arrastra bajo el agua
+    ? { kind: 'death', text: `¡${cap(e.aName)} te arrastra bajo el agua!${e.air ? ` Te queda aire para ${e.air} asaltos:` : ''} muévete para soltarte.` }
+    : { kind: 'info', text: `${cap(e.aName)} arrastra ${toA(e.bName)} bajo el agua.` }),
   released: (e, v) => (v === e.a ? { kind: 'info', text: 'Ya nadie te sujeta.' } : null),
   pounce: (e, v) => (v === e.b
     ? { kind: 'hurt', text: `¡${cap(e.aName)} se abalanza sobre ti!` }

@@ -20,7 +20,7 @@ export const FAUNA = {
     f('gorrion', 2, [2, 5]), f('paloma', 2, [2, 5]), f('perdiz', 2, [2, 5]), f('gallina', 1, [2, 4]), f('pato', 1, [2, 4], FRESH_W)],
   [B.SAVANNA]: [f('caballo', 3, [3, 6]), f('bisonte', 2, [3, 5]), f('leon', 1, [2, 4]), f('hiena', 2, [3, 5]), f('serpiente', 1), f('aguila', 1), f('halcon', 1), f('gorrion', 1, [2, 4]), f('paloma', 1, [2, 4])],
   [B.DESERT]: [f('camello', 2, [1, 3]), f('serpiente', 3), f('hiena', 1, [2, 3]), f('rata', 1), f('halcon', 1)],
-  [B.SWAMP]: [f('cocodrilo', 2), f('serpiente', 3), f('rata', 2, [2, 5]), f('jabali', 1), f('pato', 3, [2, 5])],
+  [B.SWAMP]: [f('cocodrilo', 2), f('cocodrilo_gigante', 1), f('serpiente', 3), f('rata', 2, [2, 5]), f('jabali', 1), f('pato', 3, [2, 5])],
   [B.PASS]: [f('lobo', 1, [2, 3]), f('oso', 1), f('conejo', 2), f('aguila', 1), f('paloma', 1, [2, 4]), f('perdiz', 1, [2, 4])],
 };
 
