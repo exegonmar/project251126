@@ -167,6 +167,11 @@ export const Rage = { until: [], day: [], hp: [] };
 // Paralizado (G4b2, rasgo `paralisis`: el necrófago): until = cuándo se le pasa. No se mueve ni actúa (canAct falso, tryStep) y le
 // pegan desprevenido. Lo pone solo paralyzeFor (systems.js), lo quita conditionSystem al vencer, makeGhost y teleport.
 export const Paralyzed = { until: [] };
+// G4d1 (#101), venenos (tabla POISONS de rules/poisons.js). Envenenado (criaturas): la segunda tirada del veneno `kind` a los
+// `at` ms (toxinSystem); los jugadores la llevan en stats.poison (sobrevive a salir del juego). Arma envenenada (cualquier
+// criatura: los cazadores y el chamán lagarto, G4d2): cada golpe que acierta, cuerpo a cuerpo o a distancia, envenena con `kind`.
+export const Poisoned = { kind: [], at: [] };
+export const Venom = { kind: [] };
 // Guardián (pedido del usuario): protege una zona (rectángulo x0..x1, y0..y1) de las amenazas (`threat` de systems.js: criaturas
 // hostiles o que atacan a una persona, un NPC o una mascota) con la regla `proteger` (y el truco `guardar` de las mascotas). Rol
 // reutilizable: lo pone spawnCreature con `guardian` en CREATURES (los guardias: 'town') o, a una mascota, la orden «guardar»

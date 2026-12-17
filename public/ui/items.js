@@ -20,7 +20,7 @@ const named = (c, qty) => (qty > 1 ? `${qty} ${c.plural ?? c.name}` : c.name);
 export function rows(items, catalog) {
   const rank = (c) => (ORDER.includes(c) ? ORDER.indexOf(c) : ORDER.length);
   return items
-    .map((i) => ({ id: i.id, equipped: !!i.equipped, name: named(catalog[i.base], i.qty) + (catalog[i.base].holds ? ` (${i.fill ?? catalog[i.base].cap}/${catalog[i.base].cap})` : '') + (catalog[i.base].cat === 'luz' ? ` (${(i.fill ?? catalog[i.base].cap) > 0 ? hours(i.fill ?? catalog[i.base].cap) : 'vacía'}${i.lit ? ', encendida' : ''})` : '') + (catalog[i.base].key && i.fill ? ` nº ${i.fill}` : '') + (catalog[i.base].uses ? ` (${i.fill ?? catalog[i.base].cap}/${catalog[i.base].cap} usos)` : ''), cat: catalog[i.base].cat, base: i.base }))
+    .map((i) => ({ id: i.id, equipped: !!i.equipped, name: named(catalog[i.base], i.qty) + (catalog[i.base].holds ? ` (${i.fill ?? catalog[i.base].cap}/${catalog[i.base].cap})` : '') + (catalog[i.base].cat === 'luz' ? ` (${(i.fill ?? catalog[i.base].cap) > 0 ? hours(i.fill ?? catalog[i.base].cap) : 'vacía'}${i.lit ? ', encendida' : ''})` : '') + (catalog[i.base].key && i.fill ? ` nº ${i.fill}` : '') + (catalog[i.base].uses ? ` (${i.fill ?? catalog[i.base].cap}/${catalog[i.base].cap} usos)` : '') + (i.coat ? ` (untado: ${i.coat})` : ''), cat: catalog[i.base].cat, base: i.base }))
     .map((r) => ({ ...r, group: GROUPS[r.cat] ?? 'Otros' }))
     .sort((a, b) => rank(a.cat) - rank(b.cat) || a.name.localeCompare(b.name) || a.id - b.id);
 }
@@ -32,6 +32,8 @@ export const money = (pc) => [[Math.floor(pc / 100), 'po'], [Math.floor(pc / 10)
 
 // Estadísticas D&D del objeto para la ficha.
 export function stats(it) {
+  if (it.poison) return ['Veneno: un trago (o la glándula) unta un arma cuerpo a cuerpo o arrojadiza, una pila de munición, o una comida o bebida (U). Se gasta en el primer golpe que acierta, o en el primer bocado o trago; quien lo come puede notarlo (Cervecería, Percepción o Supervivencia). Al untar, con mala suerte te envenenas tú. Beberlo (e) te envenena.',
+    `Peso ${it.lb} lb, coste ${it.cost}`];
   const crit = (c) => `${c[0] < 20 ? `${c[0]}–20` : '20'}/×${c[1]}`;
   const sg = (n) => (n >= 0 ? `+${n}` : `${n}`);
   if (it.cat === 'arma') {
@@ -146,7 +148,12 @@ const ACTIONS = [
     run: (ctx, it) => void ctx.send({ t: 'fuel', id: it.id }) },
   { key: 'c', label: () => 'despiezar (lo dejas a tus pies; hace falta un cuchillo)', when: (c) => c.cat === 'cadaver',
     run: (ctx, it) => (ctx.send({ t: 'butcher', id: it.id }), 'close') },
-  { key: 'e', label: (c) => `${c.holds ? 'beber un trago' : c.drink ? 'beber' : 'comer'} (${[c.food ? `−${c.food} hambre` : '', c.water ? `−${c.water} sed` : ''].filter(Boolean).join(', ')})`, when: (c) => c.cat === 'comida',
+  // G4d1: untar con veneno (desde el veneno: elige qué; desde el arma, munición, comida o bebida: elige el veneno).
+  { key: 'U', label: () => 'untar con este veneno un arma, munición, comida o bebida (elige qué)', when: (c) => !!c.poison,
+    run: (ctx, it) => void ctx.open(coatMenu(ctx, `¿Qué untas con ${ctx.catalog()[it.base].name}?`, (i, c) => coatable(c) && !i.coat, (row) => ctx.send({ t: 'coat', src: it.id, target: row.id }))) },
+  { key: 'U', label: () => 'envenenar (elige el veneno; se gasta en el primer golpe, bocado o trago)', when: (c, it, ctx) => coatable(c) && !it.coat && (ctx.self()?.items ?? []).some((i) => ctx.catalog()[i.base]?.poison),
+    run: (ctx, it) => void ctx.open(coatMenu(ctx, `¿Con qué veneno untas ${ctx.catalog()[it.base].name}?`, (i, c) => !!c.poison, (row) => ctx.send({ t: 'coat', src: row.id, target: it.id }))) },
+  { key: 'e', label: (c) => `${c.holds ? 'beber un trago' : c.drink ? 'beber' : 'comer'} (${c.poison ? 'te envenena: Fortaleza' : c.antidote ? '+5 a la Fortaleza contra venenos, una hora' : [c.food ? `−${c.food} hambre` : '', c.water ? `−${c.water} sed` : ''].filter(Boolean).join(', ')})`, when: (c) => c.cat === 'comida',
     run: (ctx, it) => void ctx.send({ t: 'eat', id: it.id }) },
   // Mascotas, fase 4: ponerle la silla o las alforjas a una mascota tuya de al lado; ordeñar con el odre vacío.
   { key: 'P', label: (c) => `ponérsela a una mascota tuya de al lado (pide la dirección)`, when: (c, it) => !!c.saddle || it.base === 'alforjas',
@@ -249,6 +256,21 @@ function itemView(ctx, id, back) {
         + '<div class="menu-help">tecla de la acción (Enter: la primera) · Esc: volver</div>';
     },
   };
+}
+
+// G4d1 (#101): lo que se unta con veneno (como `coatable` de server/rules/poisons.js): un arma cuerpo a cuerpo o arrojadiza, una
+// pila de munición, o una comida o bebida (no el veneno mismo).
+const coatable = (c) => !!c && !c.poison && ((c.cat === 'arma' && !c.fireTiles && !c.entangle && !c.lasso) || c.cat === 'municion' || c.cat === 'comida');
+// Elegir un objeto del inventario (test(item, catálogo)) para untar o con qué untar; pick(fila) manda la orden y cierra.
+function coatMenu(ctx, title, test, pick) {
+  return menu({
+    title,
+    items: () => rows(ctx.self()?.items ?? [], ctx.catalog())
+      .map((r, i) => ({ ...r, letter: letterFor(i) }))
+      .filter((r) => test((ctx.self()?.items ?? []).find((i) => i.id === r.id) ?? {}, ctx.catalog()[r.base])),
+    help: 'letra o Enter: elegir · ↑↓ / numpad / Ctrl+j/k: mover · Esc: cancelar',
+    onPick: (row) => (pick(row), 'close'),
+  });
 }
 
 // Issue #8: lo que va en el carcaj (como `quiverable` de server/rules/items.js): munición, un arma arrojadiza apilable o

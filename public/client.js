@@ -670,6 +670,7 @@ function render() {
   if (self?.pit) conds.push(tag('log-warn', 'EN UN FOSO · muévete para trepar')); // guaridas, G3a
   if (self?.lassoed) conds.push(tag('log-warn', 'TE ENLAZARON'));
   if (s?.poisoned) conds.push(tag('st-sick', 'ENVENENADO'));
+  if (s?.antidote) conds.push(tag('work-on', 'ANTÍDOTO')); // G4d1: +5 a la Fortaleza contra venenos
   if (s?.sick) conds.push(tag('st-sick', 'ENFERMO'));
   const need = (v, a, b) => (v >= 80 ? conds.push(tag('log-death', `${b} ${v}`)) : v >= 50 && conds.push(tag('log-warn', `${a} ${v}`)));
   if (nd) { need(nd.hunger, 'HAMBRE', 'FAMÉLICO'); need(nd.thirst, 'SED', 'DESHIDRATADO'); }

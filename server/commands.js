@@ -879,7 +879,7 @@ export const COMMANDS = {
   },
   // Supervivencia y agricultura, fase 5: terminar de fermentar la cerveza sin esperar dos días.
   fermentar: {
-    role: 'admin', target: true, args: '[@jugador]', help: 'los barriles que fermentan a 10 casillas o menos quedan con su cerveza o hidromiel en unos 10 s',
+    role: 'admin', target: true, args: '[@jugador]', help: 'los barriles que fermentan a 10 casillas o menos quedan con su cerveza, hidromiel, veneno o antídoto en unos 10 s',
     run: (ctx) => {
       const n = ctx.brewNow(Position.x[ctx.target], Position.y[ctx.target], 10);
       ctx.reply('sys', n ? `${n} barril${n === 1 ? '' : 'es'} fermentando: en unos segundos tendrá${n === 1 ? '' : 'n'} su bebida.` : 'No hay barriles fermentando a 10 casillas.');

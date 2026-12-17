@@ -65,7 +65,7 @@ export const SKILLS = {
   // Supervivencia y agricultura, fase 7: cocinar (asar, moler, pan, arroz: Oficio (cocinero) de D&D 3.5) y fermentar en el barril
   // (cerveza, hidromiel: Oficio (cervecero)). La XP de cocinar ganada antes en Supervivencia se queda allí.
   cocina:          { name: 'Cocina', ab: 'sab', group: 'Oficios', text: 'Asar, moler grano, hornear pan, cocer arroz y guisos. Se entrena cocinando (C).' },
-  cerveceria:      { name: 'Cervecería', ab: 'sab', group: 'Oficios', text: 'Preparar cerveza e hidromiel en el barril. Se entrena preparando el barril (mirar → Enter).' },
+  cerveceria:      { name: 'Cervecería', ab: 'sab', group: 'Oficios', text: 'Preparar cerveza, hidromiel, venenos y antídotos en el barril. Se entrena preparando el barril (mirar → Enter).' },
   // Embarcaciones, fase 1: Profesión (marinero) de D&D 3.5: subir a bordo y manejar la embarcación con oleaje o corriente (remar es
   // una prueba de Fuerza, no de habilidad). Servirá también para los barcos grandes.
   marinero:        { name: 'Marinero', ab: 'sab', group: 'Oficios', text: 'Subir a una embarcación en el agua y mantenerla derecha con oleaje; remas más rápido y ayudas más a remar. Se entrena subiendo a bordo y remando con oleaje.' },

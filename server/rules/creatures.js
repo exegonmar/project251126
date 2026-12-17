@@ -182,15 +182,16 @@ export const CREATURES = {
   },
   serpiente: {
     name: 'víbora', article: 'la', glyph: 'S', color: '#5a3', perception: 8,
-    traits: ['olfato', 'nadar', 'trepar', 'veneno', 'emboscada', 'acecho'],
+    traits: ['olfato', 'nadar', 'trepar', 'veneno', 'emboscada', 'acecho'], poison: 'vibora', // G4d1: tabla POISONS
     diet: 'carnivoro', temper: 'defensivo', prey: ['conejo', 'rata'], pack: false, courage: 0.4, hungerMin: 10, meat: 1,
+    yields: { glandula_de_veneno: 1 }, // G4d1: despiezarla bien da su glándula (una dosis para untar)
     size: 'mediano', type: 'animal', hd: '2d8', hpAvg: 9, init: 3,
     speed: { land: 20, climb: 20, swim: 20 },
     ac: { total: 16, dex: 3, natural: 3, touch: 13, flat: 13 },
     bab: 1, grapple: 0,
     attacks: [{ name: 'mordisco', verb: 'muerde', bonus: 4, dmg: '1d4-1', crit: [20, 2], dmgType: 'perforante' }],
     space: 5, reach: 5,
-    special: ['veneno (CD 11, 1d6 Con / 1d6 Con; pendiente)', 'olfato'],
+    special: ['veneno (CD 11, 1d6 Con / 1d6 Con)', 'olfato'],
     saves: { fort: 3, ref: 6, vol: 1 },
     abilities: { fue: 8, des: 17, con: 11, int: 1, sab: 12, car: 2 },
     skills: { equilibrio: 11, trepar: 11, esconderse: 12, escuchar: 5, avistar: 5, nadar: 7 },

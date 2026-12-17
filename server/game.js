@@ -6,7 +6,7 @@ import { createWorld, addComponent, removeComponent, hasComponent, query, entity
 import {
   Position, Player, MoveIntent, Net, Look, Actor, AttackIntent, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working,
   Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Pitted, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
-  Busy, Robbed, Purse, Hunter, Bard, NpcJob, ClimbIntent, Lair, Hoarder, Drunk, Paralyzed,
+  Busy, Robbed, Purse, Hunter, Bard, NpcJob, ClimbIntent, Lair, Hoarder, Drunk, Paralyzed, Poisoned,
 } from './ecs/components.js';
 import {
   relockSystem, jailSystem, npcEconomySystem, hunterPlan, judge, crimeOf, isGuard as isGuardOf, CHEST_MAX,
@@ -17,7 +17,7 @@ import {
   isOccupied, lbOf, updateVision, raiseAbility, toggleLock, toggleTrainMode, toggleTrain, toggleFeat,
   perceives, darkness, lightOf, heldLight, resetLight, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
   startWork, startRepair, startPick, startDisarm, coverPit, isBusy, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, lairSystem, freeTileNear, vacate, occupy,
-  conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, senseAltar, startFishing, fishingSystem, trapHaul,
+  coatCheck, learnCoat, conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, senseAltar, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee, startExplore,
   spawnVehicle, grab, ungrab, grabbed, vehicleLb, hitchPet, drive, undrive, mainOf, vehicleIn, rawLb, spawnFurniture, isDragged, board, unboard, piecesOf, sit, freeSeatAt, seatDriver, seatRider, heldOar,
@@ -35,6 +35,7 @@ import { hermitTile, HERMIT_W, HERMIT_H } from './world/hermitage.js';
 import { SHOPS, dailyOf, salePrice, buyPrice, tragoSale, tragoBuy, buys, PURSE_PC, salary, MAKER, PRODUCER, TARGETS, STARTING, NEEDS, HUNT_WANT, HUNT_SELL } from './rules/shops.js';
 import { maxHp, stage } from './rules/structures.js';
 import { LOCKS, lockName, newCode } from './rules/locks.js';
+import { POISONS, coatable } from './rules/poisons.js';
 import { ITEMS, equipped, toggleEquip, itemName, slotOf, quiverable, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE, LIQUIDS, BARREL_CAP, TRAGO_LB, filled, FUELS, itemGrade } from './rules/items.js';
 import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks, skillBonus, rapidShot, throwMax, featSum } from './rules/dnd.js';
 import { petLimit, hdOf, tamable, tameGrade, bondStage, BOND_DAYS, LOYAL_LOSS, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
@@ -47,7 +48,7 @@ import { RECIPES, FIRE_MS, REST_R, recipeTab, TABS } from './rules/recipes.js';
 import { TRAPS } from './rules/fishing.js';
 import { CREATURES } from './rules/creatures.js';
 import * as ecology from './ecology.js';
-import { WATER, WALLS, FENCES, TRAITS, CURE_PC } from './rules/traits.js';
+import { WATER, WALLS, FENCES, TRAITS, CURE_PC, NEUTRALIZE_PC } from './rules/traits.js';
 import { butcherYields } from './rules/hunting.js';
 import { needState, needy, SATED, BREW_MS, BREWS, BREW_PER } from './rules/needs.js';
 import { FREEZE_CHANCE } from './rules/weather.js';
@@ -73,7 +74,7 @@ import {
   addToInventory, checkTrap, chestAt, chestDir, consume, consumeNear, copyFrom, crafted, eatMeal, fillVessels, fills,
   fits, giveKey, giveOrDrop, giveOrDropItem, hasKeyFor, inner, packChest, placeFrom, itemIds, launchOne, lockUp, locks, locksIn, names, noteFill, ownerNear, pickWorn,
   picked, place, plain, rot, rotAt, sendChest, setFill, setIntegrity, setLock, setOwner, sip, spendLiquid, spillChest,
-  withFill, rushRot, wearItem, pileSip
+  withFill, rushRot, wearItem, pileSip, setCoat, coats
 } from './game/items.js';
 import {
   AUXILIO_MS, applyCrime, arrest, confiscate, crime, freeJail, giveBackHeld, isGuard, jail, lastCrime, releaseJail,
@@ -237,7 +238,7 @@ function entView(eid) {
     if (hasComponent(world, eid, Grappled)) v.grappled = true;
     if (hasComponent(world, eid, Pitted)) v.pit = true; // guaridas, G3a: dentro de un foso
     if (hasComponent(world, eid, Entangled) || hasComponent(world, eid, Snared)) v.net = true; // enredado en una red (pesca, fase 3) o presa de una trampa (grados, 5.2b)
-    if (Actor.stats[eid].poison || Actor.stats[eid].disease) v.sick = true;
+    if (Actor.stats[eid].poison || Actor.stats[eid].disease || hasComponent(world, eid, Poisoned)) v.sick = true; // G4d1: también la criatura envenenada
   }
   // Supervivencia, fase 1: famélico o deshidratado (rules/needs.js): los demás lo ven (STATUS del cliente).
   if (hasComponent(world, eid, Player) && !hasComponent(world, eid, Ghost)) {
@@ -252,7 +253,7 @@ function entView(eid) {
 function sendSelf(eid) {
   const s = Actor.stats[eid], items = Inventory.items[eid];
   send(sockets.get(eid), {
-    t: 'self', sheet: sheet(s, gear(world, eid)), items: items.map(withFill),
+    t: 'self', sheet: sheet(s, gear(world, eid)), items: items.map((i) => withFill(i, eid)),
     combat: hasComponent(world, eid, CombatMode), down: hasComponent(world, eid, Dying),
     sneak: hasComponent(world, eid, Sneaking), hidden: hasComponent(world, eid, Hidden),
     seenBy: world.spotted.get(eid)?.size ?? 0, // cuántos lo detectaron estando oculto
@@ -658,6 +659,10 @@ export function handleEvents(events) {
     if (ev.type === 'lairTraps') lairTraps(ev); // G3a: se rearman los fosos frente a la entrada
     if (ev.type === 'lairLights') lairLights(ev); // G4a1: de noche, encienden las lámparas de la aldea
     if (ev.type === 'lairMeal') lairMeal(ev); // G3b2: la olla del fogón sale de la despensa
+    if (ev.type === 'uncoat') { // G4d1: se gastó el veneno untado (golpe que acierta, bocado o trago)
+      setCoat(ev.id, null);
+      if (sockets.has(ev.a)) world.dirtySelf.add(ev.a);
+    }
     if (ev.type === 'lairRise') lairRise(ev); // G4b1: los muertos de la cripta se levantan (de noche, si vive el necrófago)
     if (ev.type === 'creatureDrink') pileSip(ev.pile, ev.item); // G3b2: una criatura bebió un trago del alcohol tirado
     if (ev.type === 'hoardTake' && ev.empty) despawn(ev.pile); // se llevó lo último del montón
@@ -783,7 +788,7 @@ export function handleEvents(events) {
       for (const [base, n] of Object.entries(ev.back ?? {})) giveOrDrop(ev.a, base, n);
     }
     else if (['tame', 'tameSet', 'obey', 'wild', 'release', 'train', 'fetchTake', 'fetchDrop', 'petGear', 'produce', 'lay', 'birth', 'grown', 'bond'].includes(ev.type)) petEvent(ev, now);
-    if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'competence', 'feat', 'steal', 'raise', 'revive', 'harvest', 'demolish', 'repair', 'butcher', 'meal', 'need', 'starve', 'drink', 'treat', 'cure', 'sow', 'water', 'reap', 'beer', 'sober', 'tavern', 'expose', 'brew', 'pour', 'draw', 'fill', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
+    if (['tame', 'tameFail', 'trust', 'trustFail', 'obey', 'disobey', 'forage', 'catch', 'catchFail', 'survey', 'fishCatch', 'fishLost', 'reelIn', 'noBite', 'trapCheck', 'death', 'level', 'skill', 'competence', 'feat', 'steal', 'raise', 'revive', 'harvest', 'demolish', 'repair', 'butcher', 'meal', 'need', 'starve', 'drink', 'treat', 'cure', 'sow', 'water', 'reap', 'beer', 'sober', 'tavern', 'expose', 'brew', 'pour', 'draw', 'fill', 'craft', 'craftFail', 'fatigue', 'poison', 'poison2', 'coat', 'taste', 'antidote', 'infect', 'disease', 'abilityHeal'].includes(ev.type)) {
       for (const e of [ev.a, ev.b]) {
         if (e >= 0 && entityExists(world, e) && hasComponent(world, e, Player)) db.saveStats(Player.charId[e], Actor.stats[e]);
       }
@@ -892,7 +897,7 @@ export function joinPlayer(ws, user, char) {
   kickUser(user.id); // una cuenta = una conexión activa (aunque sea con otro personaje)
 
   const stats = migrateCharacter(JSON.parse(char.stats));
-  const items = db.loadInventory(char.id).filter((i) => ITEMS[i.base]).map(({ fill, ...i }) => (noteFill({ id: i.id, fill }), i));
+  const items = db.loadInventory(char.id).filter((i) => ITEMS[i.base]).map(({ fill, coat, ...i }) => (noteFill({ id: i.id, fill, coat }), i)); // G4d1: coat = lo untado
 
   let pos = { x: char.x, y: char.y };
   // Embarcaciones: salió sentado en una; si ese asiento sigue ahí y libre, vuelve a bordo. Si quedó en el agua sin embarcación
@@ -2059,9 +2064,9 @@ const HANDLERS = {
   eat(eid, msg) {
     if (!canHandle(eid) || !Number.isInteger(msg.id)) return;
     const it = Inventory.items[eid].find((i) => i.id === msg.id), food = it && ITEMS[it.base];
-    if (!food?.food && !food?.water) return log(eid, 'warn', 'Eso no se come.');
+    if (!food?.food && !food?.water && !food?.poison && !food?.antidote) return log(eid, 'warn', 'Eso no se come.');
     const s = Actor.stats[eid];
-    if ((!food.food || s.hunger < SATED) && (!food.water || s.thirst < SATED)) return log(eid, 'warn', food.food ? 'No tienes hambre.' : 'No tienes sed.');
+    if (!food.poison && !food.antidote && (!food.food || s.hunger < SATED) && (!food.water || s.thirst < SATED)) return log(eid, 'warn', food.food ? 'No tienes hambre.' : 'No tienes sed.');
     const now = Date.now();
     if (now < Actor.nextAttack[eid]) return log(eid, 'warn', 'Todavía te estás recuperando de tu última acción.');
     Actor.nextAttack[eid] = now + ROUND_MS;
@@ -2139,6 +2144,25 @@ const HANDLERS = {
   // Supervivencia, fase 2: aplicar el remedio {id} a quien está en {dx, dy} (0, 0 = a ti mismo; si no, un jugador vecino)
   // contra su enfermedad (treatDisease: Supervivencia contra la CD; si sale, cuenta como una salvación superada). Se gasta
   // salga o no; gasta el asalto. También desde mirar → Enter (GOTO_THEN).
+  // G4d1 (#101): untar el objeto {target} con una dosis de veneno de {src} (un odre o balde de veneno: un trago; o una glándula de
+  // veneno). Se unta un arma cuerpo a cuerpo o arrojadiza, una pila de munición, o una comida o bebida (coatable); la dosis se gasta
+  // en el primer golpe que acierta o en el primer bocado o trago. Con un 1 natural te envenenas (coatCheck). Gasta el asalto.
+  coat(eid, msg) {
+    if (!canHandle(eid) || !Number.isInteger(msg.src) || !Number.isInteger(msg.target) || msg.src === msg.target) return;
+    const inv = Inventory.items[eid], src = inv.find((i) => i.id === msg.src), target = inv.find((i) => i.id === msg.target);
+    const kind = src && ITEMS[src.base].poison;
+    if (!kind || !POISONS[kind]) return log(eid, 'warn', 'Eso no es veneno.');
+    if (!target || !coatable(ITEMS[target.base]) || ITEMS[target.base].poison) return log(eid, 'warn', 'Eso no se puede untar: un arma, munición, comida o bebida.');
+    if (coats.has(target.id)) return log(eid, 'warn', `${itemName(target.base)} ya está untado con veneno.`);
+    if (!spendRound(eid)) return;
+    if (ITEMS[src.base].holds) sip(eid, src);
+    else consume(eid, { [src.base]: 1 });
+    setCoat(target.id, kind);
+    learnCoat(world, eid, target.id); // quien la unta sabe que está envenenada (se guarda con el personaje: evento `coat`)
+    world.dirtySelf.add(eid);
+    handleEvents(coatCheck(world, eid, target, kind, Date.now()));
+  },
+
   treat(eid, msg) {
     if (!canHandle(eid) || !Number.isInteger(msg.id)) return;
     const it = Inventory.items[eid].find((i) => i.id === msg.id);
@@ -2156,6 +2180,7 @@ const HANDLERS = {
 
   // Supervivencia, fase 2: pedirle al sacerdote del templo (al lado, despierto) que te quite la enfermedad: CURE_PC (150 po, el
   // precio de D&D) que van a su bolsa. Lo perdido (Des, Con) no lo devuelve: se recupera solo. También desde mirar → Enter.
+  // G4d1: con {what: 'poison'}, neutralizar el veneno (NEUTRALIZE_PC, 280 po: ya no hay segunda tirada; lo perdido tampoco vuelve).
   cure(eid, msg) {
     if (!canHandle(eid)) return;
     const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
@@ -2164,21 +2189,22 @@ const HANDLERS = {
       return log(eid, 'warn', 'No tienes al sacerdote al lado.');
     }
     if (Creature.state[c] === 'dormir') return log(eid, 'warn', `${label(world, c)} está durmiendo.`);
-    const s = Actor.stats[eid];
-    if (!s.disease) return log(eid, 'warn', 'No estás enfermo.');
-    if (!pay(eid, CURE_PC)) return log(eid, 'warn', `Quitar una enfermedad cuesta ${money(CURE_PC)} y no te alcanza.`);
+    const s = Actor.stats[eid], venom = msg.what === 'poison', pc = venom ? NEUTRALIZE_PC : CURE_PC;
+    if (venom ? !s.poison : !s.disease) return log(eid, 'warn', venom ? 'No estás envenenado.' : 'No estás enfermo.');
+    if (!pay(eid, pc)) return log(eid, 'warn', `${venom ? 'Neutralizar un veneno' : 'Quitar una enfermedad'} cuesta ${money(pc)} y no te alcanza.`);
     if (!hasComponent(world, c, Purse)) {
       addComponent(world, c, Purse);
       Purse.pc[c] = 0;
     }
-    Purse.pc[c] += CURE_PC;
-    const name = TRAITS[s.disease.key].name;
-    s.disease = null;
+    Purse.pc[c] += pc;
+    const name = venom ? s.poison.name ?? 'veneno' : TRAITS[s.disease.key].name;
+    if (venom) s.poison = null;
+    else s.disease = null;
     world.dirtySelf.add(eid);
     world.dirty.add(eid);
     const events = [];
     tire(world, eid, FATIGUE.talk, events);
-    events.push({ type: 'cure', a: c, b: eid, aName: label(world, c), bName: label(world, eid), name, pc: CURE_PC });
+    events.push({ type: 'cure', a: c, b: eid, aName: label(world, c), bName: label(world, eid), name, venom, pc });
     handleEvents(events);
   },
 
@@ -2294,15 +2320,19 @@ const HANDLERS = {
     if (!canHandle(eid) || !Object.hasOwn(BREWS, msg.kind ?? '')) return;
     const at = barrelNear(eid, msg);
     if (!at) return;
-    const b = at.b, { needs: need, per } = BREWS[msg.kind];
+    const b = at.b, { needs, per } = BREWS[msg.kind];
     if (b?.liquid !== 'agua') return log(eid, 'warn', `Para preparar ${LIQUIDS[msg.kind].name} el barril tiene que tener agua (échale la de tus odres o baldes).`);
-    const k = per * Math.ceil(b.n / BREW_PER), has = Inventory.items[eid].reduce((t, i) => t + (i.base === need ? i.qty : 0), 0);
-    if (has < k) return log(eid, 'warn', `Para ${b.n} tragos de agua necesitas ${itemName(need, k)} (${per} cada ${BREW_PER} tragos); llevas ${has}.`);
+    // G4d1: `needs` = {ingrediente: n}; hacen falta n × per cada BREW_PER tragos de cada uno (los venenos, ranas, hierbas y pescado).
+    const k = per * Math.ceil(b.n / BREW_PER), has = (need) => Inventory.items[eid].reduce((t, i) => t + (i.base === need ? i.qty : 0), 0);
+    const want = Object.fromEntries(Object.entries(needs).map(([need, n]) => [need, n * k]));
+    const short = Object.entries(want).filter(([need, n]) => has(need) < n);
+    if (short.length) return log(eid, 'warn', `Para ${b.n} tragos de agua necesitas ${Object.entries(want).map(([need, n]) => itemName(need, n)).join(', ')} (cada ${BREW_PER} tragos); te falta ${short.map(([need, n]) => itemName(need, n - has(need))).join(', ')}.`);
     if (!spendRound(eid)) return;
     const events = brewCheck(world, eid, msg.kind, at.x, at.y), ev = events[0];
-    const spent = ev.ok ? k : ev.lost; // al fallar, uno (o ninguno con la dote de aprendiz de Cervecería: brewCheck)
-    Object.assign(ev, { n: b.n, need: spent ? itemName(need, spent) : null });
-    if (spent) consume(eid, { [need]: spent });
+    // Al fallar se pierde uno de cada ingrediente (o ninguno con la dote de aprendiz de Cervecería: brewCheck).
+    const spent = ev.ok ? want : ev.lost ? Object.fromEntries(Object.keys(want).map((need) => [need, ev.lost])) : null;
+    Object.assign(ev, { n: b.n, need: spent ? Object.entries(spent).map(([need, n]) => itemName(need, n)).join(', ') : null });
+    if (spent) consume(eid, spent);
     if (ev.ok) {
       saveBarrel(at.x, at.y, { liquid: 'agua', n: b.n, brew: msg.kind, until: Date.now() + Math.round(BREW_MS * ev.pace) }); // Fermento vivo: ¾
       changeTile(at.x, at.y, BREWING);

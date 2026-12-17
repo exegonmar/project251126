@@ -193,6 +193,10 @@ export const TILE_ACTIONS = [
     name: () => 'pedirle que te quite la enfermedad (150 po)',
     when: (c) => c.who?.priest && c.self?.sheet?.sick, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'cure' }),
   },
+  { // G4d1: neutralizar veneno (precio de D&D 3.5)
+    name: () => 'pedirle que neutralice el veneno (280 po)',
+    when: (c) => c.who?.priest && c.self?.sheet?.poisoned, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'cure', what: 'poison' }),
+  },
   // Supervivencia, fases 1 y 7: beber agua dulce (quita toda la sed) y llenar ahí los odres y baldes vacíos o a medias.
   { name: (c) => `beber ${c.id === '{' ? 'de la fuente' : 'agua'} (quita la sed)`, when: (c) => c.t.drink, reach: [0, 1], run: (c, go) => go({ t: 'drink' }) },
   {
@@ -211,8 +215,9 @@ export const TILE_ACTIONS = [
   },
   {
     // Grados, fase 5.1: lo que se prepara viene del servidor (BREWS en init: ingrediente, `per` y grado).
-    options: (c) => Object.entries(c.brews ?? {}).filter(([, b]) => items(c).some((i) => i.base === b.needs))
-      .map(([kind, b]) => ({ name: `preparar ${liqName(c, kind)} con su agua (Cervecería de ${b.grade}; ${b.per} ${c.catalog[b.needs].name} cada 8 tragos)`, msg: { t: 'brew', kind } })),
+    // G4d1: `needs` = {ingrediente: n} (los venenos piden ranas, hierbas y pescado): se ofrece si llevas de todos.
+    options: (c) => Object.entries(c.brews ?? {}).filter(([, b]) => Object.keys(b.needs).every((n) => items(c).some((i) => i.base === n)))
+      .map(([kind, b]) => ({ name: `preparar ${liqName(c, kind)} con su agua (Cervecería de ${b.grade}; ${Object.entries(b.needs).map(([n, k]) => `${k * b.per} ${c.catalog[n].name}`).join(', ')} cada 8 tragos)`, msg: { t: 'brew', kind } })),
     when: (c) => c.id === '}' && c.barrel?.liquid === 'agua', reach: [1, 1],
   },
   // Día y noche, fase 4: colocar una luz (colgada de un muro o en el suelo) y, sobre una colocada (de cualquiera: el trabajo

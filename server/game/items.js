@@ -6,7 +6,7 @@ import * as ecology from '../ecology.js';
 import { Actor, Creature, Entangled, Ghost, Inventory, Look, Pile, Player, Position, Resting, Vehicle } from '../ecs/components.js';
 import {
   addToPile, catchDisease, craft, craftSources, lbOf, drinkBeer, fillOf, opensLock, petsOf, setNeed, takeFromPile, trapHaul, trapPrey,
-  updatePileLook, vehicleIn, vesselsOf,
+  updatePileLook, vehicleIn, vesselsOf, tasteCheck, poison, knowsCoat, learnCoat,
 } from '../ecs/systems.js';
 import { CHEST_MAX } from '../ecs/town.js';
 import { INVENTORY_MAX, changeTile, chests, despawn, handleEvents, here, log, rotting, send, since, sockets, traps, views } from '../game.js';
@@ -16,6 +16,7 @@ import { ITEMS, LIQUIDS, TRAGO_LB, equipped, filled, itemName, matches, quiverab
 import { limits } from '../rules/load.js';
 import { newCode } from '../rules/locks.js';
 import { packLb } from '../rules/pets.js';
+import { POISONS, ANTIDOTE_MS } from '../rules/poisons.js';
 import { RECIPES } from '../rules/recipes.js';
 import { maxHp, stage } from '../rules/structures.js';
 import { VEHICLES } from '../rules/vehicles.js';
@@ -395,7 +396,7 @@ export function wearItem(eid, id, left) {
 
 // Manda el contenido del cofre de la casilla vecina (dx, dy) (ventana del cofre del cliente).
 export function sendChest(eid, box) {
-  send(sockets.get(eid), { t: 'chest', dx: box.dx, dy: box.dy, name: box.name, items: box.list.map(({ id, base, qty }) => withFill({ id, base, qty })), max: box.max ?? CHEST_MAX, maxLb: box.maxLb ?? null });
+  send(sockets.get(eid), { t: 'chest', dx: box.dx, dy: box.dy, name: box.name, items: box.list.map(({ id, base, qty }) => withFill({ id, base, qty }, eid)), max: box.max ?? CHEST_MAX, maxLb: box.maxLb ?? null });
 }
 
 // Contenedor de la casilla vecina {dx, dy} de un mensaje (o la propia): las alforjas de una mascota tuya que esté ahí (fase 4,
@@ -518,6 +519,15 @@ export function rot(now) {
 // un odre o balde bebe un trago (sip) y lo crudo puede contagiar la fiebre. La usan el campamento (campSystem: evento `campEat`) y la acción
 // comer/beber de la ficha.
 export function eatMeal(eid, item, now, events) {
+  // G4d1: comida o bebida envenenada. Si ya sabe que lo está, no la toca; si no, tirada (tasteCheck): notarlo o envenenarse.
+  if (!item.bar && coats.has(item.id)) {
+    if (knowsCoat(world, eid, item.id)) return log(eid, 'warn', `${itemName(item.base)} está envenenado: no lo tocas.`), false;
+    if (tasteCheck(world, eid, item, now, events) === 'spotted') {
+      learnCoat(world, eid, item.id);
+      world.dirtySelf.add(eid);
+      return false;
+    }
+  }
   const s = Actor.stats[eid], base = item.base, it = ITEMS[base], left = it.holds && !item.bar ? fillOf(world, item) - 1 : null;
   if (item.bar) {} // fase 7: un trago servido en la taberna (no sale de un recipiente tuyo)
   else if (it.holds) sip(eid, item);
@@ -528,6 +538,11 @@ export function eatMeal(eid, item, now, events) {
   events.push(ev);
   if (it.raw) ev.sick = catchDisease(world, eid, 'fiebre', now, events);
   if (it.beer) drinkBeer(world, eid, now, events, LIQUIDS[it.holds]?.strong ?? 0); // cocina y cerveza (fase 5): Fortaleza o ebrio
+  if (it.poison) poison(world, eid, eid, now, events, it.poison, 'drink'); // G4d1 (decisión del usuario): el veneno se bebe y envenena
+  if (it.antidote) { // G4d1: antídoto: +5 a la Fortaleza contra venenos una hora de juego
+    s.antidote = now + ANTIDOTE_MS;
+    events.push({ type: 'antidote', a: eid, private: true });
+  }
   world.dirtySelf.add(eid);
 }
 
@@ -537,14 +552,27 @@ export function eatMeal(eid, item, now, events) {
 export const fills = (world.fills = new Map());
 export function noteFill(r) {
   if (r.fill !== null && r.fill !== undefined) fills.set(r.id, r.fill);
+  if (r.coat) coats.set(r.id, r.coat); // G4d1: lo untado con veneno
+}
+// G4d1 (#101): el veneno untado en un objeto (arma, pila de munición, comida o bebida): world.coats (id → clave de POISONS;
+// columna items.coat). Solo esta capa lo escribe (setCoat; los sistemas emiten `uncoat` al gastarse). Lo untado no se apila.
+export const coats = (world.coats = new Map());
+export function setCoat(id, kind) {
+  if (kind) coats.set(id, kind);
+  else coats.delete(id);
+  db.setCoat(id, kind ?? null);
 }
 // Grados, fase 5.3a: un contenedor llevable dice cuántas cosas lleva, cuánto pesan y si va trancado (nivel de la cerradura).
 const withBox = (i) => { const b = inner.get(i.id); return b ? { ...i, inner: b.items.length, innerLb: Math.round(lbOf(world, b.items)), locked: b.lock?.lvl ?? 0 } : i; };
-export const withFill = (i) => withBox(fillView(i));
+// G4d1: la ficha y la lista dicen con qué está untado.
+// En comida y bebida, solo para quien sabe (knowsCoat de systems.js: quien la untó o lo notó; `who` = su eid); en un arma o
+// munición se ve siempre.
+const coatView = (i, who) => (coats.has(i.id) && (ITEMS[i.base]?.cat !== 'comida' || (who !== null && knowsCoat(world, who, i.id))) ? { ...i, coat: POISONS[coats.get(i.id)]?.name ?? 'veneno' } : i);
+export const withFill = (i, who = null) => withBox(coatView(fillView(i), who));
 const fillView = (i) => (ITEMS[i.base]?.holds || ITEMS[i.base]?.uses ? { ...i, fill: fillOf(world, i) } : ITEMS[i.base]?.key ? { ...i, fill: fills.get(i.id) ?? null } : ITEMS[i.base]?.cat === 'luz' ? { ...i, fill: fillOf(world, i), lit: litItems.has(i.id) } : i); // para el cliente (luces: minutos de combustible y si está encendida)
 // Cerrajería, fase 2: ¿el objeto está entero (sin entrada en world.fills)? Solo los enteros se apilan: una ganzúa gastada va
 // suelta (pickWorn la separa de su pila) y no se junta con las nuevas.
-export const plain = (i) => !fills.has(i.id);
+export const plain = (i) => !fills.has(i.id) && !coats.has(i.id); // G4d1: lo untado tampoco se junta
 export function setFill(it, n) {
   fills.set(it.id, n);
   db.setFill(it.id, n);

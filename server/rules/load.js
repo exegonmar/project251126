@@ -55,6 +55,7 @@ export const FATIGUE = {
   sow: 0.3,          // agricultura (supervivencia, fase 3): sembrar, regar (un odre) y cosechar
   water: 0.3,
   reap: 0.8,        // +0,5 por aplicar un remedio de hierbas (supervivencia, fase 2)
+  coat: 0.3,         // G4d1: untar un arma, munición o comida con veneno (cuidado, no mucho esfuerzo)
   brew: 0.8,         // cervecería (supervivencia, fase 7): preparar el barril (como cosechar); echar y sacar líquido cansa como beber
   drink: 0.05,       // +0,05 por beber o llenar odres en el agua (supervivencia, fase 1)
   shout: 0.2,        // +0,2 por pedir auxilio a gritos (ciudad, fase 4)

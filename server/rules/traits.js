@@ -3,7 +3,7 @@
 //   olfato       percibe a quien esté a `range` casillas aunque no lo vea o esté oculto
 //   nadar        entra al agua sin tirar (los jugadores tiran Nadar)
 //   trepar       sube a los árboles sin tirar (los jugadores tiran Trepar)
-//   veneno       al impactar: Fortaleza CD `dc` o `dmg` de `ab`; otra salvación igual a los `secondaryMs`
+//   veneno       al impactar envenena con el veneno `poison` de su ficha (G4d1: tabla POISONS de rules/poisons.js; la víbora, 'vibora')
 //   fiebre       al impactar: Fortaleza CD `dc` o se contagia; incuba `incubation` días; cada día salvación o
 //                `dmg` de cada característica de `abs`; `cure` salvaciones seguidas la curan
 //   derribo      al impactar: Fuerza enfrentada (con el tamaño); si gana, el objetivo queda derribado 1 asalto
@@ -18,7 +18,7 @@ export const TRAITS = {
   olfato: { name: 'olfato', range: 6 },
   nadar: { name: 'nadar' },
   trepar: { name: 'trepar' },
-  veneno: { name: 'veneno', dc: 11, ab: 'con', dmg: '1d6', secondaryMs: 60_000 },
+  veneno: { name: 'veneno' },
   fiebre: { name: 'fiebre de la mugre', dc: 12, incubation: '1d3', abs: ['des', 'con'], dmg: '1d3', cure: 2 },
   derribo: { name: 'derribo' },
   agarron: { name: 'agarrón mejorado' },
@@ -69,6 +69,9 @@ export { DAY_MS } from './time.js'; // tiempo de juego: rules/time.js
 // Supervivencia, fase 2: lo que cobra el sacerdote del templo por curar una enfermedad (decisión del usuario: el precio de D&D 3.5,
 // «quitar enfermedad»: conjuro de nivel 3 × nivel de lanzador 5 × 10 po = 150 po, servicios de lanzamiento del Manual del Jugador).
 export const CURE_PC = 15000;
+// G4d1 (pedido del usuario): y por neutralizar un veneno, el precio de D&D 3.5 de *neutralizar veneno* (conjuro de clérigo de
+// nivel 4 × nivel de lanzador 7 × 10 po = 280 po). Como en 3.5, quita el veneno (no hay segunda tirada) pero no devuelve lo perdido.
+export const NEUTRALIZE_PC = 28000;
 // Fantasmas: sentir el altar más cercano (E, leer la zona). d20 + Percepción contra SENSE_DC + 1 cada SENSE_PER m de distancia;
 // ganar por SENSE_FAR o más dice además cuán lejos queda. Con poca Percepción hacen falta más intentos.
 export const SENSE_DC = 10;

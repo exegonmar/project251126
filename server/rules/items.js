@@ -174,6 +174,8 @@ export const ITEMS = {
   piel_depredador:    { ...R('piel de depredador', 'pieles de depredador', '"', '#c96', 4), is: 'piel' },
   piel_oso:           { ...R('piel de oso', 'pieles de oso', '"', '#753', 6), is: 'piel' }, // grados, fase 5.3b: se curte de maestro
   hueso:              R('hueso', 'huesos', '/', '#eed', 1),
+  // G4d1 (#101): la glándula de una víbora despiezada (`yields` de su ficha): una dosis de su veneno para untar (`poison`).
+  glandula_de_veneno: { ...R('glándula de veneno', 'glándulas de veneno', ',', '#9c4', 0.1), poison: 'vibora' },
   pluma:              R('pluma', 'plumas', '\'', '#eee', 0.01), // del despiece de las aves (`feathers`): emplumar flechas
   // Industria, fase 1: vetas de las montañas (world/tiles.js), carbonera y curtido (rules/recipes.js)
   carbon:             R('trozo de carbón', 'trozos de carbón', '*', '#777', 1),
@@ -399,6 +401,14 @@ export const LIQUIDS = {
   // Grados, fase 5.1: `strong` suma a la CD de Fortaleza de cada trago (rules/needs.js).
   cerveza_fuerte: { name: 'cerveza fuerte', color: '#b82', water: 30, food: 10, beer: true, strong: 3, pc: 12 },
   aguardiente: { name: 'aguardiente', color: '#eef', water: 10, beer: true, strong: 6, pc: 25 },
+  // G4d1 (#101): venenos fermentados en el barril (BREWS); `poison` = su fila de POISONS (rules/poisons.js). Beber uno envenena
+  // (Fortaleza); un trago unta un arma, una pila de munición o una comida o bebida. pc = precio del Manual del DM por dosis.
+  veneno: { name: 'veneno', color: '#9c4', poison: 'veneno', pc: 9000 },
+  veneno_fuerte: { name: 'veneno fuerte', color: '#7b3', poison: 'veneno_fuerte', pc: 12000 },
+  veneno_muy_fuerte: { name: 'veneno muy fuerte', color: '#5a2', poison: 'veneno_muy_fuerte', pc: 20000 },
+  veneno_mortal: { name: 'veneno mortal', color: '#3c6', poison: 'veneno_mortal', pc: 180000 },
+  // G4d1 (pedido del usuario): el antídoto (antitoxina del Manual del Jugador, 50 po la dosis): hierbas y miel en el barril.
+  antidoto: { name: 'antídoto', color: '#8cf', water: 10, antidote: true, pc: 5000 },
 };
 export const VESSELS = Object.keys(ITEMS).filter((k) => ITEMS[k].vessel);
 for (const v of VESSELS) {
@@ -407,7 +417,7 @@ for (const v of VESSELS) {
     ITEMS[`${v}_de_${l}`] = {
       name: `${c.name} de ${L.name}`, plural: `${c.plural} de ${L.name}`, cat: 'comida', glyph: c.glyph, color: L.color,
       cost: L.pc ? `${c.cost} + ${L.pc * cap} pc` : c.cost, lb: c.lb + TRAGO_LB * cap, drink: true, holds: l, cap, empty: v,
-      water: L.water, ...(L.food ? { food: L.food } : {}), ...(L.beer ? { beer: true } : {}), ...(L.rotMin ? { rotMin: L.rotMin } : {}),
+      water: L.water ?? 0, ...(L.food ? { food: L.food } : {}), ...(L.poison ? { poison: L.poison } : {}), ...(L.antidote ? { antidote: true } : {}), ...(L.beer ? { beer: true } : {}), ...(L.rotMin ? { rotMin: L.rotMin } : {}),
     };
   }
 }
@@ -565,7 +575,7 @@ const COSTS = {
   // Grados, fase 4.4 (adaptado: piedra fina, lo más parecido de la tabla de bienes de comercio).
   granito: '1 pp', marmol: '5 pp', bloque_granito: '5 pp', bloque_marmol: '3 po', pedernal: '1 pc', carbon: '1 pc',
   piel: '2 pp', piel_gruesa: '5 pp', piel_depredador: '2 po', cuero_grueso: '1 po', cuero_depredador: '4 po', piel_oso: '4 po', cuero_oso: '10 po', // grados, fase 4.5 (adaptado)
-  hueso: '1 pc', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc', hierbas: '2 pc', remedio_de_hierbas: '5 pp',
+  hueso: '1 pc', glandula_de_veneno: '120 po', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc', hierbas: '2 pc', remedio_de_hierbas: '5 pp',
   // Grados, fase 5.2b: hierbas raras y sus remedios (como los antitoxinas y elixires del Manual del Jugador, más baratos), la trampa de lazo como la nasa.
   hierba_de_sangre: '5 pp', flor_de_luna: '2 po', remedio_fuerte: '3 po', elixir_flor_de_luna: '15 po', trampa_de_lazo: '5 pp',
   // Agricultura: el trigo a 1 pc la libra (bienes de comercio del Manual del Jugador); la cebada y el arroz como el trigo, el nabo

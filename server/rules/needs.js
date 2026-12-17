@@ -31,11 +31,19 @@ export const BREW_MS = 2 * DAY_MS; // lo que fermenta el barril (tile `<`) hasta
 // cerveza, cebada; el hidromiel, miel). Tirada de Cervecería contra la CD de su grado; si falla, pierde 1 `needs` y el agua queda.
 // Grados, fase 5.1: `grade` da la CD (GRADE_DC de dnd.js, que la lee brewCheck: dnd.js importa este módulo) y `per` multiplica los
 // ingredientes (la cerveza fuerte pide el doble de cebada). El líquido de cada una está en LIQUIDS (items.js).
+// G4d1 (#101): `needs` = {ingrediente: n} (n × `per` cada BREW_PER tragos); los venenos piden varios: ranas, hierbas y pescado
+// (decisión del usuario: «quizás luego modificamos esto»), y el grado da la categoría como en las bebidas.
+const POISON_NEEDS = { rana: 1, hierbas: 1, pescado: 1 };
 export const BREWS = {
-  cerveza: { needs: 'cebada', grade: 'novato', per: 1 },
-  hidromiel: { needs: 'miel', grade: 'aprendiz', per: 1 },
-  cerveza_fuerte: { needs: 'cebada', grade: 'experto', per: 2 },
-  aguardiente: { needs: 'trigo', grade: 'maestro', per: 3 },
+  cerveza: { needs: { cebada: 1 }, grade: 'novato', per: 1 },
+  hidromiel: { needs: { miel: 1 }, grade: 'aprendiz', per: 1 },
+  cerveza_fuerte: { needs: { cebada: 1 }, grade: 'experto', per: 2 },
+  aguardiente: { needs: { trigo: 1 }, grade: 'maestro', per: 3 },
+  veneno: { needs: POISON_NEEDS, grade: 'novato', per: 1 },
+  veneno_fuerte: { needs: POISON_NEEDS, grade: 'aprendiz', per: 1 },
+  veneno_muy_fuerte: { needs: POISON_NEEDS, grade: 'experto', per: 2 },
+  veneno_mortal: { needs: POISON_NEEDS, grade: 'maestro', per: 3 },
+  antidoto: { needs: { hierbas: 1, miel: 1 }, grade: 'aprendiz', per: 1 }, // pedido del usuario: hierbas, miel y agua
 };
 export const BREW_PER = 8;
 export const NEED_FATIGUE = 2;   // multiplicador del cansancio con hambre o sed

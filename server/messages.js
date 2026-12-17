@@ -370,13 +370,21 @@ const FORMAT = {
   trample: (e, v) => (v === e.b
     ? { kind: 'hurt', text: `¡${cap(e.aName)} te arrolla en su estampida! ${e.dmg} de daño${e.saved ? ' (te apartas a medias)' : ''}.` }
     : { kind: 'info', text: `${cap(e.aName)} arrolla ${toA(e.bName)}.` }),
+  // G4d1: el veneno (`name`, de POISONS) llega por un golpe, por algo que comiste o bebiste (via 'food'), al beber el veneno mismo (via 'drink') o al untar (via 'coat').
   poison(e, v) {
     const what = `${ABILITY_NAMES[e.ab]}`;
     if (v !== e.b) return e.saved ? null : { kind: 'info', text: `${cap(e.bName)} queda envenenado.` };
+    const how = e.via === 'food' ? `¡Lo que comiste tenía ${e.name}!` : e.via === 'drink' ? `Te hace efecto el ${e.name}.` : e.via === 'coat' ? `Te pinchas al untar el ${e.name}.` : `${cap(e.aName)} te envenena (${e.name}).`;
     return e.saved
-      ? { kind: 'dodge', text: `${cap(e.aName)} te inyecta veneno, pero resistes (Fortaleza ${tirada(e)}). Puede volver a afectarte en un minuto.` }
-      : { kind: 'hurt', text: `¡Veneno! (Fortaleza ${tirada(e)}): pierdes ${e.dmg} de ${what}. En un minuto tendrás que resistir otra vez.` };
+      ? { kind: 'dodge', text: `${how} Resistes (Fortaleza ${tirada(e)}); puede volver a afectarte en un minuto.` }
+      : { kind: 'hurt', text: `${how} (Fortaleza ${tirada(e)}): pierdes ${e.dmg} de ${what}. En un minuto tendrás que resistir otra vez.` };
   },
+  antidote: () => ({ kind: 'info', text: 'Bebes antídoto: durante una hora de juego tienes +5 a la Fortaleza contra venenos (también contra el que ya llevas).' }),
+  coat: (e) => ({ kind: 'info', text: `Untas ${e.name} con ${e.poison}: se gasta en el primer golpe que acierte (o en el primer bocado o trago).` }),
+  uncoat: (e, v) => (v === e.a && !e.quiet ? { kind: 'info', text: `El veneno de ${e.name} se gastó.` } : null),
+  taste: (e) => (e.ok
+    ? { kind: 'warn', text: `Algo no está bien en ${e.name} (${e.skill} ${tirada(e)}): tiene ${e.poison}. No lo tocas.` }
+    : null), // si no lo nota, el mensaje es el del veneno
   // G4b2: el toque del necrófago (Fortaleza o paralizado unos asaltos) y cuando se pasa.
   paralyze(e, v) {
     if (v === e.b) return e.saved
@@ -484,7 +492,7 @@ const FORMAT = {
     return { kind: 'info', text: `${cap(e.aName)} le aplica ${rem} a ${e.bName}.` };
   },
   cure: (e, v) => (v === e.b
-    ? { kind: 'hit', text: `Pagas ${money(e.pc)} y ${e.aName} reza sobre ti: la ${e.name} se va. Lo que perdiste de tus características lo recuperas descansando.` }
+    ? { kind: 'hit', text: `Pagas ${money(e.pc)} y ${e.aName} reza sobre ti: ${e.venom ? `el ${e.name} se neutraliza` : `la ${e.name} se va`}. Lo que perdiste de tus características lo recuperas descansando.` }
     : { kind: 'info', text: `${cap(e.aName)} reza sobre ${e.bName} y lo cura.` }),
   drink: (e) => ({ kind: 'info', text: `Bebes ${e.what === 'fuente' ? 'de la' : 'del'} ${e.what} hasta saciarte.` }),
   // Día y noche, fase 3.

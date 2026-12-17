@@ -17,7 +17,7 @@ import { query, addEntity, removeEntity, addComponent, removeComponent, hasCompo
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Pitted, Trail, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
-  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Hoarder, Miner, Drunk, Rage, Paralyzed,
+  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Hoarder, Miner, Drunk, Rage, Paralyzed, Poisoned, Venom,
 } from './components.js';
 import {
   VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC, ROW_DC, HELM_DC, BAD_WEATHER, BOARD_DC, CAPSIZE_BY, HELM_SPEED,
@@ -34,7 +34,7 @@ export { lairSystem } from './lairs.js';
 import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
 import { computeFov, line } from '../../public/fov.js';
-import { ITEMS, equipped, itemName, bestTool, toolIs, matches, needName, LIQUIDS, itemGrade, priceOf, PERSON_CORPSE } from '../rules/items.js';
+import { ITEMS, equipped, itemName, bestTool, toolIs, matches, needName, LIQUIDS, itemGrade, priceOf, PERSON_CORPSE, slotOf } from '../rules/items.js';
 
 // Líquidos (supervivencia y agricultura, fase 7): tragos que le quedan al odre o balde lleno `it` (world.fills, lo lleva game.js:
 // id → n; sin entrada = lleno) y cuántos tragos de `liquid` hay en una lista de objetos.
@@ -54,6 +54,7 @@ import { PITS, NOTICE_R, NOTICE_EVERY, PIT_CLIMB_MS, DISARM_MS, PIT_FALL_BY, pit
 import * as dnd from '../rules/dnd.js';
 import { SNEAK_HAND, SNEAK_NOTICE, BUSY_NOTICE, SNEAK_RANGE, STUDY_ROUNDS, HEAR_R, HEAR_EVERY, WINDED_ROUNDS, RUN_XP, SKILLS, FEATS, SPRINT_MULT, SPRINT_ROUNDS } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT, COMFORT, SHELTER_MAX, FIRE_LIGHT, CRAFT_R } from '../rules/recipes.js';
+import { POISONS, SECONDARY_MS, COAT_SLIP, TASTE_SKILLS, ANTIDOTE_BONUS, KNOWN_MAX } from '../rules/poisons.js';
 import { TRAITS, hasTrait, FLANK_ATK, ASLEEP_SPOT, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, FENCES, FENCE_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD, SENSE_DC, SENSE_PER, SENSE_FAR } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, ACTIVE_R, SPAWN_MS, DESPAWN_MS, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
@@ -207,6 +208,7 @@ export function spawnCreature(world, kind, x, y) {
   Creature.stealAt[eid] = 0;
   Creature.nick[eid] = '';
   if (c.witness) addComponent(world, eid, Witness); // da la voz si nota un crimen (judge de town.js)
+  if (c.venom) { addComponent(world, eid, Venom); Venom.kind[eid] = c.venom; } // G4d1: arma envenenada (clave de POISONS)
   if (c.hoard) { addComponent(world, eid, Hoarder); Hoarder.load[eid] = []; } // guaridas: lleva al cofre lo que hay tirado
   if (c.miner) { addComponent(world, eid, Miner); Miner.x[eid] = Miner.y[eid] = -1; Miner.until[eid] = 0; } // guaridas (G2): pica las vetas de su cueva
   if (c.guardian) { // protege una zona de las amenazas (regla `proteger`): 'town' = la ciudad y GUARD_ZONE alrededor; true = su territorio
@@ -852,6 +854,17 @@ function attack(world, a, b, now, events, p = profile(world, a), extra = {}) {
   const cripple = sneak && player && targetable(world, b) ? dnd.featSum(sa, 'sneak', 'str') : 0;
   if (cripple) Object.assign(ev, { crippleHp: !isPlayer(world, b), cripple: harmAbility(world, b, 'fue', cripple, a, now, events) });
   if (hit && !ranged && hasComponent(world, a, Creature) && targetable(world, b)) onHit(world, a, b, now, events); // veneno, derribo, agarrón…
+  // G4d1: veneno del arma. Lo untado (el arma empuñada del jugador o la munición o lo arrojado: extra.coatId) se gasta en este golpe
+  // (evento `uncoat`: game.js lo borra); una criatura con `Venom` envenena con cada golpe que acierta.
+  if (hit && !net && targetable(world, b)) {
+    const coatId = ranged ? extra.coatId : player ? Inventory.items[a]?.find((i) => i.equipped && slotOf(i.base) === 'weapon')?.id : undefined;
+    const coat = coatOf(world, coatId);
+    if (coat) {
+      const it = Inventory.items[a]?.find((i) => i.id === coatId);
+      poison(world, a, b, now, events, coat);
+      events.push({ type: 'uncoat', a, id: coatId, name: it ? itemName(it.base) : extra.coatName ?? 'munición' });
+    } else if (hasComponent(world, a, Venom)) poison(world, a, b, now, events, Venom.kind[a]);
+  }
   if (deadly && targetable(world, b)) deathAttack(world, a, b, now, events);
   if (hit && dmg > 0 && targetable(world, b)) enrage(world, b, now, events); // G4a2: el primer golpe del día lo enfurece (rasgo `furia`)
   ev.hp = Actor.stats[b].hp;
@@ -956,7 +969,9 @@ export function rangedAttack(world, a, tx, ty, shot, now) {
     if (o !== undefined && targetable(world, o) && !(hasComponent(world, a, Creature) && friend(world, a, o))) { b = o; break; } // la flecha del cazador pasa junto a su perro
   }
   const look = ITEMS[shot.base];
-  const fx = { ranged: shot.mode, path, glyph: look.glyph, color: look.color, ...(shot.weapon.entangle ? { net: true } : {}),
+  // G4d1: lo disparado o arrojado sale de una pila untada (world.coats): attack() gasta la dosis si acierta.
+  const coated = coatOf(world, shot.itemId) ? { coatId: shot.itemId, coatName: itemName(shot.base) } : {};
+  const fx = { ranged: shot.mode, path, ...coated, glyph: look.glyph, color: look.color, ...(shot.weapon.entangle ? { net: true } : {}),
     ...(shot.weapon.lasso ? { lasso: { dc: shot.weapon.lasso, grip: shot.weapon.grip ?? 0, item: shot.itemId } } : {}) }; // lazo: queda en la mano si acierta
   // Dotes de disparo (vida de los NPC, fase 4): `shot.rapid` = uno de los dos disparos seguidos de Disparo rápido (los decide
   // `launch` de game.js; la criatura lo tiene en `ranged.shots` y en el bono de su ficha), a −2; Disparo preciso quita el −4
@@ -1230,7 +1245,7 @@ function shove(world, a, b, now, events) {
 function onHit(world, a, b, now, events) {
   const c = traitsOf(world, a), aName = label(world, a), bName = label(world, b);
   if (hasTrait(c, 'embestida')) shove(world, a, b, now, events); // G4a2: el ogro empuja
-  if (hasTrait(c, 'veneno')) poison(world, a, b, now, events);
+  if (hasTrait(c, 'veneno')) poison(world, a, b, now, events, c.poison ?? 'vibora'); // G4d1: el de su ficha (POISONS)
   if (hasTrait(c, 'fiebre')) infect(world, a, b, now, events);
   if (hasTrait(c, 'paralisis')) paralyze(world, a, b, now, events); // G4b2: el necrófago
   if (hasTrait(c, 'derribo') && !hasComponent(world, b, Prone)) {
@@ -1281,13 +1296,58 @@ export function paralyzeFor(world, e, rounds, now, events) {
   world.dirty.add(e);
   world.dirtySelf.add(e);
 }
-function poison(world, a, b, now, events) {
-  if (hasTrait(traitsOf(world, b) ?? {}, 'no_muerto')) return; // G4b1: inmune al veneno
-  const t = TRAITS.veneno, roll = dnd.d20(), bonus = fortOf(world, b), saved = roll + bonus >= t.dc;
-  const ev = { type: 'poison', a, b, aName: label(world, a), bName: label(world, b), roll, bonus, dc: t.dc, saved, ab: t.ab, dmg: 0 };
+// G4d1 (#101): el veneno `kind` (POISONS) en b, de a (o de lo que comió: `via` 'food'; a = b). Fortaleza o pierde `dmg` de `ab`;
+// la segunda tirada, a SECONDARY_MS (jugador: stats.poison; criatura: componente Poisoned). Los no muertos son inmunes.
+export function poison(world, a, b, now, events, kind, via = null) {
+  const t = POISONS[kind];
+  if (!t || hasTrait(traitsOf(world, b) ?? {}, 'no_muerto')) return; // G4b1: inmune al veneno
+  const roll = dnd.d20(), bonus = poisonFort(world, b, now), saved = roll + bonus >= t.dc;
+  const ev = { type: 'poison', a, b, aName: label(world, a), bName: label(world, b), name: t.name, via, roll, bonus, dc: t.dc, saved, ab: t.ab, dmg: 0, at: [Position.x[b], Position.y[b]] };
   events.push(ev);
   if (!saved) ev.dmg = harmAbility(world, b, t.ab, dnd.roll(t.dmg), a, now, events);
-  if (isPlayer(world, b)) Actor.stats[b].poison = { at: now + t.secondaryMs, dc: t.dc, ab: t.ab, dmg: t.dmg };
+  if (!targetable(world, b)) return;
+  if (isPlayer(world, b)) Actor.stats[b].poison = { at: now + SECONDARY_MS, dc: t.dc, ab: t.ab, dmg: t.dmg2, name: t.name };
+  else {
+    addComponent(world, b, Poisoned);
+    Poisoned.kind[b] = kind;
+    Poisoned.at[b] = now + SECONDARY_MS;
+  }
+}
+// G4d1: el veneno untado en `id` (world.coats, de game/items.js: solo lo lee), o null.
+// Fortaleza contra un veneno: la de siempre, +ANTIDOTE_BONUS si el jugador tomó antídoto hace menos de una hora de juego.
+const poisonFort = (world, e, now) => fortOf(world, e) + (isPlayer(world, e) && (Actor.stats[e].antidote ?? 0) > now ? ANTIDOTE_BONUS : 0);
+// Comida o bebida envenenada que el jugador eid sabe (stats.knownCoats, se guarda con el personaje: no se olvida al reiniciar).
+export const knowsCoat = (world, eid, id) => !!Actor.stats[eid]?.knownCoats?.includes(id);
+export function learnCoat(world, eid, id) {
+  const s = Actor.stats[eid];
+  if (!s || knowsCoat(world, eid, id)) return;
+  s.knownCoats = [...(s.knownCoats ?? []), id].slice(-KNOWN_MAX);
+}
+const coatOf = (world, id) => (id === undefined || id === null ? null : world.coats?.get(id) ?? null);
+// G4d1: untar el objeto `target` de eid con una dosis de `kind`. Regla de 3.5: con un 1 natural se envenena a sí mismo. Cansa.
+// Devuelve los eventos (el primero, `coat`); game.js gasta la dosis y guarda lo untado.
+export function coatCheck(world, eid, target, kind, now) {
+  const events = [], roll = dnd.d20(), slip = roll <= COAT_SLIP;
+  events.push({ type: 'coat', a: eid, name: itemName(target.base), poison: POISONS[kind].name, slip, private: true });
+  tire(world, eid, FATIGUE.coat, events);
+  if (slip) poison(world, eid, eid, now, events, kind, 'coat');
+  return events;
+}
+// G4d1 (decisión del usuario): al ir a comer o beber algo envenenado, la mejor de Cervecería, Percepción y Supervivencia contra
+// la CD del veneno. Si lo nota, no se lo come ('spotted'); si no, se envenena ('poisoned', y la dosis se gasta: evento `uncoat`).
+// Sin veneno: null.
+export function tasteCheck(world, eid, item, now, events) {
+  const kind = coatOf(world, item.id);
+  if (!kind) return null;
+  const t = POISONS[kind], s = Actor.stats[eid], g = gear(world, eid);
+  const skill = TASTE_SKILLS.reduce((best, k) => (dnd.skillBonus(s, g, k) > dnd.skillBonus(s, g, best) ? k : best));
+  const bonus = dnd.skillBonus(s, g, skill), roll = dnd.d20(), ok = roll + bonus >= t.dc;
+  trainSkill(world, eid, skill, dnd.rollXp(t.dc - bonus, ok), events);
+  events.push({ type: 'taste', a: eid, name: itemName(item.base), poison: t.name, skill: SKILLS[skill].name, roll, bonus, dc: t.dc, ok, private: true });
+  if (ok) return 'spotted';
+  poison(world, eid, eid, now, events, kind, 'food');
+  events.push({ type: 'uncoat', a: eid, id: item.id, name: itemName(item.base), quiet: true });
+  return 'poisoned';
 }
 // Fiebre de la mugre (3.5): Fortaleza o se contagia (incuba unos días). Las criaturas solo pierden PG.
 function infect(world, a, b, now, events) {
@@ -1461,11 +1521,18 @@ export function toxinSystem(world, now) {
   const events = [];
   if (now < (world.toxinAt ?? 0)) return events;
   world.toxinAt = now + 1000;
+  // G4d1: la segunda tirada del veneno de las criaturas (componente Poisoned).
+  for (const e of [...query(world, [Poisoned])]) {
+    if (now < Poisoned.at[e]) continue;
+    const t = POISONS[Poisoned.kind[e]];
+    removeComponent(world, e, Poisoned);
+    if (t && targetable(world, e) && dnd.d20() + fortOf(world, e) < t.dc) harmAbility(world, e, t.ab, dnd.roll(t.dmg2), -1, now, events);
+  }
   for (const e of query(world, [Player, Actor])) {
     if (hasComponent(world, e, Ghost)) continue;
     const s = Actor.stats[e];
     if (s.poison && now >= s.poison.at) {
-      const p = s.poison, roll = dnd.d20(), bonus = fortOf(world, e), saved = roll + bonus >= p.dc;
+      const p = s.poison, roll = dnd.d20(), bonus = poisonFort(world, e, now), saved = roll + bonus >= p.dc;
       s.poison = null;
       const ev = { type: 'poison2', b: e, roll, bonus, dc: p.dc, saved, ab: p.ab, dmg: 0, private: true };
       events.push(ev);
@@ -3061,7 +3128,7 @@ function eatFromPile(world, pile, diet, people = false) {
   if (!it.qty) Pile.items[pile] = Pile.items[pile].filter((i) => i !== it);
   if (Pile.items[pile].length) updatePileLook(world, pile);
   else world.dirty.add(pile);
-  return { itemId: it.id, left: it.qty, empty: !Pile.items[pile].length, food, name };
+  return { itemId: it.id, left: it.qty, empty: !Pile.items[pile].length, food, name, coat: coatOf(world, it.id) }; // G4d1: envenenado
 }
 
 // Estampida: al huir arrolla a quien esté en la casilla hacia la que escapa (1 vez por asalto): Reflejos para
@@ -3171,6 +3238,11 @@ function act(world, c, d, now, events, seen = []) {
         Creature.hunger[c] = Math.max(0, Creature.hunger[c] - r.food);
         events.push({ type: 'eat', a: c, aName: label(world, c), pile: t, ...r });
         groundTrust(world, c, seen, r.name, events);
+        // G4d1: comida envenenada (un cebo): el animal no lo nota; la dosis se gasta.
+        if (r.coat) {
+          events.push({ type: 'uncoat', a: c, id: r.itemId, name: r.name, quiet: true });
+          poison(world, c, c, now, events, r.coat, 'food');
+        }
       }
       break;
     }
@@ -3814,7 +3886,9 @@ export function campSystem(world, now) {
   campAt = now + 1000;
   const events = [];
   for (const eid of query(world, [Player, Resting])) {
-    const s = Actor.stats[eid], first = (list) => list.map((b) => vesselsOf(world, eid, (i) => i.base === b)[0]).find(Boolean);
+    // G4d1: lo que sabe envenenado (stats.knownCoats) no se lo come.
+    const known = (i) => knowsCoat(world, eid, i.id);
+    const s = Actor.stats[eid], first = (list) => list.map((b) => vesselsOf(world, eid, (i) => i.base === b && !known(i))[0]).find(Boolean);
     const food = needState(s.hunger) >= 1 && first(MEALS), drink = needState(s.thirst) >= 1 && first(DRINKS);
     if (food || drink) events.push({ type: 'campEat', a: eid, item: food || drink });
     else if (needy(s) && !s.campWarned) {

@@ -511,7 +511,7 @@ export function sheet(s, eq) {
     ac: p.ac, acParts: p.acParts, dr: p.dr, atk: p.atk, base: p.base, dmg: p.dmg, crit: p.crit, weapon: p.weapon,
     init: p.init, speed: p.speed, saves: saves(s), perception: perception(s),
     abilities: ABILITIES.map((a) => ({ key: a, name: ABILITY_NAMES[a], score: s.ab[a], eff: eff(s, a), mod: mod(eff(s, a)), damage: s.abDamage?.[a] ?? 0 })),
-    poisoned: !!s.poison, sick: !!s.disease, drunk: s.drunk?.level ?? 0, // cerveza (supervivencia, fase 5): 1 ebrio, 2 mareado
+    poisoned: !!s.poison, antidote: (s.antidote ?? 0) > Date.now(), sick: !!s.disease, drunk: s.drunk?.level ?? 0, // cerveza (supervivencia, fase 5): 1 ebrio, 2 mareado
     load: { lb: eq.lb ?? 0, ...limits(s.ab.fue), tier: eq.load ?? 0, name: LOADS[eq.load ?? 0].name },
     fatigue: { value: Math.floor(s.fatigue ?? 0), state: fatigueState(s), name: FATIGUE_NAMES[fatigueState(s)], penalty: FATIGUE_PENALTY[fatigueState(s)] },
     needs: { hunger: Math.floor(s.hunger ?? 0), thirst: Math.floor(s.thirst ?? 0) }, // supervivencia, fase 1 (rules/needs.js)

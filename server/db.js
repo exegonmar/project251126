@@ -295,6 +295,8 @@ if (db.prepare('PRAGMA foreign_key_list(items)').all().some((f) => f.table === '
 
 // Migración (supervivencia y agricultura, fase 7): tragos que le quedan a un odre o balde lleno (NULL = lleno). Los odres de
 // agua y de leche se apilaban: cada pila se separa en odres sueltos (cada uno lleva su propio fill).
+// Migración (G4d1, #101): el veneno untado en un objeto (arma, munición, comida o bebida): clave de POISONS, NULL = sin untar.
+if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'coat')) db.exec('ALTER TABLE items ADD COLUMN coat TEXT');
 if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'fill')) {
   db.exec('ALTER TABLE items ADD COLUMN fill INTEGER');
   const copy = db.prepare('INSERT INTO items (owner, x, y, base, equipped, qty, born, pet) SELECT owner, x, y, base, 0, 1, born, pet FROM items WHERE id = ?');
@@ -355,14 +357,15 @@ const q = {
   setRole: db.prepare('UPDATE users SET role = ? WHERE id = ?'),
   setBan: db.prepare('UPDATE users SET banned_until = ?, ban_reason = ? WHERE id = ?'),
   insertItem: db.prepare('INSERT INTO items (owner, x, y, base, equipped, qty, born) VALUES (?, ?, ?, ?, ?, ?, ?)'),
-  inventory: db.prepare('SELECT id, base, equipped, qty, born, fill FROM items WHERE owner = ? ORDER BY id'),
-  ground: db.prepare('SELECT id, x, y, base, qty, born, fill FROM items WHERE owner IS NULL AND pet IS NULL AND vehicle IS NULL AND inside IS NULL ORDER BY id'),
-  inner: db.prepare('SELECT id, base, qty, born, fill, inside FROM items WHERE inside IS NOT NULL ORDER BY id'),
+  inventory: db.prepare('SELECT id, base, equipped, qty, born, fill, coat FROM items WHERE owner = ? ORDER BY id'),
+  ground: db.prepare('SELECT id, x, y, base, qty, born, fill, coat FROM items WHERE owner IS NULL AND pet IS NULL AND vehicle IS NULL AND inside IS NULL ORDER BY id'),
+  inner: db.prepare('SELECT id, base, qty, born, fill, coat, inside FROM items WHERE inside IS NOT NULL ORDER BY id'),
   seals: db.prepare('SELECT id, seal FROM items WHERE seal IS NOT NULL'),
   setInside: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = NULL, vehicle = NULL, inside = ? WHERE id = ?'),
   setSeal: db.prepare('UPDATE items SET seal = ? WHERE id = ?'),
-  bag: db.prepare('SELECT id, base, qty, born, fill FROM items WHERE pet = ? ORDER BY id'),
+  bag: db.prepare('SELECT id, base, qty, born, fill, coat FROM items WHERE pet = ? ORDER BY id'),
   setFill: db.prepare('UPDATE items SET fill = ? WHERE id = ?'),
+  setCoat: db.prepare('UPDATE items SET coat = ? WHERE id = ?'),
   setBarrel: db.prepare('INSERT OR REPLACE INTO barrels (x, y, liquid, n, brew, until) VALUES (?, ?, ?, ?, ?, ?)'),
   deleteBarrel: db.prepare('DELETE FROM barrels WHERE x = ? AND y = ?'),
   barrels: db.prepare('SELECT x, y, liquid, n, brew, until FROM barrels'),
@@ -370,7 +373,7 @@ const q = {
   deleteLight: db.prepare('DELETE FROM lights WHERE x = ? AND y = ?'),
   lights: db.prepare('SELECT x, y, kind, fuel, until, owner FROM lights'),
   bagItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = ?, vehicle = NULL, inside = NULL WHERE id = ?'),
-  cart: db.prepare('SELECT id, base, qty, born, fill FROM items WHERE vehicle = ? ORDER BY id'),
+  cart: db.prepare('SELECT id, base, qty, born, fill, coat FROM items WHERE vehicle = ? ORDER BY id'),
   cartItem: db.prepare('UPDATE items SET owner = NULL, x = NULL, y = NULL, equipped = 0, pet = NULL, vehicle = ?, inside = NULL WHERE id = ?'),
   createVehicle: db.prepare('INSERT INTO vehicles (kind, owner, x, y, x2, y2, trail) VALUES (?, ?, ?, ?, ?, ?, ?)'),
   moveVehicle: db.prepare('UPDATE vehicles SET x = ?, y = ?, x2 = ?, y2 = ?, trail = ? WHERE id = ?'),
@@ -520,9 +523,11 @@ export const createItem = (owner, base, { x = null, y = null, equipped = false, 
 export const setBorn = (id, born) => q.setBorn.run(born, id);
 export const getBorn = (id) => q.born.get(id)?.born ?? null;
 export const loadInventory = (charId) =>
-  q.inventory.all(charId).map((r) => ({ id: r.id, base: r.base, equipped: r.equipped === 1, qty: r.qty, born: r.born, fill: r.fill }));
+  q.inventory.all(charId).map((r) => ({ id: r.id, base: r.base, equipped: r.equipped === 1, qty: r.qty, born: r.born, fill: r.fill, coat: r.coat }));
 // Tragos que le quedan a un odre o balde (supervivencia, fase 7; NULL = lleno).
 export const setFill = (id, n) => q.setFill.run(n, id);
+// G4d1: el veneno untado en un objeto (clave de POISONS; NULL = sin untar).
+export const setCoat = (id, kind) => q.setCoat.run(kind, id);
 export const setQty = (id, qty) => q.setQty.run(qty, id);
 export const deleteItem = (id) => q.deleteItem.run(id);
 export const deleteInventory = (charId) => q.deleteInventory.run(charId);

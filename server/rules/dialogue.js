@@ -12,7 +12,7 @@ export const GREET = {
   buhonero: ['¡{nombre}! Tengo de todo un poco.', 'Mira, mira, {nombre}, sin compromiso.'],
   alguacil: ['{nombre}. Pórtate bien y no nos veremos mucho.', 'Lo confiscado se vende aquí, {nombre}.'],
   guardia: ['Circula, {nombre}.', 'Todo en orden, {nombre}.', 'Ojo con lo que haces, {nombre}.'],
-  sacerdote: ['Que los dioses te guarden, {nombre}.', 'Paz, {nombre}. Si traes fiebre, puedo ayudarte.'],
+  sacerdote: ['Que los dioses te guarden, {nombre}.', 'Paz, {nombre}. Si traes fiebre o veneno, puedo ayudarte.'],
   bardo: ['¡{nombre}! Siéntate, que la noche es joven.', 'Una moneda, {nombre}, y te canto lo último que se cuenta.'],
   cazador: ['Buena caza, {nombre}.', '{nombre}. El bosque anda movido hoy.'],
 };
