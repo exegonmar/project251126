@@ -936,7 +936,7 @@ export const COMMANDS = {
   },
   // Grados, fase 5.2b: probar las trampas (nasa, red, lazo) sin esperar.
   trampas: {
-    role: 'admin', target: true, args: '[minutos] [@jugador]', help: 'las trampas tendidas a 10 casillas o menos llevan esos minutos más tendidas (por defecto 60): revísalas con c',
+    role: 'admin', target: true, args: '[minutos] [@jugador]', help: 'las trampas tendidas a 10 casillas o menos llevan esos minutos más tendidas (por defecto 60) y su presa intenta soltarse ya: revísalas con c',
     run: (ctx, [m]) => {
       const min = int(m, 60, 1, 1440);
       if (min === null) return ctx.reply('warn', 'Uso: /trampas [minutos 1-1440] [@jugador].');

@@ -598,14 +598,14 @@ const FORMAT = {
       ? { kind: 'hit', text: `Recoges la ${ITEMS[e.trap]?.name ?? e.trap} (${e.mins} min tendida): ${got}.` }
       : { kind: 'miss', text: `Recoges la ${ITEMS[e.trap]?.name ?? e.trap} (${e.mins} min tendida): no cayó nada. Déjala más tiempo.` };
   },
-  // Grados, fase 5.2b: las trampas atrapan de verdad (la presa tira Reflejos al pisarla y Escapismo para soltarse).
+  // Grados, fase 5.2b: las trampas atrapan de verdad (la presa tira Reflejos al pisarla; para soltarse, zafarse o romperla).
   snared: (e) => ({ kind: 'hit', text: `${cap(e.aName)} cae en la ${ITEMS[e.trap]?.name ?? e.trap} (Reflejos ${e.roll}${signed(e.bonus)} contra CD ${e.dc}).` }),
   snareDodge: (e) => ({ kind: 'info', text: `${cap(e.aName)} pisa la ${ITEMS[e.trap]?.name ?? e.trap} y se escabulle (Reflejos ${e.roll}${signed(e.bonus)} contra CD ${e.dc}).` }),
-  snareFree: (e) => ({ kind: 'miss', text: `${cap(e.aName)} se suelta de la ${ITEMS[e.trap]?.name ?? e.trap} y escapa.` }),
+  snareFree: (e) => ({ kind: 'miss', text: `${cap(e.aName)} ${e.burst ? 'rompe' : 'se suelta de'} la ${ITEMS[e.trap]?.name ?? e.trap} y escapa.` }),
   netFree: (e, v) => (v === e.a
-    ? { kind: 'hit', text: `${e.burst ? 'Rompes la red' : 'Te zafas de la red'} (${e.burst ? 'Fue' : 'Des'} ${tirada(e)}).` }
+    ? { kind: 'hit', text: `${e.burst ? 'Rompes la red' : 'Te zafas de la red'} (${e.burst ? 'Cuerpo a cuerpo' : 'Juego de manos'} ${tirada(e)}).` }
     : { kind: 'info', text: `${cap(e.aName)} se suelta de la red.` }),
-  netFail: (e) => ({ kind: 'miss', text: `No consigues soltarte de la red (${e.burst ? 'Fue' : 'Des'} ${tirada(e)}).` }),
+  netFail: (e) => ({ kind: 'miss', text: `No consigues soltarte de la red (${e.burst ? 'Cuerpo a cuerpo' : 'Juego de manos'} ${tirada(e)}).` }),
   // Mascotas (rules/pets.js): domesticar alimentando, órdenes, hambre y lealtad.
   tame(e, v) {
     if (v !== e.a) return { kind: 'info', text: `${cap(e.aName)} da de comer ${toA(e.bName)}.` };

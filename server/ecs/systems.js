@@ -58,7 +58,7 @@ import { POISONS, SECONDARY_MS, COAT_SLIP, TASTE_SKILLS, ANTIDOTE_BONUS, KNOWN_M
 import { TRAITS, hasTrait, FLANK_ATK, ASLEEP_SPOT, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, FENCES, FENCE_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD, SENSE_DC, SENSE_PER, SENSE_FAR } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, ACTIVE_R, SPAWN_MS, DESPAWN_MS, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
-  BAIT, FIND, NIGHT_FINDS, fieldExtra, TRACKS_R, trackGround, TRACK_SIZE, TRACK_PER, TRACK_SHOW, TRAIL_LEN, TRAIL_MS, TRAIL_KEEP, fitsTrap, TRAP_LURE_R, TRAP_LURE, SNARE_ESCAPE_MS, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, SEARCH_SPOT, SURVEY_SPOT, HEAR_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
+  BAIT, FIND, NIGHT_FINDS, fieldExtra, TRACKS_R, trackGround, TRACK_SIZE, TRACK_PER, TRACK_SHOW, TRAIL_LEN, TRAIL_MS, TRAIL_KEEP, fitsTrap, TRAP_LURE_R, TRAP_LURE, SNARE_ESCAPE_MS, SNARE_BURST, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, SEARCH_SPOT, SURVEY_SPOT, HEAR_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
 } from '../rules/fishing.js';
 import { BIOME_NAMES } from '../world/generate.js';
 import { greetFor, GREET_R } from '../rules/dialogue.js';
@@ -1045,6 +1045,17 @@ export const inTree = (world, e) => { const t = tileAt(Position.x[e], Position.y
 const sizeMod = (world, e) => SIZE_MOD[traitsOf(world, e)?.size ?? 'mediano'] ?? 0;
 const strMod = (world, e) => (hasComponent(world, e, Creature) ? dnd.mod(traitsOf(world, e).abilities.fue) : dnd.mod(dnd.eff(Actor.stats[e], 'fue')));
 const dexMod = (world, e) => (hasComponent(world, e, Creature) ? dnd.mod(traitsOf(world, e).abilities.des) : dnd.mod(dnd.eff(Actor.stats[e], 'des')));
+// Soltarse de lo que ata (red, lazo, trampa de caza; el Escapismo de 3.5, decisión del usuario: sin habilidad nueva) por una de dos
+// vías, la que tenga más alta: zafarse = Juego de manos (rangos + Des; una criatura, el `juego_de_manos` de su bloque o, sin rangos,
+// su Des) o romperlo = Cuerpo a cuerpo + Fue (el bono de presa; una criatura, el `grapple` de su bloque, que ya suma el tamaño).
+const slipBonus = (world, e) => (hasComponent(world, e, Creature)
+  ? (CREATURES[Actor.stats[e].kind]?.skills?.juego_de_manos ?? dexMod(world, e))
+  : dnd.skillBonus(Actor.stats[e], gear(world, e), 'robar'));
+const burstBonus = (world, e) => grappleBonus(world, e);
+// Un jugador entrena la vía que usó (antigrind: rollXp): Juego de manos al zafarse, Cuerpo a cuerpo al romper.
+const trainFree = (world, e, burst, dc, bonus, ok, events) => {
+  if (isPlayer(world, e)) trainSkill(world, e, burst ? 'cuerpo_a_cuerpo' : 'robar', dnd.rollXp(dc - bonus, ok), events);
+};
 // Bono de presa: el `grapple` del bloque de la criatura; un jugador, Cuerpo a cuerpo + Fue (sin BAB por nivel).
 const grappleBonus = (world, e) => (hasComponent(world, e, Creature) ? traitsOf(world, e).grapple : dnd.ranks(Actor.stats[e], 'cuerpo_a_cuerpo') + strMod(world, e));
 const conMod = (world, e) => (hasComponent(world, e, Creature) ? dnd.mod(traitsOf(world, e).abilities.con) : dnd.mod(dnd.eff(Actor.stats[e], 'con')));
@@ -1164,15 +1175,16 @@ export function entangle(world, b, now, events) {
   world.dirty.add(b);
   world.dirtySelf.add(b);
 }
-// Soltarse de la red al intentar moverse, una vez por asalto: Escapismo (d20 + Des) contra NET.escapeDc o romperla
-// (d20 + Fue + tamaño) contra NET.burstDc, la que le convenga más.
+// Soltarse de la red al intentar moverse, una vez por asalto: zafarse (slipBonus) contra NET.escapeDc o romperla (burstBonus) contra
+// NET.burstDc, la que le convenga más; entrena la que usó.
 function escapeNet(world, eid, now, events) {
   if (now < Entangled.nextEscape[eid]) return;
   Entangled.nextEscape[eid] = now + dnd.ROUND_MS;
-  const des = dexMod(world, eid), fue = strMod(world, eid) + sizeMod(world, eid);
+  const des = slipBonus(world, eid), fue = burstBonus(world, eid);
   const net = ITEMS[Entangled.item[eid]?.base]?.net ?? NET; // grados, fase 5.2b: la red de cáñamo trae sus propias CD
   const burst = fue - net.burstDc > des - net.escapeDc, bonus = burst ? fue : des, dc = burst ? net.burstDc : net.escapeDc;
   const roll = dnd.d20(), ok = roll + bonus >= dc;
+  trainFree(world, eid, burst, dc, bonus, ok, events);
   if (ok) {
     freeNet(world, eid, events);
     removeComponent(world, eid, Entangled);
@@ -1506,17 +1518,18 @@ export function conditionSystem(world, now) {
     events.push({ type: 'crush', a: by, b: e, aName: label(world, by), bName: label(world, e), dmg });
     damage(world, e, dmg, by, now, events);
   }
-  // Grados, fase 5.2b: la presa de una trampa intenta soltarse cada SNARE_ESCAPE_MS (Escapismo: Des contra la CD de la trampa);
-  // si la trampa ya no está, queda libre.
+  // Grados, fase 5.2b: la presa de una trampa intenta soltarse cada SNARE_ESCAPE_MS: lo mejor entre zafarse (slipBonus) contra
+  // la CD de la trampa y romperla (burstBonus) contra esa CD + SNARE_BURST; si la trampa ya no está, queda libre.
   for (const e of [...query(world, [Snared])]) {
     const tr = world.traps?.get(key(Snared.x[e], Snared.y[e]));
     if (tr && now < Snared.next[e]) continue;
     Snared.next[e] = now + SNARE_ESCAPE_MS;
-    const roll = tr ? dnd.d20() : 0, bonus = dexMod(world, e), dc = tr ? TRAPS[tr.kind].dc : 0;
+    const slip = slipBonus(world, e), fue = burstBonus(world, e), base = tr ? TRAPS[tr.kind].dc : 0;
+    const burst = fue - SNARE_BURST > slip, roll = tr ? dnd.d20() : 0, bonus = burst ? fue : slip, dc = burst ? base + SNARE_BURST : base;
     if (tr && roll + bonus < dc) continue;
     removeComponent(world, e, Snared);
     world.dirty.add(e);
-    if (tr) events.push({ type: 'snareFree', a: e, aName: label(world, e), trap: TRAPS[tr.kind].item, roll, bonus, dc, at: [Position.x[e], Position.y[e]] });
+    if (tr) events.push({ type: 'snareFree', a: e, aName: label(world, e), trap: TRAPS[tr.kind].item, burst, roll, bonus, dc, at: [Position.x[e], Position.y[e]] });
   }
   // Guaridas, G3a: quien cayó en un foso. Sin foso (lo taparon o lo desarmaron) o fuera de él, queda libre; una criatura intenta
   // trepar cada PIT_CLIMB_MS (un jugador, al moverse: climbOut desde tryStep).
@@ -3077,8 +3090,8 @@ function drag(world, a, t, nx, ny, now, events) {
   return true;
 }
 
-// Cada LASSO_ESCAPE asaltos el enlazado intenta soltarse (d20 + lo mejor entre Des y Fue + tamaño contra la CD del lazo + el agarre de
-// quien lo sostiene) y, siempre, el lazo se corta si
+// Cada LASSO_ESCAPE asaltos el enlazado intenta soltarse (d20 + lo mejor entre zafarse, slipBonus, y romper, burstBonus, contra la CD del
+// lazo + el agarre de quien lo sostiene; los grilletes, todavía Des en vez de zafarse: issue aparte) y, siempre, el lazo se corta si
 // su dueño ya no puede sostenerlo (fantasma, en el suelo, sin el lazo en el inventario o demasiado lejos).
 export function lassoSystem(world, now) {
   const events = [];
@@ -3090,8 +3103,11 @@ export function lassoSystem(world, now) {
     if (now < Lassoed.next[b]) continue;
     Lassoed.next[b] = now + LASSO_ESCAPE * dnd.ROUND_MS;
     // Contra la CD del lazo más el agarre de quien lo sostiene (Cuerpo a cuerpo + Fue): un buen lazo en buenas manos no se suelta.
-    const bonus = Math.max(dexMod(world, b), strMod(world, b) + sizeMod(world, b)), roll = dnd.d20(), dc = Lassoed.dc[b] + Math.max(0, grappleBonus(world, a));
-    if (roll + bonus >= dc) freeLasso(world, b, events, 'escaped');
+    const cuffs = Lassoed.item[b] === null, slip = cuffs ? dexMod(world, b) : slipBonus(world, b);
+    const fue = cuffs ? strMod(world, b) + sizeMod(world, b) : burstBonus(world, b);
+    const bonus = Math.max(slip, fue), roll = dnd.d20(), dc = Lassoed.dc[b] + Math.max(0, grappleBonus(world, a)), ok = roll + bonus >= dc;
+    if (!cuffs) trainFree(world, b, fue > slip, dc, bonus, ok, events);
+    if (ok) freeLasso(world, b, events, 'escaped');
   }
   return events;
 }

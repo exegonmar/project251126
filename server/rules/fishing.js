@@ -101,7 +101,8 @@ export const fitsTrap = (info, t) => {
 };
 export const TRAP_LURE_R = 6; // a esta distancia una presa que `fitsTrap` puede acercarse a la trampa (como al anzuelo)
 export const TRAP_LURE = 0.15; // probabilidad, cada vez que piensa, de ir a la trampa
-export const SNARE_ESCAPE_MS = 5 * 60_000; // cada cuánto intenta soltarse la presa (Escapismo = Des contra la CD de la trampa)
+export const SNARE_ESCAPE_MS = 5 * 60_000; // cada cuánto intenta soltarse la presa (zafarse = Juego de manos o Des, contra la CD de la trampa; romperla = presa)
+export const SNARE_BURST = 5; // romper la trampa (bono de presa: Cuerpo a cuerpo + Fue) es más difícil que zafarse: su CD + esto (como la red, 20/25)
 // Grados, fase 5.2c (Supervivencia de campo): ganarle a la CD por mucho da más. +1 unidad por cada FIELD_STEP de margen, hasta
 // FIELD_MAX (inspeccionar: lo encontrado; despiezar: la carne). Sin tirada aparte: la misma de inspeccionar o despiezar.
 export const FIELD_STEP = 5;
@@ -126,8 +127,8 @@ export const TRAP_WATERS = ['w', 'l', 'r', 'a', 'z']; // donde se tienden (los v
 export const TRAP_LANDS = ['g', 'p', 'y', 'j', 'f', 'x', 'n'];
 
 // Red arrojadiza (fase 3, D&D 3.5): ataque de toque a distancia (máx. 10 pies), sin daño; si impacta, el blanco queda
-// enredado: no se mueve, −2 al ataque y −2 a la CA (−4 Des). Al intentar moverse, una vez por asalto: Escapismo
-// (d20 + Des) CD 20 o romperla (d20 + Fue) CD 25, lo que le convenga.
+// enredado: no se mueve, −2 al ataque y −2 a la CA (−4 Des). Al intentar moverse, una vez por asalto: zafarse (el Escapismo de
+// 3.5: d20 + Juego de manos; una criatura sin rangos, Des) CD 20 o romperla (d20 + Cuerpo a cuerpo + Fue; una criatura, su presa) CD 25, lo que le convenga.
 export const NET = { escapeDc: 20, burstDc: 25, atk: -2, ac: -2 };
 
 export const SEARCH_MS = 6000;  // inspeccionar una casilla, con rango 0 de Supervivencia (dnd.workMs lo acorta)

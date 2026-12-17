@@ -1152,12 +1152,15 @@ function commandCtx(eid) {
     // Agricultura (supervivencia y agricultura, fase 3; comando /crecer): los cultivos a ≤ r casillas de (x, y) crecen `days`
     // días de juego regados (0 = solo se riegan) y quedan regados por un día; `care` (granja silvestre) fija sus cuidados. Devuelve cuántos.
     // Cervecería (fases 5 y 7; comando /fermentar): los barriles que fermentan a ≤ r casillas terminan en unos segundos. Devuelve cuántos.
-    // Grados, fase 5.2b (comando /trampas): las trampas tendidas a ≤ r casillas de (x, y) llevan `min` minutos más tendidas. Devuelve cuántas.
+    // Grados, fase 5.2b (comando /trampas): las trampas tendidas a ≤ r casillas de (x, y) llevan `min` minutos más tendidas y su
+    // presa viva (Snared) intenta soltarse en el próximo tick (sin esperar SNARE_ESCAPE_MS). Devuelve cuántas.
     ageTraps: (x, y, r, min) => {
       let n = 0;
+      const prey = [...query(world, [Snared])];
       for (const [k, t] of traps) {
         const [tx, ty] = k.split(',').map(Number);
         if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) > r) continue;
+        for (const e of prey) if (Snared.x[e] === tx && Snared.y[e] === ty) Snared.next[e] = 0;
         t.since -= min * 60_000;
         db.setTrap(tx, ty, t.kind, t.under, t.since);
         n++;
