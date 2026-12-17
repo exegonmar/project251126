@@ -157,6 +157,8 @@ export const RECIPES = {
   puerta:     { name: 'Puerta', skill: 'carpintero', grade: 'novato', needs: { tabla: 4, correa: 2 }, lose: { correa: 1 }, item: 'puerta', station: ['T'], tool: 'martillo', ms: 15000 },
   muro_madera: { name: 'Muro de madera', skill: 'carpintero', dc: 8, needs: { tabla: 4 }, tool: 'martillo', place: 'V', ms: 8000, verb: 'construir' },
   suelo_madera: { name: 'Suelo de madera', skill: 'carpintero', dc: 5, needs: { tabla: 2 }, tool: 'martillo', place: 'P', ms: 5000, verb: 'construir' },
+  // G4d2 (#102): pasarela sobre pilotes, solo sobre charco turbio (agua poco profunda del pantano); desmontarla devuelve el agua.
+  pasarela: { name: 'Pasarela de madera', skill: 'carpintero', grade: 'novato', needs: { tabla: 2 }, tool: 'martillo', place: '\u00cd', on: ['z'], ms: 6000, verb: 'construir' },
   // Mampostería (banco de cantero → bloques; muros, suelos y columnas de piedra; colocar puertas).
   banco_cantero: { name: 'Banco de cantero', skill: 'mampostero', dc: 10, needs: { piedra: 4, tronco: 2 }, tool: 'cincel', place: 'Q', ms: 10000, verb: 'construir' },
   // Supervivencia y agricultura, fase 7: el molino de piedra (dos piedras y una palanca; estación de moler, tile `>`).
@@ -460,7 +462,7 @@ const CRAFT_TABS = { herramienta: 'Herramientas', arma: 'Armas', municion: 'Muni
   comida: 'Comida', remedio: 'Comida', material: 'Materiales', carnada: 'Materiales', mueble: 'Muebles', joya: 'Joyas', moneda: 'Monedas', luz: 'Herramientas' };
 const BUILD_TABS = { '}': 'Fuego y estaciones', '>': 'Fuego y estaciones', F: 'Fuego y estaciones', B: 'Fuego y estaciones', U: 'Fuego y estaciones', W: 'Fuego y estaciones', T: 'Fuego y estaciones',
   Q: 'Fuego y estaciones', Y: 'Fuego y estaciones', Z: 'Fuego y estaciones', '\u00e9': 'Fuego y estaciones', '\u00ec': 'Puertas', h: 'Muebles', E: 'Muebles', R: 'Muebles', X: 'Muebles',
-  V: 'Muros y suelos', P: 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', '!': 'Muros y suelos',
+  V: 'Muros y suelos', P: 'Muros y suelos', '\u00cd': 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', '!': 'Muros y suelos',
   D: 'Puertas', '(': 'Puertas', '[': 'Puertas', '\u00b2': 'Puertas', '\u00b0': 'Muros y suelos', '\u00b1': 'Muros y suelos', '\u00b4': 'Muros y suelos',
   '\u00b5': 'Muros y suelos', '\u00b6': 'Fuego y estaciones', N: 'Trampas', H: 'Trampas', '\u00fc': 'Trampas',
   '\u00a1': 'Muebles', '\u00a2': 'Muebles', '\u00a3': 'Muebles', '\u00a4': 'Muebles', '\u00a5': 'Muebles', '\u00a6': 'Muebles', '\u00a7': 'Muebles', '\u00a8': 'Muebles',

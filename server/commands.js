@@ -500,16 +500,17 @@ export const COMMANDS = {
     },
   },
   fort: {
-    role: 'admin', args: '<0-3>', help: 'G3b3, solo en la arena: el campamento, la aldea o el maderero más cercano pasa a esa variante (campamento: 0 abierto, 1 empalizada, 2 pasillo, 3 doble cerco; aldea: 0 abierta, 1 empalizada, 2 muralla, 3 muralla y casa del jefe cercada; maderero: 0–1 abierto, 2–3 empalizada; cripta: 0 mausoleo, 1 nichos, 2 cementerio) y se repuebla',
+    role: 'admin', args: '<0-3>', help: 'G3b3, solo en la arena: el campamento, la aldea o el maderero más cercano pasa a esa variante (campamento: 0 abierto, 1 empalizada, 2 pasillo, 3 doble cerco; aldea: 0 abierta, 1 empalizada, 2 muralla, 3 muralla y casa del jefe cercada; maderero: 0–1 abierto, 2–3 empalizada; cripta: 0 mausoleo, 1 nichos, 2 cementerio; aldea lagarto: 0 laguna, 1 isla, 2 orilla) y se repuebla',
     run: (ctx, [v]) => {
       const f = int(v, undefined, 0, 3);
       if (!ctx.arena) return ctx.reply('warn', 'Solo en la arena: en el mundo la variante la decide la generación (más fortificado cerca de la ciudad).');
       if (f === null) return ctx.reply('warn', 'Uso: /fort <0-3> (0 abierto, 1 empalizada, 2 pasillo, 3 doble cerco).');
       const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
-      if (!n || !ctx.setFort(n.l.id, f)) return ctx.reply('warn', 'La guarida más cercana no tiene variantes (campamento, aldea, maderero o cripta).');
+      if (!n || !ctx.setFort(n.l.id, f)) return ctx.reply('warn', 'La guarida más cercana no tiene variantes (campamento, aldea, maderero, cripta o aldea lagarto).');
       ctx.resetLair(n.l.id);
       const names = { campamento: ['abierto', 'con empalizada', 'con pasillo en la entrada', 'con doble cerco'], aldea: ['abierta', 'con empalizada', 'con muralla de piedra', 'con muralla y la casa del jefe cercada'], maderero: ['abierto', 'abierto', 'con empalizada', 'con empalizada'] };
       names.cripta = ['mausoleo', 'de nichos', 'cementerio con panteón', 'cementerio con panteón']; // G4b1 (con 3, la última: cryptPlan)
+      names.palafito = ['en una laguna', 'en una isla', 'en la orilla', 'en la orilla']; // G4d2 (con 3, la última: stiltPlan)
       const st = LAIRS[n.l.kind].structure;
       ctx.reply('sys', `Guarida #${n.l.id}: ${st} ${names[st]?.[f] ?? `variante ${f}`}; se repuebla en un momento.`);
     },

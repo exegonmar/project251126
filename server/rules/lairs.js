@@ -52,10 +52,14 @@ export const LAIR_STASH = {
   osgo: [['ganzua_hierro', 1, 3], ['desarmador_hierro', 1, 2, 0.6], ['cuerda', 1, 2], ['lampara_hierro', 1, 1, 0.5], ['pedernal', 1, 1, 0.5],
     ['odre', 1, 2, 0.5], ['remedio_de_hierbas', 1, 2, 0.5], ['brazalete_cobre', 1, 1, 0.4], ['anillo_oro', 1, 1, 0.15]],
   // G4b1 (#87): el ajuar de los muertos de la cripta (joyas y armas viejas con las que los enterraron) y sus huesos.
+  // G4d2 (#102): la aldea lagarto (ingredientes de veneno, jabalinas, una glándula; el veneno del anillo está en su barril).
+  lagarto: [['jabalina', 3, 6], ['rana', 2, 5], ['hierbas', 2, 4], ['glandula_de_veneno', 1, 2, 0.5], ['escudo_pesado_de_madera', 1, 1, 0.4]],
   cripta: [['anillo_oro', 1, 2, 0.5], ['collar_oro', 1, 1, 0.3], ['brazalete_cobre', 1, 3, 0.7], ['espada_larga', 1, 1, 0.5],
     ['escudo_pesado_de_hierro', 1, 1, 0.3], ['hueso', 3, 8]],
 };
 export const bandOf = (kind) => kind.split('_')[0];
+// G4d2: tragos de veneno con que se llena el barril de la aldea lagarto al poblarse (de 160 que entran).
+export const LAIR_POISON = 24;
 export function rollLoot(tier, rnd = Math.random, table = LAIR_LOOT) {
   const out = [];
   for (const [base, lo, hi, p = 1] of table[tier] ?? []) {

@@ -2,7 +2,7 @@ import { loadWorld, saveWorld, loadChunk, saveChunk } from '../db.js';
 import { generateWorld, CHUNK, ZONE } from './generate.js';
 import { generateChunk, indexFeatures, baseOf } from './chunk.js';
 import { TILES } from './tiles.js';
-import { arenaChunk, ARENA_SIZE, ARENA_SPAWN, ARENA_TOWN, ARENA_HERMIT, ARENA_LAIR, ARENA_CAVE, ARENA_VILLAGE, ARENA_LUMBER, ARENA_CRYPT } from './arena.js';
+import { arenaChunk, ARENA_SIZE, ARENA_SPAWN, ARENA_TOWN, ARENA_HERMIT, ARENA_LAIR, ARENA_CAVE, ARENA_VILLAGE, ARENA_LUMBER, ARENA_CRYPT, ARENA_STILTS } from './arena.js';
 import { inTownRect } from './town.js';
 import { inHermitRect } from './hermitage.js';
 import { inLairRect, LAIRS } from './lairs.js';
@@ -32,7 +32,7 @@ for (const [id, t] of Object.entries(TILES)) {
 // Carga el mundo de la DB; si no existe, lo genera con los valores por defecto y lo guarda.
 export function ensureWorld() {
   if (ARENA) {
-    Object.assign(world, { seed: 0, width: ARENA_SIZE, height: ARENA_SIZE, spawn: ARENA_SPAWN, town: ARENA_TOWN, hermits: [ARENA_HERMIT], lairs: [{ ...ARENA_LAIR }, { ...ARENA_CAVE }, { ...ARENA_VILLAGE }, { ...ARENA_LUMBER }, { ...ARENA_CRYPT }] });
+    Object.assign(world, { seed: 0, width: ARENA_SIZE, height: ARENA_SIZE, spawn: ARENA_SPAWN, town: ARENA_TOWN, hermits: [ARENA_HERMIT], lairs: [{ ...ARENA_LAIR }, { ...ARENA_CAVE }, { ...ARENA_VILLAGE }, { ...ARENA_LUMBER }, { ...ARENA_CRYPT }, { ...ARENA_STILTS }] });
     cache.clear();
     console.log(`Arena ${ARENA_SIZE}x${ARENA_SIZE} m`);
     return;

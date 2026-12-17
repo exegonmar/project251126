@@ -9,7 +9,8 @@ import { addToPile } from '../ecs/systems.js';
 import { CHEST_MAX } from '../ecs/town.js';
 import { CREATURES } from '../rules/creatures.js';
 import { ITEMS } from '../rules/items.js';
-import { LAIR_LOCK, LAIR_FOOD, LAIR_PIT_DC, LAIR_LAMP, LAIR_STASH, bandOf, rollLoot, pantryFood } from '../rules/lairs.js';
+import { LAIR_LOCK, LAIR_FOOD, LAIR_PIT_DC, LAIR_LAMP, LAIR_STASH, LAIR_POISON, bandOf, rollLoot, pantryFood } from '../rules/lairs.js';
+import { poisonOfTier } from '../rules/poisons.js';
 import { newCode } from '../rules/locks.js';
 import { LAIRS, lairPits, lairSlots, lairSpots, lairTile, lairVeinSpots, structureOf } from '../world/lairs.js';
 import { PITS } from '../rules/traps.js';
@@ -17,6 +18,7 @@ import { HANG_WALLS } from '../rules/light.js';
 import { isWalkable, tileAt, groundAt, world as gameMap } from '../world/map.js';
 import { TILES } from '../world/tiles.js';
 import { repairPlan } from './city.js';
+import { saveBarrel } from './farm.js';
 import { chestAt, locks, place, setFill, setLock } from './items.js';
 import { changeTile } from '../game.js';
 import { GAME_MIN, lights, saveLight } from './lights.js';
@@ -84,6 +86,8 @@ export function lairStock(ev) {
   if (!st || st.stocked) return;
   st.stocked = true;
   save(l.id);
+  // G4d2: el barril de la guarida (punto `barril`, la aldea lagarto) se llena con el veneno de su anillo.
+  for (const b of lairSpots(l, 'barril')) if (tileAt(b.x, b.y) === '}') saveBarrel(b.x, b.y, { liquid: poisonOfTier(l.tier), n: LAIR_POISON, brew: null, until: 0 });
   const [chest] = lairSpots(l, 'cofre');
   if (!chest || !TILES[tileAt(chest.x, chest.y)]?.chest) return;
   const list = chestAt(chest.x, chest.y), { x, y } = chest;

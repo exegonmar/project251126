@@ -1242,9 +1242,15 @@ function shove(world, a, b, now, events) {
   (world.shoved ??= new Set()).add(b); // game.js (flushMoves) le recalcula la visión, como a quien se movió
   events.push({ type: 'shove', a, b, aName: label(world, a), bName: label(world, b), n: moved, at: [Position.x[b], Position.y[b]] });
 }
+// G4d2: ¿hay agua en la casilla de detrás de b, mirando desde a? (rasgo `al_agua`: solo embiste para tirarlo al agua)
+function behindWater(world, a, b) {
+  const x = Position.x[b] + Math.sign(Position.x[b] - Position.x[a]), y = Position.y[b] + Math.sign(Position.y[b] - Position.y[a]);
+  return WATER[tileAt(x, y)] !== undefined;
+}
 function onHit(world, a, b, now, events) {
   const c = traitsOf(world, a), aName = label(world, a), bName = label(world, b);
   if (hasTrait(c, 'embestida')) shove(world, a, b, now, events); // G4a2: el ogro empuja
+  else if (hasTrait(c, 'al_agua') && behindWater(world, a, b)) shove(world, a, b, now, events); // G4d2: el lagarto tira al agua
   if (hasTrait(c, 'veneno')) poison(world, a, b, now, events, c.poison ?? 'vibora'); // G4d1: el de su ficha (POISONS)
   if (hasTrait(c, 'fiebre')) infect(world, a, b, now, events);
   if (hasTrait(c, 'paralisis')) paralyze(world, a, b, now, events); // G4b2: el necrófago
@@ -3410,6 +3416,8 @@ export function aiSystem(world, now) {
     }
     // Peces: en agua profunda se esconden, salvo yendo al anzuelo (así el pescador lo ve acercarse).
     if (hasTrait(info, 'acuatico')) d.sneak = d.state !== 'anzuelo' && !hasComponent(world, c, Snared) && DEEP.has(tileAt(Position.x[c], Position.y[c]));
+    // G4d2: los que se sumergen (hombres lagarto) van siempre en sigilo por el agua: se acercan sin verse y salen a pegar.
+    if (hasTrait(info, 'sumergirse') && d.state !== 'huir' && submerged(world, c)) d.sneak = true;
     if (hasComponent(world, c, ForcedSneak)) d.sneak = true; // /ocultar (arena): sigue en sigilo hasta que lo revelen
     // Emboscada y acecho: sigilo mientras la regla lo pida (stealthSystem la oculta); si no, se muestra.
     if (d.sneak && !hasComponent(world, c, Sneaking)) {
@@ -4128,9 +4136,13 @@ export function reveal(world, eid) {
   world.dirtySelf.add(eid);
 }
 
-// Pez (acuatico) en agua profunda (DEEP): se esconde ahí (pesca, fase 2).
-const deepFish = (world, e) => hasComponent(world, e, Creature) && hasTrait(CREATURES[Creature.kind[e]], 'acuatico')
-  && DEEP.has(tileAt(Position.x[e], Position.y[e]));
+// Pez (acuatico) en agua profunda (DEEP): se esconde ahí (pesca, fase 2). G4d2: y la criatura que se sumerge (rasgo
+// `sumergirse`, los hombres lagarto) en cualquier agua.
+const submerged = (world, e) => {
+  if (!hasComponent(world, e, Creature)) return false;
+  const c = CREATURES[Creature.kind[e]], t = tileAt(Position.x[e], Position.y[e]);
+  return (hasTrait(c, 'acuatico') && DEEP.has(t)) || (hasTrait(c, 'sumergirse') && WATER[t] !== undefined);
+};
 
 // Sin ninguna casilla opaca alrededor no hay donde cubrirse: −10 a Esconderse.
 function covered(eid) {
@@ -4144,7 +4156,7 @@ function covered(eid) {
 // d20 + Esconderse (−10 sin cobertura, salvo a oscuras). `need` = lo que necesitaba sacar o (XP de Percepción);
 // `hide` = lo que necesitaba el que se oculta (XP de Esconderse). Lo usan el sigilo, inspeccionar (e) y leer la zona (E).
 function spotRoll(world, o, eid, bonus = 0) {
-  const spot = darkSpot(world, o, eid), cov = spot || covered(eid) || deepFish(world, eid) ? 0 : -10; // un pez en agua profunda tiene donde esconderse
+  const spot = darkSpot(world, o, eid), cov = spot || covered(eid) || submerged(world, eid) ? 0 : -10; // un pez en agua profunda (o un lagarto sumergido) tiene donde esconderse
   const hideBonus = skill(world, eid, 'esconderse');
   const look = skill(world, o, 'avistar') - Math.floor(dist(o, eid) / 2) + spot + bonus;
   return { seen: dnd.d20() + look > dnd.d20() + hideBonus + cov, need: 11 + hideBonus + cov - look, hide: 11 + look - hideBonus - cov };

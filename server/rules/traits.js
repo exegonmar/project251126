@@ -58,6 +58,11 @@ export const TRAITS = {
   // (también el de una persona) y se lo come, aunque no tenga hambre; mientras come solo nota a quien está muy cerca.
   lento: { name: 'lento' },
   paralisis: { name: 'parálisis', dc: 12, rounds: '1d4+1' },
+  // G4d2 (#102): los hombres lagarto (valen sueltos y con /spawn: máxima). Sumergirse: en el agua (WATER) se mete en sigilo y se
+  // esconde como un pez en lo profundo (sin el −10 por falta de cobertura); sin contar aire (decisión del usuario). Al agua: al
+  // golpear cuerpo a cuerpo, si detrás del objetivo hay agua, lo embiste (Fuerza enfrentada, como `embestida`) para tirarlo.
+  sumergirse: { name: 'sumergirse' },
+  al_agua: { name: 'tirar al agua' },
   come_muertos: { name: 'devora cadáveres' },
 };
 // G4a2 (3.5): flanquear da +2 al ataque cuerpo a cuerpo (a todos); el dormido (descansando con z) tiene −10 a notar un robo.

@@ -2,7 +2,7 @@
 // town.js). La regla `guarida` de BEHAVIOR llama a lairDecide; lairSystem (aparecer, llenar el cofre, repoblar, vetas, fosos)
 // lo corre game.js. Devuelven eventos: el estado persistente (world.lairState) solo lo escribe server/game/lairs.js.
 import { query, addComponent, hasComponent } from 'bitecs';
-import { Position, Creature, Lair, Hoarder, Miner, Sentry, Leader, Pile, Drunk, Dying, Prone, Resting } from './components.js';
+import { Position, Creature, Lair, Hoarder, Miner, Sentry, Leader, Pile, Drunk, Dying, Prone, Resting, Venom } from './components.js';
 import { label, darkness, freeTileNear, isOccupied, spawnCreature, activeAreas, attacker, nearest, dist, isPlayer, targetable, edible, lineOfSight, stealStep, sleeping, boozy, downed } from './systems.js';
 import { world as gameMap, isWalkable, tileAt, CHUNK } from '../world/map.js';
 import { LAIRS, lairSlots, lairSpots, structureOf, lairVeinSpots, lairPits } from '../world/lairs.js';
@@ -12,7 +12,8 @@ import { ITEMS, LIQUIDS, PERSON_CORPSE } from '../rules/items.js';
 import { HUNGRY } from '../rules/needs.js';
 import { LURE_HUNGER } from '../rules/pets.js';
 import { CREATURES } from '../rules/creatures.js';
-import { TRAITS, hasTrait } from '../rules/traits.js';
+import { TRAITS, hasTrait, WATER } from '../rules/traits.js';
+import { poisonOfTier } from '../rules/poisons.js';
 import * as dnd from '../rules/dnd.js';
 import { hourOf, DAY_MS } from '../rules/time.js';
 
@@ -256,7 +257,7 @@ export function lairSystem(world, now) {
     let spawned = false;
     for (const p of lairSlots(l)) {
       if (st.dead.has(p.slot) || here?.has(p.slot)) continue;
-      const pos = isWalkable(p.x, p.y) && !isOccupied(world, p.x, p.y) ? p : freeTileNear(world, p.x, p.y, 4);
+      const pos = standsAt(p.kind, p.x, p.y) && !isOccupied(world, p.x, p.y) ? p : freeTileNear(world, p.x, p.y, 4);
       if (!pos) continue;
       spawnLairMember(world, l, p, pos);
       spawned = true;
@@ -291,6 +292,9 @@ function repopKind(l) {
   const same = Object.keys(LAIRS).filter((k) => LAIRS[k].tier === l.tier && LAIRS[k].biomes.includes(l.b) && LAIRS[k].structure === LAIRS[l.kind].structure);
   return same.length ? same[Math.floor(Math.random() * same.length)] : l.kind;
 }
+// G4d2: ¿puede estar una criatura de `kind` en (x, y)? Lo transitable, y el agua si nada (los puntos en el agua de la aldea
+// lagarto: guerreros sumergidos y cocodrilos).
+const standsAt = (kind, x, y) => isWalkable(x, y) || (WATER[tileAt(x, y)] !== undefined && hasTrait(CREATURES[kind], 'nadar'));
 // Un habitante de la guarida l en el puesto p (de lairSlots), en pos: su sitio es el punto del puesto.
 function spawnLairMember(world, l, p, pos) {
   const c = spawnCreature(world, p.kind, pos.x, pos.y);
@@ -307,8 +311,13 @@ function spawnLairMember(world, l, p, pos) {
   Lair.hy[c] = -1;
   if (p.sentry) addComponent(world, c, Sentry);
   if (p.leader) addComponent(world, c, Leader);
+  // G4d2: rol con el arma envenenada (`venom` en LAIRS): el veneno del anillo de la guarida (attack() envenena con cada golpe).
+  if (p.venom) {
+    addComponent(world, c, Venom);
+    Venom.kind[c] = poisonOfTier(l.tier);
+  }
   // Su sitio es el punto del puesto; G4b1: si no se pisa (una tumba: el muerto sale a su lado), la casilla donde apareció.
-  const walk = isWalkable(p.x, p.y);
+  const walk = standsAt(p.kind, p.x, p.y);
   Creature.homeX[c] = walk ? p.x : pos.x;
   Creature.homeY[c] = walk ? p.y : pos.y;
   return c;

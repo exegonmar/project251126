@@ -1056,6 +1056,60 @@ Object.assign(CREATURES, {
   },
 });
 
+// ---------- G4d2 (#102): hombres lagarto (Manual de Monstruos 3.5, VD 1) ----------
+// Humanoide Mediano (reptil), 2d8+2, armadura natural +5 y escudo pesado de madera (CA 17), garrote +2 (1d6+1) y mordisco +0
+// (1d4), jabalina +1 (1d6+1, incremento 30 pies), nadar 15 pies, contener el aliento (Con × 4 asaltos). Despiertos de día.
+// Rol de combate (pedido del usuario: que no repita el patrón de los orcos): se esconden en el agua (`sumergirse`) y tiran al
+// agua al que está en la orilla o la pasarela (`al_agua`). Los cazadores y el chamán llevan el arma envenenada por su rol en la
+// guarida (`venom` en LAIRS: el veneno del anillo).
+const LIZARD = {
+  name: 'hombre lagarto', article: 'el', glyph: 'L', color: '#6a4', perception: 10,
+  traits: ['nadar', 'sumergirse', 'al_agua'],
+  diet: 'omnivoro', temper: 'hostil', prey: ['ciervo', 'jabali', 'conejo', 'rata'], pack: true, courage: 0.3, hungerMin: 10, meat: 0,
+  doors: true, hoard: true,
+  loot: [['garrote', 1], ['escudo_pesado_de_madera', 1]],
+  size: 'mediano', type: 'humanoide (reptil)', hd: '2d8+2', hpAvg: 11, init: 0,
+  speed: { land: 30, swim: 15 },
+  ac: { total: 17, natural: 5, shield: 2, touch: 10, flat: 17 },
+  bab: 1, grapple: 2,
+  attacks: [
+    { name: 'garrote', verb: 'golpea con su garrote', bonus: 2, dmg: '1d6+1', crit: [20, 2], dmgType: 'contundente' },
+    { name: 'mordisco', verb: 'muerde', bonus: 0, dmg: '1d4', crit: [20, 2], dmgType: 'perforante' },
+  ],
+  space: 5, reach: 5,
+  special: ['contener el aliento (Con × 4 asaltos)', 'sumergirse y tirar al agua (de la casa)'],
+  saves: { fort: 1, ref: 3, vol: 0 },
+  abilities: { fue: 13, des: 10, con: 13, int: 9, sab: 10, car: 10 },
+  skills: { equilibrio: 4, saltar: 5, nadar: 2 },
+  feats: ['Multiataque'],
+  environment: 'pantanos templados', organization: 'banda (6–10) con un jefe; tribu con cocodrilos',
+  cr: 1, treasure: 'estándar', alignment: 'normalmente neutral',
+};
+Object.assign(CREATURES, {
+  hombre_lagarto: LIZARD,
+  hombre_lagarto_cazador: {
+    ...LIZARD, name: 'hombre lagarto cazador', traits: [...LIZARD.traits, 'tirador'],
+    attacks: [
+      LIZARD.attacks[0],
+      { name: 'jabalina', verb: 'le arroja una jabalina', bonus: 1, dmg: '1d6+1', crit: [20, 2], dmgType: 'perforante', ranged: { inc: 6, max: 12, ammo: 'jabalina' } },
+    ],
+    loot: [['garrote', 1], ['jabalina', 3]],
+  },
+  // Adaptado: el jefe de la tribu (en 3.5 sería un adepto o un druida; sin conjuros hasta que exista la magia): hombre lagarto
+  // con +2 niveles de guerrero, como los jefes de las otras bandas. Lleva la llave del cofre y el arma envenenada.
+  chaman_lagarto: {
+    ...LIZARD, name: 'chamán lagarto', color: '#9c6', courage: 0.15,
+    hd: '4d8+4', hpAvg: 22,
+    bab: 3, grapple: 5,
+    attacks: [{ ...LIZARD.attacks[0], bonus: 5, dmg: '1d6+2' }, { ...LIZARD.attacks[1], bonus: 3, dmg: '1d4+1' }],
+    saves: { fort: 5, ref: 3, vol: 0 },
+    abilities: { fue: 15, des: 10, con: 13, int: 10, sab: 12, car: 10 },
+    feats: ['Multiataque', 'Soltura con un arma (garrote)'],
+    organization: 'jefe de una tribu', cr: 2, treasure: 'la llave del cofre de la aldea',
+    loot: [['garrote', 1], ['escudo_pesado_de_madera', 1], ['glandula_de_veneno', 1]],
+  },
+});
+
 // Día y noche, fase 2: visión del Manual de Monstruos 3.5 (rules/light.js). 'penumbra' = visión en la penumbra (casi todos
 // los animales, también los adaptados: el gato del conejo, las aves del cuervo); un número = visión en la oscuridad en
 // casillas (60 pies = 12). Sin entrada: visión normal (personas, la víbora, peces y critters).

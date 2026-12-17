@@ -266,5 +266,8 @@ export const TILES = {
   // con él, issue #100): está solo en los planos de cripta (world/crypts.js), no se fabrica ni se desmonta.
   '\u00c1': { name: 'tumba',              glyph: '∩', color: '#aaa', walkable: false, art: 'una', work: BUILT('mampostero', 'bloque_piedra', 1, 'piedra', 'suelo') }, // 193
   '\u00dc': { name: 'altar profanado',    glyph: 'É', color: '#867', walkable: false, tall: true, art: 'un' }, // 220
+  // G4d2 (#102): pasarela de madera sobre pilotes (aldea de los hombres lagarto; también la construye el jugador, receta
+  // `pasarela`, solo sobre charco turbio). Se camina, no se nada; desmontarla devuelve el agua (`into: 'z'`).
+  '\u00cd': { name: 'pasarela de madera', glyph: '=', color: '#a73', walkable: true, art: 'una', work: BUILT('carpintero', 'tabla', 1, 'madera', 'z') }, // 205
   $: { name: 'comedero',            glyph: 'u', color: '#9c4', walkable: false, chest: true, feeder: true, art: 'un', drag: true, work: BUILT('carpintero', 'tabla', 2, 'madera') },
 };

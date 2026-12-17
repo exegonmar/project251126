@@ -18,6 +18,7 @@ import { hash2 } from './noise.js';
 import { CAMP_W, CAMP_H, campPlan } from './camps.js';
 import { VILLAGE_W, VILLAGE_H, villagePlan, LUMBER_W, LUMBER_H, lumberPlan } from './villages.js';
 import { CRYPT_W, CRYPT_H, CRYPT_VARIANTS, cryptPlan } from './crypts.js';
+import { STILT_W, STILT_H, STILT_VARIANTS, stiltPlan } from './stilts.js';
 
 // Campamento: sus planos (variantes por `fort`, G3b3) en world/camps.js.
 // # empalizada (muro de madera)   . suelo del bioma   ^ saco de dormir tendido   F fogón (punto fogon: comida y relevo)   X cofre del jefe (punto cofre)
@@ -50,6 +51,13 @@ const CRYPT_MARKS = {
   X: ['X', 'cofre'], J: [',', 'jefe'], c: [',', 'centinela'], k: ['', 'centinela'], H: [',', 'hondero'], R: [',', 'bruto'], r: ['', 'bruto'],
   E: ['\u00c1', 'tumba_esqueleto'], Z: ['\u00c1', 'tumba_zombi'],
 };
+// Aldea palafítica (G4d2, #102): planos y leyenda en world/stilts.js. 205 = pasarela de madera (sobre el agua, también el piso
+// de las chozas); `g` y `B` son puntos en el agua (los que nadan aparecen ahí: lairSystem).
+const STILT_LEGEND = { '.': '', z: 'z', '=': '\u00cd', '#': 'V', D: 'O' };
+const STILT_MARKS = {
+  X: ['X', 'cofre'], K: ['}', 'barril'], F: ['\u00af', 'fogon'], J: ['\u00cd', 'jefe'], G: ['\u00cd', 'guerrero'], g: ['z', 'guerrero'],
+  H: ['\u00cd', 'hondero'], h: ['', 'hondero'], B: ['z', 'bestia'], c: ['', 'centinela'],
+};
 
 export const STRUCTURES = {
   campamento: { site: 'land', w: CAMP_W, h: CAMP_H, gen: campPlan, legend: CAMP_LEGEND, marks: CAMP_MARKS }, // G3b3: variantes por `fort`
@@ -58,6 +66,7 @@ export const STRUCTURES = {
   maderero: { site: 'land', w: LUMBER_W, h: LUMBER_H, gen: lumberPlan, legend: LUMBER_LEGEND, marks: LUMBER_MARKS, res: new Set(['A', 't']), forts: true },
   // G4b1: `variants` = la variante va en `fort` pero la elige placeLairs al azar por el lugar (no por la distancia); /fort 0–2.
   cripta: { site: 'land', w: CRYPT_W, h: CRYPT_H, gen: cryptPlan, legend: CRYPT_LEGEND, marks: CRYPT_MARKS, forts: true, variants: CRYPT_VARIANTS },
+  palafito: { site: 'land', w: STILT_W, h: STILT_H, gen: stiltPlan, legend: STILT_LEGEND, marks: STILT_MARKS, forts: true, variants: STILT_VARIANTS }, // G4d2
 };
 const spotsOf = (plan, marks) => {
   const spots = {};
@@ -187,6 +196,19 @@ export const LAIRS = {
       { role: 'arquero', kind: 'esqueleto_arquero', spot: 'hondero' },
       { role: 'bruto', kind: 'zombi_ogro', spot: 'bruto' },
       { role: 'jefe', kind: 'necrofago', spot: 'jefe', leader: true },
+    ],
+  },
+  // ---------- G4d2 (#102): aldea palafítica de hombres lagarto (pantano) ----------
+  // Se esconden en el agua (rasgo `sumergirse`) y tiran al agua al que pisa las pasarelas (`al_agua`); los cazadores y el chamán
+  // llevan el arma envenenada (`venom: true`: el veneno del anillo, poisonOfTier) y la aldea guarda un barril de veneno (lairStock).
+  lagarto_aldea: {
+    name: 'aldea de hombres lagarto', art: 'la', tier: 2, biomes: 'W', structure: 'palafito', pits: 3,
+    roles: [
+      { role: 'centinela', kind: 'hombre_lagarto', spot: 'centinela', sentry: true },
+      { role: 'guerrero', kind: 'hombre_lagarto', spot: 'guerrero' },
+      { role: 'cazador', kind: 'hombre_lagarto_cazador', spot: 'hondero', venom: true },
+      { role: 'bestia', spot: 'bestia', sentry: true, pick: [['cocodrilo', 2]] },
+      { role: 'jefe', kind: 'chaman_lagarto', spot: 'jefe', leader: true, venom: true },
     ],
   },
 };

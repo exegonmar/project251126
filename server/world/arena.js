@@ -31,6 +31,10 @@ export const ARENA_LUMBER = { id: 4, x: 102, y: 84, kind: 'orco_maderero', tier:
 // G4b1 (#87): cripta de no muertos de 24×16 (x 100–123, y 102–117) en el mismo claro, bajo el maderero, con la entrada al sur
 // (sus fosos caen en y 119–123). Variante 0, el mausoleo (/fort 1 nichos, /fort 2 cementerio). Pradera. Guarida #5.
 export const ARENA_CRYPT = { id: 5, x: 100, y: 102, kind: 'cripta', tier: 2, b: 'P', fort: 0 };
+// G4d2 (#102): aldea palafítica de hombres lagarto de 24×14 (x 68–91, y 110–123) en el mismo claro, bajo la aldea orca (sus
+// fosos caen en y 105–109), con su laguna de charco turbio y la entrada al sur. Variante 0, la laguna (/fort 1 isla, /fort 2
+// orilla). Pantano. Guarida #6.
+export const ARENA_STILTS = { id: 6, x: 68, y: 110, kind: 'lagarto_aldea', tier: 2, b: 'W', fort: 0 };
 
 function tileAt(x, y) {
   const town = townTile(ARENA_TOWN, x, y);
@@ -41,7 +45,7 @@ function tileAt(x, y) {
   if (lair !== null) return lair || 'g';
   const cave = lairTile(ARENA_CAVE, x, y);
   if (cave !== null) return cave || 'g';
-  for (const l of [ARENA_VILLAGE, ARENA_LUMBER, ARENA_CRYPT]) { const t = lairTile(l, x, y); if (t !== null) return t || 'g'; }
+  for (const l of [ARENA_VILLAGE, ARENA_LUMBER, ARENA_CRYPT, ARENA_STILTS]) { const t = lairTile(l, x, y); if (t !== null) return t || 'g'; }
   if (x >= 66 && x <= 126 && y >= 82 && y <= 126) return 'g';         // claro de la tanda 2 (aldea y maderero)
   if (x >= 1 && x <= 65 && y >= 119 && y <= 122) return 'g';          // pasillo del claro de la guarida al de la tanda 2
   if (x >= 41 && x <= 64 && y >= 84 && y <= 118) return 'm';          // macizo de la mina kobold (las paredes de la cueva)
