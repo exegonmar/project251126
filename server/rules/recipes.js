@@ -52,7 +52,7 @@ export const RECIPES = {
   asar:     { name: 'Asar carne', skill: 'cocina', dc: 5, needs: { carne: 1 }, lose: { carne: 1 }, item: 'carne_asada', fire: true },
   // Pesca (fase 2): la fibra sale de cortar juncos con cuchillo (tecla c).
   cana:     { name: 'Caña de pescar', skill: 'supervivencia', dc: 10, needs: { tronco: 1, fibra: 2 }, lose: { fibra: 1 }, item: 'cana_de_pescar' },
-  lazo_de_fibra: { name: 'Lazo de fibra', skill: 'supervivencia', dc: 8, needs: { fibra: 4 }, item: 'lazo_de_fibra', ms: 8000, verb: 'trenzar' },
+  lazo_de_fibra: { name: 'Lazo de fibra', skill: 'supervivencia', grade: 'novato', needs: { fibra: 4 }, lose: { fibra: 2 }, item: 'lazo_de_fibra', ms: 8000, verb: 'trenzar' }, // lazos por grado (#113)
   asar_huevo: { name: 'Asar un huevo', skill: 'cocina', dc: 3, needs: { huevo: 1 }, lose: { huevo: 1 }, item: 'huevo_asado', fire: true },
   // Supervivencia, fase 2: el remedio de hierbas (se aplica contra una enfermedad: handler treat de game.js).
   remedio_de_hierbas: { name: 'Remedio de hierbas', skill: 'supervivencia', dc: 10, needs: { hierbas: 2 }, lose: { hierbas: 1 }, item: 'remedio_de_hierbas', fire: true, ms: 8000, verb: 'preparar' },
@@ -66,6 +66,9 @@ export const RECIPES = {
   tender_lazo: { name: 'Tender una trampa de lazo', skill: 'supervivencia', dc: 5, needs: { trampa_de_lazo: 1 }, place: '\u00fc', on: TRAP_LANDS },
   cuerda:   { name: 'Cuerda', skill: 'supervivencia', grade: 'novato', needs: { fibra: 8 }, lose: { fibra: 2 }, item: 'cuerda', ms: 12000, verb: 'trenzar' },
   red_de_canamo: { name: 'Red de cáñamo', skill: 'supervivencia', grade: 'experto', needs: { canamo: 6 }, lose: { canamo: 3 }, item: 'red_de_canamo', ms: 15000, verb: 'trenzar' },
+  // G4c (#111, #113): lo que se trenza con la seda de las telarañas (Supervivencia, maestro; decisión del usuario).
+  red_de_seda: { name: 'Red de seda', skill: 'supervivencia', grade: 'maestro', needs: { seda_de_arana: 6 }, lose: { seda_de_arana: 3 }, item: 'red_de_seda', ms: 15000, verb: 'trenzar' },
+  lazo_de_seda: { name: 'Lazo de seda', skill: 'supervivencia', grade: 'maestro', needs: { seda_de_arana: 4 }, lose: { seda_de_arana: 2 }, item: 'lazo_de_seda', ms: 10000, verb: 'trenzar' },
   remedio_fuerte: { name: 'Remedio fuerte', skill: 'supervivencia', grade: 'experto', needs: { hierba_de_sangre: 2, hierbas: 1 }, lose: { hierba_de_sangre: 1 },
     item: 'remedio_fuerte', fire: true, ms: 10000, verb: 'preparar' },
   elixir_flor_de_luna: { name: 'Elixir de flor de luna', skill: 'supervivencia', grade: 'maestro', needs: { flor_de_luna: 1, hierbas: 1 }, lose: { flor_de_luna: 1 },
@@ -96,7 +99,8 @@ export const RECIPES = {
   // Mascotas, fase 4: equipo de cuero para las mascotas y el odre para ordeñar.
   silla_de_montar: { name: 'Silla de montar', skill: 'curtidor', grade: 'aprendiz', needs: { cuero_grueso: 3, correa: 2 }, lose: { correa: 1 }, item: 'silla_de_montar', tool: 'cuchillo', ms: 20000, verb: 'coser' },
   alforjas:   { name: 'Alforjas', skill: 'curtidor', dc: 10, needs: { cuero_curtido: 2, correa: 2 }, item: 'alforjas', tool: 'cuchillo', ms: 12000, verb: 'coser' },
-  lazo_de_cuero: { name: 'Lazo de cuero', skill: 'curtidor', dc: 12, needs: { cuero_curtido: 1, correa: 2 }, item: 'lazo_de_cuero', tool: 'cuchillo', ms: 10000, verb: 'trenzar' },
+  lazo_de_cuero: { name: 'Lazo de cuero', skill: 'curtidor', grade: 'aprendiz', needs: { cuero_curtido: 1, correa: 2 }, lose: { correa: 1 }, item: 'lazo_de_cuero', tool: 'cuchillo', ms: 10000, verb: 'trenzar' },
+  lazo_de_depredador: { name: 'Lazo de cuero de depredador', skill: 'curtidor', grade: 'experto', needs: { cuero_depredador: 1, correa: 2 }, lose: { correa: 1 }, item: 'lazo_de_depredador', tool: 'cuchillo', ms: 12000, verb: 'trenzar' },
   odre:       { name: 'Odre', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 1, correa: 1 }, item: 'odre', tool: 'cuchillo', ms: 8000, verb: 'coser' },
   saco_de_dormir: { name: 'Saco de dormir', skill: 'curtidor', dc: 8, needs: { cuero_curtido: 2, correa: 1 }, item: 'saco_de_dormir', tool: 'cuchillo', ms: 10000, verb: 'coser' },
   // Tenderlo en el suelo (tile `_`): cualquiera, sin herramienta ni tirada (dc 0); fuera de la ciudad, como todo lo colocado.
@@ -238,6 +242,10 @@ export const RECIPES = {
   // Fosos (Trampero): se cavan con azada en una casilla vecina libre (`pit` = fila de PITS de rules/traps.js; no es un tile: capa
   // `pits`). La tirada sube la CD para verlo (pitDc). El de estacas lleva troncos.
   foso: { name: 'Cavar un foso', skill: 'trampero', grade: 'novato', needs: {}, pit: 'foso', on: PIT_LANDS, tool: 'azada', ms: 20000, verb: 'cavar', tab: 'Trampas' },
+  // G4c (#111): trampas del Trampero que enredan (ocultas como un foso). La de red gasta una red común (al disparar, envuelve a
+  // quien la pisa y cae a sus pies al soltarse); la de telaraña, seda (disparada, queda una telaraña a la vista).
+  trampa_red: { name: 'Tender una trampa de red', skill: 'trampero', grade: 'aprendiz', needs: { red: 1 }, lose: {}, pit: 'trampa_red', on: PIT_LANDS, ms: 15000, verb: 'tender', tab: 'Trampas' },
+  trampa_telarana: { name: 'Tender una trampa de telaraña', skill: 'trampero', grade: 'experto', needs: { seda_de_arana: 3 }, lose: { seda_de_arana: 1 }, pit: 'telarana', on: PIT_LANDS, ms: 20000, verb: 'tejer', tab: 'Trampas' },
   foso_estacas: { name: 'Cavar un foso con estacas', skill: 'trampero', grade: 'aprendiz', needs: { tronco: 2 }, lose: { tronco: 1 }, pit: 'foso_estacas', on: PIT_LANDS, tool: 'azada', ms: 30000, verb: 'cavar', tab: 'Trampas' },
   barra_cobre: { name: 'Barra de cobre', skill: 'herrero', dc: 10, needs: { mineral_cobre: 2, carbon: 1 }, lose: { carbon: 1 }, item: 'barra_cobre', station: ['Y'], ms: 15000, verb: 'fundir' },
   barra_hierro: { name: 'Barra de hierro', skill: 'herrero', grade: 'aprendiz', needs: { mineral_hierro: 2, carbon: 2 }, lose: { carbon: 1 }, item: 'barra_hierro', station: ['Y'], ms: 20000, verb: 'fundir' },

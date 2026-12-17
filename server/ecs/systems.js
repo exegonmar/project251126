@@ -5599,22 +5599,25 @@ function pitStep(world, eid, now, events) {
   const x = Position.x[eid], y = Position.y[eid], p = world.pits.get(key(x, y));
   if (!p || knowsPit(world, eid, p) || hasComponent(world, eid, Ghost) || hasComponent(world, eid, Pitted)) return;
   if (hasComponent(world, eid, Mounted) || hasComponent(world, eid, Aboard) || hasComponent(world, eid, Driving)) return;
-  if (PITS[p.kind].entangle) return webHidden(world, eid, p, x, y, now, events);
+  if (PITS[p.kind].entangle) return snareHidden(world, eid, p, x, y, now, events);
   const t = PITS[p.kind], roll = dnd.d20(), bonus = refOf(world, eid), check = { roll, bonus, dc: t.ref };
   if (roll + bonus >= t.ref) return void events.push({ type: 'pitDodge', a: eid, aName: label(world, eid), what: t.name, x, y, at: [x, y], open: true, ...check });
   fallInPit(world, eid, p, now, events, check);
 }
-// G4c (#108): eid pisó una telaraña oculta (fila con `entangle`): Reflejos (+ sinergias). Las dos salidas la dejan a la vista
-// (evento con `web`: game.js quita la capa y pone el tile); si falla, queda enredado en ella y, si es de una guarida, la tela
-// tiembla y sus dueños saben dónde está (alarma). Los tejedores la cruzan sin dispararla.
-function webHidden(world, eid, p, x, y, now, events) {
-  if (weaves(world, eid)) return;
-  const t = PITS[p.kind], { bonus, syn } = webRef(world, eid), roll = dnd.d20(), check = { roll, bonus, dc: t.ref, syn };
-  const base = { a: eid, aName: label(world, eid), what: t.name, fem: !!t.fem, x, y, at: [x, y], web: true, ...check };
+// G4c: eid pisó una trampa oculta que enreda (fila con `entangle`): Reflejos. Telaraña (#108, `web`): con las sinergias; las dos
+// salidas la dejan a la vista (evento con `web`: game.js quita la capa y pone el tile); si falla, queda enredado en ella y, si es
+// de una guarida, la tela tiembla y sus dueños saben dónde está (alarma); los tejedores la cruzan sin dispararla. Trampa de red
+// (#111, `net`): la trampa se va; si falla, game.js crea la red y lo envuelve (`netTrap`, como la arrojada: Entangled.item); si
+// sale, la red queda en el suelo (`pitDodge` con `net`).
+function snareHidden(world, eid, p, x, y, now, events) {
+  const t = PITS[p.kind];
+  if (t.web && weaves(world, eid)) return;
+  const { bonus, syn } = t.web ? webRef(world, eid) : { bonus: refOf(world, eid), syn: 0 }, roll = dnd.d20(), check = { roll, bonus, dc: t.ref, syn };
+  const base = { a: eid, aName: label(world, eid), what: t.name, fem: !!t.fem, x, y, at: [x, y], web: !!t.web, net: t.net ?? null, ...check };
   if (roll + bonus >= t.ref) return void events.push({ type: 'pitDodge', ...base });
-  entangle(world, eid, now, events, key(x, y));
-  events.push({ type: 'webHidden', ...base });
-  if (p.lair && webAlarm(world, p.lair, eid, now)) events.push({ type: 'webAlarm', a: eid, at: [x, y], private: true });
+  entangle(world, eid, now, events, t.web ? key(x, y) : null);
+  events.push({ type: t.web ? 'webHidden' : 'netTrap', ...base });
+  if (t.web && p.lair && webAlarm(world, p.lair, eid, now)) events.push({ type: 'webAlarm', a: eid, at: [x, y], private: true });
 }
 // eid cae en el foso p de su casilla: queda dentro (Pitted) y recibe el daño de su fila (la caída y las estacas).
 function fallInPit(world, eid, p, now, events, check) {
@@ -5655,10 +5658,10 @@ function climbOut(world, eid, now, events) {
 function pitRoll(world, eid, x, y, p, extra, events) {
   const s = Actor.stats[eid], g = gear(world, eid), sur = dnd.skillBonus(s, g, 'supervivencia'), per = dnd.skillBonus(s, g, 'percepcion');
   // G4c (#108): una telaraña se ve mejor con luz o al amanecer (el rocío la delata).
-  const dew = PITS[p.kind].entangle && (litAt(world, x, y) || phaseOf(hourOf(Date.now(), world.clockShift)) === 'amanecer') ? WEB_LIGHT : 0;
+  const dew = PITS[p.kind].web && (litAt(world, x, y) || phaseOf(hourOf(Date.now(), world.clockShift)) === 'amanecer') ? WEB_LIGHT : 0;
   const sk = sur >= per ? 'supervivencia' : 'percepcion', bonus = Math.max(sur, per) + extra + dew, roll = dnd.d20(), ok = roll + bonus >= p.dc;
   trainSkill(world, eid, sk, dnd.rollXp(p.dc - bonus, ok), events);
-  if (ok) events.push({ type: 'pitSpot', a: eid, charId: Player.charId[eid], x, y, what: PITS[p.kind].name, fem: !!PITS[p.kind].fem, web: !!PITS[p.kind].entangle, dew, roll, bonus, dc: p.dc, at: [x, y], private: true });
+  if (ok) events.push({ type: 'pitSpot', a: eid, charId: Player.charId[eid], x, y, what: PITS[p.kind].name, fem: !!PITS[p.kind].fem, web: !!PITS[p.kind].web, dew, roll, bonus, dc: p.dc, at: [x, y], private: true });
   return ok;
 }
 // Los fosos que eid no conoce a ≤ r de (cx, cy) y que tiene a la vista: una tirada por cada uno (buscar, leer la zona).

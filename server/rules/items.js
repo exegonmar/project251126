@@ -70,11 +70,18 @@ export const ITEMS = {
   // `net`, NET de fishing.js). Solo arrojadiza: la red que se tiende es la común.
   red_de_canamo:      W('red de cáñamo', 'marcial', 1, '0', [20, 1], '—', '30 po', 6, false, { range: 10, thrown: true, entangle: true, glyph: '#', color: '#ac6', stack: 1, plural: 'redes de cáñamo',
     net: { escapeDc: 24, burstDc: 29 } }),
+  // G4c (#111): red de seda de araña (Supervivencia, maestro; decisión del usuario): la más difícil de escapar y de romper.
+  red_de_seda:        W('red de seda', 'marcial', 1, '0', [20, 1], '—', '50 po', 3, false, { range: 10, thrown: true, entangle: true, glyph: '#', color: '#eef', stack: 1, plural: 'redes de seda',
+    net: { escapeDc: 28, burstDc: 33 } }),
   // Lazo (mascotas): se arroja como la red (ataque de toque, sin daño, un incremento); al acertar el animal queda atado a tu mano
   // (Lassoed) y se lo arrastra con tiradas. Mejor material, más difícil de soltar (lasso: CD base, a la que se suma el agarre de
   // quien lo sostiene) y mejor agarre al arrastrar (grip: bono a la tirada de arrastre).
   lazo_de_fibra:      W('lazo de fibra', 'sencilla', 1, '0', [20, 1], '—', '2 pp', 2, false, { range: 15, thrown: true, lasso: 14, grip: 0, glyph: '&', color: '#9b6', stack: 1, plural: 'lazos de fibra' }), // se apilan y van al carcaj
   lazo_de_cuero:      W('lazo de cuero', 'sencilla', 1, '0', [20, 1], '—', '1 po', 3, false, { range: 15, thrown: true, lasso: 18, grip: 2, glyph: '&', color: '#b84', stack: 1, plural: 'lazos de cuero' }),
+  // Lazos por grado (#113, decisión del usuario): un material por grado; con el grado suben la CD de soltarse (lasso) y el agarre (grip).
+  // El de depredador, como el cuero en el doble; el de seda, como la seda de los bienes de comercio.
+  lazo_de_depredador: W('lazo de cuero de depredador', 'sencilla', 1, '0', [20, 1], '—', '4 po', 3, false, { range: 15, thrown: true, lasso: 22, grip: 4, glyph: '&', color: '#da7', stack: 1, plural: 'lazos de cuero de depredador' }),
+  lazo_de_seda:       W('lazo de seda', 'sencilla', 1, '0', [20, 1], '—', '10 po', 1, false, { range: 15, thrown: true, lasso: 26, grip: 6, glyph: '&', color: '#eef', stack: 1, plural: 'lazos de seda' }),
   hachuela:           W('hachuela', 'marcial', 1, '1d6', [20, 3], 'cortante', '6 po', 3, true, { tool: 'hacha' }),
   pico_ligero:        W('pico ligero', 'marcial', 1, '1d4', [20, 4], 'perforante', '4 po', 3, true, { tool: 'pico' }),
   // Agricultura (fase 3): arma improvisada como el garrote (contundente 1d6). Adaptado: la pala del Manual del Jugador (2 po, 8 lb).

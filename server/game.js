@@ -59,7 +59,7 @@ import { runCommand, ROLES, BAN_MOD_DAYS } from './commands.js';
 import { barterCheck, barters, doBarter, endBarter, offerValue, other, sendBarter, setOffer } from './game/barter.js';
 import { VEIN_REGROW_MS, TRAP_REARM_MS, LAMP_EVERY } from './rules/lairs.js';
 import { PITS, WEB_TILE } from './rules/traps.js';
-import { loadPits, pitsIn, setPit, dropPit, openPit, learnPit } from './game/pits.js';
+import { loadPits, pitsIn, setPit, dropPit, openPit, learnPit, netSprung } from './game/pits.js';
 import { dropLoad, dropLoot, lairDeath, lairLights, lairMeal, lairMine, lairRepop, lairRise, riseNow, lairStash, lairSteal, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair, setPantry, setFort } from './game/lairs.js';
 import { raging } from './ecs/systems.js';
 import {
@@ -546,6 +546,7 @@ const FLASH = {
   webPass: () => 'miss',
   webBreak: () => 'miss',
   webAlarm: () => 'miss',
+  netTrap: () => 'down', // G4c (#111): la trampa de red envuelve a quien la pisa
   relock: () => 'found', // fase 2: la trancaste con su llave
   pickFail: () => 'miss', // fase 2: no cedió
   sprint: (ev) => (ev.ok ? 'found' : null), // dotes, D3: arrancas el sprint
@@ -789,6 +790,7 @@ export function handleEvents(events) {
       dropPit(ev.x, ev.y);
       changeTile(ev.x, ev.y, WEB_TILE);
     }
+    else if (ev.net && (ev.type === 'netTrap' || ev.type === 'pitDodge')) netSprung(ev); // G4c (#111): la trampa de red, disparada
     else if (ev.type === 'webBreak' && TILES[tileAt(ev.x, ev.y)]?.web) changeTile(ev.x, ev.y, ev.into); // rota o mal cortada
     else if (ev.type === 'pitFall' || ev.type === 'pitDodge') openPit(ev.x, ev.y);
     else if (ev.type === 'pitSpot') learnPit(ev.charId, ev.x, ev.y);

@@ -51,9 +51,10 @@ const locks = new Map();
 // servidor no manda los que no conoces. Llegan con cada chunk (`pits`) y con el mensaje `pit`. Armado: ^ rojo; abierto: ^ ocre.
 const pits = new Map();
 const PIT_LOOK = { armed: { glyph: '^', color: '#e33', name: 'foso' }, open: { glyph: '^', color: '#b84', name: 'foso abierto' },
-  web: { glyph: '╬', color: '#e33', name: 'telaraña oculta' } }; // G4c (#108): una telaraña oculta que conoces
-const PIT_NAMES = { foso: 'foso', foso_estacas: 'foso con estacas', telarana: 'telaraña' };
-const PIT_FEM = new Set(['telarana']);
+  web: { glyph: '╬', color: '#e33', name: 'telaraña oculta' }, // G4c (#108): una telaraña oculta que conoces
+  net: { glyph: '#', color: '#e33', name: 'trampa de red' } }; // G4c (#111): una trampa de red que conoces
+const PIT_NAMES = { foso: 'foso', foso_estacas: 'foso con estacas', telarana: 'telaraña', trampa_red: 'trampa de red' };
+const PIT_FEM = new Set(['telarana', 'trampa_red']);
 const LOCK_NAMES = ['', 'simple', 'media', 'buena', 'excelente'];
 // ¿Llevas la llave de la cerradura `l`? (el código de cada llave viene en su `fill`)
 const hasKey = (l) => (self?.items ?? []).some((i) => catalog[i.base]?.key && i.fill === l.code);
@@ -578,7 +579,7 @@ function render() {
       const k = y * worldW + x;
       const seen = visible.has(k), known = seen || memory.has(k);
       const pitAt = known ? pits.get(key) : null; // guaridas, G3a: un foso que conoces tapa el suelo
-      const tile = known && x >= 0 && y >= 0 && x < worldW ? (pitAt && PIT_LOOK[pitAt.kind === 'telarana' ? 'web' : pitAt.open ? 'open' : 'armed']) ?? lamps.get(key)?.look ?? crops.get(key) ?? (tileAt(x, y) === '}' ? barrels.get(key)?.look : null) ?? tileset[tileAt(x, y)] : undefined; // lo sembrado tapa el surco; la luz colocada, el muro o el suelo
+      const tile = known && x >= 0 && y >= 0 && x < worldW ? (pitAt && PIT_LOOK[pitAt.kind === 'telarana' ? 'web' : pitAt.kind === 'trampa_red' ? 'net' : pitAt.open ? 'open' : 'armed']) ?? lamps.get(key)?.look ?? crops.get(key) ?? (tileAt(x, y) === '}' ? barrels.get(key)?.look : null) ?? tileset[tileAt(x, y)] : undefined; // lo sembrado tapa el surco; la luz colocada, el muro o el suelo
       const st = seen ? damage.get(key) : 0; // daño de lo construido (estructuras, fase 2): color por etapa; la crítica parpadea
       const c0 = tile ? (st && !(st === 3 && blink()) ? DAMAGE_COLORS[st] : tileColor(tile, seen)) : null;
       const [lf, warm] = seen ? lightOf(k) : [1, false];

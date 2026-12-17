@@ -60,6 +60,9 @@ const refillable = (c, l) => items(c).reduce((t, i) => t + (c.catalog[i.base]?.v
 const liqName = (c, l) => c.catalog[`odre_de_${l}`]?.name.replace(/^odre de /, '') ?? l;
 const throwMax = (c) => Math.max(1, ...items(c).map((i) => (c.catalog[i.base] ? c.ui.throwTiles(c.catalog[i.base]) : 1)));
 
+// G4c: cómo se nombra cada trampa oculta (la capa de fosos) en el menú.
+const PIT_ART = { foso: 'el foso', foso_estacas: 'el foso con estacas', telarana: 'la telaraña', trampa_red: 'la trampa de red' };
+const PIT_MINE = { telarana: 'quitar tu telaraña', trampa_red: 'quitar tu trampa de red (recuperas la red)' };
 export const TILE_ACTIONS = [
   // Muerte y resurrección, fase 1: un fantasma junto al altar (o encima: lo atraviesa) vuelve a la vida.
   {
@@ -155,11 +158,11 @@ export const TILE_ACTIONS = [
   // Guaridas, G3a: un foso que conoces. El ajeno se desarma con un desarmador (Juego de manos; cada intento gasta un uso; fallar
   // por mucho te hace caer); el tuyo se tapa sin tirada (el de estacas devuelve un tronco).
   {
-    name: (c) => (c.pit?.kind === 'telarana' ? 'desarmar la telaraña (desarmador, Juego de manos)' : 'desarmar el foso (desarmador, Juego de manos)'), // G4c (#108)
+    name: (c) => `desarmar ${PIT_ART[c.pit?.kind] ?? 'el foso'} (desarmador, Juego de manos)`, // G4c (#108, #111)
     when: (c) => c.pit && !c.pit.mine && !c.who && (c.self?.items ?? []).some((i) => [c.catalog[i.base]?.tool, c.catalog[i.base]?.also].includes('desarmar')),
     reach: [1, 1], run: (c, go) => go({ t: 'disarm' }),
   },
-  { name: () => 'tapar tu foso', when: (c) => c.pit?.mine && !c.who, reach: [1, 1], run: (c, go) => go({ t: 'cover' }) },
+  { name: (c) => PIT_MINE[c.pit?.kind] ?? 'tapar tu foso', when: (c) => c.pit?.mine && !c.who, reach: [1, 1], run: (c, go) => go({ t: 'cover' }) },
   // Cerrajería, fase 2: forzar con ganzúa una cerradura cerrada sin su llave (Juego de manos; en la ciudad, lo ajeno es robo).
   {
     name: () => 'forzar la cerradura (ganzúa, Juego de manos)',

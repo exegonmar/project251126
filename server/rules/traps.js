@@ -9,7 +9,10 @@ export const PITS = {
   foso_estacas: { name: 'foso con estacas', spot: 20, ref: 20, dmg: '1d6', stakes: '1d4+2', climb: 15, back: { tronco: 1 } }, // la caída y las estacas
   // G4c (#108): telaraña tendida (3.5: Avistar CD 20; si no, atrapa como una red). No hace daño ni se trepa: enreda con las CD
   // de soltarse de la red del ettercap (zafarse 13, romper 17). Al enredar a alguien queda a la vista (pasa a ser el tile).
-  telarana:     { name: 'telaraña', fem: true, spot: 20, ref: 20, entangle: { escapeDc: 13, burstDc: 17 }, back: null },
+  telarana:     { name: 'telaraña', fem: true, web: true, spot: 20, ref: 20, entangle: { escapeDc: 13, burstDc: 17 }, back: null },
+  // G4c (#111): trampa de red del Trampero. Enreda con la red común (`net`: la crea game.js y envuelve a quien la pisa; sus CD, las
+  // de la red); esquivada, la red queda en el suelo. Tapar la tuya la devuelve.
+  trampa_red:   { name: 'trampa de red', fem: true, spot: 20, ref: 20, entangle: true, net: 'red', back: { red: 1 } },
 };
 export const WEB_LIGHT = 2;     // +2 a ver una telaraña con luz o al amanecer (el rocío la delata)
 export const WEB_SYN = 2;       // +2 a los Reflejos contra una telaraña por cada sinergia: Trampero 5 y Juego de manos 5

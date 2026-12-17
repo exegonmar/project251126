@@ -4,7 +4,9 @@
 // Lo que se descubre vive en memoria (al reiniciar, cada uno recuerda solo los suyos). Las decisiones (caer, salir, ver,
 // desarmar) están en systems.js y las reglas puras en rules/traps.js.
 import * as db from '../db.js';
-import { Player } from '../ecs/components.js';
+import { entityExists, hasComponent } from 'bitecs';
+import { Entangled, Player } from '../ecs/components.js';
+import { addToPile } from '../ecs/systems.js';
 import { send, sockets, views } from '../game.js';
 import { CHUNK } from '../world/map.js';
 import { world } from './state.js';
@@ -46,6 +48,16 @@ export function openPit(x, y) {
   p.open = true;
   db.setPit(x, y, p);
   notify(x, y);
+}
+// G4c (#111): se disparó la trampa de red de (x, y) (eventos `netTrap` y `pitDodge` con `net`): la trampa se va y su red (objeto
+// nuevo, en la casilla) envuelve al enredado, como una arrojada (Entangled.item: freeNet la deja a sus pies al soltarse), o queda
+// en el suelo si la esquivó.
+export function netSprung(ev) {
+  if (!pits.has(`${ev.x},${ev.y}`)) return;
+  dropPit(ev.x, ev.y);
+  const it = { id: db.createItem(null, ev.net, { x: ev.x, y: ev.y }), base: ev.net, qty: 1 };
+  if (ev.type === 'netTrap' && entityExists(world, ev.a) && hasComponent(world, ev.a, Entangled) && !Entangled.item[ev.a]) Entangled.item[ev.a] = it;
+  else addToPile(world, ev.x, ev.y, [it]);
 }
 // El personaje cid descubrió el foso (evento `pitSpot`).
 export function learnPit(cid, x, y) {
