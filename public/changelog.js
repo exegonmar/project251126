@@ -3,6 +3,11 @@
 // Actualizar en cada merge a main (regla de CLAUDE.md).
 export const CHANGELOG = [
   {
+    date: '2026-12-17',
+    title: 'Empezar es más fácil',
+    text: 'Los vendedores de la ciudad ya tienen herramientas listas desde el primer día, a precio de costo: martillo, cincel, pico, hachuela, azada, daga y maza en la herrería; serrucho y caña en la carpintería; cuchillo de cazador y pedernal en la plaza. Y para instalarte en cualquier lado no necesitas tablas ni bloques: con troncos levantas muros, suelos y una puerta improvisada, y con rocas, muros y suelos de piedra y un hogar rústico que arde el doble que una fogata. Picar la montaña ahora da rocas, que también se rompen a mano en piedras.',
+  },
+  {
     date: '2026-12-15',
     title: 'Trampas en su pestaña',
     text: 'La nasa, la red y la trampa de lazo ahora están juntas en la pestaña Trampas del menú de fabricar (C), igual que en el de construir (B), donde se tienden. La red de cáñamo, que solo se arroja, sigue en Armas.',
