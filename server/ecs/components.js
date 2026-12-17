@@ -67,7 +67,7 @@ export const Resting = {};                          // descansando (tecla z): re
 // pez que viene al anzuelo o −1 (world.hooks: pez → pescador); `next` = próxima búsqueda de pez; `lured` = desde cuándo viene.
 // Enredado por una red (pesca, fase 3): no se mueve; al intentarlo, una vez por asalto (nextEscape), prueba soltarse.
 // item = la red que lo envuelve ({id, base, qty} o null): viaja con él (si lo arrastran) y cae a sus pies al soltarse (freeNet, issue #29).
-export const Entangled = { nextEscape: [], item: [] };
+export const Entangled = { nextEscape: [], item: [], web: [] }; // web: "x,y" de la telaraña que lo enreda (G4c #108) o null
 // Atrapada en una trampa (grados, fase 5.2b): la criatura que pisó la trampa de (x, y) y falló Reflejos; no se mueve. next =
 // próximo intento de soltarse (SNARE_ESCAPE_MS). Revisar la trampa con c la mata y da su cadáver (checkTrap). Cualquier
 // criatura puede tenerlo (lo pone `trapStep`).

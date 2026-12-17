@@ -66,6 +66,8 @@ export const TRAITS = {
   arrastrar: { name: 'arrastrar bajo el agua' },
   orilla: { name: 'cazador de orilla' }, // G4d3: con hambre, caza a la persona sana que está en el agua o al lado (isPrey) // G4d3 (#103): el cocodrilo hunde lo que agarra (dragUnder de systems.js)
   come_muertos: { name: 'devora cadáveres' },
+  // G4c (#108): tejedor (las arañas): cruza las telarañas, visibles u ocultas, sin enredarse (3.5: se mueve por su tela).
+  tejedor: { name: 'tejedor' },
 };
 // G4a2 (3.5): flanquear da +2 al ataque cuerpo a cuerpo (a todos); el dormido (descansando con z) tiene −10 a notar un robo.
 export const FLANK_ATK = 2;

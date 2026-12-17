@@ -29,7 +29,7 @@ import { findPath } from './path.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, groundAt, inTown, lairAt, CHUNK } from '../world/map.js';
 import { lairSpots } from '../world/lairs.js';
 import { hoardable, MINE_NOISE, LAIR_HUNGER_MS } from '../rules/lairs.js';
-import { lairDecide } from './lairs.js';
+import { lairDecide, webAlarm } from './lairs.js';
 export { lairSystem } from './lairs.js';
 import { TILES } from '../world/tiles.js';
 import { STRUCT, DEMOLISH_MS, DEMOLISH_DICE, NOISE_R, maxHp, demolishTool, REPAIR_DC, REPAIR_MS, repairPlan, repairHp, DISMANTLE_XP } from '../rules/structures.js';
@@ -50,7 +50,7 @@ import { NEEDS, RATE, CHECK_MS, NEED_TICK, NEED_MAX, NEED_FATIGUE, BEER_DC, BEER
 import { loadOf, FATIGUE, FATIGUED, fatigueState, conFactor, FATIGUE_PENALTY } from '../rules/load.js';
 import { CREATURES } from '../rules/creatures.js';
 import { LOCKS, lockName, PICK_MS } from '../rules/locks.js';
-import { PITS, NOTICE_R, NOTICE_EVERY, PIT_CLIMB_MS, DISARM_MS, PIT_FALL_BY, pitDc, pitDmg } from '../rules/traps.js';
+import { PITS, NOTICE_R, NOTICE_EVERY, PIT_CLIMB_MS, DISARM_MS, PIT_FALL_BY, pitDc, pitDmg, WEB_LIGHT, WEB_SYN, WEB_SYN_RANKS } from '../rules/traps.js';
 import * as dnd from '../rules/dnd.js';
 import { SNEAK_HAND, SNEAK_NOTICE, BUSY_NOTICE, SNEAK_RANGE, STUDY_ROUNDS, HEAR_R, HEAR_EVERY, WINDED_ROUNDS, RUN_XP, SKILLS, FEATS, SPRINT_MULT, SPRINT_ROUNDS } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT, COMFORT, SHELTER_MAX, FIRE_LIGHT, CRAFT_R } from '../rules/recipes.js';
@@ -1164,11 +1164,13 @@ function release(world, eid, events, why) {
 }
 
 // Red (pesca, fase 3): b queda enredado (no se mueve, −2 al ataque y a la CA) hasta que se suelte (escapeNet).
-export function entangle(world, b, now, events) {
+// G4c (#108): web = "x,y" de la telaraña que lo enreda (sus CD son las de PITS.telarana; romperse la destruye).
+export function entangle(world, b, now, events, web = null) {
   if (hasComponent(world, b, Entangled)) return;
   addComponent(world, b, Entangled);
   Entangled.nextEscape[b] = now + dnd.ROUND_MS;
   Entangled.item[b] = null; // la red la pone game.js (launch): el eid se recicla
+  Entangled.web[b] = web;
   if (hasComponent(world, b, Running)) removeComponent(world, b, Running);
   if (hasComponent(world, b, MoveIntent)) removeComponent(world, b, MoveIntent);
   stopWork(world, b, events);
@@ -1180,18 +1182,41 @@ export function entangle(world, b, now, events) {
 function escapeNet(world, eid, now, events) {
   if (now < Entangled.nextEscape[eid]) return;
   Entangled.nextEscape[eid] = now + dnd.ROUND_MS;
+  const web = Entangled.web[eid], [wx, wy] = web ? web.split(',').map(Number) : [];
+  const unweb = () => { removeComponent(world, eid, Entangled); world.dirty.add(eid); world.dirtySelf.add(eid); };
+  if (web && !TILES[tileAt(wx, wy)]?.web) return unweb(); // G4c: alguien cortó o rompió la telaraña: queda suelto
   const des = slipBonus(world, eid), fue = burstBonus(world, eid);
-  const net = ITEMS[Entangled.item[eid]?.base]?.net ?? NET; // grados, fase 5.2b: la red de cáñamo trae sus propias CD
+  // grados, fase 5.2b: la red de cáñamo trae sus propias CD; G4c: la telaraña, las de su fila
+  const net = web ? PITS.telarana.entangle : ITEMS[Entangled.item[eid]?.base]?.net ?? NET;
   const burst = fue - net.burstDc > des - net.escapeDc, bonus = burst ? fue : des, dc = burst ? net.burstDc : net.escapeDc;
   const roll = dnd.d20(), ok = roll + bonus >= dc;
   trainFree(world, eid, burst, dc, bonus, ok, events);
   if (ok) {
     freeNet(world, eid, events);
-    removeComponent(world, eid, Entangled);
-    world.dirty.add(eid);
-    world.dirtySelf.add(eid);
+    unweb();
+    // G4c (decisión del usuario): romperla la destruye (game.js: vuelve el suelo); zafarse la deja.
+    if (web && burst) events.push({ type: 'webBreak', a: eid, x: wx, y: wy, into: groundAt(wx, wy), at: [wx, wy], private: true });
   }
-  events.push({ type: ok ? 'netFree' : 'netFail', a: eid, aName: label(world, eid), burst, roll, bonus, dc, private: !ok });
+  events.push({ type: ok ? 'netFree' : 'netFail', a: eid, aName: label(world, eid), burst, web: !!web, roll, bonus, dc, private: !ok });
+}
+// G4c (#108): Reflejos contra una telaraña: +WEB_SYN por Trampero y por Juego de manos con WEB_SYN_RANKS rangos (jugadores).
+function webRef(world, eid) {
+  if (!isPlayer(world, eid)) return { bonus: refOf(world, eid), syn: 0 };
+  const s = Actor.stats[eid], syn = ['trampero', 'robar'].filter((k) => dnd.ranks(s, k) >= WEB_SYN_RANKS).length * WEB_SYN;
+  return { bonus: refOf(world, eid) + syn, syn };
+}
+const weaves = (world, eid) => hasComponent(world, eid, Creature) && hasTrait(traitsOf(world, eid) ?? {}, 'tejedor');
+// G4c: eid quiere entrar a la telaraña visible de (x, y): Reflejos contra la de su fila. Falla → enredado sin moverse (gasta el
+// paso, `webStuck`); sale → entra (`webPass`). Devuelve si pasa. Los tejedores, los fantasmas y quien va encima de otro pasan.
+function webStep(world, eid, x, y, now, events) {
+  if (weaves(world, eid) || hasComponent(world, eid, Ghost) || hasComponent(world, eid, Mounted)) return true;
+  const t = PITS.telarana, { bonus, syn } = webRef(world, eid), roll = dnd.d20(), ok = roll + bonus >= t.ref;
+  const ev = { a: eid, aName: label(world, eid), roll, bonus, dc: t.ref, syn, x, y, at: [x, y] };
+  if (ok) return events.push({ type: 'webPass', ...ev, private: true }), true;
+  entangle(world, eid, now, events, key(x, y));
+  Actor.nextMove[eid] = now + msPerStep(world, eid);
+  events.push({ type: 'webStuck', ...ev });
+  return false;
 }
 // La red que envuelve a eid (Entangled.item) cae al montón de su casilla actual (issue #29: si lo arrastraron, viajó con él);
 // game.js la baja en la DB con el evento `netDrop`. No le quita Entangled: eso lo hace quien llama.
@@ -1965,6 +1990,7 @@ function tryStep(world, eid, dx, dy, now, events) {
   if (hasComponent(world, eid, Dying) || hasComponent(world, eid, Prone) || !canEnter(world, mount >= 0 ? mount : eid, nx, ny)) return false;
   if (hasComponent(world, eid, Grappled)) return escape(world, eid, now, events), false; // moverse = intentar soltarse
   if (hasComponent(world, eid, Entangled)) return escapeNet(world, eid, now, events), false; // enredado: intentar soltarse de la red
+  if (actor && mount < 0 && TILES[tileAt(nx, ny)]?.web && !webStep(world, eid, nx, ny, now, events)) return false; // G4c: telaraña a la vista
   // Vehículos: lo que empuja se mueve con él (cartStep); su casilla no cuenta como choque.
   const move = cartStep(world, eid, nx, ny, dx, dy, now, events);
   if (move === null) return false;
@@ -4532,6 +4558,10 @@ export function workSystem(world, now) {
       });
       continue;
     }
+    if (!ok && w.web) { // G4c (#108): cortar una telaraña y fallar la rompe, sin seda
+      events.push({ type: 'webBreak', a: eid, x, y, into: groundAt(x, y), at: [x, y], cut: true, ...check, private: true });
+      continue;
+    }
     if (!ok) {
       events.push({ type: 'workFail', a: eid, verb: w.verb, tile, ...check, private: true });
       continue;
@@ -4544,7 +4574,8 @@ export function workSystem(world, now) {
     events.push({
       type: 'harvest', a: eid, aName: label(world, eid), verb: w.verb, tile, x, y, ...check, at: [x, y],
       // +1 producto (dotes, D5): no al desmontar lo construido (devolvería más de lo que costó) ni a lo suelto.
-      item: Array.isArray(w.item) ? weighted(w.item) : w.item, qty: w.qty + (w.built || free ? 0 : dnd.featSum(s, 'yield', w.skill)), into: !spent ? null : w.into === 'suelo' ? groundAt(x, y) : w.into, px: Position.x[eid], py: Position.y[eid],
+      // G4c: la telaraña da +1 seda por cada 5 de margen (hasta 3 en total)
+      item: Array.isArray(w.item) ? weighted(w.item) : w.item, qty: w.qty + (w.built || free ? 0 : dnd.featSum(s, 'yield', w.skill)) + (w.web ? Math.min(2, fieldExtra(roll + bonus, w.dc)) : 0), into: !spent ? null : w.into === 'suelo' ? groundAt(x, y) : w.into, px: Position.x[eid], py: Position.y[eid],
       ...(spent && w.regrow ? { regrow: { from: tileAt(x, y), ms: w.regrow } } : {}), // rebrote (game.js, regrowth)
     });
   }
@@ -5568,9 +5599,22 @@ function pitStep(world, eid, now, events) {
   const x = Position.x[eid], y = Position.y[eid], p = world.pits.get(key(x, y));
   if (!p || knowsPit(world, eid, p) || hasComponent(world, eid, Ghost) || hasComponent(world, eid, Pitted)) return;
   if (hasComponent(world, eid, Mounted) || hasComponent(world, eid, Aboard) || hasComponent(world, eid, Driving)) return;
+  if (PITS[p.kind].entangle) return webHidden(world, eid, p, x, y, now, events);
   const t = PITS[p.kind], roll = dnd.d20(), bonus = refOf(world, eid), check = { roll, bonus, dc: t.ref };
   if (roll + bonus >= t.ref) return void events.push({ type: 'pitDodge', a: eid, aName: label(world, eid), what: t.name, x, y, at: [x, y], open: true, ...check });
   fallInPit(world, eid, p, now, events, check);
+}
+// G4c (#108): eid pisó una telaraña oculta (fila con `entangle`): Reflejos (+ sinergias). Las dos salidas la dejan a la vista
+// (evento con `web`: game.js quita la capa y pone el tile); si falla, queda enredado en ella y, si es de una guarida, la tela
+// tiembla y sus dueños saben dónde está (alarma). Los tejedores la cruzan sin dispararla.
+function webHidden(world, eid, p, x, y, now, events) {
+  if (weaves(world, eid)) return;
+  const t = PITS[p.kind], { bonus, syn } = webRef(world, eid), roll = dnd.d20(), check = { roll, bonus, dc: t.ref, syn };
+  const base = { a: eid, aName: label(world, eid), what: t.name, fem: !!t.fem, x, y, at: [x, y], web: true, ...check };
+  if (roll + bonus >= t.ref) return void events.push({ type: 'pitDodge', ...base });
+  entangle(world, eid, now, events, key(x, y));
+  events.push({ type: 'webHidden', ...base });
+  if (p.lair && webAlarm(world, p.lair, eid, now)) events.push({ type: 'webAlarm', a: eid, at: [x, y], private: true });
 }
 // eid cae en el foso p de su casilla: queda dentro (Pitted) y recibe el daño de su fila (la caída y las estacas).
 function fallInPit(world, eid, p, now, events, check) {
@@ -5610,9 +5654,11 @@ function climbOut(world, eid, now, events) {
 // CD. Entrena la que usó; si sale, evento privado `pitSpot` (game.js lo agrega a los que sabe ese personaje).
 function pitRoll(world, eid, x, y, p, extra, events) {
   const s = Actor.stats[eid], g = gear(world, eid), sur = dnd.skillBonus(s, g, 'supervivencia'), per = dnd.skillBonus(s, g, 'percepcion');
-  const sk = sur >= per ? 'supervivencia' : 'percepcion', bonus = Math.max(sur, per) + extra, roll = dnd.d20(), ok = roll + bonus >= p.dc;
+  // G4c (#108): una telaraña se ve mejor con luz o al amanecer (el rocío la delata).
+  const dew = PITS[p.kind].entangle && (litAt(world, x, y) || phaseOf(hourOf(Date.now(), world.clockShift)) === 'amanecer') ? WEB_LIGHT : 0;
+  const sk = sur >= per ? 'supervivencia' : 'percepcion', bonus = Math.max(sur, per) + extra + dew, roll = dnd.d20(), ok = roll + bonus >= p.dc;
   trainSkill(world, eid, sk, dnd.rollXp(p.dc - bonus, ok), events);
-  if (ok) events.push({ type: 'pitSpot', a: eid, charId: Player.charId[eid], x, y, what: PITS[p.kind].name, roll, bonus, dc: p.dc, at: [x, y], private: true });
+  if (ok) events.push({ type: 'pitSpot', a: eid, charId: Player.charId[eid], x, y, what: PITS[p.kind].name, fem: !!PITS[p.kind].fem, web: !!PITS[p.kind].entangle, dew, roll, bonus, dc: p.dc, at: [x, y], private: true });
   return ok;
 }
 // Los fosos que eid no conoce a ≤ r de (cx, cy) y que tiene a la vista: una tirada por cada uno (buscar, leer la zona).
@@ -5661,8 +5707,8 @@ function finishDisarm(world, eid, x, y, w, tool, now) {
   tire(world, eid, FATIGUE.disarm, events);
   const it = wornest(world, Inventory.items[eid], (i) => toolIs(ITEMS[i.base], 'desarmar') && (ITEMS[i.base].toolBonus ?? 0) === (tool.toolBonus ?? 0));
   const free = world.occupancy.get(key(x, y)) === undefined && hasComponent(world, eid, Collider) && !hasComponent(world, eid, Grabbing) && !hasComponent(world, eid, Mounted);
-  const fall = !ok && w.dc - roll - bonus >= PIT_FALL_BY && free;
-  events.unshift({ type: ok ? 'pitDisarm' : 'pitDisarmFail', a: eid, aName: label(world, eid), x, y, at: [x, y], what: w.name, roll, bonus, dc: w.dc,
+  const fall = !ok && w.dc - roll - bonus >= PIT_FALL_BY && free && !PITS[p?.kind]?.entangle; // una telaraña no se abre bajo los pies
+  events.unshift({ type: ok ? 'pitDisarm' : 'pitDisarmFail', a: eid, aName: label(world, eid), x, y, at: [x, y], what: w.name, fem: !!PITS[p?.kind]?.fem, roll, bonus, dc: w.dc,
     id: it?.id ?? null, item: it ? ITEMS[it.base].name : null, left: it ? fillOf(world, it) - 1 : 0, fall, private: true });
   if (fall) { // la tierra cede: va a la casilla del foso y cae
     vacate(world, eid);

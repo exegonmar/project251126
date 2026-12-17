@@ -268,6 +268,9 @@ export const TILES = {
   '\u00dc': { name: 'altar profanado',    glyph: 'É', color: '#867', walkable: false, tall: true, art: 'un' }, // 220
   // G4d2 (#102): pasarela de madera sobre pilotes (aldea de los hombres lagarto; también la construye el jugador, receta
   // `pasarela`, solo sobre charco turbio). Se camina, no se nada; desmontarla devuelve el agua (`into: 'z'`).
+  // G4c (#108): telaraña a la vista (la oculta es la capa de fosos). Se pisa, pero entrar pide Reflejos (tryStep); cortarla con
+  // cuidado da seda (1 + 1 por cada 5 de margen, hasta 3) y fallar la rompe sin seda (`web` en workSystem).
+  '\u00ce': { name: 'telaraña',           glyph: '╬', color: '#dde', walkable: true, web: true, art: 'una', work: { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 17, ms: 4000, item: 'seda_de_arana', qty: 1, into: 'suelo', web: true } }, // 206
   '\u00cd': { name: 'pasarela de madera', glyph: '=', color: '#a73', walkable: true, art: 'una', work: BUILT('carpintero', 'tabla', 1, 'madera', 'z') }, // 205
   $: { name: 'comedero',            glyph: 'u', color: '#9c4', walkable: false, chest: true, feeder: true, art: 'un', drag: true, work: BUILT('carpintero', 'tabla', 2, 'madera') },
 };

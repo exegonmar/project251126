@@ -7,7 +7,14 @@ import { ROUND_MS } from './dnd.js';
 export const PITS = {
   foso:         { name: 'foso', spot: 20, ref: 20, dmg: '1d6', climb: 15, back: null },
   foso_estacas: { name: 'foso con estacas', spot: 20, ref: 20, dmg: '1d6', stakes: '1d4+2', climb: 15, back: { tronco: 1 } }, // la caída y las estacas
+  // G4c (#108): telaraña tendida (3.5: Avistar CD 20; si no, atrapa como una red). No hace daño ni se trepa: enreda con las CD
+  // de soltarse de la red del ettercap (zafarse 13, romper 17). Al enredar a alguien queda a la vista (pasa a ser el tile).
+  telarana:     { name: 'telaraña', fem: true, spot: 20, ref: 20, entangle: { escapeDc: 13, burstDc: 17 }, back: null },
 };
+export const WEB_LIGHT = 2;     // +2 a ver una telaraña con luz o al amanecer (el rocío la delata)
+export const WEB_SYN = 2;       // +2 a los Reflejos contra una telaraña por cada sinergia: Trampero 5 y Juego de manos 5
+export const WEB_SYN_RANKS = 5;
+export const WEB_TILE = '\u00ce'; // la telaraña a la vista (server/world/tiles.js)
 export const NOTICE_R = 2;            // casillas: al acercarse, una tirada automática (sin buscar) para ver el foso
 export const NOTICE_EVERY = 60000;    // ms: una tirada automática por foso y personaje cada tanto (si no, cada paso sería una)
 export const PIT_CLIMB_MS = ROUND_MS; // un intento de salir por asalto

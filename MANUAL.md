@@ -1327,6 +1327,15 @@ Lejos de la ciudad hay **guaridas**: lugares donde vive una banda de monstruos, 
 - **Tus fosos** los ves siempre (`^` rojo) y **no caes en ellos**; tus mascotas tampoco. Atrapan a cualquier otro: personas y animales. Para quitar uno tuyo, mirar → `Enter` → *tapar tu foso* (sin tirada; el de estacas te devuelve un tronco).
 - **Junto a la ciudad** (la zona que vigila la guardia), cavar un foso es **agresión**: si un guardia te ve, te busca. Dentro de la muralla no se puede.
 
+### Telarañas
+- Hay telarañas **a la vista** (`╬` gris, tendidas entre los árboles) y otras **escondidas** en el paso, como un foso.
+- **A la vista**: meterte en una pide **Reflejos** (dificultad 20). Si sale, pasas entre los hilos; si no, **te enredas** sin moverte (la barra dice «ENREDADO»). Tienes **+2** si llevas 5 rangos de **Trampero** y otro **+2** con 5 rangos de **Juego de manos**.
+- **Soltarte**: cada vez que te mueves (una vez por asalto) tiras la vía que tengas más alta: **zafarte** con Juego de manos (dificultad 13: la telaraña queda) o **romperla** con Cuerpo a cuerpo + Fuerza (dificultad 17: la telaraña se rompe y queda el suelo).
+- **Ocultas**: se descubren como un foso (la mejor de Supervivencia o Percepción contra 20; `e` +10, `E` +5), con **+2 más con luz** (tu antorcha o una lámpara cerca) **o al amanecer**, cuando el rocío las delata. Las que conoces se ven `╬` rojo. Si pisas una sin saberlo, tiras Reflejos (con las mismas sinergias): si sale, la apartas; si no, quedas enredado. En los dos casos **queda a la vista**. Las de una guarida **tiemblan** cuando alguien se enreda: sus dueños saben dónde estás.
+- Una oculta que conoces se **desarma** como un foso (desarmador y Juego de manos); fallar no te hace caer.
+- **Cortarla** (mirar → `Enter` → *cortar*, con un **cuchillo**): **Supervivencia** contra 17. Da **seda de araña**: 1 hebra y 1 más por cada 5 que pases (hasta 3). **Si fallas, la rompes** y no queda seda.
+- Las arañas y lo que **teje** (rasgo *tejedor*) cruzan las telarañas sin enredarse.
+
 ## 9. Comandos y arena de pruebas
 Los **jugadores** tienen `/ayuda` y `/estado` (integridad de lo construido a tu alrededor). Los **moderadores** y **administradores** tienen además comandos que se escriben en el chat. Casi todos se pueden usar sobre otro jugador conectado agregando `@nombre` (por ejemplo `/heal @Ana` o `/tp 100 200 @Ana`); sin `@`, actúan sobre ti. Un moderador no puede usarlos sobre otro moderador ni sobre un administrador.
 
@@ -1400,7 +1409,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/guaridas` | mod | las 8 **guaridas de monstruos** más cercanas: número, tipo, tanda, distancia, coordenadas y si siguen con vida o están vacías (con `/tp x y` vas) |
 | `/guarida [tipo]` | admin | vuelve a poblar entera ya la guarida más cercana (con ese tipo si se da y usa la misma estructura: `kobold_campamento`, `goblin_campamento`, `kobold_mina`, `orco_mina`, `gnoll_aldea`, `orco_aldea`, `osgo_aldea`, `orco_maderero`, `osgo_maderero`) |
 | `/vaciar` | admin | mata a todos los habitantes de la guarida más cercana (prueba el botín, la llave del jefe y la guarida vacía) |
-| `/foso [dir] [estacas]` | admin | un foso oculto de nadie a 2 casillas en esa dirección (`n`, `s`, `e`, `o`, `ne`…; este si no se dice); con `estacas`, con estacas. Para probar caer, salir, verlo y desarmarlo |
+| `/foso [dir] [estacas\|telarana]` | admin | un foso oculto de nadie a 2 casillas en esa dirección (`n`, `s`, `e`, `o`, `ne`…; este si no se dice); con `estacas`, con estacas; con `telarana`, una telaraña oculta. Para probar caer o enredarse, salir, verlo y desarmarlo (la telaraña a la vista: `/colocar` telaraña) |
 | `/fosos` | mod | muestra los fosos ocultos a 20 casillas o menos (los descubres) |
 | `/rearmar` | admin | los fosos de la guarida más cercana se rearman ya (solos lo hacen una vez por día de juego) |
 | `/despensa [n]` | admin | vacía la comida del cofre de la guarida más cercana, o le pone n panes (guaridas, G3b2) |

@@ -287,6 +287,8 @@ export const ITEMS = {
   ladron_acero:       { name: 'estuche de ladrón de acero', plural: 'estuches de ladrón de acero', cat: 'herramienta', glyph: '&', color: '#dde', tool: 'ganzua', also: 'desarmar', toolBonus: 3, cap: 60, uses: true, stack: 1, cost: '70 po', lb: 0.3 },
   // Pesca (fase 2)
   fibra:              { ...R('fibra', 'fibras', '~', '#9b6', 0.5), group: ['fibra', 'fibras'] },  // cortando juncos con cuchillo
+  // G4c (#108): seda de araña, cortando telarañas con cuidado (Supervivencia); material de maestro de los lazos (#113).
+  seda_de_arana:      R('hebra de seda de araña', 'hebras de seda de araña', '~', '#eef', 0.1),
   // Grados, fase 5.1: fibras cultivadas (Agricultura de aprendiz y de experto); cuentan como fibra en las recetas.
   lino:               { ...R('haz de lino', 'haces de lino', '~', '#cce', 0.5), is: 'fibra' },
   canamo:             { ...R('haz de cáñamo', 'haces de cáñamo', '~', '#ac6', 0.5), is: 'fibra' },
@@ -575,6 +577,8 @@ const COSTS = {
   // Grados, fase 4.4 (adaptado: piedra fina, lo más parecido de la tabla de bienes de comercio).
   granito: '1 pp', marmol: '5 pp', bloque_granito: '5 pp', bloque_marmol: '3 po', pedernal: '1 pc', carbon: '1 pc',
   piel: '2 pp', piel_gruesa: '5 pp', piel_depredador: '2 po', cuero_grueso: '1 po', cuero_depredador: '4 po', piel_oso: '4 po', cuero_oso: '10 po', // grados, fase 4.5 (adaptado)
+  // G4c (#108): la seda de araña como la seda de los bienes de comercio del Manual del Jugador (20 po las 2 yardas²: una hebra, menos).
+  seda_de_arana: '1 po',
   hueso: '1 pc', glandula_de_veneno: '120 po', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc', hierbas: '2 pc', remedio_de_hierbas: '5 pp',
   // Grados, fase 5.2b: hierbas raras y sus remedios (como los antitoxinas y elixires del Manual del Jugador, más baratos), la trampa de lazo como la nasa.
   hierba_de_sangre: '5 pp', flor_de_luna: '2 po', remedio_fuerte: '3 po', elixir_flor_de_luna: '15 po', trampa_de_lazo: '5 pp',

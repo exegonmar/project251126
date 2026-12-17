@@ -160,6 +160,13 @@ function corpseStep(k, l) {
   if (p < 0) return null;
   return dist(k.c, p) === 0 ? { state: 'comer', target: p, mood: 'comiendo', act: 'eat' } : { state: 'comer', x: Position.x[p], y: Position.y[p], mood: 'comiendo', act: 'go' };
 }
+// G4c (#108): alguien se enredó en una telaraña de la guarida `id`: la tela tiembla y todos los suyos saben dónde está (alarma con
+// eid de intruso, como la del centinela; los despierta). Devuelve cuántos la sintieron (0: no hay nadie de la guarida en el mundo).
+export function webAlarm(world, id, eid, now) {
+  const all = query(world, [Lair, Creature]).filter((c) => Lair.id[c] === id && targetable(world, c));
+  for (const c of all) { Lair.alarm[c] = now + ALARM_MS; Lair.foe[c] = eid; Lair.doze[c] = 0; Creature.nextThink[c] = 0; }
+  return all.length;
+}
 export function lairDecide(k) {
   const { world, c, info, now } = k, l = gameMap.lairs.find((o) => o.id === Lair.id[c]), st = l && world.lairState?.get(l.id);
   if (!st) return null;

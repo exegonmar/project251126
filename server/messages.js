@@ -15,6 +15,8 @@ const SKY = { despejado: 'despejado', lluvia: 'llueve', nieve: 'nieva' }; // cli
 const al = (e) => (e.art === 'el' ? 'al' : `a ${e.art}`);
 const del = (e) => (e.art === 'el' ? 'del' : `de ${e.art}`);
 const un = (e) => (e.art === 'el' ? 'un' : 'una');
+// G4c (#108): las sinergias de Trampero y Juego de manos contra una telaraña, si las hubo.
+const synText = (e) => (e.syn ? `, +${e.syn} por Trampero o Juego de manos` : '');
 const tirada = (e) => `${e.take10 ? 'toma 10: ' : ''}${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}${e.grade ? `, ${e.grade}` : ''}`; // take10: sin apuro (3.5); grade: lo que es de un grado (grados, fase 5.2b)
 // Dirección aproximada (rastrear): "al noreste".
 const compass = (dx, dy) => {
@@ -519,16 +521,30 @@ const FORMAT = {
   pitFall: (e, v) => (v === e.a
     ? { kind: 'death', text: `¡Caes en un ${e.what}!${e.roll !== undefined ? ` (Reflejos ${tirada(e)})` : ''} ${e.stakes ? 'Las estacas se te clavan: ' : ''}${e.dmg} de daño. Quedas atrapado: muévete para intentar trepar (Trepar).` }
     : { kind: 'warn', text: `${cap(e.aName)} cae en un ${e.what} (${e.dmg} de daño).` }),
-  pitDodge: (e, v) => (v === e.a
-    ? { kind: 'hit', text: `¡El suelo cede bajo tus pies: un ${e.what}! Saltas a tiempo (Reflejos ${tirada(e)}). Ahora está a la vista.` }
-    : { kind: 'info', text: `${cap(e.aName)} esquiva un ${e.what} oculto.` }),
-  pitSpot: (e) => ({ kind: 'hit', text: `Descubres un ${e.what} oculto (${tirada(e)}): queda marcado ^ en el mapa. Para desarmarlo, mirar → Enter (con un desarmador).` }),
+  pitDodge: (e, v) => (e.web // G4c: telaraña oculta
+    ? v === e.a
+      ? { kind: 'hit', text: `¡Unos hilos pegajosos te rozan la cara: una telaraña! Te apartas a tiempo (Reflejos ${tirada(e)}${synText(e)}). Ahora está a la vista.` }
+      : { kind: 'info', text: `${cap(e.aName)} esquiva una telaraña oculta.` }
+    : v === e.a
+      ? { kind: 'hit', text: `¡El suelo cede bajo tus pies: un ${e.what}! Saltas a tiempo (Reflejos ${tirada(e)}). Ahora está a la vista.` }
+      : { kind: 'info', text: `${cap(e.aName)} esquiva un ${e.what} oculto.` }),
+  pitSpot: (e) => ({ kind: 'hit', text: `Descubres ${e.fem ? 'una' : 'un'} ${e.what} ${e.fem ? 'oculta' : 'oculto'} (${tirada(e)}${e.dew ? `; +${e.dew} por la luz o el rocío` : ''}): queda marcad${e.fem ? 'a' : 'o'} en el mapa. Para desarmarl${e.fem ? 'a' : 'o'}, mirar → Enter (con un desarmador).` }),
+  // G4c (#108): telarañas. A la vista: entrar pide Reflejos; oculta: pisarla enreda y queda a la vista.
+  webStuck: (e, v) => (v === e.a
+    ? { kind: 'death', text: `¡Te enredas en la telaraña! (Reflejos ${tirada(e)}${synText(e)}). Muévete para soltarte: Juego de manos (zafarte) o Cuerpo a cuerpo + Fue (romperla).` }
+    : { kind: 'warn', text: `${cap(e.aName)} se enreda en una telaraña.` }),
+  webPass: (e) => ({ kind: 'info', text: `Pasas entre los hilos de la telaraña sin tocarlos (Reflejos ${tirada(e)}${synText(e)}).` }),
+  webHidden: (e, v) => (v === e.a
+    ? { kind: 'death', text: `¡Unos hilos invisibles se te pegan al cuerpo: una telaraña oculta! (Reflejos ${tirada(e)}${synText(e)}). Muévete para soltarte.` }
+    : { kind: 'warn', text: `${cap(e.aName)} queda enredado en una telaraña que nadie había visto.` }),
+  webBreak: (e) => ({ kind: 'miss', text: e.cut ? `Los hilos se pegan al cuchillo y la telaraña se deshace sin dejar seda (${tirada(e)}).` : 'La telaraña se rompe: ya no queda nada de ella.' }),
+  webAlarm: () => ({ kind: 'warn', text: 'La telaraña tiembla con tus tirones… Algo, en alguna parte, sabe dónde estás.' }),
   pitOut: (e, v) => (v === e.a
     ? { kind: 'hit', text: `Trepas y sales del ${e.what} (Trepar ${tirada(e)}).` }
     : { kind: 'info', text: `${cap(e.aName)} sale trepando del ${e.what}.` }),
   pitStuck: (e) => ({ kind: 'miss', text: `Resbalas por la pared del ${e.what} (Trepar ${tirada(e)}). Sigue intentando.` }),
-  pitDisarm: (e) => ({ kind: 'hit', text: `Desarmas el ${e.what} (Juego de manos ${tirada(e)}): ya no es una trampa.${wornText(e)}` }),
-  pitDisarmFail: (e) => ({ kind: 'miss', text: `No logras desarmar el ${e.what} (Juego de manos ${tirada(e)}).${e.fall ? ' ¡El borde cede y caes dentro!' : ''}${wornText(e)}` }),
+  pitDisarm: (e) => ({ kind: 'hit', text: `Desarmas ${e.fem ? 'la' : 'el'} ${e.what} (Juego de manos ${tirada(e)}): ya no es una trampa.${wornText(e)}` }),
+  pitDisarmFail: (e) => ({ kind: 'miss', text: `No logras desarmar ${e.fem ? 'la' : 'el'} ${e.what} (Juego de manos ${tirada(e)}).${e.fall ? ' ¡El borde cede y caes dentro!' : ''}${wornText(e)}` }),
   pitCover: (e) => ({ kind: 'info', text: `Tapas tu ${e.what}.${Object.keys(e.back ?? {}).length ? ` Recuperas ${Object.entries(e.back).map(([b, n]) => needName(b, n)).join(', ')}.` : ''}` }),
   hang: (e) => ({ kind: 'info', text: `${e.wall ? 'Cuelgas' : 'Pones'} la ${e.name} ${e.wall ? 'del muro' : 'en el suelo'}${e.lit ? ': sigue encendida' : ' (enciéndela con un pedernal: mirar → Enter)'}.` }),
   lampTake: (e) => ({ kind: 'info', text: `Descuelgas la ${e.name}.` }),
@@ -603,9 +619,9 @@ const FORMAT = {
   snareDodge: (e) => ({ kind: 'info', text: `${cap(e.aName)} pisa la ${ITEMS[e.trap]?.name ?? e.trap} y se escabulle (Reflejos ${e.roll}${signed(e.bonus)} contra CD ${e.dc}).` }),
   snareFree: (e) => ({ kind: 'miss', text: `${cap(e.aName)} ${e.burst ? 'rompe' : 'se suelta de'} la ${ITEMS[e.trap]?.name ?? e.trap} y escapa.` }),
   netFree: (e, v) => (v === e.a
-    ? { kind: 'hit', text: `${e.burst ? 'Rompes la red' : 'Te zafas de la red'} (${e.burst ? 'Cuerpo a cuerpo' : 'Juego de manos'} ${tirada(e)}).` }
-    : { kind: 'info', text: `${cap(e.aName)} se suelta de la red.` }),
-  netFail: (e) => ({ kind: 'miss', text: `No consigues soltarte de la red (${e.burst ? 'Cuerpo a cuerpo' : 'Juego de manos'} ${tirada(e)}).` }),
+    ? { kind: 'hit', text: `${e.burst ? `Rompes la ${e.web ? 'telaraña' : 'red'}` : `Te zafas de la ${e.web ? 'telaraña' : 'red'}`} (${e.burst ? 'Cuerpo a cuerpo' : 'Juego de manos'} ${tirada(e)}).` }
+    : { kind: 'info', text: `${cap(e.aName)} se suelta de la ${e.web ? 'telaraña' : 'red'}.` }),
+  netFail: (e) => ({ kind: 'miss', text: `No consigues soltarte de la ${e.web ? 'telaraña' : 'red'} (${e.burst ? 'Cuerpo a cuerpo' : 'Juego de manos'} ${tirada(e)}).` }),
   // Mascotas (rules/pets.js): domesticar alimentando, órdenes, hambre y lealtad.
   tame(e, v) {
     if (v !== e.a) return { kind: 'info', text: `${cap(e.aName)} da de comer ${toA(e.bName)}.` };

@@ -545,13 +545,14 @@ export const COMMANDS = {
   },
   // Guaridas, G3a (#73): fosos.
   foso: {
-    role: 'admin', args: '[n|s|e|o|ne|no|se|so] [estacas]', help: 'un foso oculto de nadie a 2 casillas en esa dirección (este si no se dice), para probar caer, salir, verlo y desarmarlo',
+    role: 'admin', args: '[n|s|e|o|ne|no|se|so] [estacas|telarana]', help: 'un foso (o una telaraña) oculto de nadie a 2 casillas en esa dirección (este si no se dice), para probar caer o enredarse, salir, verlo y desarmarlo',
     run: (ctx, args) => {
-      const d = DIRS[args.find((a) => DIRS[a]) ?? 'e'], kind = args.includes('estacas') ? 'foso_estacas' : 'foso';
+      const d = DIRS[args.find((a) => DIRS[a]) ?? 'e'], kind = args.includes('estacas') ? 'foso_estacas' : args.includes('telarana') ? 'telarana' : 'foso';
       const x = Position.x[ctx.eid] + 2 * d[0], y = Position.y[ctx.eid] + 2 * d[1];
       if (!TILES[tileAt(x, y)]?.walkable || ctx.world.pits.has(`${x},${y}`)) return ctx.reply('warn', 'Ahí no se puede: la casilla tiene que ser transitable y sin otro foso.');
       ctx.setPit(x, y, kind);
-      ctx.reply('sys', `Un ${PITS[kind].name} oculto en ${x},${y} (CD ${PITS[kind].spot} para verlo). No lo ves: búscalo (e, E) o písalo.`);
+      const o = PITS[kind].fem ? 'a' : 'o';
+      ctx.reply('sys', `${PITS[kind].fem ? 'Una' : 'Un'} ${PITS[kind].name} ocult${o} en ${x},${y} (CD ${PITS[kind].spot} para verl${o}). No l${o} ves: búscal${o} (e, E) o písal${o}.`);
     },
   },
   fosos: {

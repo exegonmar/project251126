@@ -155,7 +155,7 @@ export const TILE_ACTIONS = [
   // Guaridas, G3a: un foso que conoces. El ajeno se desarma con un desarmador (Juego de manos; cada intento gasta un uso; fallar
   // por mucho te hace caer); el tuyo se tapa sin tirada (el de estacas devuelve un tronco).
   {
-    name: () => 'desarmar el foso (desarmador, Juego de manos)',
+    name: (c) => (c.pit?.kind === 'telarana' ? 'desarmar la telaraña (desarmador, Juego de manos)' : 'desarmar el foso (desarmador, Juego de manos)'), // G4c (#108)
     when: (c) => c.pit && !c.pit.mine && !c.who && (c.self?.items ?? []).some((i) => [c.catalog[i.base]?.tool, c.catalog[i.base]?.also].includes('desarmar')),
     reach: [1, 1], run: (c, go) => go({ t: 'disarm' }),
   },

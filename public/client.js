@@ -50,8 +50,10 @@ const locks = new Map();
 // Guaridas, G3a: los fosos que conoces ("x,y" → {kind, open, mine}): los tuyos, los que descubriste y los ya disparados. El
 // servidor no manda los que no conoces. Llegan con cada chunk (`pits`) y con el mensaje `pit`. Armado: ^ rojo; abierto: ^ ocre.
 const pits = new Map();
-const PIT_LOOK = { armed: { glyph: '^', color: '#e33', name: 'foso' }, open: { glyph: '^', color: '#b84', name: 'foso abierto' } };
-const PIT_NAMES = { foso: 'foso', foso_estacas: 'foso con estacas' };
+const PIT_LOOK = { armed: { glyph: '^', color: '#e33', name: 'foso' }, open: { glyph: '^', color: '#b84', name: 'foso abierto' },
+  web: { glyph: '╬', color: '#e33', name: 'telaraña oculta' } }; // G4c (#108): una telaraña oculta que conoces
+const PIT_NAMES = { foso: 'foso', foso_estacas: 'foso con estacas', telarana: 'telaraña' };
+const PIT_FEM = new Set(['telarana']);
 const LOCK_NAMES = ['', 'simple', 'media', 'buena', 'excelente'];
 // ¿Llevas la llave de la cerradura `l`? (el código de cada llave viene en su `fill`)
 const hasKey = (l) => (self?.items ?? []).some((i) => catalog[i.base]?.key && i.fill === l.code);
@@ -576,7 +578,7 @@ function render() {
       const k = y * worldW + x;
       const seen = visible.has(k), known = seen || memory.has(k);
       const pitAt = known ? pits.get(key) : null; // guaridas, G3a: un foso que conoces tapa el suelo
-      const tile = known && x >= 0 && y >= 0 && x < worldW ? (pitAt && PIT_LOOK[pitAt.open ? 'open' : 'armed']) ?? lamps.get(key)?.look ?? crops.get(key) ?? (tileAt(x, y) === '}' ? barrels.get(key)?.look : null) ?? tileset[tileAt(x, y)] : undefined; // lo sembrado tapa el surco; la luz colocada, el muro o el suelo
+      const tile = known && x >= 0 && y >= 0 && x < worldW ? (pitAt && PIT_LOOK[pitAt.kind === 'telarana' ? 'web' : pitAt.open ? 'open' : 'armed']) ?? lamps.get(key)?.look ?? crops.get(key) ?? (tileAt(x, y) === '}' ? barrels.get(key)?.look : null) ?? tileset[tileAt(x, y)] : undefined; // lo sembrado tapa el surco; la luz colocada, el muro o el suelo
       const st = seen ? damage.get(key) : 0; // daño de lo construido (estructuras, fase 2): color por etapa; la crítica parpadea
       const c0 = tile ? (st && !(st === 3 && blink()) ? DAMAGE_COLORS[st] : tileColor(tile, seen)) : null;
       const [lf, warm] = seen ? lightOf(k) : [1, false];
@@ -1051,7 +1053,7 @@ const lookCtx = {
   read: () => self?.read ?? 10, // grados, fase 5.2c: Supervivencia tomando 10 (leer animales)
   print: (x, y) => { const pr = prints.get(`${x},${y}`); return pr && printColor(pr, Date.now()) ? pr : null; }, // y las huellas
   damage: (x, y) => damage.get(`${x},${y}`) ?? 0,
-  pit: (x, y) => { const p = pits.get(`${x},${y}`); return p && `${PIT_NAMES[p.kind] ?? 'foso'}${p.open ? ' abierto (ya disparado)' : ' oculto'}${p.mine ? ' (tuyo)' : ''}`; }, // guaridas, G3a
+  pit: (x, y) => { const p = pits.get(`${x},${y}`), o = PIT_FEM.has(p?.kind) ? 'a' : 'o'; return p && `${PIT_NAMES[p.kind] ?? 'foso'}${p.open ? ` abiert${o} (ya disparad${o})` : ` ocult${o}`}${p.mine ? ` (tuy${o})` : ''}`; }, // guaridas, G3a
   lock: (x, y) => { const l = locks.get(`${x},${y}`); return l && `cerradura ${LOCK_NAMES[l.lvl]}${l.loose ? ' destrancada (forzada)' : ''}${hasKey(l) ? ' (tienes su llave)' : ''}`; }, // cerrajería
   crop: (x, y) => crops.get(`${x},${y}`)?.text ?? barrels.get(`${x},${y}`)?.text ?? lamps.get(`${x},${y}`)?.text, // agricultura; fase 7: lo que tiene el barril; día y noche: la luz colocada
   act: (x, y) => ui.tileMenu(x, y),
