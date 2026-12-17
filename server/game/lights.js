@@ -10,13 +10,15 @@ import { MAX_LIGHT } from '../rules/light.js';
 import { FIRE_MS, REST_R } from '../rules/recipes.js';
 import { HOUR_MS } from '../rules/time.js';
 import { CHUNK, isWalkable, tileAt } from '../world/map.js';
+import { TILES } from '../world/tiles.js';
 import { fills, setFill } from './items.js';
 import { world } from './state.js';
 
 // Enciende (o aviva) la fogata de (x, y): tile F que arde FIRE_MS.
-export function lightFire(x, y) {
-  const until = Date.now() + FIRE_MS;
-  if (tileAt(x, y) !== 'F') changeTile(x, y, 'F');
+// `id`: el tile encendido (la fogata `F` o el hogar rústico, inicio rápido #118: cualquiera con `fireOut`); arde FIRE_MS × `burn`.
+export function lightFire(x, y, id = 'F') {
+  const until = Date.now() + FIRE_MS * (TILES[id].burn ?? 1);
+  if (tileAt(x, y) !== id) changeTile(x, y, id);
   fires.set(`${x},${y}`, until);
   db.setFire(x, y, until);
 }
@@ -133,6 +135,7 @@ export function burnOut(now) {
     const [x, y] = k.split(',').map(Number);
     fires.delete(k);
     db.deleteFire(x, y);
-    if (tileAt(x, y) === 'F') changeTile(x, y, 'e');
+    const out = TILES[tileAt(x, y)]?.fireOut; // la fogata queda en ceniza; el hogar rústico, apagado
+    if (out) changeTile(x, y, out);
   }
 }

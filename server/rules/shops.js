@@ -8,7 +8,7 @@
 import { priceOf, ITEMS, matches, LIQUIDS } from './items.js';
 import { RECIPES } from './recipes.js';
 
-export const MARKUP = 2;   // precio = el de D&D (priceOf) × 2: el jugador que fabrica lo mismo vende más barato
+export const MARKUP = 2;   // precio = el de D&D (priceOf) × 2: el jugador que fabrica lo mismo vende más barato (las herramientas, a costo: isTool)
 export const PER_DAY = 2;  // por artículo y día de juego
 export const FOOD_DAY = 10; // comida de la taberna por día
 // Vida de los NPC, fase 4: el cazador sale cuando la taberna tiene menos de HUNT_WANT platos y carne (cruda o asada) y vende lo
@@ -35,7 +35,7 @@ const BUYS = { herrero: ['herrero'], carpintero: ['carpintero', 'flechero'], cur
 // vendedor → artículos que la ciudad repone en su cofre.
 export const SHOPS = {
   tabernero: ['carne_asada', 'pescado_asado', 'huevo_asado', 'pan', 'arroz_cocido', 'guiso', 'odre_de_cerveza', 'odre_de_hidromiel'], // supervivencia, fases 5 y 7: pan, arroz, cerveza e hidromiel (los compra)
-  herrero:   ['martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'azada'],
+  herrero:   ['martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'azada', 'maza_ligera'], // inicio rápido (#115): la maza ligera, para Demolición
   carpintero: ['serrucho', 'cana_de_pescar', 'lanza', 'baston', 'flechas_madera', 'balde', 'remo'], // fase 7: el balde; embarcaciones: el remo
   curtidor:  ['acolchada', 'cuero', 'odre', 'saco_de_dormir', 'lazo_de_fibra'],
   buhonero:  ['cuchillo_de_cazador', 'nasa', 'jabalina', 'semillas_de_trigo', 'semillas_de_cebada', 'semillas_de_nabo', 'antorcha', 'pedernal'], // agricultura: las semillas comunes; día y noche, fase 4: antorchas y pedernal
@@ -44,10 +44,16 @@ export const SHOPS = {
 // Cuántos de `base` repone por día (la munición, de a pilas: 2 pilas).
 export const dailyOf = (vendor, base, it) => (vendor === 'tabernero' ? FOOD_DAY : PER_DAY * (it.cat === 'municion' ? it.stack : 1));
 
+// Inicio rápido (épica #125, issue #115; decisión del usuario: promover la economía y el emprendimiento): las herramientas
+// (objetos con `tool` o de categoría herramienta) se venden a precio de costo (el de D&D, sin MARKUP), y cada vendedor arranca
+// una vez por mundo con START_TOOLS de cada herramienta que vende, ya hechas (`restock` de game/city.js), para que nadie tenga
+// que esperar a que el NPC las fabrique al empezar el mundo.
+export const START_TOOLS = 5;
+export const isTool = (base) => !!(ITEMS[base]?.tool || ITEMS[base]?.cat === 'herramienta');
 // Precio de venta de una unidad (pc) o null si no se vende (sin precio; las monedas del cofre no se venden).
 export function salePrice(base) {
   const pc = !ITEMS[base]?.coin && priceOf(base);
-  return pc ? pc * MARKUP : null;
+  return pc ? pc * (isTool(base) ? 1 : MARKUP) : null;
 }
 // Supervivencia, fase 7: el trago del barril del tabernero, al venderlo (lo sirve o te llena el odre) y al comprarlo (le vendes un odre lleno).
 export const tragoSale = (l) => LIQUIDS[l].pc * MARKUP;
@@ -76,7 +82,7 @@ export function buys(vendor, base) {
 // mundo) con material para una semana. Los NPC no fallan ni necesitan herramienta: son veteranos con su taller.
 // MAKES: vendedor → claves de RECIPES que fabrica (intermedios incluidos).
 export const MAKES = {
-  herrero: ['barra_cobre', 'carbon', 'martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'serrucho', 'lanza', 'cuchillo_de_cazador', 'jabalina'],
+  herrero: ['barra_cobre', 'carbon', 'martillo', 'cincel', 'pico_ligero', 'hachuela', 'daga', 'serrucho', 'lanza', 'cuchillo_de_cazador', 'jabalina', 'maza_ligera'],
   carpintero: ['tablas', 'tablas_roble', 'mango', 'cana', 'baston', 'flechas_madera', 'nasa', 'balde', 'remo'],
   curtidor: ['cuero_curtido', 'correas', 'armadura_cuero', 'odre', 'saco_de_dormir', 'lazo_de_fibra', 'acolchada'],
   tabernero: ['asar', 'asar_pescado', 'asar_huevo', 'pan', 'cocer_arroz', 'guiso'], // supervivencia, fase 5: con la harina y el arroz que le venden; granja silvestre, fase 2: el guiso

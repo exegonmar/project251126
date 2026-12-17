@@ -16,7 +16,7 @@ import { dogFor, personFor } from '../rules/names.js';
 import { packLb } from '../rules/pets.js';
 import { RECIPES } from '../rules/recipes.js';
 import { RUMOR, RUMOR_DAYS, SONGS, hint, pick } from '../rules/rumors.js';
-import { NEEDS, PURSE_PC, SHOPS, STARTING, buyPrice, buys, salary, salePrice } from '../rules/shops.js';
+import { NEEDS, PURSE_PC, SHOPS, STARTING, START_TOOLS, buyPrice, buys, isTool, salary, salePrice } from '../rules/shops.js';
 import { DAY_MS, WEEK_MS } from '../rules/time.js';
 import { HERMIT_H, HERMIT_W, hermitTile } from '../world/hermitage.js';
 import { CHUNK, inBounds, tileAt, world as gameMap } from '../world/map.js';
@@ -332,6 +332,18 @@ export function restock(kind) {
     for (const [base, n] of Object.entries(STARTING[kind])) putIn(ch, base, n);
     db.setRecord(`stock_${kind}`, 1);
   }
+  if (!db.getRecord(`herramientas_${kind}`)) { // inicio rápido (#115): una vez por mundo, también en los mundos que ya existían
+    stockTools(kind);
+    db.setRecord(`herramientas_${kind}`, 1);
+  }
+}
+// Inicio rápido (#115): pone en el cofre hasta START_TOOLS de cada herramienta que vende, de a una por vuelta mientras haya
+// filas libres (las herramientas no se apilan: el cofre del herrero no alcanza para todas). Devuelve cuántas puso (/surtir).
+export function stockTools(kind) {
+  const ch = vendorChest(kind), tools = (SHOPS[kind] ?? []).filter(isTool);
+  let n = 0;
+  if (ch) for (let k = 0; k < START_TOOLS; k++) for (const b of tools) if (room(ch, b)) putIn(ch, b, 1), n++;
+  return n;
 }
 
 // Vida de los NPC, fase 3: evento `npcBuy` (npcEconomySystem de town.js): el vendedor `kind` le compra a `from` n de `base` a `price`.

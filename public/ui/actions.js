@@ -33,7 +33,8 @@ import { pickupMenu, dropMenu, throwMenu } from './items.js';
 const creature = (c) => c.who?.kind === 'creature';
 // Día y noche, fase 4: muros de los que se cuelga una luz (HANG_WALLS de server/rules/light.js); en el muro, al lado; en el suelo,
 // al lado o encima.
-const HANG = new Set(['M', 'V', 'C']);
+const HANG = new Set(['M', 'V', 'C', '\u00b0', '\u00b4']); // = HANG_WALLS de rules/light.js
+const CLIMB = new Set(['M', '\u00b4']); // = WALLS de rules/traits.js
 const lampReach = (c) => (HANG.has(c.id) ? [1, 1] : [0, 1]);
 // Alguien a quien se puede atacar: criatura o jugador, no tu mascota.
 const foe = (c) => c.who?.kind === 'player' || (creature(c) && c.who.owner !== c.myName);
@@ -291,7 +292,7 @@ export const TILE_ACTIONS = [
   },
   { name: (c) => `comerciar con el ${c.who.name} (ver lo que vende)`, when: (c) => c.who?.vendor, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'trade' }) },
   // Ciudad, fase 4: trepar un muro de piedra (Trepar, muy difícil; arriba se anda por encima) y robar a un vendedor (de su cofre).
-  { name: () => 'trepar el muro (Trepar, muy difícil; si fallas por mucho, caes)', when: (c) => c.id === 'M' && !c.who, reach: [1, 1], run: (c, go) => go({ t: 'climb' }) },
+  { name: () => 'trepar el muro (Trepar, muy difícil; si fallas por mucho, caes)', when: (c) => CLIMB.has(c.id) && !c.who, reach: [1, 1], run: (c, go) => go({ t: 'climb' }) },
   // Granja silvestre: trepar una cerca o una tranquera cerrada (Trepar CD 10; arriba no se anda: se baja del otro lado).
   { name: (c) => `trepar la ${c.id === '9' ? 'tranquera' : 'cerca'} (Trepar, fácil; después bajas del otro lado)`, when: (c) => (c.id === '#' || c.id === '9') && !c.who, reach: [1, 1], run: (c, go) => go({ t: 'climb' }) },
   { key: 'r', name: (c) => `robarle al ${c.who.name} (de su cofre; es delito)`, when: (c) => c.who?.vendor, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'steal' }) },

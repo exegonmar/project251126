@@ -21,7 +21,8 @@ import { DAY_MS } from '../rules/time.js';
 // Grados, fase 4.1 (#52): la CD de cada recurso es la de su grado (GRADE_DC de rules/dnd.js: novato 10, aprendiz 17, experto 22,
 // maestro 27): pino, acacia, piedra, carbón y cobre novato; roble, hierro y la cumbre aprendiz; plata y oro experto; gemas maestro.
 const TREE = { skill: 'lenador', tool: 'hacha', verb: 'talar', dc: 10, ms: 12000, item: 'tronco', qty: 3 };
-const ROCK = { skill: 'minero', tool: 'pico', verb: 'picar', dc: 10, ms: 15000, item: 'piedra', qty: 2, into: 'S' };
+// Inicio rápido (#118): la roca de la montaña sale en una pieza (`roca` = 3 piedras, se rompe a mano: receta romper_roca).
+const ROCK = { skill: 'minero', tool: 'pico', verb: 'picar', dc: 10, ms: 15000, item: 'roca', qty: 1, into: 'S' };
 // Vetas (industria, fase 1): manchas dentro de las montañas (world/chunk.js, VEINS). Dan varias extracciones (left) y al
 // agotarse quedan como suelo de piedra. Se ven al abrir túnel picando la montaña.
 const VEIN = (dc, item, left, qty = 1) => ({ ...ROCK, dc, ms: 18000, item, qty, left, vein: true }); // vein: el autoexplorar se detiene al verla
@@ -158,8 +159,9 @@ export const TILES = {
   '?': { name: 'muro de piedra con farol', glyph: '¤', color: '#fd6', walkable: false, opaque: true, art: 'un', light: 5, anim: ['#fd6', '#fb4'], work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
   '/': { name: 'farol',           glyph: '†', color: '#fd6', walkable: false, tall: true, art: 'un', light: 6, anim: ['#fd6', '#fb4'] },
   C: { name: 'columna',         glyph: '#', color: '#fd8', walkable: false, opaque: true, hp: 200, work: BUILT('mampostero', 'bloque_piedra', 2, 'piedra') },
-  // Supervivencia (rules/recipes.js): la fogata encendida se apaga a ceniza (tabla `fires` de la DB).
-  F: { name: 'fogata',          glyph: '&', color: '#f80', walkable: false, light: 5, fire: true, scare: 8, anim: ['#f40', '#f80', '#fc0', '#f80'] },
+  // Supervivencia (rules/recipes.js): la fogata encendida se apaga a ceniza (tabla `fires` de la DB). fireOut: el tile en que
+  // queda al apagarse (lo que se enciende y se apaga solo: lightFire/burnOut de game/lights.js); burn: × FIRE_MS que arde.
+  F: { name: 'fogata',          glyph: '&', color: '#f80', walkable: false, light: 5, fire: true, scare: 8, fireOut: 'e', anim: ['#f40', '#f80', '#fc0', '#f80'] },
   e: { name: 'ceniza',          glyph: ',', color: '#666', walkable: true },
   // Pesca, fase 3: trampas tendidas en el agua (tabla `traps`); solo con setTrap/takeTrap de game.js.
   N: { name: 'nasa',            glyph: '0', color: '#c96', walkable: false, trap: true, work: CHECK },
@@ -241,5 +243,16 @@ export const TILES = {
   // Muerte y resurrección, fase 1: el altar del templo (y de las ermitas, fase 2). Un fantasma a su lado vuelve a la vida
   // (handler `pray` de game.js). No se desmonta ni se demuele.
   '|': { name: 'altar',              glyph: 'É', color: '#fd6', walkable: false, tall: true, altar: true, art: 'un' },
+  // Inicio rápido (#118, épica #125): construcción rústica, 1 a 1 con troncos o rocas, sin tablas ni bloques (decisión del
+  // usuario: para instalarse en los páramos). Menos integridad (`hp`) que lo trabajado; se desmontan a `x`. El hogar rústico
+  // es una fogata de piedra: arde el doble (`burn`) y al apagarse queda el hogar (no ceniza), que se aviva con un tronco.
+  '\u00b0': { name: 'muro de troncos',  glyph: '#', color: '#863', walkable: false, opaque: true, art: 'un', hp: 25, work: BUILT('carpintero', 'tronco', 1, 'madera', 'x') }, // 176
+  '\u00b1': { name: 'suelo de troncos', glyph: '.', color: '#863', walkable: true, art: 'un', hp: 25, work: BUILT('carpintero', 'tronco', 1, 'madera', 'x') }, // 177
+  '\u00b2': { name: 'puerta improvisada', glyph: '+', color: '#863', walkable: false, opaque: true, door: '\u00b3', lock: true, hp: 15, work: BUILT('carpintero', 'tronco', 1, 'puerta', 'x') }, // 178
+  '\u00b3': { name: 'puerta improvisada abierta', glyph: "'", color: '#863', walkable: true, door: '\u00b2', lock: true, hp: 15, work: BUILT('carpintero', 'tronco', 1, 'puerta', 'x') }, // 179
+  '\u00b4': { name: 'muro de roca',     glyph: '#', color: '#998', walkable: false, opaque: true, art: 'un', hp: 75, work: BUILT('mampostero', 'roca', 1, 'piedra', 'x') }, // 180
+  '\u00b5': { name: 'suelo de roca',    glyph: '.', color: '#998', walkable: true, art: 'un', hp: 75, work: BUILT('mampostero', 'roca', 1, 'piedra', 'x') }, // 181
+  '\u00b6': { name: 'hogar rústico',    glyph: '&', color: '#f80', walkable: false, art: 'un', light: 5, fire: true, scare: 8, fireOut: '\u00b7', burn: 2, anim: ['#f40', '#f80', '#fc0', '#f80'], hp: 75, work: BUILT('supervivencia', 'roca', 3, 'piedra', 'x') }, // 182
+  '\u00b7': { name: 'hogar rústico apagado', glyph: '&', color: '#887', walkable: false, art: 'un', hp: 75, work: BUILT('supervivencia', 'roca', 3, 'piedra', 'x') }, // 183
   $: { name: 'comedero',            glyph: 'u', color: '#9c4', walkable: false, chest: true, feeder: true, art: 'un', drag: true, work: BUILT('carpintero', 'tabla', 2, 'madera') },
 };

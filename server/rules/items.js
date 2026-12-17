@@ -164,6 +164,7 @@ export const ITEMS = {
   tronco_fresno:      { ...R('tronco de fresno', 'troncos de fresno', '=', '#8b6', 12), is: 'tronco' },
   tronco_oscuro:      { ...R('tronco de madera oscura', 'troncos de madera oscura', '=', '#646', 5), is: 'tronco' }, // pesa la mitad
   piedra:             { ...R('piedra', 'piedras', '*', '#aaa', 5), quiver: true }, // hotfix issue #8: va al carcaj (se arroja improvisada)
+  roca:               R('roca', 'rocas', '*', '#998', 15), // inicio rápido (#118): = 3 piedras (romper_roca); sale de picar la montaña y las rocas sueltas
   pedernal:           { ...R('pedernal', 'pedernales', '*', '#ddc', 1), tool: 'pedernal' }, // herramienta de fuego: la fogata lo pide como `tool` y las luces se encienden con él; no se gasta
   carne:              { ...R('trozo de carne cruda', 'trozos de carne cruda', '%', '#c44', 1), cat: 'comida', rotMin: 30, feeds: MEAT_EATERS, food: 35, raw: true }, // del despiece; se asa en la fogata
   carne_asada:        { ...R('trozo de carne asada', 'trozos de carne asada', '%', '#c84', 1), cat: 'comida', rotMin: 180, feeds: MEAT_EATERS, food: 50 },
@@ -548,7 +549,7 @@ const COSTS = {
   rueda: '2 po', arnes: '3 po',
   // Cerrajería: la llave como un trozo de cobre trabajado; la puerta de reja como la de hierro con menos hierro.
   llave: '1 pp', puerta_reja: '40 po',
-  piedra: '1 pc', bloque_piedra: '5 pc',
+  piedra: '1 pc', roca: '3 pc', bloque_piedra: '5 pc',
   // Grados, fase 4.4 (adaptado: piedra fina, lo más parecido de la tabla de bienes de comercio).
   granito: '1 pp', marmol: '5 pp', bloque_granito: '5 pp', bloque_marmol: '3 po', pedernal: '1 pc', carbon: '1 pc',
   piel: '2 pp', piel_gruesa: '5 pp', piel_depredador: '2 po', cuero_grueso: '1 po', cuero_depredador: '4 po', piel_oso: '4 po', cuero_oso: '10 po', // grados, fase 4.5 (adaptado)

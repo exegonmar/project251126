@@ -26,5 +26,5 @@ export function nightRadius(bonus, sight, twilight) {
 
 // Fase 4: luces colocadas. Se cuelgan de un muro (HANG_WALLS: piedra, madera, columna) o se ponen en el suelo transitable
 // que no es agua; dentro de la ciudad no (sus faroles son tiles con `light` y no gastan combustible).
-export const HANG_WALLS = new Set(['M', 'V', 'C']);
+export const HANG_WALLS = new Set(['M', 'V', 'C', '\u00b0', '\u00b4']); // + muros de troncos y de roca (inicio rápido #118); copia en ui/actions.js
 export const canHold = (id, t) => HANG_WALLS.has(id) || (!!t?.walkable && !t.drink && !t.fish);

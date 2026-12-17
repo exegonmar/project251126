@@ -194,12 +194,14 @@ export function keyToCopy(eid) {
 // traps, recuerda el agua de debajo) y el resto cambia sin más. La usan fabricar (place) y el comando /colocar.
 // owner = id de usuario de quien lo construye (fabricar, y /colocar: quien lo usa).
 export function place(x, y, id, owner = null) {
+  const here = tileAt(x, y);
+  if (TILES[id].fireOut && (here === id || here === TILES[id].fireOut)) return lightFire(x, y, id); // avivar: conserva dueño, daño y cerradura
   if (!TILES[id].chest) spillChest(x, y, x, y); // /colocar encima de un cofre: lo que tenía queda en el suelo
   else chestAt(x, y);
   setOwner(x, y, TILES[id].work?.built || TILES[id].field ? owner : null); // el surco (agricultura) también es de quien lo ara
   setIntegrity(x, y, null); // lo recién colocado está entero
   setLock(x, y, null); // y sin cerradura (fabricar la pone después: crafted)
-  if (id === 'F') lightFire(x, y);
+  if (TILES[id].fireOut) lightFire(x, y, id); // fogata y hogar rústico (inicio rápido #118)
   else if (TILES[id].trap) setTrap(x, y, id);
   else changeTile(x, y, id);
 }

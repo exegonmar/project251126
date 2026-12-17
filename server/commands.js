@@ -652,6 +652,21 @@ export const COMMANDS = {
       ctx.reply('sys', `El ${kind} recibe su material inicial.`);
     },
   },
+  // Inicio rápido (#118): apagar ya las fogatas y hogares cercanos (arden 30 min y 1 h).
+  apagar: {
+    role: 'admin', args: '', help: 'apaga ya las fogatas y los hogares rústicos a 5 casillas (la fogata queda en ceniza, el hogar apagado)',
+    run: (ctx) => ctx.reply('sys', `Fuegos apagados: ${ctx.quench(5)}.`),
+  },
+  // Inicio rápido (#115): las herramientas iniciales otra vez (lo que se pone una sola vez por mundo).
+  surtir: {
+    role: 'admin', args: '[vendedor]', help: 'le vuelve a poner al vendedor (o a todos) sus herramientas iniciales, ya hechas, hasta llenar el cofre',
+    run: (ctx, [kind]) => {
+      const all = Object.keys(CREATURES).filter((k) => CREATURES[k].vendor && CREATURES[k].npc);
+      if (kind && !all.includes(kind)) return ctx.reply('warn', `Uso: /surtir [${all.join('|')}].`);
+      const done = (kind ? [kind] : all).map((k) => `${k} ${ctx.addTools(k)}`);
+      ctx.reply('sys', `Herramientas puestas: ${done.join(', ')}.`);
+    },
+  },
   // Vida de los NPC: el sueldo semanal del ayuntamiento, ya (lo que pasa solo cada semana de juego).
   sueldo: {
     role: 'admin', args: '', help: 'paga ya el sueldo semanal del ayuntamiento a los vendedores y al garito (por los guardias)',

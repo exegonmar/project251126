@@ -5335,7 +5335,7 @@ function finishCraft(world, eid, key, x, y, tool) {
     type: 'craft', a: eid, aName: label(world, eid), ...check, spend: r.needs, liquid: r.liquid ?? null,
     item: r.item ?? null, qty,
     vehicle: r.vehicle ?? null, vehicleName: r.vehicle ? VEHICLES[r.vehicle].name : null, vehicleIndef: r.vehicle ? VEHICLES[r.vehicle].indef : null, // vehículos: game.js lo crea a su lado
-    place: r.place ? { x, y, id: r.place } : null, placed: r.place ? TILES[r.place].name : null, art: TILES[r.place]?.art ?? 'una', trap: !!TILES[r.place]?.trap, fire: r.place === 'F', verb: r.verb ?? 'fabricar',
+    place: r.place ? { x, y, id: r.place } : null, placed: r.place ? TILES[r.place].name : null, art: TILES[r.place]?.art ?? 'una', trap: !!TILES[r.place]?.trap, fire: !!TILES[r.place]?.fireOut, verb: r.verb ?? 'fabricar',
   });
   return events;
 }

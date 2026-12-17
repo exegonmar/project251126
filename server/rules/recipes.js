@@ -176,6 +176,17 @@ export const RECIPES = {
   columna_marmol: { name: 'Columna de mármol', skill: 'mampostero', grade: 'maestro', needs: { bloque_marmol: 4 }, lose: { bloque_marmol: 1 }, tool: 'martillo', place: '\u00ad', ms: 16000, verb: 'construir' },
   // Mascotas, fase 2: corrales (sin estación). La cerca rústica (troncos, Supervivencia) es para quien no sabe carpintería.
   cerca:      { name: 'Cerca', skill: 'carpintero', dc: 6, needs: { tabla: 2 }, tool: 'martillo', place: '#', ms: 6000, verb: 'construir' },
+  // Inicio rápido (#118, épica #125; decisión del usuario): construcción rústica, 1 a 1 con troncos o rocas, sin herramienta ni
+  // estación (para instalarse en los páramos al empezar). Aguanta menos que lo trabajado (`hp` en tiles.js). La roca se rompe a
+  // mano en 3 piedras. El hogar rústico es una fogata de piedra que arde el doble; apagado se aviva con un tronco.
+  romper_roca: { name: 'Romper una roca', skill: 'supervivencia', dc: 0, needs: { roca: 1 }, item: 'piedra', qty: 3, ms: 3000, verb: 'romper' },
+  muro_troncos: { name: 'Muro de troncos', skill: 'carpintero', grade: 'novato', needs: { tronco: 1 }, place: '\u00b0', ms: 10000, verb: 'construir' },
+  suelo_troncos: { name: 'Suelo de troncos', skill: 'carpintero', grade: 'novato', needs: { tronco: 1 }, place: '\u00b1', ms: 6000, verb: 'construir' },
+  puerta_improvisada: { name: 'Puerta improvisada', skill: 'carpintero', grade: 'novato', needs: { tronco: 2, fibra: 1 }, lose: { fibra: 1 }, place: '\u00b2', ms: 10000, verb: 'construir' },
+  muro_roca: { name: 'Muro de roca', skill: 'mampostero', grade: 'novato', needs: { roca: 1 }, place: '\u00b4', ms: 12000, verb: 'construir' },
+  suelo_roca: { name: 'Suelo de roca', skill: 'mampostero', grade: 'novato', needs: { roca: 1 }, place: '\u00b5', ms: 6000, verb: 'construir' },
+  hogar_rustico: { name: 'Hogar rústico', skill: 'supervivencia', grade: 'novato', needs: { roca: 4, tronco: 2 }, lose: { tronco: 1 }, tool: 'pedernal', place: '\u00b6', ms: 12000, verb: 'construir' },
+  avivar_hogar: { name: 'Avivar el hogar rústico', skill: 'supervivencia', dc: 5, needs: { tronco: 1 }, place: '\u00b6', on: ['\u00b6', '\u00b7'] },
   cerca_rustica: { name: 'Cerca rústica', skill: 'supervivencia', dc: 8, needs: { tronco: 2 }, place: '#', ms: 10000, verb: 'construir' },
   tranquera:  { name: 'Tranquera', skill: 'carpintero', dc: 10, needs: { tabla: 3, correa: 2 }, lose: { correa: 1 }, tool: 'martillo', place: '9', ms: 10000, verb: 'construir' },
   // Granja silvestre, fase 3 (issue #27): espantapájaros (Agricultura, como una silla: troncos y paja, o forraje).
@@ -431,7 +442,8 @@ const CRAFT_TABS = { herramienta: 'Herramientas', arma: 'Armas', municion: 'Muni
 const BUILD_TABS = { '}': 'Fuego y estaciones', '>': 'Fuego y estaciones', F: 'Fuego y estaciones', B: 'Fuego y estaciones', U: 'Fuego y estaciones', W: 'Fuego y estaciones', T: 'Fuego y estaciones',
   Q: 'Fuego y estaciones', Y: 'Fuego y estaciones', Z: 'Fuego y estaciones', '\u00e9': 'Fuego y estaciones', '\u00ec': 'Puertas', h: 'Muebles', E: 'Muebles', R: 'Muebles', X: 'Muebles',
   V: 'Muros y suelos', P: 'Muros y suelos', M: 'Muros y suelos', S: 'Muros y suelos', C: 'Muros y suelos', '!': 'Muros y suelos',
-  D: 'Puertas', '(': 'Puertas', '[': 'Puertas', N: 'Trampas', H: 'Trampas', '\u00fc': 'Trampas',
+  D: 'Puertas', '(': 'Puertas', '[': 'Puertas', '\u00b2': 'Puertas', '\u00b0': 'Muros y suelos', '\u00b1': 'Muros y suelos', '\u00b4': 'Muros y suelos',
+  '\u00b5': 'Muros y suelos', '\u00b6': 'Fuego y estaciones', N: 'Trampas', H: 'Trampas', '\u00fc': 'Trampas',
   '\u00a1': 'Muebles', '\u00a2': 'Muebles', '\u00a3': 'Muebles', '\u00a4': 'Muebles', '\u00a5': 'Muebles', '\u00a6': 'Muebles', '\u00a7': 'Muebles', '\u00a8': 'Muebles',
   '\u00a9': 'Fuego y estaciones', '\u00aa': 'Muros y suelos', '\u00ab': 'Muros y suelos', '\u00ac': 'Muros y suelos', '\u00ad': 'Muros y suelos',
   '#': 'Corrales', 9: 'Corrales', $: 'Corrales', ';': 'Campo', '\u00ea': 'Campo' };

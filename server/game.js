@@ -58,7 +58,7 @@ import { runCommand, ROLES, BAN_MOD_DAYS } from './commands.js';
 import { barterCheck, barters, doBarter, endBarter, offerValue, other, sendBarter, setOffer } from './game/barter.js';
 import {
   bardLine, busyWith, forSale, hunterButcher, hunterDeath, hunterSell, npcBuy, npcCarry, npcCraft, npcEat, pay, payroll,
-  purse, putIn, repairTown, rumorOf, rumors, sendShop, takeCoins, townDay, townLocks, vendorAt, vendorChest, vendors,
+  purse, putIn, repairTown, rumorOf, rumors, sendShop, stockTools, takeCoins, townDay, townLocks, vendorAt, vendorChest, vendors,
 } from './game/city.js';
 import {
   BARREL, BREWING, TAVERN_LIQUIDS, barrelAt, barrelNear, barrelTick, barrels, barrelsIn, cropTick, crops, cropsIn,
@@ -1207,6 +1207,17 @@ function commandCtx(eid) {
       for (const [base, n] of Object.entries(STARTING[kind])) putIn(ch, base, n);
       return true;
     },
+    // Inicio rápido (#118, comando /apagar): los fuegos que arden solos a ≤ r casillas se apagan en el próximo tick (burnOut).
+    quench: (r) => {
+      let n = 0;
+      for (const k of fires.keys()) {
+        const [x, y] = k.split(',').map(Number);
+        if (Math.max(Math.abs(x - Position.x[eid]), Math.abs(y - Position.y[eid])) <= r) fires.set(k, 0), n++;
+      }
+      return n;
+    },
+    // Inicio rápido (#115, comando /surtir): vuelve a poner las herramientas iniciales en el cofre de un vendedor (cuántas).
+    addTools: (kind) => stockTools(kind),
     // Ciudad, fase 4: cárcel (/carcel, /liberar), buscados (/delito) y auxilio (/auxilio).
     jail: (to, ms) => jail(to, ms),
     freeJail: (to) => freeJail(to),

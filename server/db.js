@@ -57,7 +57,7 @@ db.exec(`
     created INTEGER NOT NULL DEFAULT (unixepoch())
   );
   CREATE INDEX IF NOT EXISTS characters_user ON characters(user_id);
-  -- Récords del servidor (sueldo_at, bolsa_<vendedor>).
+  -- Récords del servidor (sueldo_at, bolsa_<vendedor>, stock_<vendedor>, herramientas_<vendedor>).
   CREATE TABLE IF NOT EXISTS records (
     key TEXT PRIMARY KEY,
     n   INTEGER NOT NULL
@@ -424,7 +424,7 @@ export function saveWorld(w) {
     db.exec('DELETE FROM crops');
     db.exec('DELETE FROM barrels');
     db.exec('DELETE FROM lights'); // día y noche, fase 4: las luces colocadas estaban en el mundo viejo
-    db.exec("DELETE FROM records WHERE key LIKE 'bolsa_%' OR key LIKE 'stock_%' OR key = 'sueldo_at'"); // ciudad, fase 5: las bolsas de los vendedores estaban en sus cofres (borrados); vida de los NPC: el sueldo se paga de nuevo
+    db.exec("DELETE FROM records WHERE key LIKE 'bolsa_%' OR key LIKE 'stock_%' OR key LIKE 'herramientas_%' OR key = 'sueldo_at'"); // ciudad, fase 5: las bolsas de los vendedores estaban en sus cofres (borrados); vida de los NPC: el sueldo se paga de nuevo
     db.exec('DELETE FROM fauna');
     db.exec('UPDATE pets SET loose = 0, x = NULL, y = NULL'); // las que quedaron sueltas vuelven con su dueño
     db.exec('COMMIT');

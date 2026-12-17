@@ -48,7 +48,7 @@ export const TREES = new Set(['t', 'A', 'q']);
 export const CLIMB_DC = 15;
 // Ciudad, fase 4 (pedido del usuario): todo muro de piedra se trepa, muy difícil. Los jugadores solo lo intentan a propósito
 // (acción trepar desde mirar: chocar contra una pared no trepa); las criaturas que trepan (aves) pasan por encima.
-export const WALLS = new Set(['M']);
+export const WALLS = new Set(['M', '\u00b4']); // + el muro de roca (inicio rápido #118); copia en ui/actions.js (trepar)
 export const WALL_DC = 28;
 // Granja silvestre (pedido del usuario: se trepaban los muros pero no las cercas): la cerca y la tranquera cerrada se trepan
 // como el muro (a propósito, acción trepar), pero fácil: CD 10 (superficie con salientes donde agarrarse, Manual del Jugador

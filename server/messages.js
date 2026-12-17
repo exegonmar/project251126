@@ -227,10 +227,10 @@ const FORMAT = {
     const colocar = e.verb === 'colocar';
     if (v !== e.a) return e.placed ? { kind: 'info', text: `${cap(e.aName)} ${e.trap ? 'tiende' : e.fire ? 'enciende' : colocar ? 'coloca' : 'construye'} ${e.art} ${e.placed}.` } : null;
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
-    return { kind: 'hit', text: e.key === 'avivar'
+    return { kind: 'hit', text: e.key?.startsWith('avivar')
       ? `Avivas el fuego (${tirada}): arderá un buen rato más.`
       : e.trap ? `Tiendes la ${e.placed} (${tirada}). Vuelve en un rato y revísala con c.`
-        : e.fire ? `Enciendes una ${e.placed} (${tirada}). Pulsa z a su lado para descansar.`
+        : e.fire ? `Enciendes ${e.art} ${e.placed} (${tirada}). Pulsa z a su lado para descansar.`
           : e.placed ? `${colocar ? 'Colocas' : 'Construyes'} ${e.art} ${e.placed} (${tirada}).${e.placed === 'cama' ? ' Pulsa z a su lado para descansar.' : ''}`
             : e.verb === 'acuñar' ? `Acuñas ${what} (${tirada}).`
               : e.verb === 'fundir' ? `Fundes y obtienes ${what} (${tirada}).`

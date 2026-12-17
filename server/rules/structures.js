@@ -80,7 +80,8 @@ export function buildCost(id) {
 
 // Qué gasta reparar el tile `id` de `tiles` (TILES) y en cuántas unidades se repara de cero: {need, units}.
 export function repairPlan(tiles, id) {
-  const t = tiles[id], cost = buildCost(id) ?? (t.door ? buildCost(t.door) : null) ?? { item: REPAIR_ITEM[t.work.built], qty: 2 };
+  const lit = Object.keys(tiles).find((k) => tiles[k].fireOut === id); // el hogar rústico apagado cuesta lo del encendido (#118)
+  const t = tiles[id], cost = buildCost(id) ?? (t.door ? buildCost(t.door) : null) ?? (lit ? buildCost(lit) : null) ?? { item: REPAIR_ITEM[t.work.built], qty: 2 };
   return { need: cost.item, units: Math.max(1, Math.ceil(cost.qty / 2)) };
 }
 // Integridad que devuelve cada unidad: su parte del máximo, más el rango del oficio.
