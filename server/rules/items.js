@@ -183,6 +183,10 @@ export const ITEMS = {
   hueso:              R('hueso', 'huesos', '/', '#eed', 1),
   // G4d1 (#101): la glándula de una víbora despiezada (`yields` de su ficha): una dosis de su veneno para untar (`poison`).
   glandula_de_veneno: { ...R('glándula de veneno', 'glándulas de veneno', ',', '#9c4', 0.1), poison: 'vibora' },
+  // #120: las glándulas de las arañas y del ettercap (`yields` de sus fichas en #121–#123): una dosis cada una, o al barril.
+  glandula_de_arana: { ...R('glándula de araña', 'glándulas de araña', ',', '#8a6', 0.1), poison: 'arana' },
+  glandula_de_arana_grande: { ...R('glándula de araña grande', 'glándulas de araña grande', ',', '#7a5', 0.2), poison: 'arana_grande' },
+  glandula_de_ettercap: { ...R('glándula de ettercap', 'glándulas de ettercap', ',', '#a8c', 0.1), poison: 'ettercap' },
   pluma:              R('pluma', 'plumas', '\'', '#eee', 0.01), // del despiece de las aves (`feathers`): emplumar flechas
   // Industria, fase 1: vetas de las montañas (world/tiles.js), carbonera y curtido (rules/recipes.js)
   carbon:             R('trozo de carbón', 'trozos de carbón', '*', '#777', 1),
@@ -416,6 +420,10 @@ export const LIQUIDS = {
   veneno_fuerte: { name: 'veneno fuerte', color: '#7b3', poison: 'veneno_fuerte', pc: 12000 },
   veneno_muy_fuerte: { name: 'veneno muy fuerte', color: '#5a2', poison: 'veneno_muy_fuerte', pc: 20000 },
   veneno_mortal: { name: 'veneno mortal', color: '#3c6', poison: 'veneno_mortal', pc: 180000 },
+  // #120: de araña (Fue) y de ettercap (Des), con su glándula y bichos (BREWS). Precio: el de los venenos de araña del DM.
+  veneno_de_arana: { name: 'veneno de araña', color: '#8a6', poison: 'arana', pc: 15000 },
+  veneno_de_arana_grande: { name: 'veneno de araña grande', color: '#7a5', poison: 'arana_grande', pc: 20000 },
+  veneno_de_ettercap: { name: 'veneno de ettercap', color: '#a8c', poison: 'ettercap', pc: 30000 },
   // G4d1 (pedido del usuario): el antídoto (antitoxina del Manual del Jugador, 50 po la dosis): hierbas y miel en el barril.
   antidoto: { name: 'antídoto', color: '#8cf', water: 10, antidote: true, pc: 5000 },
 };
@@ -562,6 +570,8 @@ ITEMS[PERSON_CORPSE] = {
 // Carnada (pesca, fase 1): un objeto por critter de BAIT. Se encuentra inspeccionando (e) o atrapando (a).
 for (const [key, b] of Object.entries(BAIT)) {
   ITEMS[key] = { name: b.name, plural: b.plural, cat: 'carnada', glyph: ',', color: b.color, stack: 1, cost: '1 pc', lb: 0.05 };
+  // #120: los bichos de tierra son un grupo (como los troncos): el gusano es la cabeza («bicho»), los demás cuentan como él.
+  if (b.land) Object.assign(ITEMS[key], key === 'gusano' ? { group: ['bicho', 'bichos'] } : { is: 'gusano' });
 }
 
 // Ciudad, fase 6: TODO objeto tiene precio (comercio, trueque, vendedores, lo confiscado que vende el alguacil). Lo que no tiene
@@ -586,7 +596,7 @@ const COSTS = {
   piel: '2 pp', piel_gruesa: '5 pp', piel_depredador: '2 po', cuero_grueso: '1 po', cuero_depredador: '4 po', piel_oso: '4 po', cuero_oso: '10 po', // grados, fase 4.5 (adaptado)
   // G4c (#108): la seda de araña como la seda de los bienes de comercio del Manual del Jugador (20 po las 2 yardas²: una hebra, menos).
   seda_de_arana: '1 po',
-  hueso: '1 pc', glandula_de_veneno: '120 po', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc', hierbas: '2 pc', remedio_de_hierbas: '5 pp',
+  hueso: '1 pc', glandula_de_veneno: '120 po', glandula_de_arana: '150 po', glandula_de_arana_grande: '200 po', glandula_de_ettercap: '300 po', pluma: '1 pc', cuero_curtido: '5 pp', correa: '1 pp', fibra: '1 pc', forraje: '1 pc', lana: '1 pp', semillas: '1 pc', hierbas: '2 pc', remedio_de_hierbas: '5 pp',
   // Grados, fase 5.2b: hierbas raras y sus remedios (como los antitoxinas y elixires del Manual del Jugador, más baratos), la trampa de lazo como la nasa.
   hierba_de_sangre: '5 pp', flor_de_luna: '2 po', remedio_fuerte: '3 po', elixir_flor_de_luna: '15 po', trampa_de_lazo: '5 pp',
   // Agricultura: el trigo a 1 pc la libra (bienes de comercio del Manual del Jugador); la cebada y el arroz como el trigo, el nabo

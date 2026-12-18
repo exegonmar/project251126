@@ -219,8 +219,8 @@ export const TILE_ACTIONS = [
   {
     // Grados, fase 5.1: lo que se prepara viene del servidor (BREWS en init: ingrediente, `per` y grado).
     // G4d1: `needs` = {ingrediente: n} (los venenos piden ranas, hierbas y pescado): se ofrece si llevas de todos.
-    options: (c) => Object.entries(c.brews ?? {}).filter(([, b]) => Object.keys(b.needs).every((n) => items(c).some((i) => i.base === n)))
-      .map(([kind, b]) => ({ name: `preparar ${liqName(c, kind)} con su agua (Cervecería de ${b.grade}; ${Object.entries(b.needs).map(([n, k]) => `${k * b.per} ${c.catalog[n].name}`).join(', ')} cada 8 tragos)`, msg: { t: 'brew', kind } })),
+    options: (c) => Object.entries(c.brews ?? {}).filter(([, b]) => Object.keys(b.needs).every((n) => items(c).some((i) => i.base === n || c.catalog[i.base]?.is === n)))
+      .map(([kind, b]) => ({ name: `preparar ${liqName(c, kind)} con su agua (Cervecería de ${b.grade}; ${Object.entries(b.needs).map(([n, k]) => `${k * b.per} ${c.catalog[n].group?.[k * b.per > 1 ? 1 : 0] ?? c.catalog[n].name}`).join(', ')} cada 8 tragos)`, msg: { t: 'brew', kind } })),
     when: (c) => c.id === '}' && c.barrel?.liquid === 'agua', reach: [1, 1],
   },
   // Día y noche, fase 4: colocar una luz (colgada de un muro o en el suelo) y, sobre una colocada (de cualquiera: el trabajo

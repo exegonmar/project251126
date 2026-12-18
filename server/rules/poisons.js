@@ -9,6 +9,10 @@ export const POISONS = {
   veneno_fuerte: { name: 'veneno fuerte', dc: 13, ab: 'con', dmg: '1d6', dmg2: '1d6' },          // como el de víbora negra
   veneno_muy_fuerte: { name: 'veneno muy fuerte', dc: 18, ab: 'fue', dmg: '1d6', dmg2: '2d6' },  // como el de escorpión grande
   veneno_mortal: { name: 'veneno mortal', dc: 20, ab: 'con', dmg: '1d6', dmg2: '2d6' },          // como la hoja mortal
+  // #120 (G4c): los de las arañas quitan Fuerza (romper la tela) y el del ettercap Destreza (zafarse): cierran las dos salidas.
+  arana: { name: 'veneno de araña', dc: 12, ab: 'fue', dmg: '1d4', dmg2: '1d4' },                // araña monstruosa Mediana
+  arana_grande: { name: 'veneno de araña grande', dc: 13, ab: 'fue', dmg: '1d6', dmg2: '1d6' },  // araña monstruosa Grande
+  ettercap: { name: 'veneno de ettercap', dc: 15, ab: 'des', dmg: '1d6', dmg2: '2d6' },          // ettercap
 };
 import { HOUR_MS } from './time.js';
 // Antídoto (como la antitoxina del Manual del Jugador 3.5): beber un trago da +5 a la Fortaleza contra venenos durante una hora

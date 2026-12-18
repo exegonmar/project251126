@@ -5,13 +5,14 @@
 // Carnada: cada critter es un objeto (cat 'carnada', generado en items.js) con la CD de Supervivencia para encontrarlo
 // inspeccionando. Algunos además andan a la vista como criaturas diminutas (`bait` en creatures.js) y se atrapan.
 // La carnada no se pudre (se lleva viva en tierra húmeda): así se apila.
+// #120: `land` = bicho de tierra (grupo «bicho» de items.js: los venenos de araña del barril piden cualquiera).
 export const BAIT = {
-  gusano:   { name: 'gusano', plural: 'gusanos', color: '#d98', dc: 8 },
-  caracol:  { name: 'caracol', plural: 'caracoles', color: '#ba8', dc: 10 },
+  gusano:   { name: 'gusano', plural: 'gusanos', color: '#d98', dc: 8, land: true },
+  caracol:  { name: 'caracol', plural: 'caracoles', color: '#ba8', dc: 10, land: true },
   rana:     { name: 'rana', plural: 'ranas', color: '#5c4', dc: 13 },
-  mosca:    { name: 'mosca', plural: 'moscas', color: '#999', dc: 14 },
-  mariposa: { name: 'mariposa', plural: 'mariposas', color: '#e8e', dc: 14 },
-  abeja:    { name: 'abeja', plural: 'abejas', color: '#fc4', dc: 16 }, // supervivencia, fase 7: andan junto a los panales
+  mosca:    { name: 'mosca', plural: 'moscas', color: '#999', dc: 14, land: true },
+  mariposa: { name: 'mariposa', plural: 'mariposas', color: '#e8e', dc: 14, land: true },
+  abeja:    { name: 'abeja', plural: 'abejas', color: '#fc4', dc: 16, land: true }, // supervivencia, fase 7: andan junto a los panales
   camaron:  { name: 'camarón', plural: 'camarones', color: '#f98', dc: 12 },
   mejillon: { name: 'mejillón', plural: 'mejillones', color: '#66a', dc: 10 },
   cangrejo: { name: 'cangrejo', plural: 'cangrejos', color: '#e63', dc: 13 },

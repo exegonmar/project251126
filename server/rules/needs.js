@@ -43,6 +43,10 @@ export const BREWS = {
   veneno_fuerte: { needs: POISON_NEEDS, grade: 'aprendiz', per: 1 },
   veneno_muy_fuerte: { needs: POISON_NEEDS, grade: 'experto', per: 2 },
   veneno_mortal: { needs: POISON_NEEDS, grade: 'maestro', per: 3 },
+  // #120 (decisión del usuario): glándula + bichos (`gusano` = el grupo: cualquier carnada de tierra) + agua; el ettercap pide el doble.
+  veneno_de_arana: { needs: { glandula_de_arana: 1, gusano: 2 }, grade: 'aprendiz', per: 1 },
+  veneno_de_arana_grande: { needs: { glandula_de_arana_grande: 1, gusano: 2 }, grade: 'experto', per: 1 },
+  veneno_de_ettercap: { needs: { glandula_de_ettercap: 1, gusano: 1 }, grade: 'maestro', per: 2 },
   antidoto: { needs: { hierbas: 1, miel: 1 }, grade: 'aprendiz', per: 1 }, // pedido del usuario: hierbas, miel y agua
 };
 export const BREW_PER = 8;

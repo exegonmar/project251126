@@ -36,7 +36,7 @@ import { SHOPS, dailyOf, salePrice, buyPrice, tragoSale, tragoBuy, buys, PURSE_P
 import { maxHp, stage } from './rules/structures.js';
 import { LOCKS, lockName, newCode } from './rules/locks.js';
 import { POISONS, coatable } from './rules/poisons.js';
-import { ITEMS, equipped, toggleEquip, itemName, slotOf, quiverable, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE, LIQUIDS, BARREL_CAP, TRAGO_LB, filled, FUELS, itemGrade } from './rules/items.js';
+import { ITEMS, equipped, toggleEquip, itemName, needName, slotOf, quiverable, bestTool, matches, coinsFor, money, priceOf, COINS, PERSON_CORPSE, LIQUIDS, BARREL_CAP, TRAGO_LB, filled, FUELS, itemGrade } from './rules/items.js';
 import { newCharacter, needsCharacter as needsNew, migrateCharacter, sheet, title, ROUND_MS, ABILITIES, canRun, ranks, skillBonus, rapidShot, throwMax, featSum } from './rules/dnd.js';
 import { petLimit, hdOf, tamable, tameGrade, bondStage, BOND_DAYS, LOYAL_LOSS, STAYS, TRICKS, knows, mountable, packLb, PRODUCTS, productDays } from './rules/pets.js';
 import { DAY_MS, WEEK_MS, HOUR_MS } from './rules/time.js';
@@ -2340,15 +2340,15 @@ const HANDLERS = {
     const b = at.b, { needs, per } = BREWS[msg.kind];
     if (b?.liquid !== 'agua') return log(eid, 'warn', `Para preparar ${LIQUIDS[msg.kind].name} el barril tiene que tener agua (échale la de tus odres o baldes).`);
     // G4d1: `needs` = {ingrediente: n}; hacen falta n × per cada BREW_PER tragos de cada uno (los venenos, ranas, hierbas y pescado).
-    const k = per * Math.ceil(b.n / BREW_PER), has = (need) => Inventory.items[eid].reduce((t, i) => t + (i.base === need ? i.qty : 0), 0);
+    const k = per * Math.ceil(b.n / BREW_PER), has = (need) => Inventory.items[eid].reduce((t, i) => t + (matches(i.base, need) ? i.qty : 0), 0);
     const want = Object.fromEntries(Object.entries(needs).map(([need, n]) => [need, n * k]));
     const short = Object.entries(want).filter(([need, n]) => has(need) < n);
-    if (short.length) return log(eid, 'warn', `Para ${b.n} tragos de agua necesitas ${Object.entries(want).map(([need, n]) => itemName(need, n)).join(', ')} (cada ${BREW_PER} tragos); te falta ${short.map(([need, n]) => itemName(need, n - has(need))).join(', ')}.`);
+    if (short.length) return log(eid, 'warn', `Para ${b.n} tragos de agua necesitas ${Object.entries(want).map(([need, n]) => needName(need, n)).join(', ')} (cada ${BREW_PER} tragos); te falta ${short.map(([need, n]) => needName(need, n - has(need))).join(', ')}.`);
     if (!spendRound(eid)) return;
     const events = brewCheck(world, eid, msg.kind, at.x, at.y), ev = events[0];
     // Al fallar se pierde uno de cada ingrediente (o ninguno con la dote de aprendiz de Cervecería: brewCheck).
     const spent = ev.ok ? want : ev.lost ? Object.fromEntries(Object.keys(want).map((need) => [need, ev.lost])) : null;
-    Object.assign(ev, { n: b.n, need: spent ? Object.entries(spent).map(([need, n]) => itemName(need, n)).join(', ') : null });
+    Object.assign(ev, { n: b.n, need: spent ? Object.entries(spent).map(([need, n]) => needName(need, n)).join(', ') : null });
     if (spent) consume(eid, spent);
     if (ev.ok) {
       saveBarrel(at.x, at.y, { liquid: 'agua', n: b.n, brew: msg.kind, until: Date.now() + Math.round(BREW_MS * ev.pace) }); // Fermento vivo: ¾
