@@ -966,7 +966,7 @@ Object.assign(CREATURES, {
     speed: { land: 30 },
     ac: { total: 16, size: -1, dex: -1, natural: 5, armor: 3, touch: 8, flat: 16 },
     bab: 3, grapple: 12,
-    attacks: [{ name: 'gran clava', verb: 'lo aplasta con su gran clava', bonus: 8, dmg: '2d8+7', crit: [20, 2], dmgType: 'contundente' }],
+    attacks: [{ name: 'gran clava', verb: 'lo aplasta con su gran clava', bonus: 8, dmg: '2d8+7', crit: [20, 2], dmgType: 'contundente', sweep: 'arco' }], // A2 (#137): barre en arco
     space: 10, reach: 10,
     special: ['visión en la oscuridad 60 pies', 'visión en la penumbra'],
     saves: { fort: 6, ref: 0, vol: 1 },
@@ -1060,7 +1060,7 @@ Object.assign(CREATURES, {
     speed: { land: 40 },
     ac: { total: 15, size: -1, dex: -2, natural: 8, touch: 7, flat: 15 },
     bab: 4, grapple: 14,
-    attacks: [{ name: 'gran clava', verb: 'lo aplasta con su gran clava', bonus: 9, dmg: '2d8+9', crit: [20, 2], dmgType: 'contundente' }],
+    attacks: [{ name: 'gran clava', verb: 'lo aplasta con su gran clava', bonus: 9, dmg: '2d8+9', crit: [20, 2], dmgType: 'contundente', sweep: 'arco' }], // A2 (#137): barre en arco
     space: 10, reach: 10,
     saves: { fort: 2, ref: 0, vol: 6 },
     abilities: { fue: 23, des: 6, con: 10, int: 0, sab: 10, car: 1 },

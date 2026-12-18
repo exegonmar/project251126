@@ -532,6 +532,7 @@ function witnesses(ev) {
 
 // Destello en la casilla de `b` (animación del cliente: golpe, fallo, caída, muerte). null = sin destello.
 const FLASH = {
+  sweep: () => 'hit', // A2 (#137): la casilla barrida (ev.at)
   sense: (ev) => (ev.ok ? 'sense' : 'miss'), // fantasmas: hacia dónde queda el altar (ev.at: 3 pasos en ese rumbo)
   locked: () => 'miss', // cerrajería: cerrado con llave (ev.at: la puerta o el cofre)
   pick: () => 'found', // fase 2: forzaste la cerradura

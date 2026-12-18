@@ -315,6 +315,7 @@ const FORGE = {
   guja:                [{ barra_hierro: 2, tabla_roble: 2 }, 'aprendiz', 30],
   bisarma:             [{ barra_hierro: 2, tabla_roble: 2 }, 'aprendiz', 30],
   ranseur:             [{ barra_hierro: 2, tabla_roble: 2 }, 'aprendiz', 30],
+  guadana:             [{ barra_hierro: 2, tabla_roble: 1 }, 'aprendiz', 30], // A2 (#137)
 };
 const GRADE_ORDER = GRADES.map((g) => g.name);
 const atLeast = (a, b) => GRADE_ORDER[Math.max(GRADE_ORDER.indexOf(a), GRADE_ORDER.indexOf(b))];

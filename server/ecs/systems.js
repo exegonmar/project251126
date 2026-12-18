@@ -1055,6 +1055,33 @@ export function reachOf(world, e) {
   const w = equipped(Inventory.items[e] ?? []).weapon;
   return w?.reach ? [w.adj ? 1 : w.reach, w.reach] : [1, 1];
 }
+// A2 (#137): el barrido de a: {shape: 'fila' | 'arco', p: perfil con el que barre} o null. Jugador: su arma empuñada; criatura:
+// el primer ataque cuerpo a cuerpo de su ficha con `sweep`.
+function sweepOf(world, a, c) {
+  if (!c) {
+    const w = equipped(Inventory.items[a] ?? []).weapon;
+    return w?.sweep && !w.fireTiles ? { shape: w.sweep, p: profile(world, a) } : null;
+  }
+  const i = c.attacks.findIndex((x) => x.sweep && !x.ranged);
+  return i >= 0 ? { shape: c.attacks[i].sweep, p: profile(world, a, i) } : null;
+}
+const RING = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+// Los que barre a al pegarle a b: 'fila' = la casilla de detrás de b en la línea de a a b; 'arco' = las 3 casillas al lado de a
+// hacia b. Solo enemigos (`sweepable`), nunca b otra vez.
+function sweepTargets(world, a, b, shape) {
+  const dx = Math.sign(Position.x[b] - Position.x[a]), dy = Math.sign(Position.y[b] - Position.y[a]);
+  const cells = shape === 'fila' ? [[Position.x[b] + dx, Position.y[b] + dy]]
+    : [-1, 0, 1].map((r) => RING[(RING.findIndex(([x, y]) => x === dx && y === dy) + r + 8) % 8]).map(([x, y]) => [Position.x[a] + x, Position.y[a] + y]);
+  return cells.map(([x, y]) => world.occupancy.get(key(x, y))).filter((o) => o !== undefined && o !== b && o !== a && sweepable(world, a, b, o));
+}
+// ¿El barrido de a alcanza a o? Nunca a los suyos (mascotas, dueño, su especie o su guarida). Un jugador barre a las criaturas
+// que pelean con él o son de la especie de su blanco; una criatura, a los jugadores, a las mascotas y a quien pelea con ella.
+function sweepable(world, a, b, o) {
+  if (!targetable(world, o) || friend(world, a, o) || friend(world, o, a) || kin(world, a, o)) return false;
+  if (isPlayer(world, a)) return hasComponent(world, o, Creature) && Creature.owner[o] !== Player.charId[a]
+    && (Creature.target[o] === a || (!Creature.owner[o] && kindOf(world, o) === kindOf(world, b)));
+  return isPlayer(world, o) || (hasComponent(world, o, Creature) && (Creature.owner[o] > 0 || Creature.target[o] === a));
+}
 // ¿b está al alcance cuerpo a cuerpo de a? A más de una casilla, con la línea despejada.
 export function inReach(world, a, b) {
   const d = dist(a, b), [mn, mx] = reachOf(world, a);
@@ -2584,6 +2611,12 @@ export function combatSystem(world, now) {
     if (alt >= 0 && hasComponent(world, b, Grappled) && Grappled.by[b] === a) continue;
     if (alt >= 0 && dnd.d20() > 10) attack(world, a, b, now, events, profile(world, a, alt));
     else for (let i = 0; i < (full ? melee : 1) && targetable(world, b); i++) attack(world, a, b, now, events, profile(world, a, i));
+    // A2 (#137): barrido. El arma (o el ataque de la ficha) con `sweep` pega también, con su propia tirada, a cada enemigo de la forma.
+    const sw = sweepOf(world, a, c);
+    if (sw) for (const o of sweepTargets(world, a, b, sw.shape)) {
+      events.push({ type: 'sweep', a, b: o, aName: label(world, a), bName: label(world, o), weapon: sw.p.weapon, at: [Position.x[o], Position.y[o]] });
+      attack(world, a, o, now, events, sw.p);
+    }
   }
   return events;
 }

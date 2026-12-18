@@ -95,7 +95,7 @@ export const ITEMS = {
   // Agricultura (fase 3): arma improvisada como el garrote (contundente 1d6). Adaptado: la pala del Manual del Jugador (2 po, 8 lb).
   azada:              W('azada', 'sencilla', 2, '1d6', [20, 2], 'contundente', '2 po', 8, false, { tool: 'azada' }),
   pico_pesado:        W('pico pesado', 'marcial', 1, '1d6', [20, 4], 'perforante', '8 po', 6, false, { tool: 'pico' }),
-  espadon:            W('espadón', 'marcial', 2, '2d6', [19, 2], 'cortante', '50 po', 8),
+  espadon:            W('espadón', 'marcial', 2, '2d6', [19, 2], 'cortante', '50 po', 8, false, { sweep: 'arco' }), // A2 (#137)
   arco_corto:         W('arco corto', 'marcial', 2, '1d6', [20, 3], 'perforante', '30 po', 2, false, { range: 60, ammo: 'flecha', strDmg: 'penalty' }),
   // Arco rústico (Supervivencia): un arco corto de mala calidad, −1 al ataque (adaptación).
   arco_rustico:       W('arco rústico', 'marcial', 2, '1d6', [20, 3], 'perforante', '5 po', 2, false, { range: 60, ammo: 'flecha', strDmg: 'penalty', mwAtk: -1, color: '#a73' }),
@@ -107,7 +107,7 @@ export const ITEMS = {
   hoz:                W('hoz', 'sencilla', 1, '1d6', [20, 2], 'cortante', '6 po', 2, true),
   baston:             W('bastón', 'sencilla', 2, '1d6', [20, 2], 'contundente', '0 po', 4, false, { color: '#a73' }),
   lanza_corta:        W('lanza corta', 'sencilla', 1, '1d6', [20, 2], 'perforante', '1 po', 3, false, { range: 20, thrown: true }),
-  lanza_larga:        W('lanza larga', 'sencilla', 2, '1d8', [20, 3], 'perforante', '5 po', 9, false, { reach: 2 }), // A1 (#136): alcance
+  lanza_larga:        W('lanza larga', 'sencilla', 2, '1d8', [20, 3], 'perforante', '5 po', 9, false, { reach: 2, sweep: 'fila' }), // A1 (#136): alcance; A2 (#137): barre en fila
   dardos:             W('dardo', 'sencilla', 1, '1d4', [20, 2], 'perforante', '5 pp', 0.5, false, { range: 20, thrown: true, stack: 1, plural: 'dardos' }),
   ballesta_pesada:    W('ballesta pesada', 'sencilla', 2, '1d10', [19, 2], 'perforante', '50 po', 8, false, { range: 120, ammo: 'virote', strDmg: 'none' }),
   estoque:            W('estoque', 'marcial', 1, '1d6', [18, 2], 'perforante', '20 po', 2),
@@ -115,12 +115,14 @@ export const ITEMS = {
   martillo_de_guerra: W('martillo de guerra', 'marcial', 1, '1d8', [20, 3], 'contundente', '12 po', 5, false, { tool: 'maza' }),
   mangual_ligero:     W('mangual ligero', 'marcial', 1, '1d8', [20, 2], 'contundente', '8 po', 5),
   mangual_pesado:     W('mangual pesado', 'marcial', 2, '1d10', [19, 2], 'contundente', '15 po', 10),
-  gran_hacha:         W('gran hacha', 'marcial', 2, '1d12', [20, 3], 'cortante', '20 po', 12, false, { tool: 'hacha' }),
-  alabarda:           W('alabarda', 'marcial', 2, '1d10', [20, 3], 'perforante o cortante', '10 po', 12), // 3.5: de asta pero sin alcance
+  gran_hacha:         W('gran hacha', 'marcial', 2, '1d12', [20, 3], 'cortante', '20 po', 12, false, { tool: 'hacha', sweep: 'arco' }),
+  alabarda:           W('alabarda', 'marcial', 2, '1d10', [20, 3], 'perforante o cortante', '10 po', 12, false, { sweep: 'fila' }), // 3.5: de asta pero sin alcance; A2: barre en fila
   // A1 (#136): armas de alcance de 3.5 (`reach`: pegan a 2 casillas y no al de al lado; `adj`: también al lado).
-  guja:               W('guja', 'marcial', 2, '1d10', [20, 3], 'cortante', '8 po', 10, false, { reach: 2 }),
+  guja:               W('guja', 'marcial', 2, '1d10', [20, 3], 'cortante', '8 po', 10, false, { reach: 2, sweep: 'fila' }),
   bisarma:            W('bisarma', 'marcial', 2, '2d4', [20, 3], 'cortante', '9 po', 12, false, { reach: 2 }),
-  ranseur:            W('ranseur', 'marcial', 2, '2d4', [20, 3], 'perforante', '10 po', 12, false, { reach: 2 }),
+  ranseur:            W('ranseur', 'marcial', 2, '2d4', [20, 3], 'perforante', '10 po', 12, false, { reach: 2, sweep: 'fila' }),
+  // A2 (#137): barrido (`sweep`): 'fila' = también al de atrás del blanco; 'arco' = a los de las 3 casillas hacia el blanco.
+  guadana:            W('guadaña', 'marcial', 2, '2d4', [20, 4], 'perforante o cortante', '18 po', 10, false, { sweep: 'arco' }),
   gran_clava:         W('gran clava', 'marcial', 2, '1d10', [20, 2], 'contundente', '5 po', 8, false, { color: '#a73' }),
   hacha_arrojadiza:   W('hacha arrojadiza', 'marcial', 1, '1d6', [20, 2], 'cortante', '8 po', 2, true, { range: 10, thrown: true }),
   martillo_ligero:    W('martillo ligero', 'marcial', 1, '1d4', [20, 2], 'contundente', '1 po', 2, true, { range: 20, thrown: true }),
@@ -465,6 +467,7 @@ export const STEEL = [
   'maza_pesada', 'lucero_del_alba', 'hoz', 'lanza_corta', 'dardos', 'estoque', 'cimitarra', 'martillo_de_guerra', 'mangual_ligero',
   'mangual_pesado', 'gran_hacha', 'alabarda', 'hacha_arrojadiza', 'martillo_ligero', 'espada_bastarda', 'hacha_de_guerra_enana', 'cadena_armada',
   'lanza_larga', 'guja', 'bisarma', 'ranseur', // A1 (#136): armas de alcance
+  'guadana', // A2 (#137)
   'ballesta_ligera', 'ballesta_pesada', // sencillas con herrajes: cobre, hierro y acero (Flechero)
   'cota_de_escamas', 'coraza', 'armadura_laminada', 'media_armadura', 'armadura_completa', 'rodela', // grados, fase 3
 ];
