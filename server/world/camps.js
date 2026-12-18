@@ -21,7 +21,7 @@ const MARKS = ['c', 'G', 'H', 'J', 'X', 'F', 'B', '?'];
 export function campPlan(l) {
   const fort = Math.max(0, Math.min(3, l.fort ?? 1)), seed = Math.floor(hash2(l.x, l.y, 7610) * 1e6);
   for (let t = 0; ; t++) {
-    try { return camp(l, fort, seed + t * 977); } catch (e) { if (t >= 11) throw e; }
+    try { return camp(l, fort, seed + t * 977); } catch (e) { if (t >= 39) throw e; }
   }
 }
 
@@ -60,9 +60,11 @@ function camp(l, fort, seed) {
   if (!P.pick(mid, 'F', 1, 1)) throw new Error('campamento: el fogón');
   // Los demás, repartidos: guerreros y tiradores por el claro, sacos contra el borde, bestias detrás del portón.
   const between = (lo, hi) => floor.filter((p) => p.d >= lo * maxD && p.d <= hi * maxD).sort(byH);
-  P.pick(between(0.3, 0.9), 'G', 4, 2);
-  P.pick(between(0.4, 0.95), 'H', 2, 3);
-  P.pick(floor.filter((p) => p.d > dg && p.d <= dg + 4).sort(byH), 'B', 2, 1);
+  // Cada rol en su zona y separado; si no alcanza (claro chico, con embudo), donde quepa.
+  const spread = (list, ch, n, r) => { const k = P.pick(list, ch, n, r); if (k < n) P.pick(list, ch, n - k, 0); };
+  spread(between(0.3, 0.9), 'G', 4, 2);
+  spread(between(0.4, 0.95), 'H', 2, 3);
+  spread(floor.filter((p) => p.d > dg && p.d <= dg + 4).sort(byH), 'B', 2, 1);
   P.pick(between(0.35, 1).filter(edge), '^', 6, 2);
   // G3a/#105: con embudo, un foso dentro del pasillo, debajo de los centinelas.
   if (fort === 2) P.pick(chan.filter(([, y]) => y > gy + 1 && y < H - 1).map(([x, y]) => ({ x, y })).sort((a, b) => a.y - b.y), '?', 1, 0);

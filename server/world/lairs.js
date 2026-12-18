@@ -41,11 +41,11 @@ export const CAVE_VEINS = new Set(['k', 'd', 'I']);
 // Aldea y campamento maderero (G4a1, #86): planos y leyenda de los caracteres en world/villages.js. `res` = los recursos del
 // plano que trabajan los de `miner` (vetas o árboles; lairVeinSpots) y que rebrotan solo en la guarida (lairVeins).
 const VILLAGE_LEGEND = { '.': '', P: 'V', W: 'M', m: 'M', D: 'O', s: 'S', '^': '_', b: 'R', h: 'h', f: '\u00af' };
-const VILLAGE_MARKS = {
-  F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centinela'], G: ['', 'guerrero'], g: ['S', 'guerrero'], H: ['', 'hondero'],
+const VILLAGE_MARKS = { // #105: ? trampa (en el paso del cerco del jefe)
+  '?': ['', 'trampa'], F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centinela'], G: ['', 'guerrero'], g: ['S', 'guerrero'], H: ['', 'hondero'],
   R: ['', 'bruto'], j: ['S', 'jefe'], B: ['', 'bestia'], L: ['M', 'luz'],
 };
-const LUMBER_LEGEND = { '.': '', P: 'V', '^': '_', C: 'B', A: 'A', t: 't' };
+const LUMBER_LEGEND = { '.': '', P: 'V', '^': '_', C: 'B', A: 'A', t: 't', '\u00f1': '\u00f1', '\u00f2': '\u00f2', '\u00f3': '\u00f3' }; // #105: tejo, fresno y madera oscura
 const LUMBER_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centinela'], G: ['', 'guerrero'], H: ['', 'hondero'], J: ['', 'jefe'], B: ['', 'bestia'], M: ['', 'minero'] };
 
 // Cripta (G4b1, #87): planos y leyenda en world/crypts.js. Las tumbas con punto (E, Z) son tumbas: el muerto sale a su lado.
@@ -75,7 +75,7 @@ export const STRUCTURES = {
   campamento: { site: 'land', w: CAMP_W, h: CAMP_H, gen: campPlan, legend: CAMP_LEGEND, marks: CAMP_MARKS }, // G3b3: el cerco por `fort`; #105: forma orgánica
   cueva: { site: 'peak_edge', w: CAVE, h: CAVE, gen: cavePlan, legend: CAVE_LEGEND, marks: CAVE_MARKS, res: CAVE_VEINS },
   aldea: { site: 'land', w: VILLAGE_W, h: VILLAGE_H, gen: villagePlan, legend: VILLAGE_LEGEND, marks: VILLAGE_MARKS, forts: true },
-  maderero: { site: 'land', w: LUMBER_W, h: LUMBER_H, gen: lumberPlan, legend: LUMBER_LEGEND, marks: LUMBER_MARKS, res: new Set(['A', 't']), forts: true },
+  maderero: { site: 'land', w: LUMBER_W, h: LUMBER_H, gen: lumberPlan, legend: LUMBER_LEGEND, marks: LUMBER_MARKS, res: new Set(['A', 't', '\u00f1', '\u00f2', '\u00f3']), forts: true },
   // G4b1: `variants` = la variante va en `fort` pero la elige placeLairs al azar por el lugar (no por la distancia); /fort 0–2.
   cripta: { site: 'land', w: CRYPT_W, h: CRYPT_H, gen: cryptPlan, legend: CRYPT_LEGEND, marks: CRYPT_MARKS, forts: true, variants: CRYPT_VARIANTS },
   palafito: { site: 'land', w: STILT_W, h: STILT_H, gen: stiltPlan, legend: STILT_LEGEND, marks: STILT_MARKS, forts: true, variants: STILT_VARIANTS }, // G4d2

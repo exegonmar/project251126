@@ -5,6 +5,7 @@
 //   reach     BFS de distancias (4 vecinos)          smooth   pasadas de autómata celular (la regla de las cuevas)
 //   blob      mancha orgánica con canal de entrada    tunnel   túnel en L de 2 m entre dos puntos
 //   ring      el cerco que sigue una mancha           planner  poner puntos sin dejar ninguno sin llegar
+//   hut       casa orgánica (piso y muros)            door     la puerta de una casa, hacia un punto
 //   validate  ¿se llega a todos los puntos?
 import { hash2, fbm } from './noise.js';
 
@@ -57,10 +58,9 @@ export function tunnel(dig, a, b) {
 // abajo que se dejan para el canal (la mancha queda más arriba y el canal más largo: el embudo del campamento). Devuelve {mask
 // (true = adentro), body (la mancha sin el canal), dist (BFS desde la entrada), entry ([[x, y]] en el borde sur), chan ([[x, y]]
 // del canal, de abajo hacia arriba)}. Si queda chica (< 40 % de la elipse), reintenta con la semilla siguiente (determinista).
-export function blob(w, h, seed, { fill = 0.92, rough = 0.28, passes = 2, foot = 0 } = {}) {
+export function blob(w, h, seed, { fill = 0.92, rough = 0.28, passes = 2, foot = 0, entry: hasEntry = true } = {}) {
   const hb = h - foot, cx = (w - 1) / 2, cy = (hb - 1) / 2, rx = w / 2 - 1, ry = hb / 2 - 1, ex = Math.floor(w / 2) - 1;
-  const entry = [[ex, h - 1], [ex + 1, h - 1]];
-  let best = null;
+  let entry = [[ex, h - 1], [ex + 1, h - 1]], best = null;
   for (let t = 0; t < 5; t++) {
     const s = seed + t * 131, ox = hash2(s, 1, 7901) * 100, oy = hash2(s, 2, 7902) * 100;
     let g = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => {
@@ -69,10 +69,16 @@ export function blob(w, h, seed, { fill = 0.92, rough = 0.28, passes = 2, foot =
       return d < fill + (n - 0.5) * rough * 2 + (hash2(x + s, y, 7903) - 0.5) * 0.12;
     }));
     g = smooth(g, passes);
-    // El canal de entrada: desde el borde sur hacia arriba hasta entrar en la mancha (y un poco más).
+    // El canal de entrada: desde el borde sur hacia arriba hasta entrar en la mancha (y un poco más). Sin `entry` (una casa), no
+    // hay canal: se queda lo conectado a la casilla abierta más cercana al centro.
     let inside = 0;
     const chan = [];
-    for (let y = h - 1; y > 0 && inside < 2; y--) {
+    if (!hasEntry) {
+      let c = null;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (g[y][x] && (!c || Math.hypot(x - cx, y - cy) < Math.hypot(c[0] - cx, c[1] - cy))) c = [x, y];
+      entry = c ? [c] : [[Math.round(cx), Math.round(cy)]];
+    }
+    for (let y = h - 1; hasEntry && y > 0 && inside < 2; y--) {
       if (g[y][ex] && g[y][ex + 1] && y < h - 2) inside++;
       for (const x of [ex, ex + 1]) if (!g[y][x]) { g[y][x] = true; chan.push([x, y]); }
     }
@@ -85,6 +91,26 @@ export function blob(w, h, seed, { fill = 0.92, rough = 0.28, passes = 2, foot =
   const inChan = new Set(best.chan.map(([x, y]) => `${x},${y}`));
   const body = best.mask.map((row, y) => row.map((on, x) => on && !inChan.has(`${x},${y}`)));
   return { mask: best.mask, body, dist: best.dist, entry: best.entry, chan: best.chan };
+}
+
+// Una casa orgánica de w × h (caja con borde): {inside (el piso), wall (sus muros: el borde del piso)}, sin puerta (la pone la
+// receta, con `door`). Mancha casi llena con poco ruido: esquinas redondeadas y paredes con algún quiebre, nunca una caja.
+export function hut(w, h, seed) {
+  const { body } = blob(w, h, seed, { fill: 1.1, rough: 0.22, passes: 1, entry: false });
+  return { inside: body, wall: ring(body) };
+}
+
+// La puerta de una casa: una casilla de muro (`isWall`) con piso de la casa (`isIn`) de un lado y afuera transitable (`isOut`)
+// del opuesto (4 vecinos), la más cercana a `toward` ({x, y}). Devuelve {x, y} o null.
+export function door(cells, isWall, isIn, isOut, toward) {
+  let best = null, bd = Infinity;
+  for (const p of cells) {
+    if (!isWall(p.x, p.y)) continue;
+    if (!N4.some(([dx, dy]) => isIn(p.x + dx, p.y + dy) && isOut(p.x - dx, p.y - dy))) continue;
+    const d = Math.hypot(p.x - toward.x, p.y - toward.y);
+    if (d < bd) [best, bd] = [p, d];
+  }
+  return best;
 }
 
 // El cerco que sigue la mancha `mask`: las casillas de afuera que la tocan (8 vecinos), así no queda un paso en diagonal. Grilla
@@ -119,7 +145,7 @@ export function validate(plan, walk, marks, starts) {
 // recetas). walk(ch) y marks como en `validate`; starts = la entrada.
 //   put(p, ch)          pone ch en p ({x, y}); si deja un punto sin llegar, lo deshace y da false
 //   free(p, r, on)      p tiene `on` (por defecto '.') y no hay nada tomado a ≤ r (Chebyshev)
-//   pick(list, ch, n, r) pone ch en los primeros n de list que estén libres a r; los toma; devuelve cuántos puso
+//   pick(list, ch, n, r, on) pone ch en los primeros n de list que estén libres a r (sobre `on`); los toma; devuelve cuántos
 //   taken               lo tomado ({x, y}); take(p) lo agrega a mano
 //   check(what)         valida todo y lanza si algo quedó sin llegar; devuelve las filas
 export function planner(g, walk, marks, starts) {
@@ -129,11 +155,11 @@ export function planner(g, walk, marks, starts) {
   const put = (p, ch) => { const was = g[p.y][p.x]; g[p.y][p.x] = ch; if (bad()) { g[p.y][p.x] = was; return false; } return true; };
   const free = (p, r, on = '.') => g[p.y][p.x] === on && !taken.some((t) => cheb(t, p) <= r);
   const take = (p) => taken.push(p);
-  const pick = (list, ch, n, r) => {
+  const pick = (list, ch, n, r, on = '.') => {
     let k = 0;
     for (const p of list) {
       if (k >= n) break;
-      if (free(p, r) && put(p, ch)) { taken.push(p); k++; }
+      if (free(p, r, on) && put(p, ch)) { taken.push(p); k++; }
     }
     return k;
   };

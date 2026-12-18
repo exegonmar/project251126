@@ -27,12 +27,13 @@ export const ARENA_LAIR = { id: 1, x: 12, y: 90, kind: 'kobold_campamento', tier
 export const ARENA_CAVE = { id: 2, x: 41, y: 88, kind: 'kobold_mina', tier: 1, b: 'M', door: 3 };
 // G4a1 (#86): tanda 2 en un claro de hierba al sureste (x 66–126, y 82–126), unido al de la guarida por un pasillo al sur de la
 // mina (x 1–65, y 119–122). Aldea orca de 32×20 (x 68–99, y 84–103) con muralla de piedra (fort 2) y campamento maderero orco de
-// 24×14 (x 102–125, y 84–97) con empalizada (fort 2), en taiga (coníferas). Guaridas #3 y #4.
+// 24×16 (#105; x 102–125, y 84–99) con empalizada (fort 2), en taiga (coníferas). Guaridas #3 y #4; sus formas orgánicas salen
+// del lugar (world/villages.js).
 export const ARENA_VILLAGE = { id: 3, x: 68, y: 84, kind: 'orco_aldea', tier: 2, b: 'T', fort: 2 };
 export const ARENA_LUMBER = { id: 4, x: 102, y: 84, kind: 'orco_maderero', tier: 2, b: 'T', fort: 2 };
-// G4b1 (#87): cripta de no muertos de 24×16 (x 100–123, y 102–117) en el mismo claro, bajo el maderero, con la entrada al sur
-// (sus fosos caen en y 119–123). Variante 0, el mausoleo (/fort 1 nichos, /fort 2 cementerio). Pradera. Guarida #5.
-export const ARENA_CRYPT = { id: 5, x: 100, y: 102, kind: 'cripta', tier: 2, b: 'P', fort: 0 };
+// G4b1 (#87): cripta de no muertos de 24×16 (x 100–123, y 106–121; #105: bajó 4 para dejar lugar a los fosos del maderero, y
+// 101–105) en el mismo claro, bajo el maderero, con la entrada al sur (sus fosos caen en y 123–127). Variante 0, el mausoleo (/fort 1 nichos, /fort 2 cementerio). Pradera. Guarida #5.
+export const ARENA_CRYPT = { id: 5, x: 100, y: 106, kind: 'cripta', tier: 2, b: 'P', fort: 0 };
 // G4d2 (#102): aldea palafítica de hombres lagarto de 24×14 (x 68–91, y 110–123) en el mismo claro, bajo la aldea orca (sus
 // fosos caen en y 105–109), con su laguna de charco turbio y la entrada al sur. Variante 0, la laguna (/fort 1 isla, /fort 2
 // orilla). Pantano. Guarida #6.
