@@ -15,17 +15,19 @@
 // descanso de su especie (`active` en CREATURES; regla `guarida` de systems.js).
 
 import { hash2 } from './noise.js';
+import { reach, smooth, tunnel } from './shapes.js';
 import { CAMP_W, CAMP_H, campPlan } from './camps.js';
 import { VILLAGE_W, VILLAGE_H, villagePlan, LUMBER_W, LUMBER_H, lumberPlan } from './villages.js';
 import { CRYPT_W, CRYPT_H, CRYPT_VARIANTS, cryptPlan } from './crypts.js';
 import { STILT_W, STILT_H, STILT_VARIANTS, stiltPlan } from './stilts.js';
 import { NEST_W, NEST_H, nestPlan } from './webs.js';
 
-// Campamento: sus planos (variantes por `fort`, G3b3) en world/camps.js.
+// Campamento: su receta orgánica (#105: forma propia por lugar; el cerco por `fort`, G3b3) en world/camps.js.
 // # empalizada (muro de madera)   . suelo del bioma   ^ saco de dormir tendido   F fogón (punto fogon: comida y relevo)   X cofre del jefe (punto cofre)
 // c centinela   G guerrero   H hondero (o arquero)   J jefe   B bestia (G3b1: lobos o huargo de los goblins; el kobold no la usa)
+// ? trampa (#105: punto `trampa`, un foso oculto adentro, en un paso obligado: lo suma lairPits)
 const CAMP_LEGEND = { '#': 'V', '.': '', '^': '_' };
-const CAMP_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centinela'], G: ['', 'guerrero'], H: ['', 'hondero'], J: ['', 'jefe'], B: ['', 'bestia'] };
+const CAMP_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centinela'], G: ['', 'guerrero'], H: ['', 'hondero'], J: ['', 'jefe'], B: ['', 'bestia'], '?': ['', 'trampa'] };
 
 // Cueva (G2): galerías procedurales de CAVE × CAVE en la roca (cavePlan). # roca (transparente: queda la roca natural con
 // sus vetas; chunk.js pone montaña donde el terreno no es roca: caveWall)   . suelo de cueva (oscuro)   ^ saco de dormir
@@ -70,7 +72,7 @@ const NEST_MARKS = {
 };
 
 export const STRUCTURES = {
-  campamento: { site: 'land', w: CAMP_W, h: CAMP_H, gen: campPlan, legend: CAMP_LEGEND, marks: CAMP_MARKS }, // G3b3: variantes por `fort`
+  campamento: { site: 'land', w: CAMP_W, h: CAMP_H, gen: campPlan, legend: CAMP_LEGEND, marks: CAMP_MARKS }, // G3b3: el cerco por `fort`; #105: forma orgánica
   cueva: { site: 'peak_edge', w: CAVE, h: CAVE, gen: cavePlan, legend: CAVE_LEGEND, marks: CAVE_MARKS, res: CAVE_VEINS },
   aldea: { site: 'land', w: VILLAGE_W, h: VILLAGE_H, gen: villagePlan, legend: VILLAGE_LEGEND, marks: VILLAGE_MARKS, forts: true },
   maderero: { site: 'land', w: LUMBER_W, h: LUMBER_H, gen: lumberPlan, legend: LUMBER_LEGEND, marks: LUMBER_MARKS, res: new Set(['A', 't']), forts: true },
@@ -278,12 +280,14 @@ export function lairVeinSpots(l) {
 // Los puntos `name` de la guarida l, en coordenadas del mundo.
 // G3a (#73): los fosos de la guarida l ({x, y, kind}): `pits` de su tipo en LAIRS (3 o 4, mezclados foso y foso con estacas) en la
 // franja de 2 a 6 casillas afuera de su entrada (los puntos `centinela`, hacia el lado de la boca `door`). Pura, con hash2.
+// #105: los puntos `trampa` del plano (fosos adentro, en los pasos obligados: el embudo, el paso del cerco interior) cuentan en
+// el total: afuera van los que faltan (al menos uno). lairTraps (game/lairs.js) no arma los que caen en algo que no se pisa.
 export function lairPits(l) {
   const n = LAIRS[l.kind]?.pits ?? 0, guards = lairSpots(l, 'centinela');
   if (!n || !guards.length) return [];
-  const s = structureOf(l), door = l.door ?? 2, out = [], seen = new Set();
+  const s = structureOf(l), door = l.door ?? 2, out = [], seen = new Set(), inner = lairSpots(l, 'trampa');
   const cx = Math.round(guards.reduce((t, p) => t + p.x, 0) / guards.length), cy = Math.round(guards.reduce((t, p) => t + p.y, 0) / guards.length);
-  const total = n + (hash2(l.x, l.y, 7400) < 0.5 ? 1 : 0);
+  const total = Math.max(1, n + (hash2(l.x, l.y, 7400) < 0.5 ? 1 : 0) - inner.length);
   for (let i = 0; i < total * 4 && out.length < total; i++) {
     const d = 2 + Math.floor(hash2(l.x + i, l.y, 7410) * 5), side = Math.floor(hash2(l.x, l.y + i, 7420) * 5) - 2;
     const x = door === 1 ? l.x + s.w - 1 + d : door === 3 ? l.x - d : cx + side;
@@ -292,6 +296,8 @@ export function lairPits(l) {
     seen.add(`${x},${y}`);
     out.push({ x, y, kind: LAIRS[l.kind].pitKind ?? (hash2(x, y, 7430) < 0.5 ? 'foso_estacas' : 'foso') }); // G4c (#109): o telarañas
   }
+  // #105: los de adentro del plano (punto `trampa`).
+  for (const p of inner) out.push({ ...p, kind: LAIRS[l.kind].pitKind ?? (hash2(p.x, p.y, 7430) < 0.5 ? 'foso_estacas' : 'foso') });
   // G4c (#109): y las telarañas ocultas del plano (punto `tela_oculta`: el canal de la madriguera).
   for (const p of lairSpots(l, 'tela_oculta')) out.push({ ...p, kind: LAIRS[l.kind].pitKind ?? 'telarana' });
   return out;
@@ -319,20 +325,17 @@ export function lairSlots(l) {
 }
 
 // Cueva procedural (G2): función pura de (l.x, l.y) y la boca (l.door). Se arma con la boca al sur y se rota. Salas (círculos
-// de borde irregular) unidas por túneles de 2 m a la boca, dos pasadas de autómata celular y solo lo conectado a la boca.
+// de borde irregular) unidas por túneles de 2 m a la boca, dos pasadas de autómata celular y solo lo conectado a la boca
+// (#105: tunnel, smooth y reach de world/shapes.js, con el mismo resultado que antes: las cuevas guardadas no cambian).
 // Puntos: centinelas en la boca, fogón en la sala grande, jefe y cofre en lo más hondo (BFS), el resto repartido; vetas del
 // plano en paredes que dan a la galería, con un minero al lado de cada una de las dos primeras.
 function cavePlan(l) {
   const N = CAVE, D = N >> 1;
   let n = 0;
   const rnd = () => hash2(l.x * 31 + n, l.y * 17 + n++, 7300);
-  const g = Array.from({ length: N }, () => new Array(N).fill(false)); // true = galería
+  let g = Array.from({ length: N }, () => new Array(N).fill(false)); // true = galería
   const inside = (x, y) => x >= 1 && y >= 1 && x < N - 1 && y < N - 1;
   const dig = (x, y) => { if (inside(x, y)) g[y][x] = true; };
-  const tunnel = (a, b) => { // en L de 2 m: horizontal en a.y, vertical en b.x
-    for (let x = Math.min(a.x, b.x); x <= Math.max(a.x, b.x); x++) { dig(x, a.y); dig(x, a.y + 1); }
-    for (let y = Math.min(a.y, b.y); y <= Math.max(a.y, b.y); y++) { dig(b.x, y); dig(b.x + 1, y); }
-  };
   // La boca: un túnel de 2 m desde el borde sur.
   const mouth = { x: D - 1, y: N - 5 };
   for (let y = N - 5; y < N; y++) { g[y][D - 1] = true; g[y][D] = true; }
@@ -344,33 +347,12 @@ function cavePlan(l) {
       for (let x = r.x - r.r - 1; x <= r.x + r.r + 1; x++) if ((x - r.x) ** 2 + (y - r.y) ** 2 <= r.r * r.r + rnd() * 3) dig(x, y);
     }
   }
-  tunnel(mouth, rooms[0]);
-  for (let i = 1; i < rooms.length; i++) tunnel(rooms[i - 1], rooms[i]);
-  // Autómata celular: la roca rodeada de galería se cae, la galería suelta se cierra (la boca queda).
-  for (let pass = 0; pass < 2; pass++) {
-    const next = g.map((row) => [...row]);
-    for (let y = 1; y < N - 1; y++) {
-      for (let x = 1; x < N - 1; x++) {
-        let f = 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && g[y + dy][x + dx]) f++;
-        if (!g[y][x] && f >= 5) next[y][x] = true;
-        else if (g[y][x] && f <= 2 && y < N - 5) next[y][x] = false;
-      }
-    }
-    for (let y = 0; y < N; y++) g[y] = next[y];
-  }
+  tunnel(dig, mouth, rooms[0]);
+  for (let i = 1; i < rooms.length; i++) tunnel(dig, rooms[i - 1], rooms[i]);
+  // Autómata celular (shapes.js): la roca rodeada de galería se cae, la galería suelta se cierra (la boca queda).
+  g = smooth(g, 2, (x, y) => y >= N - 5);
   // Solo lo conectado a la boca; distancia (BFS, 4 vecinos) desde ella.
-  const dist = Array.from({ length: N }, () => new Array(N).fill(-1)), q = [[D - 1, N - 1], [D, N - 1]];
-  for (const [x, y] of q) dist[y][x] = 0;
-  for (let i = 0; i < q.length; i++) {
-    const [x, y] = q[i];
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = x + dx, ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= N || ny >= N || !g[ny][nx] || dist[ny][nx] >= 0) continue;
-      dist[ny][nx] = dist[y][x] + 1;
-      q.push([nx, ny]);
-    }
-  }
+  const dist = reach(N, N, (x, y) => g[y][x], [[D - 1, N - 1], [D, N - 1]]);
   const out = g.map((row, y) => row.map((f, x) => (f && dist[y][x] >= 0 ? '.' : '#')));
   const floor = [];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (out[y][x] === '.') floor.push({ x, y, d: dist[y][x], h: hash2(l.x + x, l.y + y, 7310) });

@@ -39,8 +39,9 @@ const DIRS = {
 const NAMES = ['Región', 'Chunk', 'Zona', 'Tile'];
 const VOLCANO = { glyph: '▲', color: '#f40' }, RIVER = { glyph: '~', color: '#5dd' }, EMPTY = { glyph: ' ', color: null };
 const TOWN = { glyph: '#', color: '#fd8' }; // ciudad de arranque (vistas gruesas)
+const LAIR = ['#f6f', '#f66', '#fa3', '#f33']; // guaridas (vistas Chunk y Zona): el dígito de su tanda, con el color de la tanda
 
-let W, units, zw, zh, active = 0, cur = { x: 0, y: 0 }, pres = [], heads = [];
+let W, units, zw, zh, active = 0, cur = { x: 0, y: 0 }, pres = [], heads = [], lairAt = -1;
 const chunks = new Map(), pending = new Set();
 const blockCache = [new Map(), new Map()]; // bioma dominante por bloque (región, chunk)
 const volcanoZones = new Set();
@@ -113,10 +114,15 @@ const biomeLook = (code) => W.tileset[W.biomes[code].tile];
 // ¿El bloque (bx, by) de u metros toca la ciudad de arranque?
 const hasTown = (u, bx, by) => W.town && bx * u < W.town.x + W.town.w && (bx + 1) * u > W.town.x && by * u < W.town.y + W.town.h && (by + 1) * u > W.town.y;
 
+// La guarida que toca el bloque (bx, by) de u metros, o undefined.
+const lairIn = (u, bx, by) => W.lairs.find((l) => bx * u < l.x + l.w && (bx + 1) * u > l.x && by * u < l.y + l.h && (by + 1) * u > l.y);
+const lairUnder = (x, y) => W.lairs.find((l) => x >= l.x && x < l.x + l.w && y >= l.y && y < l.y + l.h);
+
 function cell(level, bx, by) {
   const u = units[level];
   if (bx < 0 || by < 0 || bx * u >= W.width || by * u >= W.height) return EMPTY;
   if (level < 3 && hasTown(u, bx, by)) return TOWN;
+  if (level === 1 || level === 2) { const l = lairIn(u, bx, by); if (l) return { glyph: String(l.tier), color: LAIR[(l.tier - 1) % LAIR.length] }; }
   if (level === 3) {
     const id = tileId(bx, by);
     if (id === undefined) {
@@ -181,14 +187,16 @@ function render() {
   const tid = tileId(cur.x, cur.y);
   const legend = Object.values(W.biomes)
     .map((b) => `<span><span style="color:${W.tileset[b.tile].color}">${esc(W.tileset[b.tile].glyph)}</span> ${esc(b.name)}</span>`)
-    .join('') + `<span><span style="color:${RIVER.color}">~</span> río</span><span><span style="color:${VOLCANO.color}">▲</span> volcán</span><span><span style="color:${TOWN.color}">${TOWN.glyph}</span> ciudad</span>`;
+    .join('') + `<span><span style="color:${RIVER.color}">~</span> río</span><span><span style="color:${VOLCANO.color}">▲</span> volcán</span><span><span style="color:${TOWN.color}">${TOWN.glyph}</span> ciudad</span>` +
+    `<span>${LAIR.map((c, i) => `<span style="color:${c}">${i + 1}</span>`).join('')} guarida (tanda)</span>`;
   $('info').innerHTML =
     `${W.preview ? '<b>VISTA PREVIA (no guardada)</b> · ' : ''}seed ${W.seed} · mundo ${W.width}×${W.height} m\n` +
     `Posición (${cur.x}, ${cur.y}) m · región (${views[0].cx},${views[0].cy}) · chunk (${views[1].cx},${views[1].cy}) · ` +
     `zona (${views[2].cx},${views[2].cy}) · bioma: ${esc(W.biomes[W.macro[zone]].name)}` +
-    `${W.rivers[zone] === '1' ? ' (río)' : ''} · tile: ${tid ? esc(W.tileset[tid].name) : '…'}\n` +
+    `${W.rivers[zone] === '1' ? ' (río)' : ''} · tile: ${tid ? esc(W.tileset[tid].name) : '…'}` +
+    `${lairUnder(cur.x, cur.y) ? ((l) => ` · guarida #${l.id}: ${esc(l.name)} (tanda ${l.tier}${l.fort !== null ? `, fort ${l.fort}` : ''})`)(lairUnder(cur.x, cur.y)) : ''}\n` +
     `<span id="legend">${legend}</span>\n` +
-    `<span class="dim">Tab/Shift+Tab: columna · hjkl yubn / flechas / numpad: mover 1 casilla de la columna activa · con Shift: 10 · s: spawn · c: ciudad</span>`;
+    `<span class="dim">Tab/Shift+Tab: columna · hjkl yubn / flechas / numpad: mover 1 casilla de la columna activa · con Shift: 10 · s: spawn · c: ciudad · g/G: guarida siguiente/anterior (${W.lairs.length})</span>`;
 }
 
 // ---------- Teclado ----------
@@ -201,6 +209,11 @@ document.addEventListener('keydown', (e) => {
     cur = { ...W.spawn };
   } else if (e.key === 'c' && W.town) {
     cur = { x: W.town.x + (W.town.w >> 1), y: W.town.y + (W.town.h >> 1) };
+  } else if ((e.key === 'g' || e.key === 'G') && W.lairs.length) {
+    // Recorre las guaridas en orden (g la siguiente, G la anterior) y centra la vista en ella; la columna Tile muestra su plano.
+    lairAt = (lairAt + (e.key === 'G' ? W.lairs.length - 1 : 1) + (lairAt < 0 && e.key === 'G' ? 1 : 0)) % W.lairs.length;
+    const l = W.lairs[lairAt];
+    cur = { x: l.x + (l.w >> 1), y: l.y + (l.h >> 1) };
   } else {
     // e.code para el numpad (con Bloq Num apagado e.key sería una flecha o Home/End...).
     const d = DIRS[e.code] ?? DIRS[e.key] ?? DIRS[e.key.toLowerCase()];

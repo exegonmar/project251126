@@ -10,6 +10,7 @@ import { generateWorld, BIOME_NAMES, CHUNK, ZONE, REGION } from '../server/world
 import { generateChunk, indexFeatures, LOOK } from '../server/world/chunk.js';
 import { TILES } from '../server/world/tiles.js';
 import { townSize } from '../server/world/town.js';
+import { LAIRS, structureOf } from '../server/world/lairs.js';
 import { loadWorld, loadChunk } from '../server/db.js';
 import { parseWorldArgs } from './args.js';
 import { riverMask } from './report.js';
@@ -45,6 +46,8 @@ const worldJson = JSON.stringify({
   macro: latin1(w.macro), rivers: latin1(rivers.map((r) => r + 48)), // '0' / '1'
   volcanoes: w.features.volcanoes,
   town: w.features.town ? { ...w.features.town, ...townSize(w.features.town) } : null, // ciudad de arranque (rectángulo en m)
+  // Guaridas de monstruos (#105: para encontrarlas y ver sus formas): rectángulo en m, tipo, nombre, tanda y variante.
+  lairs: (w.features.lairs ?? []).map((l) => ({ id: l.id, x: l.x, y: l.y, w: structureOf(l).w, h: structureOf(l).h, kind: l.kind, name: LAIRS[l.kind]?.name ?? l.kind, tier: l.tier, fort: l.fort ?? null })),
 });
 
 function json(res, status, body) {

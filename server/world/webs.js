@@ -1,5 +1,5 @@
 // La madriguera del ettercap (G4c #109, «la arboleda silenciosa»): un claro del bosque tomado por la tela, con forma orgánica
-// (blob de world/shapes.js, #105), sin muros. Puro: el plano sale de (l.x, l.y) con hash2; planOf (world/lairs.js) lo cachea.
+// (blob y planner de world/shapes.js, #105), sin muros. Puro: el plano sale de (l.x, l.y) con hash2; planOf (world/lairs.js) lo cachea.
 // Fuera de la mancha queda ' ' (transparente: el bosque natural). La entrada es un canal al sur entre árboles.
 //
 // Leyenda (NEST_LEGEND / NEST_MARKS en world/lairs.js):
@@ -8,31 +8,20 @@
 // X cofre (el gran capullo del ettercap)   K huevos (los sacos, criaturas inmóviles)   D despensa (capullo con la comida y,
 // a su lado, los capturados)   Q capullo (los restos de una víctima)   B bestia (arañas)   o telaraña oculta (punto `tela_oculta`)
 import { hash2 } from './noise.js';
-import { blob, validate } from './shapes.js';
+import { blob, planner, cheb } from './shapes.js';
 
 export const NEST_W = 28, NEST_H = 20;
 const WALK = new Set(['.', 'w', 'o', 'J', 'B']); // lo que se pisa (K: el saco ocupa su casilla)
 const MARKS = ['c', 'J', 'X', 'K', 'D', 'Q', 'B'];
-const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 
 export function nestPlan(l) {
   const W = NEST_W, H = NEST_H, seed = Math.floor(hash2(l.x, l.y, 7900) * 1e6);
   const { mask, dist, entry } = blob(W, H, seed);
   const g = mask.map((row) => row.map((on) => (on ? '.' : ' ')));
-  const starts = entry, ex = entry[0][0];
-  const bad = () => validate(g.map((r) => r.join('')), (ch) => WALK.has(ch), MARKS, starts).length > 0;
-  const put = (p, ch) => { const was = g[p.y][p.x]; g[p.y][p.x] = ch; if (bad()) { g[p.y][p.x] = was; return false; } return true; };
+  const ex = entry[0][0], { put, pick, taken, check } = planner(g, (ch) => WALK.has(ch), MARKS, entry);
   const floor = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[y][x] === '.') floor.push({ x, y, d: dist[y][x], h: hash2(l.x + x, l.y + y, 7910) });
   const maxD = Math.max(...floor.map((p) => p.d));
-  const taken = [];
-  const free = (p, r) => g[p.y][p.x] === '.' && !taken.some((t) => cheb(t, p) <= r);
-  const pick = (list, ch, n, r) => {
-    for (const p of list) {
-      if (!n) return;
-      if (free(p, r) && put(p, ch)) { taken.push(p); n--; }
-    }
-  };
   const byH = (a, b) => a.h - b.h;
   const between = (lo, hi) => floor.filter((p) => p.d >= lo * maxD && p.d <= hi * maxD).sort(byH);
   const edge = (p) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (g[p.y + dy]?.[p.x + dx] === ' ') return true; return false; };
@@ -78,8 +67,5 @@ export function nestPlan(l) {
     g[p.y][p.x] = 'w';
     webs++;
   }
-  const rows = g.map((r) => r.join(''));
-  const fail = validate(rows, (ch) => WALK.has(ch), MARKS, starts);
-  if (fail.length) throw new Error(`madriguera en ${l.x},${l.y}: puntos sin llegar ${JSON.stringify(fail)}`);
-  return rows;
+  return check(`madriguera en ${l.x},${l.y}`);
 }

@@ -18,7 +18,8 @@ export const ARENA_SPAWN = { x: C, y: C };
 // en 98, 68; llegada en 97, 68).
 export const ARENA_TOWN = { x: 70, y: 4, rot: 2, road: 3 };
 export const ARENA_HERMIT = { x: 36, y: 34 }; // ermita 7×5 (world/hermitage.js) al sureste del centro: x 36–42, y 34–38
-// Guaridas de monstruos (épica #70, G1): campamento kobold de 20×11 (x 12–31, y 90–100) en un claro de hierba (x 1–40,
+// Guaridas de monstruos (épica #70, G1): campamento kobold de 24×14 (#105; x 12–35, y 90–103; su forma orgánica sale del lugar,
+// world/camps.js) en un claro de hierba (x 1–40,
 // y 78–118) al sur del círculo, unido a él por un pasillo pegado al borde oeste (x 1–3, y 30–77). Tanda 1, bosque.
 export const ARENA_LAIR = { id: 1, x: 12, y: 90, kind: 'kobold_campamento', tier: 1, b: 'F' };
 // G2: mina kobold (cueva procedural de 24×24, x 41–64, y 88–111) metida en un macizo de roca (x 41–64, y 84–118) pegado al
