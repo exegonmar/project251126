@@ -2,17 +2,17 @@
 // town.js). La regla `guarida` de BEHAVIOR llama a lairDecide; lairSystem (aparecer, llenar el cofre, repoblar, vetas, fosos)
 // lo corre game.js. Devuelven eventos: el estado persistente (world.lairState) solo lo escribe server/game/lairs.js.
 import { query, addComponent, hasComponent } from 'bitecs';
-import { Position, Creature, Lair, Hoarder, Miner, Sentry, Leader, Pile, Drunk, Dying, Prone, Resting, Venom } from './components.js';
-import { label, darkness, freeTileNear, isOccupied, spawnCreature, activeAreas, attacker, nearest, dist, isPlayer, targetable, edible, lineOfSight, stealStep, sleeping, boozy, downed } from './systems.js';
+import { Position, Creature, Lair, Hoarder, Miner, Sentry, Leader, Pile, Drunk, Dying, Prone, Resting, Venom, Cocooned } from './components.js';
+import { label, darkness, freeTileNear, isOccupied, spawnCreature, activeAreas, attacker, nearest, dist, isPlayer, targetable, edible, lineOfSight, stealStep, sleeping, boozy, downed, cocoonStep } from './systems.js';
 import { world as gameMap, isWalkable, tileAt, CHUNK } from '../world/map.js';
-import { LAIRS, lairSlots, lairSpots, structureOf, lairVeinSpots, lairPits } from '../world/lairs.js';
-import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_H, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable, pantryFood, riseTime, LAIR_HUNT_R, HUNT_MS, VEIN_REGROW_MS, TRAP_REARM_MS, LAMP_EVERY } from '../rules/lairs.js';
+import { LAIRS, lairSlots, lairSpots, structureOf, lairVeinSpots, lairPits, stores, storeSpot, storeSpots } from '../world/lairs.js';
+import { REPOP_MS, ALARM_MS, LAIR_LEASH, ALARM_NOISE, MORALE_DC, relief, mealTime, MEAL_H, MEAL_NOTICE, DOZE_DC, DOZE_EVERY, hoardable, pantryFood, riseTime, LAIR_HUNT_R, HUNT_MS, VEIN_REGROW_MS, TRAP_REARM_MS, LAMP_EVERY, HATCH_MS } from '../rules/lairs.js';
 import { TILES } from '../world/tiles.js';
 import { ITEMS, LIQUIDS, PERSON_CORPSE } from '../rules/items.js';
 import { HUNGRY } from '../rules/needs.js';
 import { LURE_HUNGER } from '../rules/pets.js';
 import { CREATURES } from '../rules/creatures.js';
-import { TRAITS, hasTrait, WATER, mindless } from '../rules/traits.js';
+import { TRAITS, hasTrait, WATER, TREES, mindless } from '../rules/traits.js';
 import { poisonOfTier } from '../rules/poisons.js';
 import * as dnd from '../rules/dnd.js';
 import { hourOf, DAY_MS } from '../rules/time.js';
@@ -39,16 +39,18 @@ function fireSeat(l, c) {
 // a ≤ LAIR_LEASH de la guarida que tenga algo que no se pudre (act `hoardTake` encima). Los montones junto al cofre no cuentan:
 // son el tesoro que no entró (o, sin cofre, el que quedó en su punto); si no, lo llevarían y traerían sin fin. null = nada que juntar.
 function hoardStep(k, l) {
-  const { world, c } = k, [spot] = lairSpots(l, 'cofre');
-  if (!spot) return null;
-  if (Hoarder.load[c].length) {
+  const { world, c } = k, load = Hoarder.load[c], all = storeSpots(l);
+  if (!all.length) return null;
+  if (load.length) { // G4c (#109): la comida, a la despensa si la tiene (storeSpot); lo demás, al cofre
+    const spot = storeSpot(l, Position.x[c], Position.y[c], load.every((i) => pantryFood(i.base)));
+    if (!spot) return null;
     const near = Math.max(Math.abs(Position.x[c] - spot.x), Math.abs(Position.y[c] - spot.y)) <= 1;
     return near ? { state: 'guardar_botin', mood: 'cargando', act: 'hoardStash' } : { state: 'guardar_botin', x: spot.x, y: spot.y, mood: 'cargando', act: 'go' };
   }
   let best = -1, bd = Infinity;
   for (const [, p] of world.piles) {
     const x = Position.x[p], y = Position.y[p];
-    if (Math.max(Math.abs(x - spot.x), Math.abs(y - spot.y)) <= 1 || !nearLair(l, x, y, leashOf(l)) || !Pile.items[p]?.some((i) => hoardable(i.base))) continue;
+    if (all.some((s) => Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) <= 1) || !nearLair(l, x, y, leashOf(l)) || !Pile.items[p]?.some((i) => hoardable(i.base))) continue;
     const d = Math.max(Math.abs(Position.x[c] - x), Math.abs(Position.y[c] - y));
     if (d < bd) [best, bd] = [p, d];
   }
@@ -76,18 +78,17 @@ function mineStep(k, l) {
 }
 // ---------- G3b2 (#81): despensa, salir a cazar y distraer (decisión del usuario: reusar el hambre, `comer` y Hoarder) ----------
 // Comida de la despensa en el cofre del jefe (lo lee; lo escribe game/lairs.js: lairMeal, lairStash).
-function pantry(world, l) {
-  const [ch] = lairSpots(l, 'cofre');
-  return ch ? (world.chests.get(`${ch.x},${ch.y}`) ?? []).reduce((t, i) => t + (pantryFood(i.base) ? i.qty : 0), 0) : 0;
+function pantry(world, l) { // G4c (#109): en los capullos de la despensa, si la guarida los tiene (stores)
+  return stores(l, true).reduce((t, ch) => t + (world.chests.get(`${ch.x},${ch.y}`) ?? []).reduce((n, i) => n + (pantryFood(i.base) ? i.qty : 0), 0), 0);
 }
 // El montón más cercano a la vista, a ≤ LAIR_LEASH de la guarida, que tenga algo que cumpla `test` (los de junto al cofre no:
 // son el tesoro que no entró). -1 si no hay.
 function pileNear(k, l, test, r = leashOf(l)) {
-  const { world, c, info } = k, [ch] = lairSpots(l, 'cofre');
+  const { world, c, info } = k, all = storeSpots(l);
   let best = -1, bd = Infinity;
   for (const [, p] of world.piles) {
     const x = Position.x[p], y = Position.y[p], d = Math.max(Math.abs(Position.x[c] - x), Math.abs(Position.y[c] - y));
-    if (d >= bd || d > info.perception || !nearLair(l, x, y, r) || (ch && Math.max(Math.abs(x - ch.x), Math.abs(y - ch.y)) <= 1)) continue;
+    if (d >= bd || d > info.perception || !nearLair(l, x, y, r) || all.some((s) => Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) <= 1)) continue;
     if (!Pile.items[p]?.some(test) || !lineOfSight(c, p)) continue;
     [best, bd] = [p, d];
   }
@@ -208,13 +209,18 @@ export function lairDecide(k) {
     }
   }
   if (Lair.alarm[c] > now) {
-    const foe = Lair.foe[c], known = targetable(world, foe) && hasComponent(world, foe, Position);
+    // G4c (#109, arreglo): un enemigo ya envuelto no cuenta para los de `nido` (lo llevan a la despensa, no lo vigilan).
+    const foe = Lair.foe[c], known = targetable(world, foe) && hasComponent(world, foe, Position) && !(hasTrait(info, 'nido') && hasComponent(world, foe, Cocooned));
     const down = hasTrait(info, 'rematador') ? downed(world, c, all) : -1; // G4a2: el gnoll va primero por el caído
     const t = down >= 0 ? down : a >= 0 ? a : known && k.seen.includes(foe) ? foe : nearest(world, c, all);
     // G4a2, rasgo `furtivo` (el osgo): con la alarma se acerca en sigilo (emboscar) y pega desde lo oculto.
     if (t >= 0 && nearLair(l, Position.x[t], Position.y[t], leashOf(l))) return { state: 'guarida', target: t, mood: 'hostil', act: 'attack', sneak: hasTrait(info, 'furtivo') && dist(c, t) > 1 };
     if (t < 0 && known && nearLair(l, Position.x[foe], Position.y[foe], leashOf(l))) return { state: 'alerta', x: Position.x[foe], y: Position.y[foe], mood: 'alerta', act: 'go' };
   }
+  // G4c (#109, arreglo): lo que envuelve (rasgo `envolver`, regla `capullo`) arrastra a sus envueltos a la despensa y se los come
+  // a su hora también en la guarida (la regla general va después de `guarida`, que siempre decide algo para los suyos).
+  const wrap = hasTrait(info, 'envolver') && !Creature.owner[c] && cocoonStep(k);
+  if (wrap) return wrap;
   // G4b2: sin alarma ni nadie que note (comiendo, solo lo que esté muy cerca), el necrófago come cadáveres antes que nada.
   const ghoul = !sleeps && !foes.length && Lair.alarm[c] <= now && hasTrait(info, 'come_muertos') && corpseStep(k, l);
   if (ghoul) return ghoul;
@@ -264,7 +270,9 @@ export function lairSystem(world, now) {
     let spawned = false;
     for (const p of lairSlots(l)) {
       if (st.dead.has(p.slot) || here?.has(p.slot)) continue;
-      const pos = standsAt(p.kind, p.x, p.y) && !isOccupied(world, p.x, p.y) ? p : freeTileNear(world, p.x, p.y, 4);
+      // G4c (#109): lo que eclosionó (lairHatch: st.hatched) nace junto al saco (st.hatchFrom) y camina a su puesto.
+      const sac = st.hatched?.has(p.slot) && now < st.hatchFrom.until && st.hatchFrom;
+      const pos = sac ? freeTileNear(world, sac.x, sac.y, 3) : standsAt(p.kind, p.x, p.y) && !isOccupied(world, p.x, p.y) ? p : freeTileNear(world, p.x, p.y, 4);
       if (!pos) continue;
       spawnLairMember(world, l, p, pos);
       spawned = true;
@@ -283,8 +291,18 @@ export function lairSystem(world, now) {
     if (LAIRS[l.kind].pantry !== false && mealTime(CREATURES[LAIRS[l.kind].roles[0].kind]?.active, hourOf(now, world.clockShift)) && now - (st.mealAt ?? 0) > (MEAL_H * DAY_MS) / 24) events.push({ type: 'lairMeal', id: l.id, at: now });
     // G2: las vetas del plano rebrotan una vez por VEIN_REGROW_MS (game/lairs.js: lairVeins las vuelve a poner y fija veinsAt).
     if (now >= (st.veinsAt ?? 0) && lairVeinSpots(l).length) events.push({ type: 'lairVeins', id: l.id, next: now + VEIN_REGROW_MS });
-    // G3a: los fosos frente a la entrada se rearman una vez por TRAP_REARM_MS (game/lairs.js: lairTraps; fija trapsAt).
-    if (now >= (st.trapsAt ?? 0) && lairPits(l).length) events.push({ type: 'lairTraps', id: l.id, next: now + TRAP_REARM_MS });
+    // G3a: los fosos frente a la entrada se rearman una vez por TRAP_REARM_MS (game/lairs.js: lairTraps; fija trapsAt). G4c (#109):
+    // en una guarida que teje (`weave`, la madriguera) es lairWeave (también las telarañas a la vista), y solo mientras viva el jefe.
+    const k = LAIRS[l.kind], slots = lairSlots(l), chief = !slots.some((p) => p.leader && st.dead.has(p.slot));
+    if (now >= (st.trapsAt ?? 0) && (k.weave ? chief : lairPits(l).length)) events.push({ type: k.weave ? 'lairWeave' : 'lairTraps', id: l.id, next: now + TRAP_REARM_MS });
+    // G4c (#109): eclosión. Mientras quede un saco de huevos (puesto `huevos` vivo) y falte alguno de los roles con `hatch`, se
+    // agenda (lairHatch con `schedule`) y a los HATCH_MS nacen (lairHatch con `at`, ruido). Sin sacos o sin caídos, se cancela.
+    if (slots.some((p) => p.hatch)) {
+      const egg = slots.find((p) => p.role === 'huevos' && !st.dead.has(p.slot)), fallen = slots.some((p) => p.hatch && st.dead.has(p.slot));
+      if (!(egg && fallen)) { if (st.hatchAt) events.push({ type: 'lairHatch', id: l.id, schedule: 0 }); }
+      else if (!st.hatchAt) events.push({ type: 'lairHatch', id: l.id, schedule: now + HATCH_MS });
+      else if (now >= st.hatchAt) events.push({ type: 'lairHatch', id: l.id, x: egg.x, y: egg.y, at: [egg.x, egg.y], noise: ALARM_NOISE });
+    }
     // G4a1: de noche, las lámparas de la aldea (puntos `luz`) que faltan o se apagaron se vuelven a colgar encendidas
     // (game/lairs.js: lairLights; fija lampsAt: a lo sumo una vez por LAMP_EVERY).
     if (darkness(world, now) > 0 && now >= (st.lampsAt ?? 0) && lairSpots(l, 'luz').some((p) => !(world.lights?.get(`${p.x},${p.y}`)?.until > now))) {
@@ -300,8 +318,9 @@ function repopKind(l) {
   return same.length ? same[Math.floor(Math.random() * same.length)] : l.kind;
 }
 // G4d2: ¿puede estar una criatura de `kind` en (x, y)? Lo transitable, y el agua si nada (los puntos en el agua de la aldea
-// lagarto: guerreros sumergidos y cocodrilos).
-const standsAt = (kind, x, y) => isWalkable(x, y) || (WATER[tileAt(x, y)] !== undefined && hasTrait(CREATURES[kind], 'nadar'));
+// lagarto: guerreros sumergidos y cocodrilos). G4c (#109): y un árbol si trepa (las arañas vigías de la madriguera, en la copa).
+const standsAt = (kind, x, y) => isWalkable(x, y) || (WATER[tileAt(x, y)] !== undefined && hasTrait(CREATURES[kind], 'nadar'))
+  || (TREES.has(tileAt(x, y)) && hasTrait(CREATURES[kind], 'trepar'));
 // Un habitante de la guarida l en el puesto p (de lairSlots), en pos: su sitio es el punto del puesto.
 function spawnLairMember(world, l, p, pos) {
   const c = spawnCreature(world, p.kind, pos.x, pos.y);

@@ -9,10 +9,11 @@ import { addToPile } from '../ecs/systems.js';
 import { CHEST_MAX } from '../ecs/town.js';
 import { CREATURES } from '../rules/creatures.js';
 import { ITEMS } from '../rules/items.js';
-import { LAIR_LOCK, LAIR_FOOD, LAIR_PIT_DC, LAIR_LAMP, LAIR_STASH, LAIR_POISON, bandOf, rollLoot, pantryFood } from '../rules/lairs.js';
+import { LAIR_LOCK, LAIR_FOOD, LAIR_PIT_DC, LAIR_LAMP, LAIR_STASH, LAIR_POISON, VICTIMS, LAIR_LARDER, TRAP_REARM_MS, bandOf, rollLoot, pantryFood } from '../rules/lairs.js';
+import { hash2 } from '../world/noise.js';
 import { poisonOfTier } from '../rules/poisons.js';
 import { newCode } from '../rules/locks.js';
-import { LAIRS, lairPits, lairSlots, lairSpots, lairTile, lairVeinSpots, structureOf } from '../world/lairs.js';
+import { LAIRS, lairPits, lairSlots, lairSpots, lairTile, lairVeinSpots, stores, structureOf } from '../world/lairs.js';
 import { PITS } from '../rules/traps.js';
 import { HANG_WALLS } from '../rules/light.js';
 import { isWalkable, tileAt, groundAt, world as gameMap } from '../world/map.js';
@@ -88,19 +89,33 @@ export function lairStock(ev) {
   save(l.id);
   // G4d2: el barril de la guarida (punto `barril`, la aldea lagarto) se llena con el veneno de su anillo.
   for (const b of lairSpots(l, 'barril')) if (tileAt(b.x, b.y) === '}') saveBarrel(b.x, b.y, { liquid: poisonOfTier(l.tier), n: LAIR_POISON, brew: null, until: 0 });
+  // G4c (#109): la madriguera. Cada capullo de víctima guarda a alguien que cayó ahí (un perfil de VICTIMS, siempre el mismo por
+  // su lugar) y cada capullo de la despensa, una presa (LAIR_LARDER).
+  for (const p of lairSpots(l, 'capullo')) stockChest(p, rollLoot(0, Math.random, { 0: VICTIMS[Math.floor(hash2(p.x, p.y, 7960) * VICTIMS.length)].items }));
+  for (const p of lairSpots(l, 'despensa')) {
+    let r = Math.random(), kind = LAIR_LARDER[0][0];
+    for (const [k, w] of LAIR_LARDER) if ((r -= w) < 0) { kind = k; break; }
+    stockChest(p, [[kind, 1]]);
+  }
   const [chest] = lairSpots(l, 'cofre');
   if (!chest || !TILES[tileAt(chest.x, chest.y)]?.chest) return;
-  const list = chestAt(chest.x, chest.y), { x, y } = chest;
-  // G3b2: y la despensa; G4a2: y lo de la banda (LAIR_STASH)
-  const food = LAIRS[l.kind].pantry === false ? [] : rollLoot(l.tier, Math.random, LAIR_FOOD); // G4b1: la cripta, sin despensa
-  for (const [base, n] of [...rollLoot(l.tier), ...food, ...rollLoot(bandOf(l.kind), Math.random, LAIR_STASH)]) {
+  // G3b2: y la despensa (G4b1: la cripta, sin despensa; G4c: la madriguera la tiene en sus capullos); G4a2: y lo de la banda
+  // (LAIR_STASH); G4c: `treasure: false`, sin el tesoro de la tanda.
+  const k = LAIRS[l.kind], food = k.pantry === false || lairSpots(l, 'despensa').length ? [] : rollLoot(l.tier, Math.random, LAIR_FOOD);
+  stockChest(chest, [...(k.treasure === false ? [] : rollLoot(l.tier)), ...food, ...rollLoot(bandOf(l.kind), Math.random, LAIR_STASH)]);
+  if (TILES[tileAt(chest.x, chest.y)].lock) setLock(chest.x, chest.y, { lvl: LAIR_LOCK[l.tier] ?? 1, code: newCode() }); // el capullo, sin cerradura (ni llave)
+}
+// Mete lo de `loot` ([[clave, n]]) en el contenedor del punto p (si sigue ahí: lo pudieron abrir o desmontar).
+function stockChest(p, loot) {
+  if (!TILES[tileAt(p.x, p.y)]?.chest) return;
+  const list = chestAt(p.x, p.y), { x, y } = p;
+  for (const [base, n] of loot) {
     if (!ITEMS[base]) continue;
     const same = ITEMS[base].stack && list.find((i) => i.base === base);
     if (same) { same.qty += n; db.setQty(same.id, same.qty); }
     else if (ITEMS[base].stack) list.push({ id: db.createItem(null, base, { x, y, qty: n }), base, qty: n });
     else for (let i = 0; i < n; i++) list.push({ id: db.createItem(null, base, { x, y }), base, qty: 1 });
   }
-  setLock(x, y, { lvl: LAIR_LOCK[l.tier] ?? 1, code: newCode() });
 }
 
 // Los muertos se levantan (G4b1, evento `lairRise` de lairSystem, o /levantar): los puestos muertos que no son del jefe vuelven a
@@ -123,10 +138,10 @@ export function riseNow(id) {
   return lairRise({ id, next: 0 });
 }
 
-// La comida del cofre del jefe (G3b2): {x, y, list} o null si ya no hay cofre.
-function lairChest(l) {
-  const [ch] = lairSpots(l, 'cofre');
-  return ch && TILES[tileAt(ch.x, ch.y)]?.chest ? { ...ch, list: chestAt(ch.x, ch.y) } : null;
+// Donde guarda la comida la guarida (G3b2: el cofre del jefe; G4c #109: los capullos de la despensa, `stores`): [{x, y, list}],
+// solo los que siguen en pie (vacío si los abrieron o desmontaron).
+function lairChests(l) {
+  return stores(l, true).filter((ch) => TILES[tileAt(ch.x, ch.y)]?.chest).map((ch) => ({ ...ch, list: chestAt(ch.x, ch.y) }));
 }
 // Hora de comer (G3b2, evento `lairMeal` de lairSystem): la olla del fogón sale de la despensa, una comida para todos (la que
 // antes se pudre). Sin comida, st.fed = false: siguen con hambre y uno sale a cazar (huntStep de ecs/lairs.js).
@@ -134,19 +149,19 @@ export function lairMeal(ev) {
   const l = lairOf(ev.id), st = lairState.get(ev.id);
   if (!st) return false;
   st.mealAt = ev.at;
-  const list = lairChest(l)?.list ?? [];
-  const food = list.filter((i) => pantryFood(i.base)).sort((a, b) => (ITEMS[a.base].rotMin ?? Infinity) - (ITEMS[b.base].rotMin ?? Infinity))[0];
+  const lists = lairChests(l).map((ch) => ch.list), byRot = (a, b) => (ITEMS[a.base].rotMin ?? Infinity) - (ITEMS[b.base].rotMin ?? Infinity);
+  const food = lists.flat().filter((i) => pantryFood(i.base)).sort(byRot)[0], list = food && lists.find((li) => li.includes(food));
   st.fed = !!food;
   if (!food) return false;
   if (--food.qty > 0) db.setQty(food.id, food.qty);
   else { list.splice(list.indexOf(food), 1); db.deleteItem(food.id); }
   return true;
 }
-// /despensa (arena): vacía la comida del cofre de la guarida id o le pone n panes. Devuelve cuánta comida quedó, o null sin cofre.
+// /despensa (arena): vacía la comida del cofre (o de los capullos de la despensa, #109) de la guarida id y pone n panes en el primero. Devuelve cuánta comida quedó, o null sin cofre.
 export function setPantry(id, n) {
-  const ch = lairChest(lairOf(id));
+  const all = lairChests(lairOf(id)), [ch] = all;
   if (!ch) return null;
-  for (const i of ch.list.filter((o) => pantryFood(o.base))) { ch.list.splice(ch.list.indexOf(i), 1); db.deleteItem(i.id); }
+  for (const c of all) for (const i of c.list.filter((o) => pantryFood(o.base))) { c.list.splice(c.list.indexOf(i), 1); db.deleteItem(i.id); }
   if (n > 0) ch.list.push({ id: db.createItem(null, 'pan', { x: ch.x, y: ch.y, qty: n }), base: 'pan', qty: n });
   return n;
 }
@@ -177,10 +192,59 @@ export function lairTraps(ev) {
   for (const p of lairPits(l)) {
     const k = `${p.x},${p.y}`, have = pits.get(k);
     if (have && (!have.open || have.lair !== l.id)) continue;
-    if (!have && (!isWalkable(p.x, p.y) || world.occupancy.has(k) || world.piles.has(k) || world.traps?.has(k))) continue;
+    if (!have && (!isWalkable(p.x, p.y) || TILES[tileAt(p.x, p.y)].web || world.occupancy.has(k) || world.piles.has(k) || world.traps?.has(k))) continue; // G4c: la telaraña disparada queda a la vista
     setPit(p.x, p.y, p.kind, 0, l.id, PITS[p.kind].spot + (LAIR_PIT_DC[l.tier] ?? 0)); // G4a1: más difícil de ver en las tandas altas
     n++;
   }
+  return n;
+}
+
+// G4c (#109, evento `lairWeave` de lairSystem: una vez por día de juego, solo mientras viva el ettercap): la madriguera se vuelve
+// a tejer. Cada telaraña a la vista del plano (punto `tela`) que cortaron o rompieron (queda el suelo) vuelve, si no hay nadie
+// ni nada encima; y las ocultas (las del plano y las de afuera de la entrada) se rearman como los fosos. Devuelve cuántas (/tejer).
+export function lairWeave(ev) {
+  const l = lairOf(ev.id);
+  if (!lairState.get(ev.id)) return 0;
+  let n = 0;
+  for (const p of lairSpots(l, 'tela')) {
+    const k = `${p.x},${p.y}`;
+    if (tileAt(p.x, p.y) !== groundAt(p.x, p.y) || world.occupancy.has(k) || world.piles.has(k) || pits.has(k)) continue;
+    changeTile(p.x, p.y, '\u00ce');
+    n++;
+  }
+  return n + lairTraps(ev);
+}
+// /tejer (arena): la madriguera más cercana se vuelve a tejer ya, como cada día: solo si vive su jefe (si cayó, -1).
+export function weaveNow(id) {
+  const l = lairOf(id), st = lairState.get(id);
+  if (!st || !LAIRS[l.kind].weave) return null;
+  if (lairSlots(l).some((p) => p.leader && st.dead.has(p.slot))) return -1;
+  return lairWeave({ id, next: Date.now() + TRAP_REARM_MS });
+}
+
+// G4c (#109, evento `lairHatch` de lairSystem): eclosión de los sacos de huevos. Con `schedule`, solo agenda (st.hatchAt; 0 =
+// cancelar: ya no quedan sacos o no falta nadie). Con `at`, nacen: los puestos con `hatch` que estaban muertos se liberan de
+// st.dead (como lairRise) y quedan en st.hatched, para que lairSystem los haga aparecer junto al saco (st.hatchFrom). En memoria:
+// reiniciar el servidor pierde lo agendado (vuelve a agendarse) y los recién nacidos aparecen en su puesto. Devuelve cuántos.
+export function lairHatch(ev) {
+  const l = lairOf(ev.id), st = lairState.get(ev.id);
+  if (!st) return 0;
+  if (ev.schedule !== undefined) { st.hatchAt = ev.schedule; return 0; }
+  st.hatchAt = 0;
+  st.hatched = new Set(lairSlots(l).filter((p) => p.hatch && st.dead.delete(p.slot)).map((p) => p.slot));
+  st.hatchFrom = { x: ev.x, y: ev.y, until: Date.now() + 60_000 }; // solo al nacer: si después se alejan y vuelven, van a su puesto
+  if (st.hatched.size) save(l.id);
+  world.lairEvery = 0; // nacen en el próximo paso de lairSystem
+  return st.hatched.size;
+}
+// /eclosion (arena): los sacos de la madriguera más cercana eclosionan en un momento (con el ruido). null si no es una guarida
+// con huevos; -1 si no queda ningún saco; si no, cuántos caídos hay para nacer (0: nadie que reponer).
+export function hatchNow(id) {
+  const l = lairOf(id), st = lairState.get(id), slots = l && lairSlots(l);
+  if (!st || !slots.some((p) => p.hatch)) return null;
+  if (!slots.some((p) => p.role === 'huevos' && !st.dead.has(p.slot))) return -1;
+  const n = slots.filter((p) => p.hatch && st.dead.has(p.slot)).length;
+  if (n) { st.hatchAt = 1; world.lairEvery = 0; } // lairSystem ve el plazo vencido y emite lairHatch con el ruido
   return n;
 }
 
@@ -225,6 +289,8 @@ export function lairRepop(ev) {
   st.dead.clear();
   st.cleared = 0;
   st.stocked = false;
+  st.hatchAt = 0; // G4c (#109): sin eclosión pendiente; todos vuelven a su puesto
+  st.hatched = null;
   save(l.id);
   const s = structureOf(l);
   repairPlan(l, s.w, s.h, lairTile);

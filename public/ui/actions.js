@@ -78,7 +78,7 @@ export const TILE_ACTIONS = [
   },
   { key: 'c', name: () => 'despiezar (hace falta un cuchillo)', when: (c) => c.corpse, reach: [0, 1], area: true, run: (c, go) => go({ t: 'work' }) },
   {
-    key: 'c', name: (c) => (c.t.work.trap ? `revisar la ${c.t.name} (recoges lo atrapado y la trampa)` : `${c.t.work.verb}${c.t.work.tool ? ` (${c.t.work.tool})` : ''}`),
+    key: 'c', name: (c) => (c.t.work.trap ? `revisar la ${c.t.name} (recoges lo atrapado y la trampa)` : `${c.t.work.verb}${c.t.work.tool ? ` (${c.t.work.toolName ?? c.t.work.tool})` : ''}`),
     when: (c) => !c.corpse && c.t.work && !c.t.work.built, reach: [0, 1], area: true, run: (c, go) => go({ t: 'work' }),
   },
   {
@@ -108,7 +108,7 @@ export const TILE_ACTIONS = [
   },
   {
     key: 'o', name: (c) => (c.t.feeder ? 'abrir el comedero: pon forraje, semillas o carne para los animales' : 'abrir el cofre'),
-    when: (c) => c.t.chest, reach: [1, 1], run: (c, go) => go({ t: 'chest' }),
+    when: (c) => c.t.chest && !c.t.sealed, reach: [1, 1], run: (c, go) => go({ t: 'chest' }), // G4c (#109): el capullo se abre cortándolo
   },
   // Vehículos (fase 1): agarrarlo para empujarlo o soltarlo (G, como en CDDA) y abrir su carga (o). Cualquiera usa cualquiera.
   {

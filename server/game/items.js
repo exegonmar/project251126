@@ -423,6 +423,7 @@ export function chestDir(eid, msg) {
     return { dx, dy, name: k.name, art: k.art, list: Vehicle.items[v], maxLb: k.maxLb, store: (ids) => db.cartItems(ids, Vehicle.id[v]), vehicle: v };
   }
   if (!TILES[tileAt(x, y)]?.chest) return log(eid, 'warn', 'Ahí no hay ningún cofre ni bolsa (ni una mascota tuya con alforjas, ni un vehículo).'), null;
+  if (TILES[tileAt(x, y)].sealed) return log(eid, 'warn', 'Está envuelto en seda: ábrelo con un cuchillo o un arma cortante (c, o mirar → Enter).'), null; // G4c (#109): el capullo
   if (!opensLock(world, eid, x, y)) return handleEvents([{ type: 'locked', a: eid, x, y, what: TILES[tileAt(x, y)].name, at: [x, y], private: true }]), null; // cerrajería
   return { dx, dy, x, y, name: TILES[tileAt(x, y)].name, list: chestAt(x, y), max: TILES[tileAt(x, y)].chestMax ?? CHEST_MAX, store: (ids) => db.groundItems(ids, x, y) }; // grados, fase 5.3a: el armario guarda más (chestMax)
 }

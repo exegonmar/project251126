@@ -1139,6 +1139,7 @@ Object.assign(CREATURES, {
     name: 'ettercap', article: 'el', glyph: 'E', color: '#a8c', perception: 10,
     traits: ['trepar', 'tejedor', 'veneno', 'lanzared', 'cauto', 'envolver', 'nido'], poison: 'ettercap', active: 'noche', // #110: captura y caza de noche
     diet: 'carnivoro', temper: 'hostil', prey: ['ciervo', 'conejo', 'jabali'], pack: false, courage: 0.5, hungerMin: 10, meat: 2,
+    hoard: true, // #109 (pedido del usuario): en su madriguera junta lo de los muertos en su gran capullo y la comida en la despensa
     yields: { glandula_de_ettercap: 1, seda_de_arana: 2 }, // #120: su glándula; y la seda de sus hileras
     size: 'mediano', type: 'aberración', hd: '5d8+5', hpAvg: 27, init: 3,
     speed: { land: 30, climb: 30 },
@@ -1194,7 +1195,7 @@ Object.assign(CREATURES, {
   },
   arana_grande: {
     name: 'araña grande', article: 'la', glyph: 's', color: '#a74', perception: 12,
-    traits: ['trepar', 'veneno', 'abalanzarse', 'salto', 'temblor', 'sin_mente', 'nido'], poison: 'arana_grande', active: 'noche', // #110: no envuelve (no teje), pero respeta los capullos
+    traits: ['trepar', 'tejedor', 'veneno', 'abalanzarse', 'salto', 'temblor', 'sin_mente', 'nido'], poison: 'arana_grande', active: 'noche', // #110: no envuelve (no teje), pero respeta los capullos; #109: cruza la tela (tejedor)
     diet: 'carnivoro', temper: 'hostil', prey: ['conejo', 'ciervo', 'jabali'], pack: false, courage: 0, hungerMin: 10, meat: 3,
     yields: { glandula_de_arana_grande: 1 }, hide: 0, bone: 0, untamable: true, // no teje: sin seda; sin piel ni huesos
     size: 'grande', type: 'sabandija', hd: '4d8+4', hpAvg: 22, init: 3,
@@ -1210,6 +1211,22 @@ Object.assign(CREATURES, {
     feats: ['Sutileza con arma'],
     environment: 'bosques templados', organization: 'solitario o colonia (2–5)',
     cr: 2, treasure: 'ninguno', alignment: 'siempre neutral',
+  },
+  // G4c (#109): el saco de huevos de la madriguera del ettercap (puesto `huevos`). Adaptado: no hay ficha en 3.5; la de un objeto
+  // Pequeño de la Guía del DM (sin Des: CA 6, toque 6; seda: unos 10 PG). Inmóvil (`inmovil`): no se mueve ni actúa, siempre
+  // hostil (el ataque automático lo elige); pegarle hace temblar la tela y alerta a la madriguera. Mientras quede alguno, las arañas
+  // muertas de la madriguera eclosionan (lairSystem). Roto, suelta seda (`loot`). Sin carne: no deja cadáver.
+  saco_de_huevos: {
+    name: 'saco de huevos', article: 'el', glyph: 'o', color: '#eec', perception: 0,
+    traits: ['inmovil', 'sin_mente', 'nido'], diet: 'insectivoro', temper: 'hostil', prey: [], pack: false, courage: 1, hungerMin: 1e9, meat: 0,
+    loot: [['seda_de_arana', 2]], hide: 0, bone: 0, untamable: true,
+    size: 'pequeño', type: 'sabandija', hd: '2d4+5', hpAvg: 10, init: 0, speed: { land: 0 },
+    ac: { total: 6, size: 1, dex: -5, natural: 0, touch: 6, flat: 6 },
+    bab: 0, grapple: 0,
+    attacks: [{ name: 'nada', verb: 'late', bonus: 0, dmg: '0', crit: [20, 1], dmgType: 'contundente' }], // no ataca (regla `maniqui`)
+    space: 5, reach: 0, special: ['inmóvil', 'eclosión (mientras quede uno, nacen arañas)'],
+    saves: { fort: 0, ref: 0, vol: 0 }, abilities: { fue: 1, des: 0, con: 10, int: 0, sab: 1, car: 1 },
+    skills: {}, feats: [], environment: 'madriguera del ettercap', organization: 'nidada (3)', cr: 0, treasure: 'ninguno', alignment: 'siempre neutral',
   },
 });
 

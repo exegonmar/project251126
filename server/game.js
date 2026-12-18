@@ -60,7 +60,7 @@ import { barterCheck, barters, doBarter, endBarter, offerValue, other, sendBarte
 import { VEIN_REGROW_MS, TRAP_REARM_MS, LAMP_EVERY } from './rules/lairs.js';
 import { PITS, WEB_TILE } from './rules/traps.js';
 import { loadPits, pitsIn, setPit, dropPit, openPit, learnPit, netSprung, spiderWeave } from './game/pits.js';
-import { dropLoad, dropLoot, lairDeath, lairLights, lairMeal, lairMine, lairRepop, lairRise, riseNow, lairStash, lairSteal, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair, setPantry, setFort } from './game/lairs.js';
+import { dropLoad, dropLoot, lairDeath, lairLights, lairMeal, lairMine, lairRepop, lairRise, riseNow, lairWeave, weaveNow, lairHatch, hatchNow, lairStash, lairSteal, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair, setPantry, setFort } from './game/lairs.js';
 import { raging } from './ecs/systems.js';
 import {
   bardLine, busyWith, forSale, hunterButcher, hunterDeath, hunterSell, npcBuy, npcCarry, npcCraft, npcEat, pay, payroll,
@@ -220,6 +220,7 @@ function entView(eid) {
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].vendor) v.vendor = Creature.kind[eid]; // vendedor de la ciudad (comerciar; su oficio: la taberna sirve tragos)
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].npc) v.npc = true;
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].priest) v.priest = true;
+  if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].traits?.includes('inmovil')) v.pulse = true; // G4c (#109): el saco de huevos late
   if (hasComponent(world, eid, Drunk)) v.drunk = Drunk.level[eid]; // G3b2: criatura ebria (1) o mareada (2): `¿` como el jugador
   if (hasComponent(world, eid, Player) && Actor.stats[eid].drunk) v.drunk = Actor.stats[eid].drunk.level; // cerveza (fase 5) // supervivencia, fase 2: cura enfermedades
   if (hasComponent(world, eid, Creature) && CREATURES[Creature.kind[eid]].bard) v.bard = true; // fase 6: se le puede dar propina // vida de los NPC, fase 5: se puede hablar con él
@@ -588,6 +589,10 @@ const FLASH = {
   cocoonFree: () => 'found', // salió del capullo
   devour: () => 'down', // se lo comió
   cutFree: () => 'found', // #124: le cortaron la red, la telaraña o el capullo
+  cocoonHint: () => 'found', // G4c (#109): e sobre un capullo (ev.at)
+  cocoonSurprise: () => 'hit', // la araña que dormía en el capullo (ev.at: donde sale)
+  eggAlarm: () => 'hit', // golpearon un saco de huevos: la tela tiembla (ev.at: el saco)
+  lairHatch: (ev) => (ev.at ? 'found' : null), // eclosión (ev.at: el saco); agendar no destella
   paralyze: (ev) => (ev.saved ? 'miss' : 'down'), // G4b2: el toque del necrófago (ev.at: el tocado)
   shove: () => 'hit', // G4a2: el ogro lo empuja (ev.at: donde quedó)
   jailBreak: (ev) => (ev.ok ? 'hit' : null),
@@ -678,6 +683,8 @@ export function handleEvents(events) {
     if (ev.type === 'lairMine' || ev.type === 'lairChop') lairMine(ev); // G2: el mineral del golpe de pico, y la veta agotada (G4a1: o el árbol talado)
     if (ev.type === 'lairVeins') lairVeins(ev); // G2: rebrotan las vetas de la guarida
     if (ev.type === 'lairTraps') lairTraps(ev); // G3a: se rearman los fosos frente a la entrada
+    if (ev.type === 'lairWeave') lairWeave(ev); // G4c (#109): la madriguera se vuelve a tejer (mientras viva el ettercap)
+    if (ev.type === 'lairHatch') lairHatch(ev); // G4c (#109): los sacos de huevos agendan o eclosionan
     if (ev.type === 'lairLights') lairLights(ev); // G4a1: de noche, encienden las lámparas de la aldea
     if (ev.type === 'lairMeal') lairMeal(ev); // G3b2: la olla del fogón sale de la despensa
     if (ev.type === 'uncoat') { // G4d1: se gastó el veneno untado (golpe que acierta, bocado o trago)
@@ -1244,6 +1251,8 @@ function commandCtx(eid) {
     setFort, // G3b3, /fort (arena): el campamento cambia de variante y se reestampa
     lairMeal: (id) => lairMeal({ id, at: Date.now() }),
     riseNow, // G4b1, /levantar: los muertos se levantan ya (cuántos; -1 si cayó el jefe)
+    weaveNow, // G4c (#109), /tejer: la madriguera se vuelve a tejer ya (cuántas; -1 si cayó el ettercap; null si no teje)
+    hatchNow, // G4c (#109), /eclosion: los sacos eclosionan en un momento (cuántos; -1 sin sacos; null si no tiene huevos)
     // G3a: /foso pone uno oculto de nadie; /fosos los muestra (los aprende el personaje).
     setPit: (x, y, kind) => setPit(x, y, kind, 0, 0, PITS[kind].spot),
     pitsNear: (x, y, r) => [...world.pits].map(([k, p]) => [...k.split(',').map(Number), p]).filter(([px, py]) => Math.max(Math.abs(px - x), Math.abs(py - y)) <= r),

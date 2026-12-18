@@ -1,0 +1,77 @@
+// Formas orgánicas reutilizables para los planos de las guaridas (#105, empezado en #109 con la madriguera del ettercap). Puro y
+// determinista: todo sale de `seed` (hash2/fbm), sin Math.random. Las grillas son arreglos de filas (g[y][x]). cavePlan
+// (world/lairs.js) todavía tiene su autómata propio: lo migra #105.
+import { hash2, fbm } from './noise.js';
+
+const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+// BFS de 4 vecinos desde `starts` ([[x, y]]) por las casillas donde open(x, y) es verdadero: matriz de distancias (-1 = no se llega).
+export function reach(w, h, open, starts) {
+  const dist = Array.from({ length: h }, () => new Array(w).fill(-1)), q = [];
+  for (const [x, y] of starts) if (x >= 0 && y >= 0 && x < w && y < h && open(x, y) && dist[y][x] < 0) { dist[y][x] = 0; q.push([x, y]); }
+  for (let i = 0; i < q.length; i++) {
+    const [x, y] = q[i];
+    for (const [dx, dy] of N4) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h || dist[ny][nx] >= 0 || !open(nx, ny)) continue;
+      dist[ny][nx] = dist[y][x] + 1;
+      q.push([nx, ny]);
+    }
+  }
+  return dist;
+}
+
+// Una mancha orgánica de w × h: elipse deformada con ruido (fbm) + `passes` pasadas de autómata celular (la regla de las cuevas:
+// nace con ≥ 5 vecinos, muere con ≤ 2), el borde del rectángulo siempre afuera, un canal de entrada de 2 casillas desde el borde
+// sur (centrado) y solo lo conectado a la entrada. Devuelve {mask (true = adentro), dist (BFS desde la entrada), entry ([[x, y]] en
+// el borde sur)}. Si queda chica (< 40 % de la elipse), reintenta con la semilla siguiente (determinista).
+export function blob(w, h, seed, { fill = 0.92, rough = 0.28, passes = 2 } = {}) {
+  const cx = (w - 1) / 2, cy = (h - 1) / 2, rx = w / 2 - 1, ry = h / 2 - 1, ex = Math.floor(w / 2) - 1;
+  const entry = [[ex, h - 1], [ex + 1, h - 1]];
+  let best = null;
+  for (let t = 0; t < 5; t++) {
+    const s = seed + t * 131, ox = hash2(s, 1, 7901) * 100, oy = hash2(s, 2, 7902) * 100;
+    let g = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => {
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) return false;
+      const d = Math.hypot((x - cx) / rx, (y - cy) / ry), n = fbm(x / 6 + ox, y / 6 + oy, s, 3);
+      return d < fill + (n - 0.5) * rough * 2 + (hash2(x + s, y, 7903) - 0.5) * 0.12;
+    }));
+    for (let p = 0; p < passes; p++) {
+      g = g.map((row, y) => row.map((on, x) => {
+        if (x === 0 || y === 0 || x === w - 1 || y === h - 1) return false;
+        let f = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && g[y + dy][x + dx]) f++;
+        return on ? f > 2 : f >= 5;
+      }));
+    }
+    // El canal de entrada: desde el borde sur hacia arriba hasta entrar en la mancha (y un poco más).
+    let inside = 0;
+    for (let y = h - 1; y > 0 && inside < 2; y--) {
+      if (g[y][ex] && g[y][ex + 1] && y < h - 2) inside++;
+      g[y][ex] = g[y][ex + 1] = true;
+    }
+    const dist = reach(w, h, (x, y) => g[y][x], entry);
+    const mask = g.map((row, y) => row.map((_, x) => dist[y][x] >= 0));
+    const area = mask.flat().filter(Boolean).length;
+    if (!best || area > best.area) best = { mask, dist, entry, area };
+    if (area >= 0.4 * Math.PI * rx * ry) break;
+  }
+  return { mask: best.mask, dist: best.dist, entry: best.entry };
+}
+
+// ¿Se llega a todo? plan = filas de caracteres; walk(ch) = la casilla se pisa; marks = caracteres de punto. Los puntos que se
+// pisan tienen que alcanzarse desde `starts`; los que no (capullos, árboles con punto, criaturas que ocupan su casilla), tener un
+// vecino alcanzable. Devuelve la lista de puntos que fallan ([[ch, x, y]]); vacía = bien.
+export function validate(plan, walk, marks, starts) {
+  const h = plan.length, w = plan[0].length;
+  const dist = reach(w, h, (x, y) => walk(plan[y][x]), starts), bad = [];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const ch = plan[y][x];
+      if (!marks.includes(ch)) continue;
+      const ok = walk(ch) ? dist[y][x] >= 0 : N4.some(([dx, dy]) => dist[y + dy]?.[x + dx] >= 0);
+      if (!ok) bad.push([ch, x, y]);
+    }
+  }
+  return bad;
+}

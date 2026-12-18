@@ -28,8 +28,9 @@ import { townSpots, townSize, inTownRect } from '../world/town.js';
 import { inHermitRect, HERMIT_ALTAR } from '../world/hermitage.js';
 import { findPath } from './path.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, groundAt, inTown, lairAt, CHUNK } from '../world/map.js';
-import { lairSpots } from '../world/lairs.js';
-import { hoardable, MINE_NOISE, LAIR_HUNGER_MS, mealTime, MEALS as LAIR_MEALS } from '../rules/lairs.js';
+import { lairSpots, storeSpot } from '../world/lairs.js';
+import { hash2 } from '../world/noise.js';
+import { hoardable, MINE_NOISE, LAIR_HUNGER_MS, mealTime, MEALS as LAIR_MEALS, COCOON_SURPRISE, COCOON_HINT_DC, cocoonHints, pantryFood } from '../rules/lairs.js';
 import { lairDecide, webAlarm } from './lairs.js';
 export { lairSystem } from './lairs.js';
 import { TILES } from '../world/tiles.js';
@@ -1343,6 +1344,12 @@ export function cocoonSystem(world, now) {
   }
   return events;
 }
+// Un filo para cortar (#124 cortar a otro, #109 abrir un capullo: `tool: 'filo'`): el mejor cuchillo que lleve o, si no, el arma
+// cortante empuñada. null = no tiene.
+export function bladeOf(items) {
+  const w = equipped(items).weapon;
+  return bestTool(items, 'cuchillo') ?? (w && /cortante/.test(w.dmgType ?? '') ? w : null);
+}
 // #124: a corta la red, la telaraña o el capullo que envuelve a b (vecino; a otro, no a sí mismo). Con cuchillo o arma cortante,
 // un asalto, sin tirada (decisión del usuario: el de afuera trabaja tranquilo); lo cortado se rompe sin dejar nada. Cansa.
 // Devuelve eventos o un texto de error.
@@ -1351,8 +1358,7 @@ export function cutFree(world, a, b, now) {
   if (b < 0 || !entityExists(world, b) || !hasComponent(world, b, Position) || dist(a, b) > 1) return 'Tienes que estar al lado.';
   const wrapped = hasComponent(world, b, Cocooned), net = hasComponent(world, b, Entangled);
   if (!wrapped && !net) return `${cap(label(world, b))} no está enredado ni envuelto.`;
-  const items = Inventory.items[a] ?? [], w = equipped(items).weapon;
-  const blade = bestTool(items, 'cuchillo') ?? (w && /cortante/.test(w.dmgType ?? '') ? w : null);
+  const blade = bladeOf(Inventory.items[a] ?? []);
   if (!blade) return 'Necesitas un cuchillo o un arma cortante.';
   if (now < Actor.nextAttack[a]) return 'Todavía te estás recuperando de tu última acción.';
   Actor.nextAttack[a] = now + dnd.ROUND_MS;
@@ -2676,7 +2682,7 @@ const ASSAULT = new Set(['cazar', 'acechar', 'territorio', 'rematar', 'defender'
 function threat(world, g, o) {
   if (!hasComponent(world, o, Creature) || !targetable(world, o) || hasComponent(world, o, Dying) || Creature.owner[o]) return false;
   const info = CREATURES[Creature.kind[o]];
-  if (info.npc || info.dummy || hasComponent(world, o, Guardian) || friend(world, g, o)) return false;
+  if (info.npc || info.dummy || hasTrait(info, 'inmovil') || hasComponent(world, o, Guardian) || friend(world, g, o)) return false;
   if (Position.x[o] < Guardian.x0[g] || Position.x[o] > Guardian.x1[g] || Position.y[o] < Guardian.y0[g] || Position.y[o] > Guardian.y1[g]) return false;
   if (info.temper === 'hostil') return true;
   const t = Creature.target[o];
@@ -2696,9 +2702,9 @@ const huntsMe = (world, o, c) => !!kindOf(world, o) && CREATURES[kindOf(world, o
 
 // G4c (#110): la regla `capullo`. Sus envueltos (Cocooned.by = c) salen del índice world.cocooned. Un envuelto sin dueño que ve lo
 // toma como suyo (sin tirada: ya está envuelto). Arrastra solo lo que puede (canPull); si pesa demasiado, lo deja donde está.
-function cocoonStep(k) {
+export function cocoonStep(k) {
   const { world, c, info, now } = k;
-  for (const o of k.seen) if (hasComponent(world, o, Cocooned) && Cocooned.by[o] < 0) { // un envuelto sin dueño: ahora es suyo
+  for (const o of k.wrapped ?? k.seen) if (hasComponent(world, o, Cocooned) && Cocooned.by[o] < 0) { // un envuelto sin dueño: ahora es suyo
     Cocooned.by[o] = c;
     Cocooned.warned[o] = false;
     k.events.push({ type: 'cocoonClaim', a: c, b: o, aName: label(world, c), meal: nextMeal(world, info, now), private: true });
@@ -2711,26 +2717,45 @@ function cocoonStep(k) {
   }
   const t = nearest(world, c, k.seen.filter((o) => wrappable(world, o) && isPrey(k, o)));
   if (t >= 0) return wrapDecision(world, c, t);
-  const home = (e) => Math.max(Math.abs(Position.x[e] - Creature.homeX[c]), Math.abs(Position.y[e] - Creature.homeY[c]));
-  const held = grabbed(world, c), far = mine.find((e) => home(e) > 1);
+  // #109: el de una guarida con despensa lo lleva junto al capullo de la despensa más cercano (ahí lo come); si no, a su casa.
+  const pan = larderOf(world, c), den = pan ?? { x: Creature.homeX[c], y: Creature.homeY[c] }, r = pan ? 2 : 1;
+  const home = (e) => Math.max(Math.abs(Position.x[e] - den.x), Math.abs(Position.y[e] - den.y));
+  const held = grabbed(world, c), far = mine.find((e) => home(e) > r);
   if (far === undefined) {
-    if (held >= 0 && mine.includes(held)) ungrab(world, c, k.events); // llegó: lo deja en su casa
+    if (held >= 0 && mine.includes(held)) ungrab(world, c, k.events); // llegó: lo deja en su casa (o en la despensa)
     return null;
   }
-  if (held === far) return { state: 'acarrear', target: far, x: Creature.homeX[c], y: Creature.homeY[c], mood: '', act: 'go' };
+  if (held === far) return { state: 'acarrear', target: far, x: den.x, y: den.y, mood: '', act: 'go', ...(pan ? { near: 1 } : {}) };
   if (!canPull(pullCap(world, c), haulLb(world, far))) return null; // demasiado pesado: lo deja donde quedó
   return dist(c, far) <= 1 ? { state: 'acarrear', target: far, mood: '', act: 'haul' }
     : { state: 'acarrear', target: far, x: Position.x[far], y: Position.y[far], mood: '', act: 'go', near: 1 };
+}
+// G4c (#109): el capullo de la despensa de la guarida de c más cercano a c ({x, y}), o null (suelta, o guarida sin despensa).
+function larderOf(world, c) {
+  if (!hasComponent(world, c, Lair)) return null;
+  const l = gameMap.lairs.find((o) => o.id === Lair.id[c]);
+  return (l && lairSpots(l, 'despensa').sort((a, b) => Math.max(Math.abs(a.x - Position.x[c]), Math.abs(a.y - Position.y[c])) - Math.max(Math.abs(b.x - Position.x[c]), Math.abs(b.y - Position.y[c])))[0]) ?? null;
 }
 // Ir a envolver a t (al lado: act `wrap`, TRAITS.envolver.rounds asaltos; el cliente lo anima con el mood).
 const wrapDecision = (world, c, t) => (dist(c, t) <= 1 ? { state: 'envolver', target: t, mood: 'envolviendo', act: 'wrap' }
   : { state: 'envolver', target: t, x: Position.x[t], y: Position.y[t], mood: 'hostil', act: 'go', near: 1 });
 
+// La regla `maniqui` (maniquíes y lo `inmovil`): quieto y hostil. G4c (#109): a un inmóvil de una guarida que acaban de golpear,
+// la tela tiembla y toda la guarida va por quien lo atacó (webAlarm; evento `eggAlarm`; una vez por alarma: webAlarm
+// también le pone Lair.alarm al saco).
+function stillDecide(k) {
+  const { world, c, now } = k, a = Creature.lastHitBy[c]; // no ve (percepción 0): el golpe le basta
+  if (a >= 0 && now - Creature.lastHit[c] < DEFEND_MS && entityExists(world, a) && !kin(world, c, a) && hasComponent(world, c, Lair) && Lair.alarm[c] <= now) {
+    if (webAlarm(world, Lair.id[c], a, now)) k.events.push({ type: 'eggAlarm', a, b: c, aName: label(world, a), bName: label(world, c), at: [Position.x[c], Position.y[c]] });
+  }
+  return { state: 'maniqui', mood: 'hostil', act: 'stay' };
+}
 // k = { world, c, info, now, seen (actores que percibe), allies (de su especie, a la vista), events }.
 // Cada regla devuelve { state, target?, x?, y?, mood, act } o null. act: attack | flee | go | stay | eat | graze | wander.
 const BEHAVIOR = [
   // Issue #8: maniquí de práctica (/maniqui): quieto, siempre hostil (el ataque automático lo elige) y sin atacar ni huir.
-  { name: 'maniqui', decide: (k) => (k.info.dummy ? { state: 'maniqui', mood: 'hostil', act: 'stay' } : null) },
+  // G4c (#109): también lo `inmovil` (los sacos de huevos). Si es de una guarida, quien lo ataca hace temblar la tela: alarma.
+  { name: 'maniqui', decide: (k) => (k.info.dummy || hasTrait(k.info, 'inmovil') ? stillDecide(k) : null) },
   // Grados, fase 5.2b: atrapada en una trampa (Snared): forcejea quieta (conditionSystem tira para soltarse).
   // G4b2: mareado (Drunk 2, el alcohol tirado) duerme la borrachera; solo lo despierta un golpe. En todas partes (antes era solo
   // en la guarida).
@@ -3803,9 +3828,9 @@ function act(world, c, d, now, events, seen = []) {
       break;
     }
     case 'hoardStash': { // guaridas: deja la carga en el cofre (game.js la guarda: lairStash; lo que no entra, al suelo)
-      const l = gameMap.lairs.find((o) => o.id === Lair.id[c]), [spot] = l ? lairSpots(l, 'cofre') : [];
+      const items = Hoarder.load[c], l = gameMap.lairs.find((o) => o.id === Lair.id[c]);
+      const spot = l && storeSpot(l, Position.x[c], Position.y[c], items.every((i) => pantryFood(i.base))); // G4c (#109): la comida, a la despensa
       if (!spot) break;
-      const items = Hoarder.load[c];
       Hoarder.load[c] = [];
       world.dirty.add(c);
       events.push({ type: 'lairStash', a: c, aName: label(world, c), items, x: spot.x, y: spot.y, fx: Position.x[c], fy: Position.y[c], at: [spot.x, spot.y] });
@@ -3908,8 +3933,12 @@ export function aiSystem(world, now) {
     // Percibe lo que ve (FOV + sigilo) y, con olfato, todo lo que esté a TRAITS.olfato.range aunque no lo vea; con temblor
     // (G4c #122), a quien se movió cerca (`feels`).
     const nose = hasTrait(info, 'olfato') ? TRAITS.olfato.range : -1, tremor = hasTrait(info, 'temblor');
-    const seen = actors.filter((o) => o !== c && (dist(c, o) <= nose || (dist(c, o) <= info.perception && perceives(world, c, o)) || (tremor && feels(world, c, o, now))));
-    const k = { world, c, info, now, seen, events, owner, away, lairs, hunger: Creature.hunger[c], allies: seen.filter((o) => kindOf(world, o) === info.key) };
+    const sensed = actors.filter((o) => o !== c && (dist(c, o) <= nose || (dist(c, o) <= info.perception && perceives(world, c, o)) || (tremor && feels(world, c, o, now))));
+    // G4c (#109, arreglo): para los de `nido`, un envuelto no es blanco de nada (ni defenderse de él, ni la alarma, ni cazarlo): está
+    // guardado para comer. Sale de `seen` (así no se quedan quietos mirándolo) y queda en `wrapped` (cocoonStep lo reclama).
+    const nest = hasTrait(info, 'nido'), wrapped = nest ? sensed.filter((o) => hasComponent(world, o, Cocooned)) : [];
+    const seen = nest ? sensed.filter((o) => !wrapped.includes(o)) : sensed;
+    const k = { world, c, info, now, seen, wrapped, events, owner, away, lairs, hunger: Creature.hunger[c], allies: seen.filter((o) => kindOf(world, o) === info.key) };
     let d = null;
     for (const rule of BEHAVIOR) if ((d = rule.decide(k))) break;
     // Granja silvestre, fase 3 (pedido del usuario): el fuego espanta a todo animal salvaje que va hacia algo junto a él
@@ -4917,7 +4946,7 @@ export function startWork(world, eid, x, y, now, search = false) {
 // Pone a eid a hacer el trabajo `w` con foco en (x, y) (oficio, inspeccionar o receta). Devuelve `workStart` o un error.
 function beginWork(world, eid, x, y, w, now) {
   const tool = toolFor(world, eid, w);
-  if (!tool) return w.siege ? 'Para demoler esto necesitas un hacha, un pico, una maza o un martillo (contra el metal, mejor maza o pico).' : `Necesitas un ${w.tool} para ${w.verb}.`;
+  if (!tool) return w.siege ? 'Para demoler esto necesitas un hacha, un pico, una maza o un martillo (contra el metal, mejor maza o pico).' : `Necesitas un ${w.toolName ?? w.tool} para ${w.verb}.`;
   if (hasComponent(world, eid, Running)) return 'Estás corriendo: pulsa R para parar.';
   if (fatigueState(Actor.stats[eid]) === 2) return 'Estás exhausto: no puedes trabajar. Descansa junto a una fogata (z).';
   if (hasComponent(world, eid, MoveIntent)) removeComponent(world, eid, MoveIntent);
@@ -5024,14 +5053,28 @@ export function workSystem(world, now) {
     }
     const spent = !w.left || Math.random() < 1 / w.left;
     events.push({
-      type: 'harvest', a: eid, aName: label(world, eid), verb: w.verb, tile, x, y, ...check, at: [x, y],
+      type: 'harvest', a: eid, aName: label(world, eid), verb: w.verb, tile, x, y, ...check, at: [x, y], sealed: !!TILES[tileAt(x, y)]?.sealed,
       // +1 producto (dotes, D5): no al desmontar lo construido (devolvería más de lo que costó) ni a lo suelto.
       // G4c: la telaraña da +1 seda por cada 5 de margen (hasta 3 en total)
       item: Array.isArray(w.item) ? weighted(w.item) : w.item, qty: w.qty + (w.built || free ? 0 : dnd.featSum(s, 'yield', w.skill)) + (w.web ? Math.min(2, fieldExtra(roll + bonus, w.dc)) : 0), into: !spent ? null : w.into === 'suelo' ? groundAt(x, y) : w.into, px: Position.x[eid], py: Position.y[eid],
       ...(spent && w.regrow ? { regrow: { from: tileAt(x, y), ms: w.regrow } } : {}), // rebrote (game.js, regrowth)
     });
+    if (spent && TILES[tileAt(x, y)]?.sealed) events.push(...cocoonSurprise(world, eid, x, y)); // G4c (#109)
   }
   return events;
+}
+// G4c (#109): ¿el capullo de (x, y) es de sorpresa? Los capullos de víctima (punto `capullo`) de una madriguera cuyo hash cae bajo
+// COCOON_SURPRISE: siempre los mismos (al repoblarse, la misma sorpresa). Lo lee también la pista de `e` (search).
+const surpriseAt = (x, y) => { const l = lairAt(x, y); return !!l && hash2(x, y, 7950) < COCOON_SURPRISE && lairSpots(l, 'capullo').some((p) => p.x === x && p.y === y); };
+// Al abrir un capullo de sorpresa sale una araña que dormía adentro (suelta, no es de la guarida) y va por quien lo abrió.
+function cocoonSurprise(world, eid, x, y) {
+  if (!surpriseAt(x, y)) return [];
+  const pos = freeTileNear(world, x, y, 2);
+  if (!pos) return [];
+  const c = spawnCreature(world, 'arana', pos.x, pos.y);
+  Creature.target[c] = eid;
+  Creature.nextThink[c] = 0;
+  return [{ type: 'cocoonSurprise', a: c, b: eid, aName: label(world, c), bName: label(world, eid), at: [pos.x, pos.y] }];
 }
 
 // Cerrajería, fase 2: empieza a forzar la cerradura de (x, y) (vecina) con la mejor ganzúa que lleve. Sin grado mínimo: la
@@ -5160,6 +5203,14 @@ function search(world, eid, x, y) {
     if (r.seen) spot(world, eid, o, events);
   }
   if (world.pits.size) pitsAround(world, eid, x, y, 1, SEARCH_SPOT, events); // guaridas, G3a: un foso oculto ahí o al lado
+  if (TILES[tileAt(x, y)].sealed) { // G4c (#109): un capullo: qué se adivina adentro a través de la seda (Percepción)
+    const list = world.chests.get(key(x, y)) ?? [], dc = COCOON_HINT_DC;
+    const bonus = dnd.skillBonus(Actor.stats[eid], gear(world, eid), 'percepcion'), roll = dnd.d20(), ok = roll + bonus >= dc;
+    trainSkill(world, eid, 'percepcion', dnd.rollXp(dc - bonus, ok), events);
+    events.unshift({ type: 'cocoonHint', a: eid, tile, empty: !list.length, hints: ok ? cocoonHints(list.map((i) => i.base), surpriseAt(x, y)) : null,
+      roll, bonus, dc, at, private: true });
+    return events;
+  }
   let pick = weighted(forageList(tileAt, x, y));
   if (NIGHT_FINDS.has(pick) && phaseOf(hourOf(Date.now(), world.clockShift)) !== 'noche') pick = null; // grados, 5.2b: la flor de luna, solo de noche
   if (!pick) {
@@ -5829,7 +5880,7 @@ function leavesTracks(world, o) {
   if (!hasComponent(world, o, Actor) || hasComponent(world, o, Ghost) || !targetable(world, o)) return false;
   if (WATER[tileAt(Position.x[o], Position.y[o])] !== undefined || hasComponent(world, o, Aboard)) return false;
   const info = hasComponent(world, o, Creature) ? CREATURES[Creature.kind[o]] : null;
-  return !info || (!info.bait && !hasTrait(info, 'acuatico') && !info.dummy);
+  return !info || (!info.bait && !hasTrait(info, 'acuatico') && !info.dummy && !hasTrait(info, 'inmovil'));
 }
 // CD de leer las huellas de o desde eid: suelo donde pisa + tamaño + ⌊distancia / TRACK_PER⌋ (dote Rastrear, D&D 3.5).
 function trackDc(world, eid, o) {
@@ -6319,7 +6370,7 @@ export function craftSources(world, eid) {
       if (!inBounds(x, y) || !vis?.has(y * gameMap.width + x)) continue;
       const pile = world.piles.get(key(x, y)), chest = world.chests.get(key(x, y));
       if (pile !== undefined) out.push({ items: Pile.items[pile], pile, x, y });
-      if (chest?.length && opensLock(world, eid, x, y)) out.push({ items: chest, chest: key(x, y), x, y }); // cerrajería: no el cerrado con llave
+      if (chest?.length && !TILES[tileAt(x, y)]?.sealed && opensLock(world, eid, x, y)) out.push({ items: chest, chest: key(x, y), x, y }); // cerrajería: no el cerrado con llave
     }
   }
   return out;
@@ -6327,7 +6378,8 @@ export function craftSources(world, eid) {
 const nearItems = (world, eid) => craftSources(world, eid).flatMap((src) => src.items);
 // La herramienta para el trabajo w: la del inventario (oficios) o también la que haya cerca (fabricar); {} si no pide.
 const toolFor = (world, eid, w) => (w.siege ? demolishTool(ITEMS, Inventory.items[eid], w.built)
-  : !w.tool ? {} : bestTool(w.recipe ? nearItems(world, eid) : Inventory.items[eid], w.tool));
+  : !w.tool ? {} : w.tool === 'filo' ? bladeOf(Inventory.items[eid] ?? []) // G4c (#109): cuchillo o arma cortante
+  : bestTool(w.recipe ? nearItems(world, eid) : Inventory.items[eid], w.tool));
 
 // La casilla de una estación de `ids` (tiles) a ≤ 1 de (x, y), o null.
 function stationNear(x, y, ids) {

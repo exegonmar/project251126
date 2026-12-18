@@ -204,7 +204,8 @@ const FORMAT = {
     : e.what === 'lairAlarm' ? `Oyes gritos de alarma ${compass(e.dx, e.dy)}.`
     : e.what === 'lairMine' ? `Oyes golpes de pico ${compass(e.dx, e.dy)}.`
     : e.what === 'lairChop' ? `Oyes hachazos ${compass(e.dx, e.dy)}.`
-    : e.what === 'lairRise' ? `Oyes tierra removida y huesos que crujen ${compass(e.dx, e.dy)}: los muertos se levantan.` : `Oyes ruido ${compass(e.dx, e.dy)}.` }),
+    : e.what === 'lairRise' ? `Oyes tierra removida y huesos que crujen ${compass(e.dx, e.dy)}: los muertos se levantan.`
+    : e.what === 'lairHatch' ? `Oyes un crujido húmedo entre la tela ${compass(e.dx, e.dy)}: algo nace.` : `Oyes ruido ${compass(e.dx, e.dy)}.` }),
   workStop: () => ({ kind: 'warn', text: 'Dejas de trabajar.' }),
   // Ir y hacer (travelSystem): llegar solo avisa si no había acción (la acción tiene su propio texto).
   arrive: (e) => (e.msg ? null : { kind: 'info', text: 'Llegas.' }),
@@ -222,7 +223,10 @@ const FORMAT = {
   workFail: (e) => ({ kind: 'miss', text: `No logras ${e.verb} (${e.tile}): ${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}. Puedes volver a intentarlo.` }),
   harvest(e, v) {
     const got = itemName(e.item, e.qty);
-    const did = e.verb.slice(0, -1); // talar → tala, picar → pica, cortar → corta
+    const did = e.verb.endsWith('ir') ? `${e.verb.slice(0, -2)}e` : e.verb.slice(0, -1); // talar → tala, cortar → corta; abrir → abre (G4c #109)
+    if (e.sealed) return v === e.a // G4c (#109): abrir un capullo de seda: lo que guardaba cae a los pies
+      ? { kind: 'hit', text: `Abres el capullo de seda con tu filo: obtienes ${got}, y lo que guardaba cae a tus pies.` }
+      : { kind: 'info', text: `${cap(e.aName)} abre un capullo de seda.` };
     if (v !== e.a) return { kind: 'info', text: `${cap(e.aName)} ${did} (${e.tile}) y obtiene ${got}.` };
     if (e.free) return { kind: 'hit', text: `${cap(did)}s ${got} (${e.tile}).` }; // lo suelto (CD 0): sin tirada, a la mochila
     const tirada = `${e.roll}${signed(e.bonus)} = ${e.roll + e.bonus} contra CD ${e.dc}`;
@@ -451,6 +455,16 @@ const FORMAT = {
     if (v === e.b) return { kind: 'hit', text: `${cap(e.aName)} corta ${what} que te envolvía: ¡estás libre!` };
     return { kind: 'info', text: `${cap(e.aName)} corta ${what} de ${e.bName}.` };
   },
+  // G4c (#109): la madriguera. Lo que se adivina en un capullo (e), la araña que dormía en uno y el saco de huevos golpeado.
+  cocoonHint: (e) => (e.hints
+    ? { kind: 'info', text: `A través de la seda del capullo adivinas (Percepción ${tirada(e)}): ${e.hints.length ? e.hints.join('; ') : e.empty ? 'solo seda: está vacío' : 'algo que no reconoces'}.` }
+    : { kind: 'info', text: `Un bulto envuelto en seda: no adivinas qué hay adentro (Percepción ${tirada(e)}).` }),
+  cocoonSurprise: (e, v) => (v === e.b
+    ? { kind: 'hurt', text: `¡Al abrir el capullo, ${e.aName} que dormía adentro se despierta y se te echa encima!` }
+    : { kind: 'warn', text: `¡Del capullo que abre ${e.bName} sale ${e.aName}!` }),
+  eggAlarm: (e, v) => (v === e.a
+    ? { kind: 'warn', text: `Golpeas ${e.bName}: toda la tela de la arboleda tiembla. Algo, al fondo, lo sintió.` }
+    : { kind: 'warn', text: `${cap(e.aName)} golpea ${e.bName}: la tela tiembla en toda la arboleda.` }),
   spiderWeave: (e) => ({ kind: 'info', text: `${cap(e.aName)} teje entre las ramas: una telaraña queda tendida junto al árbol (marcada en el mapa).` }),
   leap: (e, v) => (v === e.b
     ? { kind: 'hurt', text: `¡${cap(e.aName)} salta sobre ti!` }
@@ -468,6 +482,8 @@ const FORMAT = {
   lairMine: (e) => ({ kind: 'info', text: `${cap(e.aName)} ${e.spent ? 'agota la veta a golpes de pico' : 'pica la veta'}.` }), // G2: los mineros
   lairChop: (e) => ({ kind: 'info', text: `${cap(e.aName)} ${e.spent ? 'tala un árbol' : 'da hachazos a un árbol'}.` }), // G4a1: los leñadores
   lairRise: () => ({ kind: 'warn', text: 'La tierra de las tumbas se remueve: los muertos de la cripta se levantan.' }), // G4b1
+  lairHatch: (e) => (e.at ? { kind: 'warn', text: 'Un saco de huevos se abre con un crujido húmedo: nacen arañas entre la tela.' } : null), // G4c (#109); agendar no dice nada
+  lairWeave: () => null, // G4c (#109): la madriguera se vuelve a tejer (sin aviso: se ve al volver)
   lairClear: (e) => ({ kind: 'info', text: `${cap(e.art)} ${e.lair} queda ${e.art === 'la' ? 'vacía' : 'vacío'}. Volverá a poblarse en unos días.` }),
   eat: (e) => ({ kind: 'info', text: e.name.startsWith('cadáver') ? `${cap(e.aName)} devora el ${e.name}.` : `${cap(e.aName)} se come un ${e.name}${e.chest ? ' del comedero' : ''}.` }),
   // Caza (fauna, fase 5): despiece y comida de campamento.

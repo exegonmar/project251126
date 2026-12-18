@@ -271,6 +271,12 @@ export const TILES = {
   // G4c (#108): telaraña a la vista (la oculta es la capa de fosos). Se pisa, pero entrar pide Reflejos (tryStep); cortarla con
   // cuidado da seda (1 + 1 por cada 5 de margen, hasta 3) y fallar la rompe sin seda (`web` en workSystem).
   '\u00ce': { name: 'telaraña',           glyph: '╬', color: '#dde', walkable: true, web: true, art: 'una', work: { skill: 'supervivencia', tool: 'cuchillo', verb: 'cortar', dc: 17, ms: 4000, item: 'seda_de_arana', qty: 1, into: 'suelo', web: true } }, // 206
+  // G4c (#109): capullo de seda de la madriguera del ettercap (lo tejen las criaturas, como la telaraña: no se fabrica). Guarda
+  // objetos (`chest`) pero está `sealed`: no se abre como un cofre (chestDir); se abre cortándolo (c, mirar → Enter) con un
+  // cuchillo o un arma cortante (`tool: 'filo'`, blade de systems.js), sin tirada, y vuelca lo que tenía (harvest → spillChest).
+  // Con e se adivina lo que hay adentro (search). En los planos de la madriguera (world/webs.js); no va en LOOK.
+  '\u00e6': { name: 'capullo de seda',    glyph: '0', color: '#ddd', walkable: false, chest: true, sealed: true, art: 'un',
+    work: { skill: 'supervivencia', tool: 'filo', toolName: 'cuchillo o un arma cortante', verb: 'abrir', dc: 0, ms: 3000, item: 'seda_de_arana', qty: 1, into: 'suelo' } }, // 230
   '\u00cd': { name: 'pasarela de madera', glyph: '=', color: '#a73', walkable: true, art: 'una', work: BUILT('carpintero', 'tabla', 1, 'madera', 'z') }, // 205
   $: { name: 'comedero',            glyph: 'u', color: '#9c4', walkable: false, chest: true, feeder: true, art: 'un', drag: true, work: BUILT('carpintero', 'tabla', 2, 'madera') },
 };

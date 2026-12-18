@@ -499,6 +499,28 @@ export const COMMANDS = {
       ctx.reply('sys', `Guarida #${n.l.id} (${LAIRS[n.l.kind].name}): ${k ? `${k} muertos se levantan en un momento` : 'no hay caídos que levantar'}.`);
     },
   },
+  tejer: {
+    role: 'admin', args: '', help: 'G4c (#109): la madriguera del ettercap más cercana se vuelve a tejer ya (las telarañas cortadas o rotas del plano y las ocultas de la entrada), como cada día: solo si vive el ettercap',
+    run: (ctx) => {
+      const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
+      if (!n) return ctx.reply('warn', 'No hay guaridas en este mundo.');
+      const k = ctx.weaveNow(n.l.id), name = `Guarida #${n.l.id} (${LAIRS[n.l.kind].name})`;
+      if (k === null) return ctx.reply('warn', `${name}: no es una madriguera que teje.`);
+      if (k < 0) return ctx.reply('warn', `${name}: cayó el ettercap; ya nadie vuelve a tejer.`);
+      ctx.reply('sys', `${name}: ${k ? `${k} telarañas tejidas de nuevo` : 'no había nada que volver a tejer'}.`);
+    },
+  },
+  eclosion: {
+    role: 'admin', args: '', help: 'G4c (#109): los sacos de huevos de la madriguera más cercana eclosionan en un momento (sin esperar medio repoblado): nacen junto a un saco las arañas caídas',
+    run: (ctx) => {
+      const n = ctx.nearestLair(Position.x[ctx.eid], Position.y[ctx.eid]);
+      if (!n) return ctx.reply('warn', 'No hay guaridas en este mundo.');
+      const k = ctx.hatchNow(n.l.id), name = `Guarida #${n.l.id} (${LAIRS[n.l.kind].name})`;
+      if (k === null) return ctx.reply('warn', `${name}: no tiene sacos de huevos.`);
+      if (k < 0) return ctx.reply('warn', `${name}: no quedan sacos.`);
+      ctx.reply('sys', `${name}: ${k ? `${k} arañas nacen en un momento` : 'no falta ninguna araña'}.`);
+    },
+  },
   fort: {
     role: 'admin', args: '<0-3>', help: 'G3b3, solo en la arena: el campamento, la aldea o el maderero más cercano pasa a esa variante (campamento: 0 abierto, 1 empalizada, 2 pasillo, 3 doble cerco; aldea: 0 abierta, 1 empalizada, 2 muralla, 3 muralla y casa del jefe cercada; maderero: 0–1 abierto, 2–3 empalizada; cripta: 0 mausoleo, 1 nichos, 2 cementerio; aldea lagarto: 0 laguna, 1 isla, 2 orilla) y se repuebla',
     run: (ctx, [v]) => {

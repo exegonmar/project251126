@@ -6,8 +6,9 @@ import { CHUNK } from './generate.js';
 import { townTile } from './town.js';
 import { hermitTile } from './hermitage.js';
 import { lairTile } from './lairs.js';
+import { hash2 } from './noise.js';
 
-export const ARENA_SIZE = 2 * CHUNK;         // 128×128 m (múltiplo de CHUNK); lo que no es círculo, pasillo ni ciudad es muro
+export const ARENA_SIZE = 3 * CHUNK;         // 192×192 m (múltiplo de CHUNK; G4c #109: antes 128); lo que no es círculo, pasillo, ciudad ni bosque es muro
 const C = CHUNK / 2;                         // centro del círculo
 const R = 28;                                // radio del círculo de piedra
 export const ARENA_SPAWN = { x: C, y: C };
@@ -35,8 +36,19 @@ export const ARENA_CRYPT = { id: 5, x: 100, y: 102, kind: 'cripta', tier: 2, b: 
 // fosos caen en y 105–109), con su laguna de charco turbio y la entrada al sur. Variante 0, la laguna (/fort 1 isla, /fort 2
 // orilla). Pantano. Guarida #6.
 export const ARENA_STILTS = { id: 6, x: 68, y: 110, kind: 'lagarto_aldea', tier: 2, b: 'W', fort: 0 };
+// G4c (#109): la arena pasó a 192×192 para un bosque de robles (x 30–126, y 132–188, ~25 % de árboles por hash2) al sur del
+// claro de la tanda 2, unido a él por un pasillo de hierba (x 94–97, y 127–131). En el bosque, la madriguera del ettercap de
+// 28×20 (x 60–87, y 140–159; su forma orgánica sale del lugar, world/webs.js), con la entrada al sur. Guarida #7.
+export const ARENA_NEST = { id: 7, x: 60, y: 140, kind: 'ettercap_nido', tier: 2, b: 'F' };
 
 function tileAt(x, y) {
+  if (x >= 128 || y >= 127) { // G4c (#109): la franja nueva (lo demás de 128 en adelante es muro)
+    const nest = lairTile(ARENA_NEST, x, y);
+    if (nest !== null) return nest || 'g';
+    if (x >= 94 && x <= 97 && y >= 127 && y <= 131) return 'g';      // pasillo desde el claro de la tanda 2
+    if (x >= 30 && x <= 126 && y >= 132 && y <= 188) return hash2(x, y, 9990) < 0.25 ? 't' : 'g'; // el bosque (25 %: se cruza)
+    return 'M';
+  }
   const town = townTile(ARENA_TOWN, x, y);
   if (town) return town;
   const hermit = hermitTile(ARENA_HERMIT, x, y);

@@ -11,6 +11,8 @@ export const tierAt = (dist, scale = 1) => 1 + LAIR_RINGS.filter((r) => dist >= 
 // Una guarida vacía (murieron todos) queda así REPOP_DAYS días de juego y después vuelve otro grupo de su tanda y bioma.
 export const REPOP_DAYS = 7;
 export const REPOP_MS = REPOP_DAYS * DAY_MS;
+// G4c (#109): mientras quede algún saco de huevos en la madriguera, las arañas muertas eclosionan cada HATCH_MS (la mitad).
+export const HATCH_MS = REPOP_MS / 2;
 
 // La alarma (centinela, o alguien atacado) dura ALARM_MS: todos los de la guarida van por el intruso. Sin alarma, nadie se
 // aleja más de LAIR_LEASH casillas del borde de su guarida persiguiendo a alguien (vuelve a su puesto).
@@ -57,7 +59,42 @@ export const LAIR_STASH = {
   cripta: [['anillo_oro', 1, 2, 0.5], ['collar_oro', 1, 1, 0.3], ['brazalete_cobre', 1, 3, 0.7], ['espada_larga', 1, 1, 0.5],
     ['escudo_pesado_de_hierro', 1, 1, 0.3], ['hueso', 3, 8]],
 };
+// G4c (#109): la madriguera del ettercap (`ettercap_nido`): lo mejor de víctimas viejas, en el gran capullo (su `cofre`).
+LAIR_STASH.ettercap = [['anillo_oro', 1, 1, 0.5], ['collar_oro', 1, 1, 0.3], ['anillo_granate', 1, 1, 0.25], ['espada_larga', 1, 1, 0.4],
+  ['arco_largo', 1, 1, 0.3], ['camisote_de_mallas', 1, 1, 0.25], ['red_de_seda', 1, 1, 0.2], ['seda_de_arana', 3, 8], ['hueso', 4, 10]];
 export const bandOf = (kind) => kind.split('_')[0];
+
+// G4c (#109, pedido del usuario: que el botín cuente una historia): cada capullo de víctima (punto `capullo`) guarda a alguien
+// que cayó en la arboleda, con lo que llevaba: uno de estos perfiles por capullo, elegido por su lugar (hash). Sin monedas.
+// Lo que quedó de ellos son huesos (el cadáver de una persona se pudre en 3 días: no sirve para un capullo viejo).
+export const VICTIMS = [
+  { who: 'leñador', items: [['hachuela', 1, 1], ['ropa_campesino', 1, 1, 0.7], ['odre', 1, 1, 0.5], ['cuerda', 1, 1, 0.4], ['hueso', 2, 5]] },
+  { who: 'cazador', items: [['arco_corto', 1, 1, 0.8], ['flechas', 5, 15, 0.8], ['cuchillo_de_cazador', 1, 1, 0.6], ['ropa_explorador', 1, 1, 0.6], ['hueso', 2, 5]] },
+  { who: 'viajero', items: [['odre', 1, 2], ['ropa_abrigo', 1, 1, 0.7], ['pedernal', 1, 1, 0.6], ['anillo_oro', 1, 1, 0.2], ['mochila', 1, 1, 0.3], ['hueso', 2, 5]] },
+  { who: 'guardia', items: [['lanza', 1, 1, 0.8], ['escudo_ligero_de_hierro', 1, 1, 0.5], ['camisote_de_mallas', 1, 1, 0.3], ['hueso', 2, 5]] },
+  { who: 'buhonero', items: [['ganzua_hierro', 1, 2, 0.7], ['brazalete_cobre', 1, 2, 0.6], ['lampara_hierro', 1, 1, 0.5], ['harapos', 1, 1, 0.5], ['hueso', 2, 5]] },
+];
+// La despensa (puntos `despensa`): un cadáver de presa en cada capullo (se pudre como siempre).
+export const LAIR_LARDER = [['cadaver_conejo', 0.6], ['cadaver_ciervo', 0.25], ['cadaver_jabali', 0.15]];
+// Abrir un capullo de víctima puede despertar a una araña que dormía adentro (los de hash bajo: siempre los mismos).
+export const COCOON_SURPRISE = 0.2;
+// `e` sobre un capullo: Percepción contra COCOON_HINT_DC para adivinar formas a través de la seda (hasta COCOON_HINT_MAX pistas).
+export const COCOON_HINT_DC = 15;
+const COCOON_HINT_MAX = 3;
+const COCOON_HINTS = {
+  arma: 'algo largo y rígido', armadura: 'algo duro con forma de torso', escudo: 'algo plano y redondo', joya: 'un brillo a través de la seda',
+  ropa: 'tela: unas botas, una manga', herramienta: 'algo con mango', luz: 'algo de metal con un asa', municion: 'un manojo de varillas',
+  cadaver: 'un bulto peludo, de animal', restos: 'una forma humana', comida: 'algo blando', material: 'hebras', mueble: 'algo grande y plano',
+};
+// Las pistas de lo que hay en un capullo (bases de ITEMS; `alive`: el de sorpresa). Los huesos son «una forma humana».
+export function cocoonHints(bases, alive = false) {
+  const out = alive ? ['algo se mueve adentro'] : [];
+  for (const b of bases) {
+    const h = b === 'hueso' ? COCOON_HINTS.restos : COCOON_HINTS[ITEMS[b]?.cat];
+    if (h && !out.includes(h)) out.push(h);
+  }
+  return out.slice(0, COCOON_HINT_MAX + (alive ? 1 : 0));
+}
 // G4d2: tragos de veneno con que se llena el barril de la aldea lagarto al poblarse (de 160 que entran).
 export const LAIR_POISON = 24;
 export function rollLoot(tier, rnd = Math.random, table = LAIR_LOOT) {

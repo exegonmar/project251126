@@ -66,8 +66,13 @@ export const TRAITS = {
   arrastrar: { name: 'arrastrar bajo el agua' },
   orilla: { name: 'cazador de orilla' }, // G4d3: con hambre, caza a la persona sana que está en el agua o al lado (isPrey) // G4d3 (#103): el cocodrilo hunde lo que agarra (dragUnder de systems.js)
   come_muertos: { name: 'devora cadáveres' },
-  // G4c (#108): tejedor (las arañas): cruza las telarañas, visibles u ocultas, sin enredarse (3.5: se mueve por su tela).
+  // G4c (#108): tejedor (las arañas): cruza las telarañas, visibles u ocultas, sin enredarse (3.5: se mueve por su tela). Solo
+  // dice que cruza la tela: tejer telarañas es `colgarse` (la tejedora); la araña grande lo tiene y no teje (#109).
   tejedor: { name: 'tejedor' },
+  // G4c (#109): inmóvil (los sacos de huevos; reutilizable para cualquier cosa viva que no se mueve): no se mueve ni actúa, está
+  // siempre hostil (el ataque automático lo elige), no es amenaza para los guardianes ni deja huellas (la regla `maniqui` de
+  // BEHAVIOR, que también usan los maniquíes). Si es de una guarida, quien lo ataca hace temblar la tela: alarma a todos (webAlarm).
+  inmovil: { name: 'inmóvil' },
   // G4c (#121): el ettercap. Lanzar red: `uses` redes por día de juego (3.5: 8), su ataque `entangle` de la ficha, solo contra
   // blancos de tamaño ≤ `maxSize`; la red es un objeto (red_de_ettercap) que envuelve o cae. Cauto (trampero cobarde): no se
   // acerca a quien puede moverse; muerde al indefenso (enredado, paralizado, en un foso, derribado, agarrado, atrapado o

@@ -19,6 +19,7 @@ import { CAMP_W, CAMP_H, campPlan } from './camps.js';
 import { VILLAGE_W, VILLAGE_H, villagePlan, LUMBER_W, LUMBER_H, lumberPlan } from './villages.js';
 import { CRYPT_W, CRYPT_H, CRYPT_VARIANTS, cryptPlan } from './crypts.js';
 import { STILT_W, STILT_H, STILT_VARIANTS, stiltPlan } from './stilts.js';
+import { NEST_W, NEST_H, nestPlan } from './webs.js';
 
 // Campamento: sus planos (variantes por `fort`, G3b3) en world/camps.js.
 // # empalizada (muro de madera)   . suelo del bioma   ^ saco de dormir tendido   F fogón (punto fogon: comida y relevo)   X cofre del jefe (punto cofre)
@@ -59,6 +60,15 @@ const STILT_MARKS = {
   H: ['\u00cd', 'hondero'], h: ['', 'hondero'], B: ['z', 'bestia'], c: ['', 'centinela'],
 };
 
+// Madriguera del ettercap (G4c #109): plano orgánico en world/webs.js (blob de world/shapes.js). Los capullos (X D Q) son el tile
+// 230 (contenedor sellado); el centinela va sobre un roble (la araña vigía en la copa); `w` telaraña visible (punto `tela`) y `o`
+// oculta (punto `tela_oculta`): lairWeave las rehace mientras viva el ettercap. K = el saco de huevos (criatura inmóvil).
+const NEST_LEGEND = { '.': '', T: 't' };
+const NEST_MARKS = {
+  c: ['t', 'centinela'], J: ['', 'jefe'], X: ['\u00e6', 'cofre'], K: ['', 'huevos'], D: ['\u00e6', 'despensa'], Q: ['\u00e6', 'capullo'],
+  B: ['', 'bestia'], w: ['\u00ce', 'tela'], o: ['', 'tela_oculta'],
+};
+
 export const STRUCTURES = {
   campamento: { site: 'land', w: CAMP_W, h: CAMP_H, gen: campPlan, legend: CAMP_LEGEND, marks: CAMP_MARKS }, // G3b3: variantes por `fort`
   cueva: { site: 'peak_edge', w: CAVE, h: CAVE, gen: cavePlan, legend: CAVE_LEGEND, marks: CAVE_MARKS, res: CAVE_VEINS },
@@ -67,6 +77,7 @@ export const STRUCTURES = {
   // G4b1: `variants` = la variante va en `fort` pero la elige placeLairs al azar por el lugar (no por la distancia); /fort 0–2.
   cripta: { site: 'land', w: CRYPT_W, h: CRYPT_H, gen: cryptPlan, legend: CRYPT_LEGEND, marks: CRYPT_MARKS, forts: true, variants: CRYPT_VARIANTS },
   palafito: { site: 'land', w: STILT_W, h: STILT_H, gen: stiltPlan, legend: STILT_LEGEND, marks: STILT_MARKS, forts: true, variants: STILT_VARIANTS }, // G4d2
+  madriguera: { site: 'land', w: NEST_W, h: NEST_H, gen: nestPlan, legend: NEST_LEGEND, marks: NEST_MARKS }, // G4c (#109)
 };
 const spotsOf = (plan, marks) => {
   const spots = {};
@@ -212,6 +223,20 @@ export const LAIRS = {
       { role: 'jefe', kind: 'chaman_lagarto', spot: 'jefe', leader: true, venom: true },
     ],
   },
+  // ---------- G4c (#109): la madriguera del ettercap (bosque templado; 3.5: el ettercap con 2–4 arañas Medianas) ----------
+  // Arañas vigías en los árboles de la entrada, arañas adentro (tejedoras o una cazadora grande), los sacos de huevos y el ettercap
+  // al fondo. `pitKind`: los fosos de la entrada son telarañas ocultas. `weave`: mientras viva el jefe, la tela se rehace cada día
+  // (lairWeave). `hatch` en un rol: mientras quede un saco (`huevos`), sus muertos eclosionan (lairHatch). `treasure: false`: sin
+  // el tesoro de la tanda (LAIR_LOOT): lo de sus víctimas (capullos) y su gran capullo (LAIR_STASH.ettercap).
+  ettercap_nido: {
+    name: 'madriguera del ettercap', art: 'la', tier: 2, biomes: 'F', structure: 'madriguera', pits: 3, pitKind: 'telarana', weave: true, treasure: false,
+    roles: [
+      { role: 'centinela', kind: 'arana', spot: 'centinela', sentry: true, hatch: true },
+      { role: 'bestia', spot: 'bestia', pick: [['arana', 2], ['arana_grande', 1]], hatch: true },
+      { role: 'huevos', kind: 'saco_de_huevos', spot: 'huevos' },
+      { role: 'jefe', kind: 'ettercap', spot: 'jefe', leader: true },
+    ],
+  },
 };
 
 export const structureOf = (l) => STRUCTURES[LAIRS[l.kind]?.structure ?? 'campamento'];
@@ -265,11 +290,20 @@ export function lairPits(l) {
     const y = door === 0 ? l.y - d : door === 2 ? l.y + s.h - 1 + d : cy + side;
     if (seen.has(`${x},${y}`)) continue;
     seen.add(`${x},${y}`);
-    out.push({ x, y, kind: hash2(x, y, 7430) < 0.5 ? 'foso_estacas' : 'foso' });
+    out.push({ x, y, kind: LAIRS[l.kind].pitKind ?? (hash2(x, y, 7430) < 0.5 ? 'foso_estacas' : 'foso') }); // G4c (#109): o telarañas
   }
+  // G4c (#109): y las telarañas ocultas del plano (punto `tela_oculta`: el canal de la madriguera).
+  for (const p of lairSpots(l, 'tela_oculta')) out.push({ ...p, kind: LAIRS[l.kind].pitKind ?? 'telarana' });
   return out;
 }
 export const lairSpots = (l, name) => (planOf(l).spots[name] ?? []).map(([x, y]) => ({ x: l.x + x, y: l.y + y }));
+// G4c (#109): dónde guarda la guarida l: la comida (`food`) en los capullos de la despensa (puntos `despensa`) si los tiene; lo
+// demás, y la comida de las que no tienen despensa, en el cofre del jefe (punto `cofre`). [{x, y}]
+export const stores = (l, food) => (food && lairSpots(l, 'despensa').length ? lairSpots(l, 'despensa') : lairSpots(l, 'cofre'));
+// El de `stores(l, food)` más cercano a (x, y), o undefined.
+export const storeSpot = (l, x, y, food) => stores(l, food).sort((a, b) => Math.max(Math.abs(a.x - x), Math.abs(a.y - y)) - Math.max(Math.abs(b.x - x), Math.abs(b.y - y)))[0];
+// Todos los puntos donde guarda (cofre y despensa): los montones de al lado son lo que no entró, no se juntan.
+export const storeSpots = (l) => [...lairSpots(l, 'cofre'), ...lairSpots(l, 'despensa')];
 
 // Los puestos de la guarida l: uno por punto de cada rol, con su clave estable (`slot`: rol + número; la tabla `lairs` guarda
 // los muertos por esa clave).
