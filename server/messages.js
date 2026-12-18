@@ -417,6 +417,9 @@ const FORMAT = {
   // G4a2: roles de combate de la tanda 2.
   rage: (e) => ({ kind: 'warn', text: `¡${cap(e.aName)} entra en furia!` }),
   rageEnd: (e) => ({ kind: 'info', text: `${cap(e.aName)} sale de la furia, agotado.` }),
+  // G4c (#121): el ettercap (rasgos `lanzared` y `cauto`).
+  webOut: (e) => ({ kind: 'info', text: `${cap(toA(e.aName))} se le acabó la seda: ya no arroja redes.` }),
+  treeFlee: (e) => ({ kind: 'warn', text: `${cap(e.aName)} trepa a las copas y se pierde entre las ramas.` }),
   shove: (e, v) => (v === e.b
     ? { kind: 'hurt', text: `${cap(e.aName)} te empuja ${e.n > 1 ? `${e.n} casillas` : 'una casilla'} hacia atrás.` }
     : { kind: 'info', text: `${cap(e.aName)} empuja ${toA(e.bName)} hacia atrás.` }),

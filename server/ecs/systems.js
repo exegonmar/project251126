@@ -17,7 +17,7 @@ import { query, addEntity, removeEntity, addComponent, removeComponent, hasCompo
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Pitted, Trail, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
-  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Hoarder, Miner, Drunk, Rage, Paralyzed, Poisoned, Venom,
+  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Hoarder, Miner, Drunk, Rage, Paralyzed, Poisoned, Venom, WebShots,
 } from './components.js';
 import {
   VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC, ROW_DC, HELM_DC, BAD_WEATHER, BOARD_DC, CAPSIZE_BY, HELM_SPEED,
@@ -956,7 +956,8 @@ function huntSpot(world, c) {
   return null;
 }
 // Ataque a distancia de la ficha de una criatura (el que tiene `ranged: {inc, max, ammo}`, en casillas), o −1.
-const rangedIndex = (info) => info.attacks?.findIndex((x) => x.ranged) ?? -1;
+const rangedIndex = (info) => info.attacks?.findIndex((x) => x.ranged && !x.entangle) ?? -1; // la red (#121) la arroja solo `lanzared`
+const webIndex = (info) => info.attacks?.findIndex((x) => x.ranged && x.entangle) ?? -1;
 // La flecha de una criatura no cae al suelo (game.js no la mueve): el cazador recoge las suyas.
 export function rangedAttack(world, a, tx, ty, shot, now) {
   const events = [], path = [];
@@ -1319,7 +1320,9 @@ function onHit(world, a, b, now, events, p) {
   const c = traitsOf(world, a), aName = label(world, a), bName = label(world, b);
   if (hasTrait(c, 'embestida')) shove(world, a, b, now, events); // G4a2: el ogro empuja
   else if (hasTrait(c, 'al_agua') && behindWater(world, a, b)) shove(world, a, b, now, events); // G4d2: el lagarto tira al agua
-  if (hasTrait(c, 'veneno')) poison(world, a, b, now, events, c.poison ?? 'vibora'); // G4d1: el de su ficha (POISONS)
+  // G4d1: el de su ficha (POISONS). #121 (3.5): si algún ataque de la ficha lleva `poisons` (el mordisco del ettercap), solo ese
+  // envenena; las garras no. Sin la marca, cualquier golpe (la víbora, que solo muerde).
+  if (hasTrait(c, 'veneno') && (p?.poisons || !c.attacks?.some((x) => x.poisons))) poison(world, a, b, now, events, c.poison ?? 'vibora');
   if (hasTrait(c, 'fiebre')) infect(world, a, b, now, events);
   if (hasTrait(c, 'paralisis')) paralyze(world, a, b, now, events); // G4b2: el necrófago
   if (hasTrait(c, 'derribo') && !hasComponent(world, b, Prone)) {
@@ -3247,6 +3250,60 @@ function flankSpot(world, c, t) {
   }
   return null;
 }
+// ---------- G4c (#121): el ettercap, trampero cobarde (rasgos `lanzared` y `cauto`) ----------
+// Redes que le quedan hoy a c (componente WebShots: lo agrega la primera vez; al cambiar el día de juego, vuelven a `uses`).
+export function netsLeft(world, c, now, set = null) {
+  const day = Math.floor(now / DAY_MS);
+  if (!hasComponent(world, c, WebShots)) addComponent(world, c, WebShots), WebShots.day[c] = -1;
+  if (WebShots.day[c] !== day) [WebShots.left[c], WebShots.day[c]] = [TRAITS.lanzared.uses, day];
+  if (set !== null) WebShots.left[c] = set;
+  return WebShots.left[c];
+}
+// ¿t no puede escaparse? (cauto: solo entonces el ettercap baja a morder) Enredado, paralizado, en un foso, derribado, agarrado,
+// con un lazo, atrapado o moribundo.
+const helpless = (world, t) => [Entangled, Paralyzed, Pitted, Prone, Grappled, Lassoed, Snared, Dying].some((C) => hasComponent(world, t, C));
+// Rasgo `cauto` (aiSystem, después de BEHAVIOR: vale suelto, con /spawn y en la guarida): una decisión de atacar a un blanco libre
+// se cambia por arrojarle la red (`lanzared`, si le quedan y el blanco es ≤ maxSize), acercarse hasta tenerlo a tiro, huir por las
+// copas (sin redes y el blanco a ≤ flee) o esperar lejos. Al indefenso lo ataca como siempre.
+function cautious(world, c, d, now, events) {
+  const t = d.target ?? -1, info = CREATURES[Creature.kind[c]];
+  if (d.act !== 'attack' || t < 0 || !entityExists(world, t) || helpless(world, t)) return d;
+  const r = hasTrait(info, 'lanzared') ? webIndex(info) : -1, at = r >= 0 && info.attacks[r];
+  if (at && sizeMod(world, t) <= SIZE_MOD[TRAITS.lanzared.maxSize] && netsLeft(world, c, now) > 0) {
+    if (dist(c, t) <= at.ranged.max && lineOfSight(c, t)) return { ...d, state: 'lanzar_red', act: 'net' };
+    return { ...d, state: 'lanzar_red', act: 'go', x: Position.x[t], y: Position.y[t], near: 2 }; // se acerca hasta tenerlo a tiro
+  }
+  if (dist(c, t) <= TRAITS.cauto.flee) {
+    if (Creature.state[c] !== 'copas') events.push({ type: 'treeFlee', a: c, aName: label(world, c), at: [Position.x[c], Position.y[c]] });
+    return { state: 'copas', target: t, mood: 'huye', act: 'treeFlee', sneak: TREES.has(tileAt(Position.x[c], Position.y[c])) };
+  }
+  return { state: 'cauto', target: t, mood: 'alerta', act: 'stay' };
+}
+// El árbol libre más cercano a c (a ≤ TRAITS.cauto.tree) que no esté al lado de t, o null.
+function treeNear(world, c, t) {
+  const R = TRAITS.cauto.tree, cx = Position.x[c], cy = Position.y[c];
+  let best = null, bd = Infinity;
+  for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) {
+    const d = Math.max(Math.abs(x - cx), Math.abs(y - cy));
+    if (d >= bd || !TREES.has(tileAt(x, y)) || Math.max(Math.abs(x - Position.x[t]), Math.abs(y - Position.y[t])) <= 1) continue;
+    if (canEnter(world, c, x, y) && !isOccupied(world, x, y)) [best, bd] = [{ x, y }, d];
+  }
+  return best;
+}
+// Un paso que lo aleje de t (o lo deje igual), prefiriendo las casillas de árbol (se va por las copas). null si no hay.
+function canopyStep(world, c, t) {
+  const now = dist(c, t);
+  let best = null, score = -Infinity;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const x = Position.x[c] + dx, y = Position.y[c] + dy;
+    if ((!dx && !dy) || !canEnter(world, c, x, y) || isOccupied(world, x, y)) continue;
+    const d = Math.max(Math.abs(x - Position.x[t]), Math.abs(y - Position.y[t]));
+    const sc = (d - now) * 2 + (TREES.has(tileAt(x, y)) ? 3 : 0);
+    if (d >= now && sc > score) [best, score] = [[dx, dy], sc];
+  }
+  return best;
+}
+
 // Ejecuta la decisión: atacar o perseguir, huir (acorralada, pelea), ir a un sitio, comer, pastar o deambular.
 function act(world, c, d, now, events, seen = []) {
   const t = d.target ?? -1, moving = hasComponent(world, c, MoveIntent);
@@ -3278,6 +3335,31 @@ function act(world, c, d, now, events, seen = []) {
         const f = hasTrait(info, 'rodear') ? flankSpot(world, c, t) : null; // G4a2: a la casilla del otro lado de un compañero
         const [gx, gy, near] = f ? [f.x, f.y, 0] : [Position.x[t], Position.y[t], 1];
         if (!npcStep(world, c, gx, gy, near)) step(world, c, Math.sign(gx - Position.x[c]), Math.sign(gy - Position.y[c]));
+      }
+      break;
+    }
+    case 'net': { // #121, rasgo `lanzared`: le arroja la red (ataque de toque a distancia, sin daño); al lado, antes se aparta un paso
+      removeComponent(world, c, AttackIntent);
+      if (now < Actor.nextAttack[c] || !targetable(world, t)) break;
+      if (dist(c, t) <= 1 && !moving && step(world, c, Math.sign(Position.x[c] - Position.x[t]), Math.sign(Position.y[c] - Position.y[t]))) break;
+      const info = CREATURES[Creature.kind[c]], r = webIndex(info), at = info.attacks[r];
+      const res = rangedAttack(world, c, Position.x[t], Position.y[t], { base: at.ranged.ammo, mode: 'throw', weapon: { name: at.name, entangle: true }, attack: r }, now);
+      events.push(...res.events);
+      // game.js (netCast) crea la red: envuelve al enredado (Entangled.item) o cae donde terminó el tiro (decisión del usuario).
+      events.push({ type: 'netCast', a: c, b: res.tangled ? res.b : -1, x: res.land.x, y: res.land.y, base: at.ranged.ammo, private: true });
+      if (netsLeft(world, c, now, WebShots.left[c] - 1) === 0) events.push({ type: 'webOut', a: c, aName: label(world, c), at: [Position.x[c], Position.y[c]] });
+      break;
+    }
+    case 'treeFlee': { // #121, rasgo `cauto`: sin redes, al árbol más cercano y por las copas, alejándose; acorralado, pelea
+      removeComponent(world, c, AttackIntent);
+      if (moving) break;
+      const tree = !TREES.has(tileAt(Position.x[c], Position.y[c])) && treeNear(world, c, t);
+      if (tree && (npcStep(world, c, tree.x, tree.y, 0) || step(world, c, Math.sign(tree.x - Position.x[c]), Math.sign(tree.y - Position.y[c])))) break;
+      const s1 = canopyStep(world, c, t);
+      if (s1) enqueueMove(world, c, s1[0], s1[1]);
+      else if (dist(c, t) <= 1) {
+        addComponent(world, c, AttackIntent);
+        AttackIntent.target[c] = t;
       }
       break;
     }
@@ -3484,6 +3566,7 @@ export function aiSystem(world, now) {
       const fear = tx === undefined ? null : scared(k, tx, ty, true);
       if (fear) d = fear.flee ?? { state: 'espantado', mood: '', act: 'stay' };
     }
+    if (hasTrait(info, 'cauto')) d = cautious(world, c, d, now, events); // #121: el ettercap no se acerca a quien puede moverse
     if (d.state === 'huir' && Creature.state[c] !== 'huir') events.push({ type: 'flee', a: c, aName: label(world, c) });
     Creature.state[c] = d.state;
     Creature.target[c] = d.target ?? -1;

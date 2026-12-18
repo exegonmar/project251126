@@ -416,7 +416,7 @@ Tu personaje **pasa hambre y sed** mientras juegas (desconectado no corre). Las 
     | veneno de araña | aprendiz | 1 glándula de araña + 2 bichos | CD 12 | −1d4 Fuerza | −1d4 Fuerza |
     | veneno de araña grande | experto | 1 glándula de araña grande + 2 bichos | CD 13 | −1d6 Fuerza | −1d6 Fuerza |
     | veneno de ettercap | maestro | 2 glándulas de ettercap + 2 bichos | CD 15 | −1d6 Destreza | −2d6 Destreza |
-    - El antídoto y el sacerdote sirven también contra estos. Las arañas y el ettercap todavía no andan por el mundo: por ahora las glándulas solo salen en la arena.
+    - El antídoto y el sacerdote sirven también contra estos. Las arañas y el ettercap todavía no andan por el mundo (el ettercap vivirá en su madriguera): por ahora las glándulas solo salen en la arena (`/spawn ettercap`).
 - **Miel**: hay **panales** silvestres (`¤` amarillo, con **abejas** volando alrededor) en algunos bosques y praderas. Junto a uno, `c` → **recolectar** (Supervivencia contra 12): 2 tarros de miel, y el panal queda vacío dos días de juego. La miel se come (quita poca hambre) y no se pudre.
 - **Beber cerveza o hidromiel** (`e`, de a un trago): quita la sed, pero cada trago pide una tirada de **Fortaleza** (contra 10, +2 por cada trago que tomaste en la última hora; la **cerveza fuerte** suma +3 y el **aguardiente** +6: emborrachan mucho más). Si fallas quedas **ebrio** (−2 a Destreza, Sabiduría e Inteligencia, pero +2 a la Voluntad: el coraje de taberna). Si vuelves a fallar, **mareado**: además no puedes correr y tienes −2 al ataque. Se te pasa a la media hora del último fallo. Se ve: `[EBRIO]`/`[MAREADO]` en la barra y tu `@` alterna con `¿`.
 - **La taberna** vende pan y arroz cocido, y compra trigo, cebada, arroz, harina, miel y odres o baldes de cerveza e hidromiel (el agua no): con lo que le vendes hornea el pan y cuece el arroz.
@@ -1351,6 +1351,16 @@ Lejos de la ciudad hay **guaridas**: lugares donde vive una banda de monstruos, 
 - **Trampa de telaraña** (Trampero experto, dificultad 22; gasta 3 hebras de seda de araña, al fallar pierdes 1): una telaraña oculta tuya, con las reglas de las telarañas (arriba). Disparada, queda una telaraña a la vista. Las arañas la cruzan.
 - Las tuyas no te atrapan; para levantarlas, mirar → `Enter` → *quitar tu trampa de red* (te devuelve la red) o *quitar tu telaraña*. Los demás las descubren y desarman como un foso. Cerca de la ciudad, tenderlas es **agresión**, como cavar un foso.
 
+### El ettercap
+> «Tres leñadores entraron a la arboleda de los robles viejos y solo volvió el hacha.»
+- Una criatura con cara de araña y manos de hombre (`E` lila), **cobarde y astuta**. No pelea limpio: **te arroja red desde lejos** (hasta 10 casillas), **no se acerca mientras puedas moverte** y baja a morderte cuando estás atrapado.
+- **Su red**: como una arrojada, pero pegajosa y floja: zafarte con Juego de manos contra **13** o romperla con Cuerpo a cuerpo + Fuerza contra **17**. Al soltarte te queda a los pies (**red de ettercap**, se recoge y se puede arrojar, aunque es la más fácil de escapar). Si falla, cae donde terminó el tiro. Solo enreda a lo que es de tamaño **Mediano o menor**: a un caballo no.
+- **Arroja 8 redes por día**. Cuando se le acaban lo avisa el registro.
+- **Te muerde cuando no puedes escapar**: enredado, en un foso, paralizado, en el suelo, agarrado o con un lazo. Ataca con un **mordisco** y **dos garras**; solo el mordisco está envenenado (Fortaleza contra 15 o pierdes **Destreza**). Cada mordida te cuesta más zafarte.
+- **Sin redes**: si te acercas a 3 casillas o menos, **trepa a las copas** y se va por los árboles, escondido. Para seguirlo hay que trepar (tecla `"`). Si estás más lejos, se queda mirando sin acercarse.
+- **Cómo ganarle**: soltarte rápido, pegarle de lejos, gastarle las redes o llevar antídoto antes de entrar. Cruza las telarañas sin enredarse.
+- **Al despiezarlo**: su **glándula** (veneno de Destreza) y **2 hebras de seda de araña**. Por ahora solo aparece en la arena (`/spawn ettercap`); vivirá en su madriguera del bosque.
+
 ## 9. Comandos y arena de pruebas
 Los **jugadores** tienen `/ayuda` y `/estado` (integridad de lo construido a tu alrededor). Los **moderadores** y **administradores** tienen además comandos que se escriben en el chat. Casi todos se pueden usar sobre otro jugador conectado agregando `@nombre` (por ejemplo `/heal @Ana` o `/tp 100 200 @Ana`); sin `@`, actúan sobre ti. Un moderador no puede usarlos sobre otro moderador ni sobre un administrador.
 
@@ -1409,6 +1419,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/crecer [días] [cuidado] [@j]` | admin | lo sembrado a 10 casillas o menos crece esos días de juego (1 si no dices; 0 = solo regarlo) y queda regado un día; con *cuidado* (0-3) fija su cuidado |
 | `/sed <0-100> [@j]` | admin | fija tu sed (50 con sed, desde 80 deshidratado: la primera tirada de Constitución ya, después cada 5 min) |
 | `/hambre <criatura\|todas\|guarida> <0-100>` | admin | fija el hambre de las criaturas (desde 50 los depredadores cazan; `guarida`: los de la guarida más cercana, desde 50 uno sale a cazar si no hay comida en su cofre) |
+| `/redes [n]` | admin | deja n redes para hoy (8 si no dices nada) a las criaturas que arrojan red (el ettercap); con 0 se queda sin redes y huye a las copas |
 | `/fatiga_npc <criatura\|todas> <0-100>` | admin | fija el agotamiento de las criaturas (50 fatigado: los vendedores van a dormir a la taberna) |
 | `/sueldo` | admin | paga ya el sueldo semanal del ayuntamiento a los vendedores y al garito (por los guardias) |
 | `/renombrar_npc <criatura>` | admin | le sortea otro nombre (y sexo) a los NPC de ese tipo, como si hubiera aparecido otro |

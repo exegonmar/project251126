@@ -164,6 +164,9 @@ export const Miner = { x: [], y: [], until: [] };
 // Furia (G4a2, rasgo `furia`): until = cuándo termina (0: no está en furia); day = el día de juego en que la usó (una por día);
 // hp = los PG temporales que le dio (se le quitan al terminar). Lo agrega attack() la primera vez (con todos sus campos).
 export const Rage = { until: [], day: [], hp: [] };
+// Redes del día (G4c #121, rasgo `lanzared`: el ettercap): left = las que le quedan; day = el día de juego de la cuenta (al
+// cambiar, vuelve a TRAITS.lanzared.uses). Lo agrega netsLeft (systems.js) la primera vez, con todos sus campos.
+export const WebShots = { left: [], day: [] };
 // Paralizado (G4b2, rasgo `paralisis`: el necrófago): until = cuándo se le pasa. No se mueve ni actúa (canAct falso, tryStep) y le
 // pegan desprevenido. Lo pone solo paralyzeFor (systems.js), lo quita conditionSystem al vencer, makeGhost y teleport.
 export const Paralyzed = { until: [] };

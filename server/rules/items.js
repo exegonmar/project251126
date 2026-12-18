@@ -73,6 +73,10 @@ export const ITEMS = {
   // G4c (#111): red de seda de araña (Supervivencia, maestro; decisión del usuario): la más difícil de escapar y de romper.
   red_de_seda:        W('red de seda', 'marcial', 1, '0', [20, 1], '—', '50 po', 3, false, { range: 10, thrown: true, entangle: true, glyph: '#', color: '#eef', stack: 1, plural: 'redes de seda',
     net: { escapeDc: 28, burstDc: 33 } }),
+  // #121: la red pegajosa que arroja el ettercap (3.5: zafarse 13, romper 17). No se fabrica; queda donde cae o envuelve al
+  // enredado y se recoge (decisión del usuario: «si la red queda, que quede»). Mala red para el jugador: la más fácil de escapar.
+  red_de_ettercap:    W('red de ettercap', 'marcial', 1, '0', [20, 1], '—', '10 po', 3, false, { range: 10, thrown: true, entangle: true, glyph: '#', color: '#dcd', stack: 1, plural: 'redes de ettercap',
+    net: { escapeDc: 13, burstDc: 17 } }),
   // Lazo (mascotas): se arroja como la red (ataque de toque, sin daño, un incremento); al acertar el animal queda atado a tu mano
   // (Lassoed) y se lo arrastra con tiradas. Mejor material, más difícil de soltar (lasso: CD base, a la que se suma el agarre de
   // quien lo sostiene) y mejor agarre al arrastrar (grip: bono a la tirada de arrastre).

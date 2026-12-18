@@ -1129,6 +1129,38 @@ Object.assign(CREATURES, {
   },
 });
 
+// ---------- G4c (#121): el ettercap (Manual de Monstruos 3.5, VD 3) ----------
+// Aberración Mediana, 5d8+5, Des 17, armadura natural +1 (CA 14), mordisco +5 (1d8+2 y veneno: Fortaleza CD 15, 1d6/2d6 Des) y
+// dos garras +3 (1d3+1). Red: 8 por día, como una red (alcance 50 pies, incremento 10), hasta Mediano; zafarse 13, romper 17.
+// Rol (trampero cobarde, `cauto`): enreda desde lejos, no se acerca a quien puede moverse, baja a morder al atrapado y, sin
+// redes, huye por las copas. Solo el mordisco envenena (`poisons`). Vive en su madriguera (#109); suelto solo con /spawn.
+Object.assign(CREATURES, {
+  ettercap: {
+    name: 'ettercap', article: 'el', glyph: 'E', color: '#a8c', perception: 10,
+    traits: ['trepar', 'tejedor', 'veneno', 'lanzared', 'cauto'], poison: 'ettercap',
+    diet: 'carnivoro', temper: 'hostil', prey: ['ciervo', 'conejo', 'jabali'], pack: false, courage: 0.5, hungerMin: 10, meat: 2,
+    yields: { glandula_de_ettercap: 1, seda_de_arana: 2 }, // #120: su glándula; y la seda de sus hileras
+    size: 'mediano', type: 'aberración', hd: '5d8+5', hpAvg: 27, init: 3,
+    speed: { land: 30, climb: 30 },
+    ac: { total: 14, dex: 3, natural: 1, touch: 13, flat: 11 },
+    bab: 3, grapple: 5,
+    attacks: [ // los de cuerpo a cuerpo primero (el ataque completo los toma en orden); la red al final
+      { name: 'mordisco', verb: 'muerde', bonus: 5, dmg: '1d8+2', crit: [20, 2], dmgType: 'perforante', poisons: true },
+      { name: 'garra', verb: 'araña', bonus: 3, dmg: '1d3+1', crit: [20, 2], dmgType: 'cortante' },
+      { name: 'garra', verb: 'araña', bonus: 3, dmg: '1d3+1', crit: [20, 2], dmgType: 'cortante' },
+      { name: 'red', verb: 'arroja una red', bonus: 6, dmg: '0', crit: [20, 1], dmgType: '—', entangle: true, ranged: { inc: 2, max: 10, ammo: 'red_de_ettercap' } },
+    ],
+    space: 5, reach: 5,
+    special: ['veneno (CD 15, 1d6 Des / 2d6 Des)', 'red (8 por día)', 'visión en la penumbra'],
+    saves: { fort: 4, ref: 4, vol: 6 },
+    abilities: { fue: 14, des: 17, con: 13, int: 6, sab: 15, car: 8 },
+    skills: { trepar: 10, esconderse: 9, escuchar: 4, avistar: 8, trampas: 4 },
+    feats: ['Gran Fortaleza', 'Multiataque'],
+    environment: 'bosques templados', organization: 'solitario, pareja o grupo (1–2 más 2–4 arañas monstruosas Medianas)',
+    cr: 3, treasure: 'estándar', alignment: 'siempre neutral malvado',
+  },
+});
+
 // Día y noche, fase 2: visión del Manual de Monstruos 3.5 (rules/light.js). 'penumbra' = visión en la penumbra (casi todos
 // los animales, también los adaptados: el gato del conejo, las aves del cuervo); un número = visión en la oscuridad en
 // casillas (60 pies = 12). Sin entrada: visión normal (personas, la víbora, peces y critters).
@@ -1140,5 +1172,6 @@ const SIGHT = {
   aguila: 'penumbra', gorrion: 'penumbra', paloma: 'penumbra', perdiz: 'penumbra', gallina: 'penumbra', pato: 'penumbra',
   nandu: 'penumbra',
   esqueleto: 12, esqueleto_arquero: 12, zombi: 12, zombi_ogro: 12, necrofago: 12, // G4b1
+  ettercap: 'penumbra', // #121
 };
 for (const [k, v] of Object.entries(SIGHT)) CREATURES[k].sight = v;

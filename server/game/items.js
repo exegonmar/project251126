@@ -88,6 +88,15 @@ export function launchOne(eid, it, { x, y }, broke, on = -1) {
   world.dirtySelf.add(eid);
 }
 
+// G4c (#121): la red que arrojó una criatura (evento `netCast` de la regla `lanzared`: el ettercap) es un objeto nuevo que envuelve
+// al enredado (Entangled.item: freeNet la deja a sus pies al soltarse), o queda en el suelo donde terminó el tiro si falló
+// (decisión del usuario: «si la red queda, que quede»).
+export function netCast(ev) {
+  const it = { id: db.createItem(null, ev.base, { x: ev.x, y: ev.y }), base: ev.base, qty: 1 };
+  if (ev.b >= 0 && entityExists(world, ev.b) && hasComponent(world, ev.b, Entangled) && !Entangled.item[ev.b]) Entangled.item[ev.b] = it;
+  else addToPile(world, ev.x, ev.y, [it]);
+}
+
 // Gasta materiales del inventario: needs = {objeto: cantidad} (ya se comprobó que alcanzan). Baja la cantidad
 // de las pilas o borra la fila cuando se acaba. Un grupo (`tronco`) gasta primero el objeto exacto y luego los de su grupo.
 export function consume(eid, needs) {

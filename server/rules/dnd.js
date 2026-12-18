@@ -476,7 +476,7 @@ export function newCreature(kind, c) {
 // Perfil de combate de una criatura con su ataque `i` (el primero por defecto; el ataque completo usa todos).
 export function creatureProfile(c, i = 0) {
   const a = c.attacks[i];
-  return { ac: c.ac.total, flat: c.ac.flat ?? c.ac.total, atk: a.bonus, dmg: a.dmg, crit: a.crit, weapon: a.name, verb: a.verb, dmgType: a.dmgType ?? 'contundente', init: c.init, speed: c.speed.land, missing: {} };
+  return { ac: c.ac.total, flat: c.ac.flat ?? c.ac.total, atk: a.bonus, dmg: a.dmg, crit: a.crit, weapon: a.name, verb: a.verb, dmgType: a.dmgType ?? 'contundente', poisons: !!a.poisons, init: c.init, speed: c.speed.land, missing: {} };
 }
 
 // Milisegundos por casilla: la velocidad D&D (pies por asalto, 5 pies = 1 casilla) escalada a ROUND_MS.

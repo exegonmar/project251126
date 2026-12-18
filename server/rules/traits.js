@@ -68,6 +68,12 @@ export const TRAITS = {
   come_muertos: { name: 'devora cadáveres' },
   // G4c (#108): tejedor (las arañas): cruza las telarañas, visibles u ocultas, sin enredarse (3.5: se mueve por su tela).
   tejedor: { name: 'tejedor' },
+  // G4c (#121): el ettercap. Lanzar red: `uses` redes por día de juego (3.5: 8), su ataque `entangle` de la ficha, solo contra
+  // blancos de tamaño ≤ `maxSize`; la red es un objeto (red_de_ettercap) que envuelve o cae. Cauto (trampero cobarde): no se
+  // acerca a quien puede moverse; muerde al indefenso (enredado, paralizado, en un foso, derribado, agarrado, atrapado o
+  // moribundo); sin redes y con el blanco a ≤ `flee`, huye por las copas (árbol a ≤ `tree`) y se esconde; si no, espera lejos.
+  lanzared: { name: 'lanzar red', uses: 8, maxSize: 'mediano' },
+  cauto: { name: 'cauto', flee: 3, tree: 8 },
 };
 // G4a2 (3.5): flanquear da +2 al ataque cuerpo a cuerpo (a todos); el dormido (descansando con z) tiene −10 a notar un robo.
 export const FLANK_ATK = 2;

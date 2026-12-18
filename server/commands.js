@@ -12,7 +12,7 @@
 //   lairTraps(id), lairLights(id), setPit(x, y, kind), pitsNear(x, y, r), learnPit(charId, x, y) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player, Look, Bard, Lair, Sentry } from './ecs/components.js';
-import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, petDays, isMine, setNick, label, entangle, conceal, unconceal, paralyzeFor } from './ecs/systems.js';
+import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, petDays, isMine, setNick, label, entangle, conceal, unconceal, paralyzeFor, netsLeft } from './ecs/systems.js';
 import { personFor } from './rules/names.js';
 import { STARVING } from './rules/needs.js';
 import { TRICKS } from './rules/pets.js';
@@ -994,6 +994,23 @@ export const COMMANDS = {
         n++;
       }
       ctx.reply('sys', `Hambre = ${value} para ${n} criatura${n === 1 ? '' : 's'}.`);
+    },
+  },
+  // G4c (#121): las redes del día de los que arrojan red (rasgo `lanzared`: el ettercap), para probar sin esperar al día siguiente.
+  redes: {
+    role: 'admin', args: '[0-99]',
+    help: 'deja n redes (8 por defecto) para hoy a las criaturas que arrojan red (el ettercap); 0 = sin redes (huye a las copas)',
+    run: (ctx, [v]) => {
+      const value = v === undefined ? TRAITS.lanzared.uses : int(v, undefined, 0, 99);
+      if (value === null) return ctx.reply('warn', 'Uso: /redes [0-99].');
+      let n = 0;
+      for (const c of query(ctx.world, [Creature])) {
+        if (!CREATURES[Creature.kind[c]].traits?.includes('lanzared')) continue;
+        netsLeft(ctx.world, c, Date.now(), value);
+        Creature.nextThink[c] = 0;
+        n++;
+      }
+      ctx.reply('sys', `Redes = ${value} para ${n} criatura${n === 1 ? '' : 's'}.`);
     },
   },
   // Vida de los NPC, fase 2: otro nombre para la gente de la ciudad (lo que pasa cuando uno muere y aparece otro; solo en

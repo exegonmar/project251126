@@ -74,7 +74,7 @@ import {
   addToInventory, checkTrap, chestAt, chestDir, consume, consumeNear, copyFrom, crafted, eatMeal, fillVessels, fills,
   fits, giveKey, giveOrDrop, giveOrDropItem, hasKeyFor, inner, packChest, placeFrom, itemIds, launchOne, lockUp, locks, locksIn, names, noteFill, ownerNear, pickWorn,
   picked, place, plain, rot, rotAt, sendChest, setFill, setIntegrity, setLock, setOwner, sip, spendLiquid, spillChest,
-  withFill, rushRot, wearItem, pileSip, setCoat, coats
+  withFill, rushRot, wearItem, pileSip, setCoat, coats, netCast
 } from './game/items.js';
 import {
   AUXILIO_MS, applyCrime, arrest, confiscate, crime, freeJail, giveBackHeld, isGuard, jail, lastCrime, releaseJail,
@@ -575,6 +575,8 @@ const FLASH = {
   lairMine: () => 'hit', // G2: un minero da un golpe de pico en la veta (ev.at)
   lairChop: () => 'hit', // G4a1: un leñador da un hachazo en el árbol
   rage: () => 'hit', // G4a2: entra en furia (ev.at)
+  treeFlee: () => 'miss', // G4c (#121): el ettercap huye a las copas (ev.at)
+  webOut: () => 'miss', // y se quedó sin redes
   paralyze: (ev) => (ev.saved ? 'miss' : 'down'), // G4b2: el toque del necrófago (ev.at: el tocado)
   shove: () => 'hit', // G4a2: el ogro lo empuja (ev.at: donde quedó)
   jailBreak: (ev) => (ev.ok ? 'hit' : null),
@@ -791,6 +793,7 @@ export function handleEvents(events) {
       changeTile(ev.x, ev.y, WEB_TILE);
     }
     else if (ev.net && (ev.type === 'netTrap' || ev.type === 'pitDodge')) netSprung(ev); // G4c (#111): la trampa de red, disparada
+    else if (ev.type === 'netCast') netCast(ev); // G4c (#121): la red del ettercap, envolviendo al enredado o en el suelo
     else if (ev.type === 'webBreak' && TILES[tileAt(ev.x, ev.y)]?.web) changeTile(ev.x, ev.y, ev.into); // rota o mal cortada
     else if (ev.type === 'pitFall' || ev.type === 'pitDodge') openPit(ev.x, ev.y);
     else if (ev.type === 'pitSpot') learnPit(ev.charId, ev.x, ev.y);
