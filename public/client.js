@@ -141,6 +141,7 @@ const STATUS = [
   // Condiciones (fase 4 de fauna): bajo el agua, agarrado, derribado, nadando, en un árbol, envenenado o enfermo.
   { when: (p) => p.under, glyph: null, cls: 'st-under' },
   { when: (p) => p.grappled, glyph: null, cls: 'st-grappled' },
+  { when: (p) => p.cocoon, glyph: '0', cls: 'st-cocoon' }, // G4c (#110): envuelto en un capullo de seda (alterna con 0)
   { when: (p) => p.net, glyph: '#', cls: 'st-net' }, // enredado en una red (pesca, fase 3)
   { when: (p) => p.paralyzed, glyph: '=', cls: 'st-grappled' }, // G4b2: paralizado por el necrófago (alterna con =, rígido)
   { when: (p) => p.pit, glyph: 'v', cls: 'st-net' }, // guaridas, G3a: dentro de un foso (alterna con v)
@@ -158,6 +159,7 @@ const STATUS = [
   // Vida de los NPC (regla `taberna`): durmiendo (z), comiendo (%) o esperando comida o un sitio libre (?).
   { when: (p) => p.mood === 'durmiendo', glyph: 'z', cls: 'st-rest' },
   { when: (p) => p.mood === 'comiendo', glyph: '%', cls: 'st-eat' },
+  { when: (p) => p.mood === 'envolviendo', glyph: '§', cls: 'st-hostile' }, // G4c (#110): la araña envuelve a su presa en seda
   { when: (p) => p.mood === 'relevo', glyph: '…', cls: 'st-rest' }, // guaridas (épica #70): el centinela deja la entrada por el relevo
   { when: (p) => p.mood === 'picando', glyph: '%', cls: 'st-eat' }, // guaridas, G2: el minero pica una veta (alterna con %, el glifo de las vetas)
   { when: (p) => p.mood === 'talando', glyph: '/', cls: 'st-eat' }, // G4a1: el leñador tala un árbol (alterna con /, el hacha)
@@ -669,6 +671,7 @@ function render() {
   if (self?.prone) conds.push(tag('log-warn', 'DERRIBADO'));
   if (self?.grappled) conds.push(tag('log-death', 'AGARRADO'));
   if (self?.net) conds.push(tag('log-warn', 'ENREDADO · muévete para soltarte'));
+  if (self?.cocoon) conds.push(tag('log-death', 'ENVUELTO · muévete para intentar salir')); // G4c (#110)
   if (self?.paralyzed) conds.push(tag('log-warn', 'PARALIZADO · no puedes moverte ni actuar')); // G4b2
   if (self?.pit) conds.push(tag('log-warn', 'EN UN FOSO · muévete para trepar')); // guaridas, G3a
   if (self?.lassoed) conds.push(tag('log-warn', 'TE ENLAZARON'));

@@ -45,6 +45,7 @@ export const Creature = {
   mealAt: [], // vida de los NPC, fase 1: cuándo termina de comer en la taberna (o vuelve a pedir); 0 = no está comiendo
   stealAt: [], // G4b2 (rasgo `ladron`): desde cuándo puede volver a robar (TRAITS.ladron.every); 0 = ya
   weaveAt: [], // G4c (#122, rasgo `colgarse`): cuándo termina la telaraña que está tejiendo; 0 = no teje
+  wrapAt: [], // G4c (#110, rasgo `envolver`): cuándo termina de envolver a su presa (Creature.target); 0 = no envuelve
   leapAt: [], // G4c (#123, rasgo `salto`): cuándo saltó por última vez (TRAITS.salto.every); 0 = nunca
 };
 export const AttackIntent = { target: [] };
@@ -69,7 +70,13 @@ export const Resting = {};                          // descansando (tecla z): re
 // pez que viene al anzuelo o −1 (world.hooks: pez → pescador); `next` = próxima búsqueda de pez; `lured` = desde cuándo viene.
 // Enredado por una red (pesca, fase 3): no se mueve; al intentarlo, una vez por asalto (nextEscape), prueba soltarse.
 // item = la red que lo envuelve ({id, base, qty} o null): viaja con él (si lo arrastran) y cae a sus pies al soltarse (freeNet, issue #29).
-export const Entangled = { nextEscape: [], item: [], web: [] }; // web: "x,y" de la telaraña que lo enreda (G4c #108) o null
+export const Entangled = { nextEscape: [], item: [], web: [], fails: [] }; // web: "x,y" de la telaraña que lo enreda (G4c #108) o null
+// fails (G4c #110): intentos fallidos de soltarse; con 2, queda indefenso para quien envuelve (`wrappable`).
+// Envuelto en un capullo (G4c #110, rasgo `envolver`): by = la criatura que lo envolvió (se lo come en su hora de comida) o −1
+// (sin dueño: no hay plazo; otra con `envolver` lo toma); next = próximo intento de salir (uno por asalto); escapeDc/burstDc = las
+// CD de zafarse y de romperlo; warned = ya se le avisó que se acerca la comida. No actúa (canAct falso) salvo intentar salir y
+// hablar. Lo pone solo `cocoon` (systems.js), lo quitan `uncocoon`, makeGhost y teleport.
+export const Cocooned = { by: [], next: [], escapeDc: [], burstDc: [], warned: [] };
 // Atrapada en una trampa (grados, fase 5.2b): la criatura que pisó la trampa de (x, y) y falló Reflejos; no se mueve. next =
 // próximo intento de soltarse (SNARE_ESCAPE_MS). Revisar la trampa con c la mata y da su cadáver (checkTrap). Cualquier
 // criatura puede tenerlo (lo pone `trapStep`).

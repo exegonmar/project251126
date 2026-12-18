@@ -87,6 +87,12 @@ export const TRAITS = {
   // G4c (#123): la araña cazadora grande. Salto (3.5: +10 a Saltar de las cazadoras): yendo hacia su presa, con ella a `min`–`max`
   // casillas y línea libre, salta a su lado y se abalanza (ataque completo); una vez cada `every` asaltos.
   salto: { name: 'salto', min: 2, max: 3, every: 3 },
+  // G4c (#110), la captura (decisión del usuario): al indefenso (`wrappable` de systems.js) lo envuelve en un capullo en `rounds`
+  // asaltos, lo arrastra a su casa y se lo come en su próxima hora de comida (`mealTime` de rules/lairs.js). Salir: la red de quien
+  // envuelve (su ataque `ranged`) + `plus`; sin red, `dc` (zafarse/romper). Lo tienen las que tejen (ettercap, tejedora).
+  envolver: { name: 'envuelve a sus presas', rounds: 3, plus: 5, dc: { escapeDc: 15, burstDc: 20 }, ownerR: 10 }, // ownerR: al volver al juego (recocoon)
+  // G4c (#110): no ataca a un envuelto en un capullo (está guardado para comer). Las arañas y el ettercap.
+  nido: { name: 'respeta los capullos' },
 };
 // G4c (#122): sin mente = el rasgo o muerto viviente (los no muertos tampoco piensan).
 export const mindless = (creature) => hasTrait(creature, 'sin_mente') || hasTrait(creature, 'no_muerto');

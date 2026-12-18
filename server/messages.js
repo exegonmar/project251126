@@ -424,6 +424,33 @@ const FORMAT = {
   spiderDrop: (e, v) => (v === e.b
     ? { kind: 'hurt', text: `¡${cap(e.aName)} se descuelga del árbol y cae sobre ti!` }
     : { kind: 'warn', text: `¡${cap(e.aName)} se descuelga del árbol y cae sobre ${e.bName}!` }),
+  // G4c (#110): la captura. Envolver (3 asaltos), el capullo, salir, el aviso de la comida, arrastrar y devorar. #124: cortar.
+  wrapStart: (e, v) => (v === e.b
+    ? { kind: 'hurt', text: `¡${cap(e.aName)} empieza a envolverte en seda! Si nadie la interrumpe, en unos asaltos quedas en un capullo.` }
+    : { kind: 'warn', text: `${cap(e.aName)} empieza a envolver a ${e.bName} en seda.` }),
+  cocoon: (e, v) => {
+    const when = e.meal === null ? '' : ` Te guarda para después: se alimenta a las ${e.meal} h.`;
+    if (v === e.b) return { kind: 'hurt', text: `${e.a >= 0 ? `${cap(e.aName)} te envuelve` : 'Estás envuelto'} en un capullo de seda: no puedes hacer nada.${when} Muévete para intentar salir.` };
+    return { kind: 'warn', text: e.a >= 0 ? `${cap(e.aName)} envuelve a ${e.bName} en un capullo de seda.` : `${cap(e.bName)} queda envuelto en un capullo de seda.` };
+  },
+  cocoonClaim: (e) => ({ kind: 'hurt', text: `${cap(e.aName)} encuentra tu capullo: ahora eres suyo. Se alimenta a las ${e.meal} h.` }),
+  cocoonWarn: (e) => ({ kind: 'warn', text: `Falta una hora de juego para que ${e.aName} coma: ¡sal del capullo o que alguien te lo corte!` }),
+  cocoonFree: (e, v) => (v === e.a
+    ? { kind: 'hit', text: `${e.burst ? 'Rompes el capullo' : 'Te zafas del capullo'} (${e.burst ? 'Cuerpo a cuerpo' : 'Juego de manos'} ${tirada(e)}): ¡estás libre!` }
+    : { kind: 'info', text: `${cap(e.aName)} sale del capullo.` }),
+  cocoonFail: (e) => ({ kind: 'miss', text: `No consigues salir del capullo (${e.burst ? 'Cuerpo a cuerpo' : 'Juego de manos'} ${tirada(e)}).` }),
+  cocoonDrag: (e, v) => (v === e.b
+    ? { kind: 'warn', text: `${cap(e.aName)} te arrastra envuelto hacia su guarida.` }
+    : { kind: 'info', text: `${cap(e.aName)} arrastra a ${e.bName}, envuelto en seda.` }),
+  devour: (e, v) => (v === e.b
+    ? { kind: 'death', text: `Es la hora de comer de ${e.aName}: te come dentro del capullo.` }
+    : { kind: 'death', text: `${cap(e.aName)} se come a ${e.bName} dentro del capullo.` }),
+  cutFree: (e, v) => {
+    const what = { capullo: 'el capullo', red: 'la red', telarana: 'la telaraña' }[e.what];
+    if (v === e.a) return { kind: 'hit', text: `Cortas ${what} de ${e.bName} con tu ${e.tool}: queda libre.` };
+    if (v === e.b) return { kind: 'hit', text: `${cap(e.aName)} corta ${what} que te envolvía: ¡estás libre!` };
+    return { kind: 'info', text: `${cap(e.aName)} corta ${what} de ${e.bName}.` };
+  },
   spiderWeave: (e) => ({ kind: 'info', text: `${cap(e.aName)} teje entre las ramas: una telaraña queda tendida junto al árbol (marcada en el mapa).` }),
   leap: (e, v) => (v === e.b
     ? { kind: 'hurt', text: `¡${cap(e.aName)} salta sobre ti!` }

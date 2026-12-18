@@ -1137,7 +1137,7 @@ Object.assign(CREATURES, {
 Object.assign(CREATURES, {
   ettercap: {
     name: 'ettercap', article: 'el', glyph: 'E', color: '#a8c', perception: 10,
-    traits: ['trepar', 'tejedor', 'veneno', 'lanzared', 'cauto'], poison: 'ettercap',
+    traits: ['trepar', 'tejedor', 'veneno', 'lanzared', 'cauto', 'envolver', 'nido'], poison: 'ettercap', active: 'noche', // #110: captura y caza de noche
     diet: 'carnivoro', temper: 'hostil', prey: ['ciervo', 'conejo', 'jabali'], pack: false, courage: 0.5, hungerMin: 10, meat: 2,
     yields: { glandula_de_ettercap: 1, seda_de_arana: 2 }, // #120: su glándula; y la seda de sus hileras
     size: 'mediano', type: 'aberración', hd: '5d8+5', hpAvg: 27, init: 3,
@@ -1172,7 +1172,7 @@ Object.assign(CREATURES, {
 Object.assign(CREATURES, {
   arana: {
     name: 'araña', article: 'la', glyph: 's', color: '#bbb', perception: 10,
-    traits: ['trepar', 'tejedor', 'veneno', 'lanzared', 'colgarse', 'temblor', 'sin_mente'], poison: 'arana', webStealth: 8,
+    traits: ['trepar', 'tejedor', 'veneno', 'lanzared', 'colgarse', 'temblor', 'sin_mente', 'envolver', 'nido'], poison: 'arana', webStealth: 8, active: 'noche',
     diet: 'carnivoro', temper: 'hostil', prey: ['conejo', 'rata', 'ciervo'], pack: false, courage: 0, hungerMin: 10, meat: 1, // sin mente: no huye (la tejedora sube al árbol: `colgarse`)
     yields: { glandula_de_arana: 1, seda_de_arana: 1 }, hide: 0, bone: 0, untamable: true, // sabandija: sin piel ni huesos
     size: 'mediano', type: 'sabandija', hd: '2d8+2', hpAvg: 11, init: 3,
@@ -1194,7 +1194,7 @@ Object.assign(CREATURES, {
   },
   arana_grande: {
     name: 'araña grande', article: 'la', glyph: 's', color: '#a74', perception: 12,
-    traits: ['trepar', 'veneno', 'abalanzarse', 'salto', 'temblor', 'sin_mente'], poison: 'arana_grande',
+    traits: ['trepar', 'veneno', 'abalanzarse', 'salto', 'temblor', 'sin_mente', 'nido'], poison: 'arana_grande', active: 'noche', // #110: no envuelve (no teje), pero respeta los capullos
     diet: 'carnivoro', temper: 'hostil', prey: ['conejo', 'ciervo', 'jabali'], pack: false, courage: 0, hungerMin: 10, meat: 3,
     yields: { glandula_de_arana_grande: 1 }, hide: 0, bone: 0, untamable: true, // no teje: sin seda; sin piel ni huesos
     size: 'grande', type: 'sabandija', hd: '4d8+4', hpAvg: 22, init: 3,

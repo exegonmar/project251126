@@ -6,7 +6,7 @@ import { createWorld, addComponent, removeComponent, hasComponent, query, entity
 import {
   Position, Player, MoveIntent, Net, Look, Actor, AttackIntent, Inventory, CombatMode, Creature, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working,
   Resting, Collider, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Pitted, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
-  Busy, Robbed, Purse, Hunter, Bard, NpcJob, ClimbIntent, Lair, Hoarder, Drunk, Paralyzed, Poisoned,
+  Busy, Robbed, Purse, Hunter, Bard, NpcJob, ClimbIntent, Lair, Hoarder, Drunk, Paralyzed, Poisoned, Cocooned,
 } from './ecs/components.js';
 import {
   relockSystem, jailSystem, npcEconomySystem, hunterPlan, judge, crimeOf, isGuard as isGuardOf, CHEST_MAX,
@@ -17,7 +17,7 @@ import {
   isOccupied, lbOf, updateVision, raiseAbility, toggleLock, toggleTrainMode, toggleTrain, toggleFeat,
   perceives, darkness, lightOf, heldLight, resetLight, reveal, steal, FOV_RADIUS, spawnPlayer, destroyEntity, addToPile, takeFromPile, pileAt, rangedAttack,
   startWork, startRepair, startPick, startDisarm, coverPit, isBusy, workSystem, craft, toggleRest, gear, fatigueSystem, faunaSystem, lairSystem, freeTileNear, vacate, occupy,
-  coatCheck, learnCoat, conditionSystem, toxinSystem, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, senseAltar, startFishing, fishingSystem, trapHaul,
+  coatCheck, learnCoat, conditionSystem, toxinSystem, cocoonSystem, recocoon, uncocoon, cutFree, needsSystem, weatherSystem, weatherAt, weatherKey, guardFire, drinkBeer, brewCheck, fillOf, tragosIn, setNeed, treatDisease, inTree, craftSources, updatePileLook, workVerb, catchDisease, survey, senseAltar, startFishing, fishingSystem, trapHaul,
   spawnCreature, spawnSpot, feedAnimal, orderPet, petsOf, toggleHerd, herdSystem, setTame, startTraining, setTricks,
   mountPet, dismount, petGear, petProduce, farmSystem, freeLasso, lassoSystem, travelSystem, startTravel, stopTravel, startMelee, startExplore,
   spawnVehicle, grab, ungrab, grabbed, vehicleLb, hitchPet, drive, undrive, mainOf, vehicleIn, rawLb, spawnFurniture, isDragged, board, unboard, piecesOf, sit, freeSeatAt, seatDriver, seatRider, heldOar,
@@ -93,7 +93,7 @@ export const INVENTORY_MAX = 52;  // letras a–z y A–Z
 const HINT_MS = 2000;      // el aviso "modo combate desactivado" se repite como mucho cada HINT_MS
 // Ir y hacer (handler goto): acciones que se pueden pedir a distancia (el personaje va y al llegar se pasan a su handler)
 // y hasta dónde. Una acción nueva sobre una casilla o entidad = su `t` aquí y su fila en TILE_ACTIONS (public/ui/actions.js).
-const GOTO_THEN = new Set(['hang', 'lamp', 'grab', 'hitch', 'drive', 'board', 'pour', 'draw', 'brew', 'tavern', 'sow', 'water', 'reap', 'treat', 'cure', 'drink', 'fill', 'tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray', 'fitLock', 'pick', 'relock', 'disarm', 'cover']);
+const GOTO_THEN = new Set(['hang', 'lamp', 'grab', 'hitch', 'drive', 'board', 'pour', 'draw', 'brew', 'tavern', 'sow', 'water', 'reap', 'treat', 'cure', 'drink', 'fill', 'tip', 'talk', 'barter', 'trade', 'climb', 'work', 'repair', 'craft', 'chest', 'door', 'search', 'feed', 'pickup', 'drop', 'steal', 'move', 'mount', 'petGear', 'produce', 'order', 'train', 'attack', 'fire', 'throw', 'pray', 'fitLock', 'pick', 'relock', 'disarm', 'cover', 'cutFree']);
 const GOTO_MAX = FOV_RADIUS * 2;
 const CHASE = new Set(['attack', 'fire', 'throw']); // acciones que se repiten persiguiendo (goto con chase; throw: autodisparo de jabalinas, issue #8)
 // Lo que corta el viaje si el jugador lo hace a mano mientras va (dar órdenes a una mascota no).
@@ -238,6 +238,8 @@ function entView(eid) {
     if (hasComponent(world, eid, Grappled)) v.grappled = true;
     if (hasComponent(world, eid, Pitted)) v.pit = true; // guaridas, G3a: dentro de un foso
     if (hasComponent(world, eid, Entangled) || hasComponent(world, eid, Snared)) v.net = true; // enredado en una red (pesca, fase 3) o presa de una trampa (grados, 5.2b)
+    if (hasComponent(world, eid, Cocooned)) v.cocoon = true; // G4c (#110): envuelto en un capullo (el cliente lo dibuja como capullo)
+    if (hasComponent(world, eid, Entangled) || hasComponent(world, eid, Cocooned)) v.cut = true; // #124: se le puede cortar (mirar → Enter)
     if (Actor.stats[eid].poison || Actor.stats[eid].disease || hasComponent(world, eid, Poisoned)) v.sick = true; // G4d1: también la criatura envenenada
   }
   // Supervivencia, fase 1: famélico o deshidratado (rules/needs.js): los demás lo ven (STATUS del cliente).
@@ -270,6 +272,7 @@ function sendSelf(eid) {
     air: hasComponent(world, eid, Underwater) ? Underwater.air[eid] : null, // asaltos de aire bajo el agua
     prone: hasComponent(world, eid, Prone), grappled: hasComponent(world, eid, Grappled), net: hasComponent(world, eid, Entangled), pit: hasComponent(world, eid, Pitted),
     paralyzed: hasComponent(world, eid, Paralyzed), // G4b2: el toque del necrófago
+    cocoon: hasComponent(world, eid, Cocooned), // G4c (#110): envuelto en un capullo
     breath: { used: Actor.breath[eid], max: breathMax(world, eid) },
     winded: Math.max(0, Actor.windedUntil[eid] - Date.now()), // ms que faltan para poder volver a correr
     work: hasComponent(world, eid, Working) // trabajo en curso (oficios, inspeccionar): verbo y ms que faltan
@@ -580,6 +583,11 @@ const FLASH = {
   spiderDrop: () => 'hit', // G4c (#122): la tejedora cae del árbol (ev.at: donde cae)
   spiderWeave: () => 'found', // y teje una telaraña (ev.at: la casilla, que queda marcada para quien la vio)
   leap: () => 'hit', // G4c (#123): la araña grande salta junto a su presa (ev.at: donde cae)
+  wrapStart: () => 'hit', // G4c (#110): empieza a envolver (ev.at: el indefenso)
+  cocoon: () => 'down', // G4c (#110): quedó envuelto
+  cocoonFree: () => 'found', // salió del capullo
+  devour: () => 'down', // se lo comió
+  cutFree: () => 'found', // #124: le cortaron la red, la telaraña o el capullo
   paralyze: (ev) => (ev.saved ? 'miss' : 'down'), // G4b2: el toque del necrófago (ev.at: el tocado)
   shove: () => 'hit', // G4a2: el ogro lo empuja (ev.at: donde quedó)
   jailBreak: (ev) => (ev.ok ? 'hit' : null),
@@ -778,6 +786,7 @@ export function handleEvents(events) {
     }
     else if (ev.type === 'harvest') harvest(ev);
     else if (ev.type === 'netDrop') db.groundItems([ev.itemId], ev.x, ev.y); // issue #29: la red cae a los pies del que se soltó
+    else if (ev.type === 'netGone') db.deleteItem(ev.itemId); // G4c (#110, #124): la red cortada o perdida en el capullo se rompe
     else if (ev.type === 'demolish') demolished(ev);
     else if (ev.type === 'repair') repaired(ev);
     else if (ev.type === 'butcher') butcher(ev);
@@ -969,6 +978,7 @@ export function joinPlayer(ws, user, char) {
     delete stats.jailUntil;
     if (stats.held) giveBackHeld(eid); // cumplió estando desconectado: lo del depósito vuelve
   }
+  if (stats.cocoon) { const ev = []; recocoon(world, eid, Date.now(), ev); handleEvents(ev); } // G4c (#110): salir del juego no salva del capullo
   broadcastOnline();
   systemChat(`${char.name} ha entrado al mundo.`);
   if (ARENA) log(eid, 'sys', 'Arena de pruebas: escribe /ayuda en el chat para ver los comandos.');
@@ -1097,6 +1107,7 @@ function canHandle(eid) {
   if (!hasComponent(world, eid, Aboard) && WATER[tileAt(Position.x[eid], Position.y[eid])] !== undefined) return log(eid, 'warn', 'Estás nadando: no puedes hacer eso.'), false;
   if (hasComponent(world, eid, Grappled)) return log(eid, 'warn', 'Te tienen agarrado: muévete para intentar soltarte.'), false;
   if (hasComponent(world, eid, Paralyzed)) return log(eid, 'warn', 'Estás paralizado: no puedes hacer nada.'), false; // G4b2
+  if (hasComponent(world, eid, Cocooned)) return log(eid, 'warn', 'Estás envuelto en un capullo: muévete para intentar salir.'), false; // G4c (#110)
   return true;
 }
 
@@ -1125,6 +1136,7 @@ export function teleport(eid, x, y) {
   freeNet(world, eid, net);
   for (const e of net) db.groundItems([e.itemId], e.x, e.y);
   for (const C of [MoveIntent, Working, Resting, Running, Fishing, Entangled, Pitted, Travel, Paralyzed]) removeComponent(world, eid, C);
+  uncocoon(world, eid); // G4c (#110): moverlo lo saca del capullo
   if (hasComponent(world, eid, Jailed)) { // sacarlo de la celda lo libera (jail() lo vuelve a poner después)
     removeComponent(world, eid, Jailed);
     delete Actor.stats[eid].jailUntil;
@@ -2438,6 +2450,17 @@ const HANDLERS = {
     handleEvents(r);
   },
 
+  // G4c (#124): cortar la red, la telaraña o el capullo de quien está en la casilla vecina {dx, dy} (cutFree decide).
+  cutFree(eid, msg) {
+    if (!canHandle(eid) || !notRunning(eid)) return;
+    const dx = Math.sign(Number(msg.dx) || 0), dy = Math.sign(Number(msg.dy) || 0);
+    if (!dx && !dy) return log(eid, 'warn', 'No puedes cortarte tú mismo: muévete para intentar soltarte.');
+    const o = world.occupancy.get(`${Position.x[eid] + dx},${Position.y[eid] + dy}`);
+    const r = cutFree(world, eid, o ?? -1, Date.now());
+    if (typeof r === 'string') return log(eid, 'warn', r);
+    handleEvents(r);
+  },
+
   // Vehículos, fase 3: subir al pescante de la carreta de la casilla vecina {dx, dy} (Montar) o, si ya conduces, bajar.
   drive(eid, msg) {
     if (!canHandle(eid)) return;
@@ -2752,7 +2775,7 @@ function tick() {
   events.unshift(...aiEvents);
   events.push(...combatSystem(world, now), ...dyingSystem(world, now), ...stealthSystem(world, now), ...runSystem(world, now),
     ...workSystem(world, now), ...fishingSystem(world, now, (cx, cy) => ecology.area(cx, cy, now)), ...farmSystem(world, now), ...lassoSystem(world, now));
-  events.push(...regenSystem(world, now), ...fatigueSystem(world, now), ...conditionSystem(world, now), ...toxinSystem(world, now), ...needsSystem(world, now), ...weatherSystem(world, now));
+  events.push(...regenSystem(world, now), ...fatigueSystem(world, now), ...conditionSystem(world, now), ...cocoonSystem(world, now), ...toxinSystem(world, now), ...needsSystem(world, now), ...weatherSystem(world, now));
   burnOut(now);
   lightTick(now); // día y noche, fase 3: combustible de las luces empuñadas
   rot(now);

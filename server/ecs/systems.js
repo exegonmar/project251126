@@ -13,11 +13,12 @@
 //   integrity  Map "x,y" → integridad de lo construido dañado (estructuras; sin entrada = intacto; game.js lo escribe)
 //   hooks      Map eid del pez → eid del pescador cuyo anzuelo persigue (pesca, fase 2; lo crea fishingSystem)
 //   lassos     Map eid de quien sostiene un lazo → eid del enlazado (lazo, mascotas)
+//   cocooned   Set de eids con Cocooned (índice: G4c #110; solo `cocoon`/`uncocoon` lo escriben, destroyEntity lo limpia)
 import { query, addEntity, removeEntity, addComponent, removeComponent, hasComponent, entityExists } from 'bitecs';
 import {
   Position, Player, MoveIntent, Collider, Net, Look, Actor, Inventory, CombatMode,
   Creature, AttackIntent, Dying, Ghost, Pile, Sneaking, Hidden, Running, Sprinting, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Snared, Pitted, Trail, Herding, Mounted, Lassoed, Travel, Jailed, Vehicle, Grabbing, Driving, Dragged, Furniture, Aboard,
-  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Hoarder, Miner, Drunk, Rage, Paralyzed, Poisoned, Venom, WebShots,
+  Busy, Hunter, Bard, NpcJob, NpcPath, ClimbIntent, ForcedSneak, Scared, Witness, Guardian, Lair, Hoarder, Miner, Drunk, Rage, Paralyzed, Poisoned, Venom, WebShots, Cocooned,
 } from './components.js';
 import {
   VEHICLES, PULL, DRAG, BODY_LB, PERSON_LB, canPull, pullTier, playerCap, HITCH_DC, HITCH_R, DRIVE_DC, ROW_DC, HELM_DC, BAD_WEATHER, BOARD_DC, CAPSIZE_BY, HELM_SPEED,
@@ -28,7 +29,7 @@ import { inHermitRect, HERMIT_ALTAR } from '../world/hermitage.js';
 import { findPath } from './path.js';
 import { world as gameMap, isWalkable, isOpaque, inBounds, tileAt, biomeAt, groundAt, inTown, lairAt, CHUNK } from '../world/map.js';
 import { lairSpots } from '../world/lairs.js';
-import { hoardable, MINE_NOISE, LAIR_HUNGER_MS } from '../rules/lairs.js';
+import { hoardable, MINE_NOISE, LAIR_HUNGER_MS, mealTime, MEALS as LAIR_MEALS } from '../rules/lairs.js';
 import { lairDecide, webAlarm } from './lairs.js';
 export { lairSystem } from './lairs.js';
 import { TILES } from '../world/tiles.js';
@@ -158,6 +159,9 @@ export function destroyEntity(world, eid) {
   if (hasComponent(world, eid, Driving)) undrive(world, eid); // fase 3: quien conducía baja del pescante
   if (hasComponent(world, eid, Vehicle) && Vehicle.driver[eid] >= 0) removeComponent(world, Vehicle.driver[eid], Driving);
   if (hasComponent(world, eid, Aboard)) unboard(world, eid); // embarcaciones: quien iba a bordo baja
+  // G4c (#110): el eid se recicla: si envolvió a alguien, queda sin dueño (sin plazo); si era el envuelto, sale del índice.
+  for (const e of world.cocooned ?? []) if (Cocooned.by[e] === eid) Cocooned.by[e] = -1;
+  world.cocooned?.delete(eid);
   if (hasComponent(world, eid, Vehicle) && Vehicle.driver[eid] >= 0) removeComponent(world, Vehicle.driver[eid], Aboard); // la pieza: queda en el agua
   removeEntity(world, eid);
 }
@@ -190,7 +194,7 @@ export function spawnCreature(world, kind, x, y) {
   Creature.nextThink[eid] = Creature.lastThink[eid] = Date.now();
   Creature.awayFrom[eid] = 0;
   Creature.areaX[eid] = Creature.areaY[eid] = -1;
-  Creature.chargedAt[eid] = Creature.weaveAt[eid] = Creature.leapAt[eid] = 0; // G4c: tejer y saltar
+  Creature.chargedAt[eid] = Creature.weaveAt[eid] = Creature.leapAt[eid] = Creature.wrapAt[eid] = 0; // G4c: tejer, saltar y envolver
   Creature.owner[eid] = Creature.tame[eid] = Creature.petId[eid] = 0; // salvaje (mascotas: rules/pets.js)
   Creature.bond[eid] = 0; // grados, fase 5.2b: vínculo (días)
   Creature.keep[eid] = 1; // dotes, D4: Lealtad del dueño
@@ -473,8 +477,8 @@ export function grab(world, eid, dx, dy, now = Date.now()) {
       const r = skillCheck(world, eid, 'trato_con_animales', HITCH_DC, now); // "manejar un animal": que se deje llevar
       trainSkill(world, eid, 'trato_con_animales', dnd.rollXp(HITCH_DC - r.bonus, r.ok), events);
       if (!r.ok) return [{ type: 'haulFail', a: eid, bName: name, ...r, dc: HITCH_DC, private: true }, ...events];
-    } else if ((hasComponent(world, v, Creature) || hasComponent(world, v, Player)) && !hasComponent(world, v, Dying) && !hasComponent(world, v, Entangled)) {
-      return `Solo puedes arrastrar a ${name} si está indefenso (moribundo o enredado en una red); a tus mascotas, sí.`;
+    } else if ((hasComponent(world, v, Creature) || hasComponent(world, v, Player)) && !hasComponent(world, v, Dying) && !hasComponent(world, v, Entangled) && !hasComponent(world, v, Cocooned)) {
+      return `Solo puedes arrastrar a ${name} si está indefenso (moribundo, enredado o envuelto); a tus mascotas, sí.`;
     }
     if (hasComponent(world, v, Ghost)) return 'A un fantasma no se lo agarra.';
   }
@@ -571,7 +575,8 @@ export function gear(world, eid) {
 export const targetable = (world, e) =>
   e >= 0 && entityExists(world, e) && hasComponent(world, e, Actor) && !hasComponent(world, e, Ghost) && Actor.stats[e].hp > (hasComponent(world, e, Creature) ? 0 : -10);
 // Puede actuar (moverse por su cuenta o atacar).
-const canAct = (world, e) => targetable(world, e) && !hasComponent(world, e, Dying) && !hasComponent(world, e, Paralyzed); // G4b2: paralizado tampoco
+const canAct = (world, e) => targetable(world, e) && !hasComponent(world, e, Dying) && !hasComponent(world, e, Paralyzed) // G4b2: paralizado tampoco
+  && !hasComponent(world, e, Cocooned); // G4c (#110): envuelto, tampoco (solo intenta salir: tryStep, cocoonSystem)
 export const isPlayer = (world, e) => hasComponent(world, e, Player);
 
 function setDying(world, eid, now) {
@@ -710,6 +715,7 @@ function makeGhost(world, eid, ev) {
   vacate(world, eid);
   reveal(world, eid);
   for (const C of [Collider, Dying, AttackIntent, MoveIntent, CombatMode, Sneaking, Running, Working, Resting, Prone, Grappled, Underwater, Fishing, Entangled, Pitted, Travel, Jailed, Paralyzed]) removeComponent(world, eid, C);
+  uncocoon(world, eid); // G4c (#110)
   delete Actor.stats[eid].jailUntil; // muerto, la condena se acaba
   addComponent(world, eid, Ghost);
   Actor.stats[eid].ghost = true;
@@ -967,7 +973,7 @@ export function rangedAttack(world, a, tx, ty, shot, now) {
     path.push([x, y]);
     if (isWalkable(x, y)) land = { x, y };
     const o = world.occupancy.get(key(x, y));
-    if (o !== undefined && targetable(world, o) && !(hasComponent(world, a, Creature) && friend(world, a, o))) { b = o; break; } // la flecha del cazador pasa junto a su perro
+    if (o !== undefined && targetable(world, o) && !(hasComponent(world, a, Creature) && (friend(world, a, o) || kin(world, a, o)))) { b = o; break; } // la flecha del cazador pasa junto a su perro; la red de la araña, junto a las suyas
   }
   const look = ITEMS[shot.base];
   // G4d1: lo disparado o arrojado sale de una pila untada (world.coats): attack() gasta la dosis si acierta.
@@ -1172,6 +1178,7 @@ export function entangle(world, b, now, events, web = null) {
   Entangled.nextEscape[b] = now + dnd.ROUND_MS;
   Entangled.item[b] = null; // la red la pone game.js (launch): el eid se recicla
   Entangled.web[b] = web;
+  Entangled.fails[b] = 0; // G4c (#110)
   if (hasComponent(world, b, Running)) removeComponent(world, b, Running);
   if (hasComponent(world, b, MoveIntent)) removeComponent(world, b, MoveIntent);
   stopWork(world, b, events);
@@ -1197,7 +1204,7 @@ function escapeNet(world, eid, now, events) {
     unweb();
     // G4c (decisión del usuario): romperla la destruye (game.js: vuelve el suelo); zafarse la deja.
     if (web && burst) events.push({ type: 'webBreak', a: eid, x: wx, y: wy, into: groundAt(wx, wy), at: [wx, wy], private: true });
-  }
+  } else Entangled.fails[eid]++; // G4c (#110): con 2 fallos queda indefenso para quien envuelve
   events.push({ type: ok ? 'netFree' : 'netFail', a: eid, aName: label(world, eid), burst, web: !!web, roll, bonus, dc, private: !ok });
 }
 // G4c (#108): Reflejos contra una telaraña: +WEB_SYN por Trampero y por Juego de manos con WEB_SYN_RANKS rangos (jugadores).
@@ -1228,6 +1235,146 @@ export function freeNet(world, eid, events) {
   const x = Position.x[eid], y = Position.y[eid];
   addToPile(world, x, y, [it]);
   events.push({ type: 'netDrop', itemId: it.id, x, y, private: true });
+}
+// ---------- G4c (#110, #124): la captura (rasgo `envolver`) y cortar la red de otro ----------
+// Indefenso para envolverlo (decisión del usuario): paralizado, moribundo, con Fue o Des en 0 (un jugador: el daño del veneno; las
+// criaturas pierden PG) o enredado tras 2 intentos fallidos de soltarse. El que ya está envuelto, no.
+export function wrappable(world, t) {
+  if (t < 0 || !targetable(world, t) || !hasComponent(world, t, Position) || hasComponent(world, t, Cocooned)) return false;
+  if (hasComponent(world, t, Paralyzed) || hasComponent(world, t, Dying)) return true;
+  if (hasComponent(world, t, Entangled) && Entangled.fails[t] >= 2) return true;
+  const s = Actor.stats[t];
+  return isPlayer(world, t) && (dnd.eff(s, 'fue') <= 0 || dnd.eff(s, 'des') <= 0);
+}
+// Las CD del capullo de una criatura: las de su red (su ataque `entangle` con munición) + TRAITS.envolver.plus; sin red, las fijas.
+function cocoonDc(info) {
+  const t = TRAITS.envolver, at = info?.attacks?.find((x) => x.entangle && x.ranged?.ammo), net = at && ITEMS[at.ranged.ammo]?.net;
+  return net ? { escapeDc: net.escapeDc + t.plus, burstDc: net.burstDc + t.plus } : { ...t.dc };
+}
+// La hora de juego (0–23) en que empieza la próxima comida de la especie (MEALS de rules/lairs.js, por `active`).
+export function nextMeal(world, info, now) {
+  const h = hourOf(now, world.clockShift), starts = LAIR_MEALS[info?.active === 'noche' ? 'noche' : 'dia'];
+  return starts.reduce((best, s) => ((s - h + 24) % 24 < (best - h + 24) % 24 ? s : best));
+}
+// c (o −1: /capullo, volver al juego) envuelve a b: la red que lo enredaba se pierde en el capullo, el moribundo se estabiliza y
+// suelta lo que llevaba o montaba. dc = las CD a usar (las guardadas en stats.cocoon) o las de la red de c.
+export function cocoon(world, c, b, now, events, dc = null) {
+  const info = c >= 0 ? CREATURES[Creature.kind[c]] : null;
+  if (hasComponent(world, b, Entangled)) {
+    const it = Entangled.item[b];
+    if (it) events.push({ type: 'netGone', itemId: it.id, private: true });
+    Entangled.item[b] = null;
+    removeComponent(world, b, Entangled);
+  }
+  if (hasComponent(world, b, Dying)) Dying.stable[b] = true; // el capullo lo estabiliza
+  if (hasComponent(world, b, Mounted)) dismount(world, b, []);
+  ungrab(world, b);
+  undrive(world, b);
+  unboard(world, b);
+  for (const C of [Running, MoveIntent, AttackIntent, CombatMode, Resting, Travel]) if (hasComponent(world, b, C)) removeComponent(world, b, C);
+  stopWork(world, b, events);
+  const d = dc ?? cocoonDc(info);
+  addComponent(world, b, Cocooned);
+  Cocooned.by[b] = c;
+  Cocooned.next[b] = now + dnd.ROUND_MS;
+  Cocooned.escapeDc[b] = d.escapeDc;
+  Cocooned.burstDc[b] = d.burstDc;
+  Cocooned.warned[b] = false;
+  (world.cocooned ??= new Set()).add(b);
+  if (isPlayer(world, b)) Actor.stats[b].cocoon = { escapeDc: d.escapeDc, burstDc: d.burstDc }; // salir del juego no salva
+  world.dirty.add(b);
+  world.dirtySelf.add(b);
+  events.push({ type: 'cocoon', a: c, b, aName: c >= 0 ? label(world, c) : '', bName: label(world, b), meal: c >= 0 ? nextMeal(world, info, now) : null,
+    at: [Position.x[b], Position.y[b]] });
+}
+// Un jugador que vuelve al juego envuelto (stats.cocoon) sigue envuelto (salir no salva): su dueño es la criatura con `envolver` más
+// cercana a ≤ TRAITS.envolver.ownerR (las criaturas no se guardan) o nadie (sin plazo). /capullo (`fresh`): con las CD de la red
+// de esa criatura (cocoonDc), como si lo acabara de envolver.
+export function recocoon(world, eid, now, events, fresh = false) {
+  const dc = fresh ? null : Actor.stats[eid].cocoon;
+  if ((!fresh && !dc) || !targetable(world, eid)) return void delete Actor.stats[eid].cocoon;
+  const near = query(world, [Creature, Position]).filter((c) => !Creature.owner[c] && targetable(world, c)
+    && hasTrait(CREATURES[Creature.kind[c]], 'envolver') && dist(c, eid) <= TRAITS.envolver.ownerR);
+  uncocoon(world, eid);
+  cocoon(world, nearest(world, eid, near), eid, now, events, dc);
+}
+// Sale del capullo (se zafó, lo rompió, se lo cortaron, murió o se lo movió): si lo arrastraban, lo sueltan.
+export function uncocoon(world, b) {
+  if (!hasComponent(world, b, Cocooned)) return;
+  removeComponent(world, b, Cocooned);
+  world.cocooned?.delete(b);
+  if (Actor.stats[b]) delete Actor.stats[b].cocoon;
+  if (isDragged(world, b)) ungrab(world, Dragged.by[b]);
+  world.dirty.add(b);
+  world.dirtySelf.add(b);
+}
+// Intentar salir del capullo, una vez por asalto: la vía más alta entre zafarse (Juego de manos) y romperlo (Cuerpo a cuerpo + Fue),
+// como la red; entrena la que usó y cansa. Los jugadores al moverse (tryStep); las criaturas, en cocoonSystem.
+function escapeCocoon(world, eid, now, events) {
+  if (now < Cocooned.next[eid]) return;
+  Cocooned.next[eid] = now + dnd.ROUND_MS;
+  const des = slipBonus(world, eid), fue = burstBonus(world, eid), ed = Cocooned.escapeDc[eid], bd = Cocooned.burstDc[eid];
+  const burst = fue - bd > des - ed, bonus = burst ? fue : des, dc = burst ? bd : ed;
+  const roll = dnd.d20(), ok = roll + bonus >= dc;
+  trainFree(world, eid, burst, dc, bonus, ok, events);
+  tire(world, eid, FATIGUE.wrap, events);
+  const at = [Position.x[eid], Position.y[eid]];
+  if (ok) uncocoon(world, eid);
+  events.push({ type: ok ? 'cocoonFree' : 'cocoonFail', a: eid, aName: label(world, eid), burst, roll, bonus, dc, at, private: !ok });
+}
+// Los envueltos (world.cocooned), una vez por segundo: el dueño que ya no está (o no envuelve) los deja sin plazo; las criaturas
+// intentan salir; a un jugador se le avisa una hora de juego antes de la comida de su dueño.
+export function cocoonSystem(world, now) {
+  const events = [];
+  if (!world.cocooned?.size || now < (world.cocoonAt ?? 0)) return events;
+  world.cocoonAt = now + 1000;
+  const h = hourOf(now, world.clockShift);
+  for (const e of [...world.cocooned]) {
+    if (!entityExists(world, e) || !hasComponent(world, e, Cocooned)) { world.cocooned.delete(e); continue; }
+    const by = Cocooned.by[e];
+    if (by >= 0 && !(entityExists(world, by) && targetable(world, by) && hasTrait(traitsOf(world, by) ?? {}, 'envolver'))) Cocooned.by[e] = -1;
+    if (hasComponent(world, e, Creature) && !hasComponent(world, e, Dying)) escapeCocoon(world, e, now, events);
+    if (!hasComponent(world, e, Cocooned) || Cocooned.by[e] < 0 || !isPlayer(world, e)) continue;
+    const info = traitsOf(world, Cocooned.by[e]), eating = mealTime(info.active, h), soon = !eating && mealTime(info.active, (h + 1) % 24);
+    if (soon && !Cocooned.warned[e]) {
+      Cocooned.warned[e] = true;
+      events.push({ type: 'cocoonWarn', b: e, aName: label(world, Cocooned.by[e]), private: true });
+    } else if (!soon && !eating) Cocooned.warned[e] = false;
+  }
+  return events;
+}
+// #124: a corta la red, la telaraña o el capullo que envuelve a b (vecino; a otro, no a sí mismo). Con cuchillo o arma cortante,
+// un asalto, sin tirada (decisión del usuario: el de afuera trabaja tranquilo); lo cortado se rompe sin dejar nada. Cansa.
+// Devuelve eventos o un texto de error.
+export function cutFree(world, a, b, now) {
+  if (a === b) return 'No puedes cortarte tú mismo: muévete para intentar soltarte.';
+  if (b < 0 || !entityExists(world, b) || !hasComponent(world, b, Position) || dist(a, b) > 1) return 'Tienes que estar al lado.';
+  const wrapped = hasComponent(world, b, Cocooned), net = hasComponent(world, b, Entangled);
+  if (!wrapped && !net) return `${cap(label(world, b))} no está enredado ni envuelto.`;
+  const items = Inventory.items[a] ?? [], w = equipped(items).weapon;
+  const blade = bestTool(items, 'cuchillo') ?? (w && /cortante/.test(w.dmgType ?? '') ? w : null);
+  if (!blade) return 'Necesitas un cuchillo o un arma cortante.';
+  if (now < Actor.nextAttack[a]) return 'Todavía te estás recuperando de tu última acción.';
+  Actor.nextAttack[a] = now + dnd.ROUND_MS;
+  const events = [], web = !wrapped && Entangled.web[b];
+  events.push({ type: 'cutFree', a, b, aName: label(world, a), bName: label(world, b), what: wrapped ? 'capullo' : web ? 'telarana' : 'red', tool: blade.name,
+    at: [Position.x[b], Position.y[b]] });
+  stopWork(world, a, events);
+  tire(world, a, FATIGUE.cut, events);
+  if (wrapped) uncocoon(world, b);
+  else {
+    const it = Entangled.item[b];
+    Entangled.item[b] = null;
+    if (it) events.push({ type: 'netGone', itemId: it.id, private: true }); // la red cortada se rompe
+    if (web) {
+      const [wx, wy] = web.split(',').map(Number);
+      if (TILES[tileAt(wx, wy)]?.web) events.push({ type: 'webBreak', a, x: wx, y: wy, into: groundAt(wx, wy), at: [wx, wy], private: true });
+    }
+    removeComponent(world, b, Entangled);
+    world.dirty.add(b);
+    world.dirtySelf.add(b);
+  }
+  return events;
 }
 // CA de toque (red): las criaturas, la de su bloque; un jugador, su CA sin armadura ni escudo.
 function touchAc(world, b, q) {
@@ -1966,6 +2113,8 @@ function rowStep(world, eid, dx, dy, now, events) {
 function tryStep(world, eid, dx, dy, now, events) {
   const actor = hasComponent(world, eid, Actor);
   if (hasComponent(world, eid, Paralyzed)) return false; // G4b2: paralizado, ni un paso
+  // G4c (#110): envuelto en un capullo, moverse es intentar salir (las criaturas, en cocoonSystem).
+  if (hasComponent(world, eid, Cocooned)) return !hasComponent(world, eid, Dying) && escapeCocoon(world, eid, now, events), false;
   // G4b2, rasgo `lento` (el zombi): en el asalto en que atacó no se mueve.
   if (!isPlayer(world, eid) && now < Actor.nextAttack[eid] && hasTrait(traitsOf(world, eid) ?? {}, 'lento')) return false;
   const nx = Position.x[eid] + dx, ny = Position.y[eid] + dy;
@@ -2385,7 +2534,8 @@ export function combatSystem(world, now) {
   const events = [], ready = [];
   for (const a of query(world, [AttackIntent])) {
     const b = AttackIntent.target[a];
-    if (!canAct(world, a) || !targetable(world, b) || dist(a, b) > 1) {
+    if (!canAct(world, a) || !targetable(world, b) || dist(a, b) > 1
+      || (hasComponent(world, b, Cocooned) && hasTrait(traitsOf(world, a) ?? {}, 'nido'))) { // G4c (#110): no muerde al envuelto
       removeComponent(world, a, AttackIntent);
       continue;
     }
@@ -2458,8 +2608,13 @@ function tavernSpot(world, c, name) {
 // Quien la atacó hace poco y sigue a la vista (o -1).
 export function attacker(k) {
   const a = Creature.lastHitBy[k.c];
-  return a >= 0 && k.now - Creature.lastHit[k.c] < DEFEND_MS && k.seen.includes(a) ? a : -1;
+  return a >= 0 && k.now - Creature.lastHit[k.c] < DEFEND_MS && k.seen.includes(a) && !kin(k.world, k.c, a) ? a : -1; // un golpe sin querer de los suyos no se venga
 }
+// ¿o es de su gente? Dos criaturas salvajes de la misma especie, de la misma guarida o las dos del nido de las arañas (rasgo `nido`:
+// arañas y ettercap). No se tiran encima (el proyectil pasa de largo: rangedAttack) ni se vengan de un golpe sin querer (attacker).
+export const kin = (world, c, o) => hasComponent(world, c, Creature) && hasComponent(world, o, Creature) && !Creature.owner[c] && !Creature.owner[o]
+  && (Creature.kind[c] === Creature.kind[o] || (hasComponent(world, c, Lair) && hasComponent(world, o, Lair) && Lair.id[c] === Lair.id[o])
+    || (hasTrait(CREATURES[Creature.kind[c]], 'nido') && hasTrait(CREATURES[Creature.kind[o]], 'nido')));
 // ---------- G4b2 (máxima del usuario: las cualidades son de la criatura, valen donde esté) ----------
 // Duerme: un jugador descansando (z). El rasgo `ladron` no lo ataca: le roba.
 export const sleeping = (world, o) => isPlayer(world, o) && hasComponent(world, o, Resting);
@@ -2489,6 +2644,7 @@ const atShore = (world, o) => {
 function isPrey(k, o) {
   const { world, info } = k, kind = kindOf(world, o);
   if (friend(world, k.c, o)) return false;
+  if (hasComponent(world, o, Cocooned) && hasTrait(info, 'nido')) return false; // G4c (#110): el envuelto está guardado para comer
   if (kind) return info.prey.includes(kind);
   if (Creature.owner[k.c]) return false; // una mascota no caza personas (para eso, la orden atacar)
   return info.temper === 'hostil' || (!!info.huntsPeople && (hpFrac(world, o) < 0.5 || hasComponent(world, o, Dying) || k.allies.length >= 2 || (hasTrait(info, 'orilla') && atShore(world, o))));
@@ -2537,6 +2693,38 @@ function protect(k) {
 }
 // ¿o caza a c? (o es una criatura que tiene a la especie de c entre sus presas)
 const huntsMe = (world, o, c) => !!kindOf(world, o) && CREATURES[kindOf(world, o)].prey.includes(Creature.kind[c]);
+
+// G4c (#110): la regla `capullo`. Sus envueltos (Cocooned.by = c) salen del índice world.cocooned. Un envuelto sin dueño que ve lo
+// toma como suyo (sin tirada: ya está envuelto). Arrastra solo lo que puede (canPull); si pesa demasiado, lo deja donde está.
+function cocoonStep(k) {
+  const { world, c, info, now } = k;
+  for (const o of k.seen) if (hasComponent(world, o, Cocooned) && Cocooned.by[o] < 0) { // un envuelto sin dueño: ahora es suyo
+    Cocooned.by[o] = c;
+    Cocooned.warned[o] = false;
+    k.events.push({ type: 'cocoonClaim', a: c, b: o, aName: label(world, c), meal: nextMeal(world, info, now), private: true });
+  }
+  const mine = [...(world.cocooned ?? [])].filter((e) => Cocooned.by[e] === c && entityExists(world, e) && hasComponent(world, e, Position));
+  if (mine.length && mealTime(info.active, hourOf(now, world.clockShift))) { // su hora de comida: va por su envuelto y se lo come
+    const t = nearest(world, c, mine);
+    return dist(c, t) <= 1 ? { state: 'devorar', target: t, mood: 'comiendo', act: 'devour' }
+      : { state: 'devorar', target: t, x: Position.x[t], y: Position.y[t], mood: 'hostil', act: 'go', near: 1 };
+  }
+  const t = nearest(world, c, k.seen.filter((o) => wrappable(world, o) && isPrey(k, o)));
+  if (t >= 0) return wrapDecision(world, c, t);
+  const home = (e) => Math.max(Math.abs(Position.x[e] - Creature.homeX[c]), Math.abs(Position.y[e] - Creature.homeY[c]));
+  const held = grabbed(world, c), far = mine.find((e) => home(e) > 1);
+  if (far === undefined) {
+    if (held >= 0 && mine.includes(held)) ungrab(world, c, k.events); // llegó: lo deja en su casa
+    return null;
+  }
+  if (held === far) return { state: 'acarrear', target: far, x: Creature.homeX[c], y: Creature.homeY[c], mood: '', act: 'go' };
+  if (!canPull(pullCap(world, c), haulLb(world, far))) return null; // demasiado pesado: lo deja donde quedó
+  return dist(c, far) <= 1 ? { state: 'acarrear', target: far, mood: '', act: 'haul' }
+    : { state: 'acarrear', target: far, x: Position.x[far], y: Position.y[far], mood: '', act: 'go', near: 1 };
+}
+// Ir a envolver a t (al lado: act `wrap`, TRAITS.envolver.rounds asaltos; el cliente lo anima con el mood).
+const wrapDecision = (world, c, t) => (dist(c, t) <= 1 ? { state: 'envolver', target: t, mood: 'envolviendo', act: 'wrap' }
+  : { state: 'envolver', target: t, x: Position.x[t], y: Position.y[t], mood: 'hostil', act: 'go', near: 1 });
 
 // k = { world, c, info, now, seen (actores que percibe), allies (de su especie, a la vista), events }.
 // Cada regla devuelve { state, target?, x?, y?, mood, act } o null. act: attack | flee | go | stay | eat | graze | wander.
@@ -2863,6 +3051,9 @@ const BEHAVIOR = [
         : { state: 'territorio', target: t, mood: 'hostil', act: 'attack' };
     },
   },
+  // G4c (#110), rasgo `envolver` (cualidad de la criatura: suelta, con /spawn o de mascota no): a su hora de comida se come a su
+  // envuelto; si ve a un indefenso que es su presa, lo envuelve; si no, lleva a su envuelto a casa (cocoonStep).
+  { name: 'capullo', decide: (k) => (hasTrait(k.info, 'envolver') && !Creature.owner[k.c] ? cocoonStep(k) : null) },
   { // Acechar (emboscada): con hambre y la presa lejos, se acerca oculta (sigilo) hasta tenerla cerca.
     name: 'acechar',
     decide(k) {
@@ -3523,6 +3714,38 @@ function act(world, c, d, now, events, seen = []) {
     case 'go':
       if (!moving && !npcStep(world, c, d.x, d.y, d.near ?? 0)) step(world, c, Math.sign(d.x - Position.x[c]), Math.sign(d.y - Position.y[c]));
       break;
+    case 'wrap': // G4c (#110), rasgo `envolver`: envuelve al indefenso de al lado en TRAITS.envolver.rounds asaltos (aiSystem lo corta)
+      if (dist(c, t) > 1 || !wrappable(world, t)) { Creature.wrapAt[c] = 0; break; }
+      if (!Creature.wrapAt[c]) {
+        Creature.wrapAt[c] = now + TRAITS.envolver.rounds * dnd.ROUND_MS;
+        events.push({ type: 'wrapStart', a: c, b: t, aName: label(world, c), bName: label(world, t), at: [Position.x[t], Position.y[t]] });
+        break;
+      }
+      if (now < Creature.wrapAt[c]) break;
+      Creature.wrapAt[c] = 0;
+      cocoon(world, c, t, now, events);
+      break;
+    case 'haul': // G4c (#110): agarra a su envuelto para arrastrarlo a casa (como el jugador que arrastra a un indefenso)
+      if (dist(c, t) > 1 || grabbed(world, c) === t || isDragged(world, t)) break;
+      ungrab(world, c);
+      addComponent(world, c, Grabbing);
+      Grabbing.vehicle[c] = t;
+      addComponent(world, t, Dragged);
+      Dragged.by[t] = c;
+      if (hasComponent(world, t, MoveIntent)) MoveIntent.queue[t].length = 0;
+      world.dirty.add(t);
+      events.push({ type: 'cocoonDrag', a: c, b: t, aName: label(world, c), bName: label(world, t), at: [Position.x[t], Position.y[t]] });
+      break;
+    case 'devour': { // G4c (#110): a su hora de comida se come a su envuelto (muerte normal: el cadáver queda)
+      if (dist(c, t) > 1 || !hasComponent(world, t, Cocooned) || Cocooned.by[t] !== c || now < Actor.nextAttack[c]) break;
+      Actor.nextAttack[c] = now + dnd.ROUND_MS;
+      events.push({ type: 'devour', a: c, b: t, aName: label(world, c), bName: label(world, t), at: [Position.x[t], Position.y[t]] });
+      Creature.hunger[c] = 0;
+      uncocoon(world, t);
+      Actor.stats[t].hp = Math.min(Actor.stats[t].hp, isPlayer(world, t) ? -10 : 0);
+      kill(world, t, c, events);
+      break;
+    }
     case 'fleeFrom': // granja silvestre, fase 3: se aleja del espanto de (x, y)
       if (!moving) step(world, c, Math.sign(Position.x[c] - d.x), Math.sign(Position.y[c] - d.y));
       break;
@@ -3699,9 +3922,13 @@ export function aiSystem(world, now) {
       const fear = tx === undefined ? null : scared(k, tx, ty, true);
       if (fear) d = fear.flee ?? { state: 'espantado', mood: '', act: 'stay' };
     }
+    // G4c (#110): quien envuelve no muerde al indefenso (defenderse, cazar): lo envuelve; los de `nido` no atacan a un envuelto.
+    if (d.act === 'attack' && hasTrait(info, 'envolver') && !Creature.owner[c] && wrappable(world, d.target)) d = wrapDecision(world, c, d.target);
+    if (d.act === 'attack' && hasTrait(info, 'nido') && d.target >= 0 && hasComponent(world, d.target, Cocooned)) d = { state: 'guardar', mood: '', act: 'stay' };
     if (hasTrait(info, 'cauto')) d = cautious(world, c, d, now, events); // #121: el ettercap no se acerca a quien puede moverse
     if (hasTrait(info, 'colgarse')) d = hanging(world, c, d, now); // #122: la tejedora embosca desde los árboles
     if (d.state !== 'tejer') Creature.weaveAt[c] = 0; // la telaraña a medias se pierde si deja de tejer
+    if (d.act !== 'wrap' || d.target !== Creature.target[c]) Creature.wrapAt[c] = 0; // #110: el capullo a medias, también
     if (d.state === 'huir' && Creature.state[c] !== 'huir') events.push({ type: 'flee', a: c, aName: label(world, c) });
     Creature.state[c] = d.state;
     Creature.target[c] = d.target ?? -1;

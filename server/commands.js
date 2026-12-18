@@ -12,7 +12,7 @@
 //   lairTraps(id), lairLights(id), setPit(x, y, kind), pitsNear(x, y, r), learnPit(charId, x, y) }
 import { query, hasComponent } from 'bitecs';
 import { Position, Actor, Creature, Pile, Ghost, Player, Look, Bard, Lair, Sentry } from './ecs/components.js';
-import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, petDays, isMine, setNick, label, entangle, conceal, unconceal, paralyzeFor, netsLeft } from './ecs/systems.js';
+import { spawnCreature, spawnSpot, freeTileNear, heal, revive, grantXp, setSkillRank, setFatigue, setNeed, setTame, setTricks, petDays, isMine, setNick, label, entangle, conceal, unconceal, paralyzeFor, netsLeft, recocoon } from './ecs/systems.js';
 import { personFor } from './rules/names.js';
 import { STARVING } from './rules/needs.js';
 import { TRICKS } from './rules/pets.js';
@@ -1011,6 +1011,15 @@ export const COMMANDS = {
         n++;
       }
       ctx.reply('sys', `Redes = ${value} para ${n} criatura${n === 1 ? '' : 's'}.`);
+    },
+  },
+  capullo: {
+    role: 'admin', target: true, args: '',
+    help: 'G4c (#110): te envuelve en un capullo (o a @jugador) ya; su dueño es la araña o el ettercap más cercano a ≤ 10 (se te come a su hora de comida; sin ninguno, sin plazo)',
+    run: (ctx) => {
+      const events = [];
+      recocoon(ctx.world, ctx.target, Date.now(), events, true);
+      ctx.emit(events);
     },
   },
   // Vida de los NPC, fase 2: otro nombre para la gente de la ciudad (lo que pasa cuando uno muere y aparece otro; solo en

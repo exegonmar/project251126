@@ -128,10 +128,15 @@ export const TILE_ACTIONS = [
   },
   { key: 'G', name: (c) => `bajar de la ${c.self.driving.name}`, when: (c) => c.self?.driving && c.d === 0, reach: null, run: (c) => c.ui.send({ t: 'drive' }) }, // mirando tu casilla
   { key: 'o', name: (c) => `abrir la carga`, when: (c) => c.who?.kind === 'vehicle' && !c.who.furniture, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'chest' }) },
-  // Fase 4: arrastrar (G) tu mascota, a alguien indefenso (moribundo o enredado), un montón o un mueble/estación (`drag`); soltarlo.
+  // G4c (#124): cortar la red, la telaraña o el capullo de otro (jugador, mascota, cualquiera): cuchillo o arma cortante, un asalto.
+  {
+    name: (c) => `cortar ${c.who.cocoon ? 'el capullo' : 'la red'} de ${c.who.name} (cuchillo o arma cortante)`,
+    when: (c) => c.who?.cut && c.d > 0, reach: [1, 1], follow: true, run: (c, go) => go({ t: 'cutFree' }),
+  },
+  // Fase 4: arrastrar (G) tu mascota, a alguien indefenso (moribundo, enredado o envuelto), un montón o un mueble/estación (`drag`); soltarlo.
   {
     key: 'G', name: (c) => (c.self?.grabbing?.id === (c.who ?? c.pile)?.id ? 'soltarlo' : `arrastrar ${c.who ? c.who.name : c.pile ? 'el montón' : `la ${c.t.name}`}`),
-    when: (c) => (c.who && c.who.kind !== 'vehicle' && !c.pet && (c.who.down || c.who.net)) || (!c.who && c.pile) || (!c.who && c.t.drag) || c.who?.furniture, // tu mascota: en PET_ACTIONS
+    when: (c) => (c.who && c.who.kind !== 'vehicle' && !c.pet && (c.who.down || c.who.net || c.who.cocoon)) || (!c.who && c.pile) || (!c.who && c.t.drag) || c.who?.furniture, // tu mascota: en PET_ACTIONS
     reach: [1, 1], follow: true, run: (c, go) => go({ t: 'grab' }),
   },
   // Fase 4: atar una de tus mascotas a algo firme (árbol, cerca, muro, estación): la correa sale de ahí. Ella, a ≤ 2 casillas.
