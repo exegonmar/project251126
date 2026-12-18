@@ -11,7 +11,7 @@
 // Leyenda en world/lairs.js (CAMP_LEGEND, CAMP_MARKS): # empalizada   . suelo del bioma   ^ saco de dormir   ' ' transparente
 // (queda el terreno)   ? trampa (punto `trampa`: un foso oculto adentro, lo suma lairPits)
 import { hash2 } from './noise.js';
-import { blob, ring, planner, cheb } from './shapes.js';
+import { blob, ring, planner, cheb, retry, expect, gate } from './shapes.js';
 
 export const CAMP_W = 24, CAMP_H = 14;
 const WALK = new Set(['.', '^', 'c', 'G', 'H', 'J', 'B', '?']);
@@ -19,10 +19,8 @@ const MARKS = ['c', 'G', 'H', 'J', 'X', 'F', 'B', '?'];
 
 // El plano del campamento l (lo llama planOf de world/lairs.js, con caché por lugar y `fort`).
 export function campPlan(l) {
-  const fort = Math.max(0, Math.min(3, l.fort ?? 1)), seed = Math.floor(hash2(l.x, l.y, 7610) * 1e6);
-  for (let t = 0; ; t++) {
-    try { return camp(l, fort, seed + t * 977); } catch (e) { if (t >= 39) throw e; }
-  }
+  const fort = Math.max(0, Math.min(3, l.fort ?? 1));
+  return retry(Math.floor(hash2(l.x, l.y, 7610) * 1e6), (seed) => camp(l, fort, seed));
 }
 
 function camp(l, fort, seed) {
@@ -37,7 +35,7 @@ function camp(l, fort, seed) {
   }
   // El portón: la fila de más arriba del canal (donde el sendero entra al claro; el canal tiene al menos la fila del borde).
   // dg = su distancia a la entrada (con embudo, el claro empieza más adentro).
-  const gy = Math.min(...chan.map(([, y]) => y)), ex = entry[0][0], dg = dist[gy][ex] >= 0 ? dist[gy][ex] : dist[gy][ex + 1];
+  const ex = entry[0][0], { gy, dg } = gate(chan, dist, ex);
   const P = planner(g, (ch) => WALK.has(ch), MARKS, entry);
   const floor = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (body[y][x]) floor.push({ x, y, d: dist[y][x], h: hash2(l.x + x, l.y + y, 7620) });
@@ -68,12 +66,8 @@ function camp(l, fort, seed) {
   P.pick(between(0.35, 1).filter(edge), '^', 6, 2);
   // G3a/#105: con embudo, un foso dentro del pasillo, debajo de los centinelas.
   if (fort === 2) P.pick(chan.filter(([, y]) => y > gy + 1 && y < H - 1).map(([x, y]) => ({ x, y })).sort((a, b) => a.y - b.y), '?', 1, 0);
-  const out = P.check(`campamento en ${l.x},${l.y}`);
-  const count = (ch) => out.join('').split(ch).length - 1;
-  for (const [ch, n] of [['c', 2], ['G', 4], ['H', 2], ['J', 1], ['X', 1], ['F', 1], ['B', 2]]) {
-    if (count(ch) !== n) throw new Error(`campamento en ${l.x},${l.y}: ${n} ${ch} (hay ${count(ch)})`);
-  }
-  return out;
+  const what = `campamento en ${l.x},${l.y}`;
+  return expect(P.check(what), what, [['c', 2], ['G', 4], ['H', 2], ['J', 1], ['X', 1], ['F', 1], ['B', 2]]);
 }
 
 // El cerco interior del doble cerco: una mancha de radio ~3 alrededor de lo más hondo (`deep`), su borde de empalizada dentro del

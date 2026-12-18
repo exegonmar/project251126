@@ -6,7 +6,9 @@
 //   blob      mancha orgánica con canal de entrada    tunnel   túnel en L de 2 m entre dos puntos
 //   ring      el cerco que sigue una mancha           planner  poner puntos sin dejar ninguno sin llegar
 //   hut       casa orgánica (piso y muros)            door     la puerta de una casa, hacia un punto
-//   validate  ¿se llega a todos los puntos?
+//   building  casa armada: patio + muros + interior    settle   dónde entra una construcción (sin pisar otra)
+//   path      camino por BFS hasta lo más cercano      validate ¿se llega a todos los puntos?
+//   retry, expect, count, gate: lo que repiten las recetas (reintentar, contar los puntos, el portón)
 import { hash2, fbm } from './noise.js';
 
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -100,6 +102,31 @@ export function hut(w, h, seed) {
   return { inside: body, wall: ring(body) };
 }
 
+// Una construcción armada de antemano (idea del usuario: «patio, muros, interior»): una casa `hut` de w × h con su **patio**
+// alrededor (una casilla). El patio es lo que la separa de las demás (dos construcciones nunca se pisan: a lo sumo comparten
+// patio) y por donde se la conecta (la puerta da al patio; los caminos salen de él). Devuelve {w, h, at(x, y)} con w × h
+// = la caja con el patio y at = 'i' interior, 'w' muro, 'y' patio o null (afuera).
+export function building(w, h, seed) {
+  const { inside, wall } = hut(w, h, seed);
+  const foot = Array.from({ length: h + 2 }, (_, y) => Array.from({ length: w + 2 }, (_, x) => !!(inside[y - 1]?.[x - 1] || wall[y - 1]?.[x - 1])));
+  const yard = ring(foot);
+  const kind = foot.map((row, y) => row.map((on, x) => (inside[y - 1]?.[x - 1] ? 'i' : on ? 'w' : yard[y][x] ? 'y' : null)));
+  return { w: w + 2, h: h + 2, at: (x, y) => kind[y]?.[x] ?? null };
+}
+// Dónde va la construcción b: la esquina más cercana a `prefer` ({x, y}) a ≤ `r` casillas donde can(tipo, x, y) es verdadero en
+// todas sus casillas (tipo 'i', 'w' o 'y'; x, y del plano). Devuelve {x, y} (la esquina de la caja con el patio) o null.
+export function settle(b, prefer, r, can) {
+  const spots = [];
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) spots.push({ x: prefer.x + dx, y: prefer.y + dy, d: Math.hypot(dx, dy) });
+  spots.sort((a, b2) => a.d - b2.d || a.y - b2.y || a.x - b2.x);
+  for (const s of spots) {
+    let ok = true;
+    for (let y = 0; ok && y < b.h; y++) for (let x = 0; ok && x < b.w; x++) { const k = b.at(x, y); if (k && !can(k, s.x + x, s.y + y)) ok = false; }
+    if (ok) return { x: s.x, y: s.y };
+  }
+  return null;
+}
+
 // La puerta de una casa: una casilla de muro (`isWall`) con piso de la casa (`isIn`) de un lado y afuera transitable (`isOut`)
 // del opuesto (4 vecinos), la más cercana a `toward` ({x, y}). Devuelve {x, y} o null.
 export function door(cells, isWall, isIn, isOut, toward) {
@@ -124,6 +151,41 @@ export function ring(mask, within = () => true) {
   }));
 }
 
+// Camino de 4 vecinos de `from` ([x, y]) hasta el más cercano de `to` ([[x, y]]) por donde open(x, y): [[x, y]] desde `from`
+// (incluido) hasta el de `to` (incluido), o null si no se llega. Las pasarelas de la aldea lagarto, el pasillo de la cripta.
+export function path(w, h, open, from, to) {
+  const dist = reach(w, h, open, to);
+  let [x, y] = from;
+  if (dist[y]?.[x] === undefined || dist[y][x] < 0) return null;
+  const out = [[x, y]];
+  while (dist[y][x] > 0) {
+    const [dx, dy] = N4.find(([ax, ay]) => dist[y + ay]?.[x + ax] === dist[y][x] - 1);
+    x += dx; y += dy;
+    out.push([x, y]);
+  }
+  return out;
+}
+
+// ---------- Para las recetas ----------
+// Arma un plano con fn(semilla): si lanza (una forma que no sirve), prueba la semilla siguiente; hasta `n` (determinista).
+export function retry(seed, fn, n = 40) {
+  for (let t = 0; ; t++) {
+    try { return fn(seed + t * 977); } catch (e) { if (t >= n - 1) throw e; }
+  }
+}
+// Cuántas veces está ch en el plano (filas).
+export const count = (rows, ch) => rows.join('').split(ch).length - 1;
+// Lanza si el plano no tiene exactamente las cantidades de `want` ([[ch, n]]): los puestos se guardan por número.
+export function expect(rows, what, want) {
+  for (const [ch, n] of want) if (count(rows, ch) !== n) throw new Error(`${what}: ${n} ${ch} (hay ${count(rows, ch)})`);
+  return rows;
+}
+// El portón de una mancha de `blob`: la fila de más arriba de su canal (donde el sendero entra) y dg = su distancia a la entrada.
+export function gate(chan, dist, ex) {
+  const gy = Math.min(...chan.map(([, y]) => y));
+  return { gy, dg: dist[gy][ex] >= 0 ? dist[gy][ex] : dist[gy][ex + 1] };
+}
+
 // ¿Se llega a todo? plan = filas de caracteres; walk(ch) = la casilla se pisa; marks = caracteres de punto. Los puntos que se
 // pisan tienen que alcanzarse desde `starts`; los que no (capullos, árboles con punto, criaturas que ocupan su casilla), tener un
 // vecino alcanzable. Devuelve la lista de puntos que fallan ([[ch, x, y]]); vacía = bien.
@@ -146,6 +208,7 @@ export function validate(plan, walk, marks, starts) {
 //   put(p, ch)          pone ch en p ({x, y}); si deja un punto sin llegar, lo deshace y da false
 //   free(p, r, on)      p tiene `on` (por defecto '.') y no hay nada tomado a ≤ r (Chebyshev)
 //   pick(list, ch, n, r, on) pone ch en los primeros n de list que estén libres a r (sobre `on`); los toma; devuelve cuántos
+//   spread(…)           como pick, y si no alcanza separados a r, los que falten donde quepan (juntos)
 //   taken               lo tomado ({x, y}); take(p) lo agrega a mano
 //   check(what)         valida todo y lanza si algo quedó sin llegar; devuelve las filas
 export function planner(g, walk, marks, starts) {
@@ -163,10 +226,11 @@ export function planner(g, walk, marks, starts) {
     }
     return k;
   };
+  const spread = (list, ch, n, r, on = '.') => { const k = pick(list, ch, n, r, on); return k < n ? k + pick(list, ch, n - k, 0, on) : k; };
   const check = (what) => {
     const out = rows(), fail = validate(out, walk, marks, starts);
     if (fail.length) throw new Error(`${what}: puntos sin llegar ${JSON.stringify(fail)}`);
     return out;
   };
-  return { put, free, take, pick, taken, check, rows };
+  return { put, free, take, pick, spread, taken, check, rows };
 }

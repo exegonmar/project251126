@@ -13,22 +13,10 @@
 // casa)   J jefe (afuera)   X cofre   F fogón (comida y relevo)   B bestia   L lámpara (en un muro de piedra)   M leñador
 // ? trampa (punto `trampa`: un foso oculto adentro, en el paso del cerco del jefe)
 import { hash2 } from './noise.js';
-import { blob, ring, hut, door, reach, planner, cheb } from './shapes.js';
+import { blob, ring, hut, door, reach, planner, cheb, retry, expect, gate } from './shapes.js';
 
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-const tries = (what, l, fn) => {
-  const seed = Math.floor(hash2(l.x, l.y, what === 'aldea' ? 7630 : 7650) * 1e6);
-  for (let t = 0; ; t++) {
-    try { return fn(seed + t * 977); } catch (e) { if (t >= 39) throw e; }
-  }
-};
-const count = (rows, ch) => rows.join('').split(ch).length - 1;
-const expect = (rows, what, want) => {
-  for (const [ch, n] of want) if (count(rows, ch) !== n) throw new Error(`${what}: ${n} ${ch} (hay ${count(rows, ch)})`);
-  return rows;
-};
-// El portón: la fila de más arriba del canal de la mancha (donde el sendero entra); dg = su distancia a la entrada.
-const gateOf = (chan, dist, ex) => { const gy = Math.min(...chan.map(([, y]) => y)); return { gy, dg: dist[gy][ex] >= 0 ? dist[gy][ex] : dist[gy][ex + 1] }; };
+const tries = (what, l, fn) => retry(Math.floor(hash2(l.x, l.y, what === 'aldea' ? 7630 : 7650) * 1e6), fn);
 // El cerco por `fort` que sigue la mancha (body): ch en el borde y el canal abierto (el portón y el sendero).
 function fence(g, body, chan, ch) {
   const f = ring(body);
@@ -59,7 +47,7 @@ function village(l, fort, seed) {
   const { mask, body, dist, entry, chan } = blob(W, H, seed, { fill: 1.02, rough: 0.22 });
   const g = mask.map((row) => row.map((on) => (on ? '.' : ' ')));
   if (fort >= 1) fence(g, body, chan, fort === 1 ? 'P' : 'W');
-  const ex = entry[0][0], { gy, dg } = gateOf(chan, dist, ex);
+  const ex = entry[0][0], { gy, dg } = gate(chan, dist, ex);
   const cells = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (body[y][x]) cells.push({ x, y, d: dist[y][x], h: hash2(l.x + x, l.y + y, 7640) });
   const mx = cells.reduce((t, p) => t + p.x, 0) / cells.length, my = cells.reduce((t, p) => t + p.y, 0) / cells.length;
@@ -192,7 +180,7 @@ function lumber(l, fort, seed) {
     fence(g, yard, chan, 'P');
   }
   for (const [x, y] of chan) g[y][x] = '.';                        // el sendero de entrada, sin árboles
-  const ex = entry[0][0], { gy, dg } = gateOf(chan, dist, ex);
+  const ex = entry[0][0], { gy, dg } = gate(chan, dist, ex);
   const P = planner(g, (ch) => M_WALK.has(ch), M_MARKS, entry);
   const cells = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (body[y][x]) cells.push({ x, y, d: dist[y][x], h: hash2(l.x + x, l.y + y, 7662) });
