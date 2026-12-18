@@ -416,7 +416,7 @@ Tu personaje **pasa hambre y sed** mientras juegas (desconectado no corre). Las 
     | veneno de araña | aprendiz | 1 glándula de araña + 2 bichos | CD 12 | −1d4 Fuerza | −1d4 Fuerza |
     | veneno de araña grande | experto | 1 glándula de araña grande + 2 bichos | CD 13 | −1d6 Fuerza | −1d6 Fuerza |
     | veneno de ettercap | maestro | 2 glándulas de ettercap + 2 bichos | CD 15 | −1d6 Destreza | −2d6 Destreza |
-    - El antídoto y el sacerdote sirven también contra estos. Las arañas y el ettercap todavía no andan por el mundo (el ettercap vivirá en su madriguera): por ahora las glándulas solo salen en la arena (`/spawn ettercap`).
+    - El antídoto y el sacerdote sirven también contra estos. La araña tejedora anda suelta por los bosques (ver «Las arañas monstruosas»); la grande y el ettercap vivirán en su madriguera: por ahora sus glándulas solo salen en la arena (`/spawn arana_grande`, `/spawn ettercap`).
 - **Miel**: hay **panales** silvestres (`¤` amarillo, con **abejas** volando alrededor) en algunos bosques y praderas. Junto a uno, `c` → **recolectar** (Supervivencia contra 12): 2 tarros de miel, y el panal queda vacío dos días de juego. La miel se come (quita poca hambre) y no se pudre.
 - **Beber cerveza o hidromiel** (`e`, de a un trago): quita la sed, pero cada trago pide una tirada de **Fortaleza** (contra 10, +2 por cada trago que tomaste en la última hora; la **cerveza fuerte** suma +3 y el **aguardiente** +6: emborrachan mucho más). Si fallas quedas **ebrio** (−2 a Destreza, Sabiduría e Inteligencia, pero +2 a la Voluntad: el coraje de taberna). Si vuelves a fallar, **mareado**: además no puedes correr y tienes −2 al ataque. Se te pasa a la media hora del último fallo. Se ve: `[EBRIO]`/`[MAREADO]` en la barra y tu `@` alterna con `¿`.
 - **La taberna** vende pan y arroz cocido, y compra trigo, cebada, arroz, harina, miel y odres o baldes de cerveza e hidromiel (el agua no): con lo que le vendes hornea el pan y cuece el arroz.
@@ -1361,6 +1361,19 @@ Lejos de la ciudad hay **guaridas**: lugares donde vive una banda de monstruos, 
 - **Cómo ganarle**: soltarte rápido, pegarle de lejos, gastarle las redes o llevar antídoto antes de entrar. Cruza las telarañas sin enredarse.
 - **Al despiezarlo**: su **glándula** (veneno de Destreza) y **2 hebras de seda de araña**. Por ahora solo aparece en la arena (`/spawn ettercap`); vivirá en su madriguera del bosque.
 
+### Las arañas monstruosas
+> «En la arboleda no cantan los pájaros. Mirá para arriba.»
+- **No te ven: sienten tus pasos.** Las arañas notan a quien se movió hace un momento a **12 casillas** o menos (**6** si vas en sigilo), aunque sea de noche o vayas oculto. **Quedarte quieto** te esconde de ese sentido (la vista sigue igual). No sienten a quien va en bote, nada o va montado (sí al caballo).
+- **No piensan**: no huyen al caer su jefe, no se distraen con comida ni las espanta el fuego. No se domestican.
+- **La araña tejedora** (`s` gris, Mediana): vive **en los árboles** del bosque templado, la taiga y el pantano (rara, solitaria).
+  - Sube al árbol más cercano, **se esconde** entre las ramas y **teje hasta 2 telarañas ocultas** a su alrededor. Si la ves tejer, sabes dónde quedaron.
+  - **Desde arriba te arroja red** (hasta 10 casillas, 8 por día; **red de araña**: zafarte contra **12**, romperla contra **16**) y **cae sobre quien pasa al lado** de su árbol: el primer mordisco te toma desprevenido. Al enredado lo baja a morder.
+  - Si estás lejos y libre, **te espera arriba**: no te persigue. Si la atacas, baja a pelear; herida (a la mitad), vuelve a subir y se esconde.
+  - Sobre su telaraña cuesta mucho más verla. Para descubrirla antes: **mirar arriba** con `e` o `E`.
+  - Mordisco envenenado: Fortaleza contra **12** o pierdes **Fuerza** (cuesta más romper la red).
+  - Al despiezarla: **glándula de araña** y **1 hebra de seda**.
+- **La araña cazadora grande** (`s` marrón, Grande): no teje ni se esconde. **Corre más que tú**, **salta** 2 o 3 casillas para caer a tu lado y **se abalanza** (todos sus ataques). Te sigue fuera del bosque y trepa a los árboles. Mordisco: Fortaleza contra **13** o pierdes **Fuerza**. Al despiezarla, **glándula de araña grande** (sin seda). Vivirá en la madriguera; por ahora, solo en la arena (`/spawn arana_grande`).
+
 ## 9. Comandos y arena de pruebas
 Los **jugadores** tienen `/ayuda` y `/estado` (integridad de lo construido a tu alrededor). Los **moderadores** y **administradores** tienen además comandos que se escriben en el chat. Casi todos se pueden usar sobre otro jugador conectado agregando `@nombre` (por ejemplo `/heal @Ana` o `/tp 100 200 @Ana`); sin `@`, actúan sobre ti. Un moderador no puede usarlos sobre otro moderador ni sobre un administrador.
 
@@ -1419,7 +1432,7 @@ La **arena de pruebas** es un servidor aparte para probar: un círculo de piedra
 | `/crecer [días] [cuidado] [@j]` | admin | lo sembrado a 10 casillas o menos crece esos días de juego (1 si no dices; 0 = solo regarlo) y queda regado un día; con *cuidado* (0-3) fija su cuidado |
 | `/sed <0-100> [@j]` | admin | fija tu sed (50 con sed, desde 80 deshidratado: la primera tirada de Constitución ya, después cada 5 min) |
 | `/hambre <criatura\|todas\|guarida> <0-100>` | admin | fija el hambre de las criaturas (desde 50 los depredadores cazan; `guarida`: los de la guarida más cercana, desde 50 uno sale a cazar si no hay comida en su cofre) |
-| `/redes [n]` | admin | deja n redes para hoy (8 si no dices nada) a las criaturas que arrojan red (el ettercap); con 0 se queda sin redes y huye a las copas |
+| `/redes [n]` | admin | deja n redes para hoy (8 si no dices nada) a las criaturas que arrojan red (el ettercap, la araña tejedora); con 0 se quedan sin redes (el ettercap huye a las copas) |
 | `/fatiga_npc <criatura\|todas> <0-100>` | admin | fija el agotamiento de las criaturas (50 fatigado: los vendedores van a dormir a la taberna) |
 | `/sueldo` | admin | paga ya el sueldo semanal del ayuntamiento a los vendedores y al garito (por los guardias) |
 | `/renombrar_npc <criatura>` | admin | le sortea otro nombre (y sexo) a los NPC de ese tipo, como si hubiera aparecido otro |

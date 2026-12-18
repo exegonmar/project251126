@@ -1161,6 +1161,58 @@ Object.assign(CREATURES, {
   },
 });
 
+// ---------- G4c (#122, #123): las arañas monstruosas (Manual de Monstruos 3.5) ----------
+// Sabandijas sin mente (`sin_mente`: sin moral, no se distraen, no las espanta el fuego; no se domestican) con sentido del temblor
+// (`temblor`) y veneno de Fuerza en el mordisco (`poisons`). Cada una con su rol (pedido del usuario: no la misma con más nivel):
+// - La tejedora (Mediana, VD 1; variante tejedora de 3.5): emboscadora de los árboles (`colgarse`): teje telarañas ocultas junto a
+//   su árbol, arroja red (`lanzared`, 8 por día, `red_de_arana` 12/16) y cae sobre quien pasa al lado. +8 a Esconderse y Moverse
+//   sigilosamente sobre su tela (`webStealth`). Rara, suelta en el bosque templado, la taiga y el pantano.
+// - La cazadora grande (Grande, VD 2; variante cazadora de 3.5: +10 de velocidad, +10 a Saltar, +8 a Avistar): no teje ni embosca;
+//   corre, salta (`salto`) y se abalanza. Solo en la madriguera (#109) y con /spawn.
+Object.assign(CREATURES, {
+  arana: {
+    name: 'araña', article: 'la', glyph: 's', color: '#bbb', perception: 10,
+    traits: ['trepar', 'tejedor', 'veneno', 'lanzared', 'colgarse', 'temblor', 'sin_mente'], poison: 'arana', webStealth: 8,
+    diet: 'carnivoro', temper: 'hostil', prey: ['conejo', 'rata', 'ciervo'], pack: false, courage: 0, hungerMin: 10, meat: 1, // sin mente: no huye (la tejedora sube al árbol: `colgarse`)
+    yields: { glandula_de_arana: 1, seda_de_arana: 1 }, hide: 0, bone: 0, untamable: true, // sabandija: sin piel ni huesos
+    size: 'mediano', type: 'sabandija', hd: '2d8+2', hpAvg: 11, init: 3,
+    speed: { land: 30, climb: 20 },
+    ac: { total: 14, dex: 3, natural: 1, touch: 13, flat: 11 },
+    bab: 1, grapple: 1,
+    attacks: [ // el mordisco primero; la red al final (solo `lanzared` la dispara)
+      { name: 'mordisco', verb: 'muerde', bonus: 4, dmg: '1d6', crit: [20, 2], dmgType: 'perforante', poisons: true },
+      { name: 'red', verb: 'arroja una red', bonus: 4, dmg: '0', crit: [20, 1], dmgType: '—', entangle: true, ranged: { inc: 2, max: 10, ammo: 'red_de_arana' } },
+    ],
+    space: 5, reach: 5,
+    special: ['veneno (CD 12, 1d4 Fue / 1d4 Fue)', 'red (8 por día)', 'visión en la oscuridad 60 pies', 'sentido del temblor 60 pies', 'sin mente'],
+    saves: { fort: 4, ref: 3, vol: 0 },
+    abilities: { fue: 11, des: 17, con: 12, int: 0, sab: 10, car: 2 }, // Int — (sin mente)
+    skills: { trepar: 11, esconderse: 7, avistar: 4, moverse_sigilosamente: 3, saltar: 0 },
+    feats: ['Sutileza con arma'],
+    environment: 'bosques y pantanos templados', organization: 'solitario o colonia (2–5)',
+    cr: 1, treasure: 'ninguno', alignment: 'siempre neutral',
+  },
+  arana_grande: {
+    name: 'araña grande', article: 'la', glyph: 's', color: '#a74', perception: 12,
+    traits: ['trepar', 'veneno', 'abalanzarse', 'salto', 'temblor', 'sin_mente'], poison: 'arana_grande',
+    diet: 'carnivoro', temper: 'hostil', prey: ['conejo', 'ciervo', 'jabali'], pack: false, courage: 0, hungerMin: 10, meat: 3,
+    yields: { glandula_de_arana_grande: 1 }, hide: 0, bone: 0, untamable: true, // no teje: sin seda; sin piel ni huesos
+    size: 'grande', type: 'sabandija', hd: '4d8+4', hpAvg: 22, init: 3,
+    speed: { land: 40, climb: 20 }, // 30 + 10 de cazadora
+    ac: { total: 14, dex: 3, natural: 2, size: -1, touch: 12, flat: 11 },
+    bab: 3, grapple: 9,
+    attacks: [{ name: 'mordisco', verb: 'muerde', bonus: 4, dmg: '1d8+3', crit: [20, 2], dmgType: 'perforante', poisons: true }],
+    space: 10, reach: 5,
+    special: ['veneno (CD 13, 1d6 Fue / 1d6 Fue)', 'visión en la oscuridad 60 pies', 'sentido del temblor 60 pies', 'sin mente'],
+    saves: { fort: 5, ref: 4, vol: 1 },
+    abilities: { fue: 15, des: 17, con: 12, int: 0, sab: 10, car: 2 }, // Int — (sin mente)
+    skills: { trepar: 11, esconderse: 3, avistar: 12, saltar: 12 },
+    feats: ['Sutileza con arma'],
+    environment: 'bosques templados', organization: 'solitario o colonia (2–5)',
+    cr: 2, treasure: 'ninguno', alignment: 'siempre neutral',
+  },
+});
+
 // Día y noche, fase 2: visión del Manual de Monstruos 3.5 (rules/light.js). 'penumbra' = visión en la penumbra (casi todos
 // los animales, también los adaptados: el gato del conejo, las aves del cuervo); un número = visión en la oscuridad en
 // casillas (60 pies = 12). Sin entrada: visión normal (personas, la víbora, peces y critters).
@@ -1173,5 +1225,6 @@ const SIGHT = {
   nandu: 'penumbra',
   esqueleto: 12, esqueleto_arquero: 12, zombi: 12, zombi_ogro: 12, necrofago: 12, // G4b1
   ettercap: 'penumbra', // #121
+  arana: 12, arana_grande: 12, // #122, #123: visión en la oscuridad 60 pies
 };
 for (const [k, v] of Object.entries(SIGHT)) CREATURES[k].sight = v;

@@ -55,7 +55,7 @@ import * as dnd from '../rules/dnd.js';
 import { SNEAK_HAND, SNEAK_NOTICE, BUSY_NOTICE, SNEAK_RANGE, STUDY_ROUNDS, HEAR_R, HEAR_EVERY, WINDED_ROUNDS, RUN_XP, SKILLS, FEATS, SPRINT_MULT, SPRINT_ROUNDS } from '../rules/progression.js';
 import { RECIPES, REST_R, REST_MULT, COMFORT, SHELTER_MAX, FIRE_LIGHT, CRAFT_R } from '../rules/recipes.js';
 import { POISONS, SECONDARY_MS, COAT_SLIP, TASTE_SKILLS, ANTIDOTE_BONUS, KNOWN_MAX } from '../rules/poisons.js';
-import { TRAITS, hasTrait, FLANK_ATK, ASLEEP_SPOT, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, FENCES, FENCE_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD, SENSE_DC, SENSE_PER, SENSE_FAR } from '../rules/traits.js';
+import { TRAITS, hasTrait, mindless, FLANK_ATK, ASLEEP_SPOT, DAY_MS, ABILITY_HEAL_FIRE, WATER, DEEP, TREES, CLIMB_DC, WALLS, WALL_DC, FENCES, FENCE_DC, CUFFS_DC, JAIL_DC, SINK_BY, SWIM_SLOW, SIZE_MOD, SENSE_DC, SENSE_PER, SENSE_FAR } from '../rules/traits.js';
 import { FAUNA, FAUNA_MAX, ACTIVE_R, SPAWN_MS, DESPAWN_MS, CRITTERS, CRITTER_MAX, NEAR_R, FISH, FISH_MAX } from '../rules/fauna.js';
 import {
   BAIT, FIND, NIGHT_FINDS, fieldExtra, TRACKS_R, trackGround, TRACK_SIZE, TRACK_PER, TRACK_SHOW, TRAIL_LEN, TRAIL_MS, TRAIL_KEEP, fitsTrap, TRAP_LURE_R, TRAP_LURE, SNARE_ESCAPE_MS, SNARE_BURST, forageList, SEARCH_MS, SURVEY_R, SURVEY_DC, SEARCH_SPOT, SURVEY_SPOT, HEAR_DC, abundance, SEA, TRAPS, NET, CAST_TILES, LURE_R, LURE_MS, BITE_CHANCE, SPAWN_R, FISH_WAIT, SWIM_WAIT,
@@ -190,7 +190,7 @@ export function spawnCreature(world, kind, x, y) {
   Creature.nextThink[eid] = Creature.lastThink[eid] = Date.now();
   Creature.awayFrom[eid] = 0;
   Creature.areaX[eid] = Creature.areaY[eid] = -1;
-  Creature.chargedAt[eid] = 0;
+  Creature.chargedAt[eid] = Creature.weaveAt[eid] = Creature.leapAt[eid] = 0; // G4c: tejer y saltar
   Creature.owner[eid] = Creature.tame[eid] = Creature.petId[eid] = 0; // salvaje (mascotas: rules/pets.js)
   Creature.bond[eid] = 0; // grados, fase 5.2b: vínculo (días)
   Creature.keep[eid] = 1; // dotes, D4: Lealtad del dueño
@@ -2979,6 +2979,20 @@ const BEHAVIOR = [
       return t ? { state: 'trampa', x: t[0], y: t[1], mood: '', act: 'go' } : null;
     },
   },
+  { // G4c (#122), rasgo `colgarse` (la araña tejedora): sin otra cosa que hacer, va al árbol libre más cercano; ahí teje telarañas
+    // ocultas alrededor (hasta TRAITS.colgarse.webs, act `weave`) y espera escondida. Cualquier presa la interrumpe (regla `cazar`).
+    name: 'tejer',
+    decide(k) {
+      const { world, c, info } = k;
+      if (!hasTrait(info, 'colgarse')) return null;
+      if (!onTree(c)) {
+        const tree = treeNear(world, c, -1);
+        return tree ? { state: 'colgarse', x: tree.x, y: tree.y, mood: '', act: 'go' } : null;
+      }
+      const spot = weaveSpot(world, c);
+      return spot ? { state: 'tejer', x: spot.x, y: spot.y, mood: '', act: 'weave', sneak: true } : { state: 'colgada', mood: '', act: 'stay', sneak: true };
+    },
+  },
   { // Acecho: sin otra cosa que hacer, espera quieta y oculta (cocodrilo, víbora).
     name: 'esperar',
     decide: (k) => (hasTrait(k.info, 'acecho') && !fatigueState(Actor.stats[k.c]) ? { state: 'esperar', mood: '', act: 'stay', sneak: true } : null),
@@ -3174,7 +3188,7 @@ function cropNear(world, c, r, grainOnly) {
 // fuego (aiSystem: espanta a todo animal que se acerque, no solo al que viene a comer).
 function scared(k, x, y, fireOnly = false) {
   const { world, c, info, now, events } = k;
-  if (Creature.owner[c]) return null;
+  if (Creature.owner[c] || mindless(info)) return null; // G4c (#122): al sin mente no lo espanta nada (no piensa)
   let mem = hasComponent(world, c, Scared) ? Scared.mem[c] : null;
   for (let dy = -SCARE_R; dy <= SCARE_R; dy++) {
     for (let dx = -SCARE_R; dx <= SCARE_R; dx++) {
@@ -3279,13 +3293,13 @@ function cautious(world, c, d, now, events) {
   }
   return { state: 'cauto', target: t, mood: 'alerta', act: 'stay' };
 }
-// El árbol libre más cercano a c (a ≤ TRAITS.cauto.tree) que no esté al lado de t, o null.
+// El árbol libre más cercano a c (a ≤ TRAITS.cauto.tree) que no esté al lado de t (t = −1: cualquiera), o null.
 function treeNear(world, c, t) {
   const R = TRAITS.cauto.tree, cx = Position.x[c], cy = Position.y[c];
   let best = null, bd = Infinity;
   for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) {
     const d = Math.max(Math.abs(x - cx), Math.abs(y - cy));
-    if (d >= bd || !TREES.has(tileAt(x, y)) || Math.max(Math.abs(x - Position.x[t]), Math.abs(y - Position.y[t])) <= 1) continue;
+    if (d >= bd || !TREES.has(tileAt(x, y)) || (t >= 0 && Math.max(Math.abs(x - Position.x[t]), Math.abs(y - Position.y[t])) <= 1)) continue;
     if (canEnter(world, c, x, y) && !isOccupied(world, x, y)) [best, bd] = [{ x, y }, d];
   }
   return best;
@@ -3302,6 +3316,77 @@ function canopyStep(world, c, t) {
     if (d >= now && sc > score) [best, score] = [[dx, dy], sc];
   }
   return best;
+}
+
+// ---------- G4c (#122): la araña tejedora, emboscadora de los árboles (rasgo `colgarse`) ----------
+const onTree = (c) => TREES.has(tileAt(Position.x[c], Position.y[c]));
+// Filtro después de BEHAVIOR (como `cautious`: vale suelta, con /spawn y en la guarida) sobre una decisión de atacar. En el árbol:
+// cae sobre quien pasa al lado (act `drop`), arroja red a quien está a tiro y libre, baja al indefenso o a pelear con quien la
+// ataca y al resto lo espera escondida. En el suelo: pelea con quien tiene al lado, el indefenso o quien la ataca; herida (≤ TRAITS.colgarse.hp) o con el blanco lejos,
+// vuelve a un árbol (act `climb`), salvo que pueda arrojarle red.
+function hanging(world, c, d, now) {
+  const t = d.target ?? -1, info = CREATURES[Creature.kind[c]];
+  if (d.act !== 'attack' || t < 0 || !entityExists(world, t) || !hasComponent(world, t, Position)) return d;
+  const weak = helpless(world, t), r = hasTrait(info, 'lanzared') ? webIndex(info) : -1, at = r >= 0 && info.attacks[r];
+  const hit = Creature.lastHitBy[c] === t && now - Creature.lastHit[c] < DEFEND_MS; // a quien la ataca, le pelea
+  const net = at && !weak && dist(c, t) > 1 && dist(c, t) <= at.ranged.max && lineOfSight(c, t)
+    && sizeMod(world, t) <= SIZE_MOD[TRAITS.lanzared.maxSize] && netsLeft(world, c, now) > 0;
+  if (onTree(c)) {
+    if (dist(c, t) <= 1) return { ...d, state: 'caer', act: 'drop', sneak: true };
+    if (net) return { ...d, state: 'lanzar_red', act: 'net', sneak: true };
+    if (weak || hit) return d; // baja a morder al enredado o a pelear con quien la ataca
+    return { state: 'colgada', target: t, mood: 'alerta', act: 'stay', sneak: true };
+  }
+  const low = hpFrac(world, c) <= TRAITS.colgarse.hp;
+  if (!low && (dist(c, t) <= 1 || weak || hit)) return d;
+  if (!low && net) return { ...d, state: 'lanzar_red', act: 'net' };
+  return treeNear(world, c, t) ? { state: 'subir', target: t, mood: low ? 'huye' : 'alerta', act: 'climb', sneak: true } : d;
+}
+// Casilla de suelo libre al lado de t y de c (donde cae desde el árbol), o null.
+function dropSpot(world, c, t) {
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const x = Position.x[t] + dx, y = Position.y[t] + dy;
+    if ((!dx && !dy) || TREES.has(tileAt(x, y)) || Math.max(Math.abs(x - Position.x[c]), Math.abs(y - Position.y[c])) > 1) continue;
+    if (canEnter(world, c, x, y) && !isOccupied(world, x, y)) return { x, y };
+  }
+  return null;
+}
+// Dónde tejer la próxima telaraña oculta: una casilla de suelo libre a ≤ webR del árbol de c (sin telaraña, foso, montón ni nadie)
+// si alrededor hay menos de `webs`; si no, null.
+function weaveSpot(world, c) {
+  const { webs, webR } = TRAITS.colgarse, cx = Position.x[c], cy = Position.y[c];
+  let n = 0, spot = null;
+  for (let y = cy - webR; y <= cy + webR; y++) for (let x = cx - webR; x <= cx + webR; x++) {
+    if (x === cx && y === cy) continue;
+    if (webAt(world, x, y)) n++;
+    else if (!spot && isWalkable(x, y) && !TREES.has(tileAt(x, y)) && WATER[tileAt(x, y)] === undefined && !world.pits?.has(key(x, y))
+      && !world.piles.has(key(x, y)) && !isOccupied(world, x, y)) spot = { x, y };
+  }
+  return n < webs ? spot : null;
+}
+// G4c (#123), rasgo `salto` (la araña cazadora grande): con la presa a min–max casillas, a la vista y sin haber saltado en los
+// últimos `every` asaltos, salta a la casilla libre a su lado más cercana y se abalanza (chargedAt: combatSystem le da el ataque
+// completo de `abalanzarse`). Se mueve a mano, como un empujón (vacate/occupy). No cae sobre telarañas ni fosos.
+function leap(world, c, t, now, events) {
+  const L = TRAITS.salto, d = dist(c, t);
+  if (d < L.min || d > L.max || now < Creature.leapAt[c] + L.every * dnd.ROUND_MS || !lineOfSight(c, t)) return false;
+  let best = null, bd = Infinity;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const x = Position.x[t] + dx, y = Position.y[t] + dy, dd = Math.max(Math.abs(x - Position.x[c]), Math.abs(y - Position.y[c]));
+    if ((!dx && !dy) || dd >= bd || webAt(world, x, y) || world.pits?.has(key(x, y))) continue;
+    if (canEnter(world, c, x, y) && !isOccupied(world, x, y)) [best, bd] = [{ x, y }, dd];
+  }
+  if (!best) return false;
+  const from = [Position.x[c], Position.y[c]];
+  removeComponent(world, c, MoveIntent);
+  vacate(world, c);
+  Position.x[c] = best.x;
+  Position.y[c] = best.y;
+  occupy(world, c);
+  Actor.lastMove[c] = Creature.chargedAt[c] = Creature.leapAt[c] = now;
+  world.dirty.add(c);
+  events.push({ type: 'leap', a: c, b: t, aName: label(world, c), bName: label(world, t), from, at: [best.x, best.y] });
+  return true;
 }
 
 // Ejecuta la decisión: atacar o perseguir, huir (acorralada, pelea), ir a un sitio, comer, pastar o deambular.
@@ -3325,6 +3410,11 @@ function act(world, c, d, now, events, seen = []) {
         for (let i = 0; i < (at.ranged.shots ?? 1) && now >= Actor.nextAttack[c] - (i ? dnd.ROUND_MS : 0) && targetable(world, t); i++) {
           events.push(...rangedAttack(world, c, Position.x[t], Position.y[t], { base: at.ranged.ammo, mode: 'fire', weapon: { name: at.name }, attack: r }, now).events);
         }
+        break;
+      }
+      if (hasTrait(info, 'salto') && dist(c, t) > 1 && leap(world, c, t, now, events)) { // G4c (#123): salta a su lado y se abalanza
+        addComponent(world, c, AttackIntent);
+        AttackIntent.target[c] = t;
         break;
       }
       if (dist(c, t) <= 1) {
@@ -3361,6 +3451,37 @@ function act(world, c, d, now, events, seen = []) {
         addComponent(world, c, AttackIntent);
         AttackIntent.target[c] = t;
       }
+      break;
+    }
+    case 'drop': { // G4c (#122), rasgo `colgarse`: cae del árbol a una casilla de suelo junto a t y lo muerde; sigue oculta hasta el
+      // golpe (attack() lo deja desprevenido). Sin casilla libre, muerde desde el árbol.
+      if (!targetable(world, t)) break;
+      const spot = !moving && dropSpot(world, c, t);
+      if (spot) {
+        enqueueMove(world, c, spot.x - Position.x[c], spot.y - Position.y[c]);
+        events.push({ type: 'spiderDrop', a: c, b: t, aName: label(world, c), bName: label(world, t), at: [spot.x, spot.y] });
+      }
+      addComponent(world, c, AttackIntent);
+      AttackIntent.target[c] = t;
+      break;
+    }
+    case 'climb': { // G4c (#122), rasgo `colgarse`: vuelve al árbol más cercano (que no esté al lado de t) y se esconde
+      removeComponent(world, c, AttackIntent);
+      if (moving || onTree(c)) break;
+      const tree = treeNear(world, c, t);
+      if (tree && !npcStep(world, c, tree.x, tree.y, 0)) step(world, c, Math.sign(tree.x - Position.x[c]), Math.sign(tree.y - Position.y[c]));
+      break;
+    }
+    case 'weave': { // G4c (#122), rasgo `colgarse`: teje una telaraña oculta en (d.x, d.y) desde su árbol en weaveRounds asaltos;
+      // al terminar, game/pits.js la pone (evento `spiderWeave`; quien la ve tejer, `seen`, sabe dónde quedó).
+      if (!Creature.weaveAt[c]) {
+        Creature.weaveAt[c] = now + TRAITS.colgarse.weaveRounds * dnd.ROUND_MS;
+        break;
+      }
+      if (now < Creature.weaveAt[c]) break;
+      Creature.weaveAt[c] = 0;
+      const seenBy = query(world, [Player, Position]).filter((p) => perceives(world, p, c)).map((p) => [p, Player.charId[p]]);
+      events.push({ type: 'spiderWeave', a: c, aName: label(world, c), x: d.x, y: d.y, at: [d.x, d.y], seen: seenBy.map(([p]) => p), know: seenBy.map(([, cid]) => cid) });
       break;
     }
     case 'steal': { // G4a2, rasgo `ladron`: le roba al dormido lo más valioso que no lleva puesto (game.js: lairSteal lo pasa a su carga)
@@ -3518,6 +3639,17 @@ function act(world, c, d, now, events, seen = []) {
   }
 }
 
+// G4c (#122), rasgo `temblor` (3.5: sentido del temblor 60 pies): c siente los pasos de o si o se movió en el último asalto a
+// ≤ TRAITS.temblor.r (≤ sneakR en sigilo), aunque no lo vea (oculto, de noche) y también desde un árbol. No pisa (no se siente)
+// quien va a bordo, nada, va montado (se siente a la montura: sus pasos son los del jinete) o es un fantasma.
+function feels(world, c, o, now) {
+  const d = dist(c, o);
+  if (d > TRAITS.temblor.r || hasComponent(world, o, Ghost) || hasComponent(world, o, Aboard) || hasComponent(world, o, Mounted) || inWater(world, o)) return false;
+  const rider = hasComponent(world, o, Creature) ? Creature.rider[o] : -1;
+  const last = Math.max(Actor.lastMove[o], rider >= 0 ? Actor.lastMove[rider] : 0);
+  return now - last < dnd.ROUND_MS && d <= (hasComponent(world, o, Sneaking) ? TRAITS.temblor.sneakR : TRAITS.temblor.r);
+}
+
 export function aiSystem(world, now) {
   const events = [];
   const actors = query(world, [Actor, Position]).filter((e) => targetable(world, e));
@@ -3550,9 +3682,10 @@ export function aiSystem(world, now) {
       continue;
     }
     Creature.nextThink[c] = now + THINK_MS;
-    // Percibe lo que ve (FOV + sigilo) y, con olfato, todo lo que esté a TRAITS.olfato.range aunque no lo vea.
-    const nose = hasTrait(info, 'olfato') ? TRAITS.olfato.range : -1;
-    const seen = actors.filter((o) => o !== c && (dist(c, o) <= nose || (dist(c, o) <= info.perception && perceives(world, c, o))));
+    // Percibe lo que ve (FOV + sigilo) y, con olfato, todo lo que esté a TRAITS.olfato.range aunque no lo vea; con temblor
+    // (G4c #122), a quien se movió cerca (`feels`).
+    const nose = hasTrait(info, 'olfato') ? TRAITS.olfato.range : -1, tremor = hasTrait(info, 'temblor');
+    const seen = actors.filter((o) => o !== c && (dist(c, o) <= nose || (dist(c, o) <= info.perception && perceives(world, c, o)) || (tremor && feels(world, c, o, now))));
     const k = { world, c, info, now, seen, events, owner, away, lairs, hunger: Creature.hunger[c], allies: seen.filter((o) => kindOf(world, o) === info.key) };
     let d = null;
     for (const rule of BEHAVIOR) if ((d = rule.decide(k))) break;
@@ -3567,6 +3700,8 @@ export function aiSystem(world, now) {
       if (fear) d = fear.flee ?? { state: 'espantado', mood: '', act: 'stay' };
     }
     if (hasTrait(info, 'cauto')) d = cautious(world, c, d, now, events); // #121: el ettercap no se acerca a quien puede moverse
+    if (hasTrait(info, 'colgarse')) d = hanging(world, c, d, now); // #122: la tejedora embosca desde los árboles
+    if (d.state !== 'tejer') Creature.weaveAt[c] = 0; // la telaraña a medias se pierde si deja de tejer
     if (d.state === 'huir' && Creature.state[c] !== 'huir') events.push({ type: 'flee', a: c, aName: label(world, c) });
     Creature.state[c] = d.state;
     Creature.target[c] = d.target ?? -1;
@@ -4157,9 +4292,15 @@ export function revive(world, eid, weak = false, events = []) {
 // Bono de una tirada por clave del bloque de criaturas: las criaturas usan su bloque; los jugadores
 // Esconderse para esconderse/moverse sigilosamente y su percepción (Sab + ½ nivel) para avistar/escuchar.
 const PLAYER_SKILL = { esconderse: 'esconderse', moverse_sigilosamente: 'esconderse', juego_de_manos: 'robar' };
+// G4c (#122): ¿hay una telaraña en (x, y)? La visible (tile con `web`) o la oculta (fila de PITS con `web`).
+export const webAt = (world, x, y) => !!TILES[tileAt(x, y)]?.web || !!PITS[world.pits?.get(key(x, y))?.kind]?.web;
 function skill(world, eid, key) {
   const s = Actor.stats[eid];
-  if (hasComponent(world, eid, Creature)) return dnd.creatureSkill(CREATURES[s.kind], key);
+  if (hasComponent(world, eid, Creature)) {
+    // G4c (#122), 3.5: las arañas que tejen tienen +8 (`webStealth`) a Esconderse y Moverse sigilosamente sobre su tela.
+    const info = CREATURES[s.kind], web = info.webStealth && (key === 'esconderse' || key === 'moverse_sigilosamente') && webAt(world, Position.x[eid], Position.y[eid]);
+    return dnd.creatureSkill(info, key) + (web ? info.webStealth : 0);
+  }
   return PLAYER_SKILL[key] ? dnd.skillBonus(s, gear(world, eid), PLAYER_SKILL[key]) : dnd.perception(s);
 }
 
@@ -4314,6 +4455,7 @@ const submerged = (world, e) => {
 
 // Sin ninguna casilla opaca alrededor no hay donde cubrirse: −10 a Esconderse.
 function covered(eid) {
+  if (TREES.has(tileAt(Position.x[eid], Position.y[eid]))) return true; // G4c (#122): en la copa de un árbol, las ramas tapan
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
     if ((dx || dy) && isOpaque(Position.x[eid] + dx, Position.y[eid] + dy)) return true;
   }

@@ -59,7 +59,7 @@ import { runCommand, ROLES, BAN_MOD_DAYS } from './commands.js';
 import { barterCheck, barters, doBarter, endBarter, offerValue, other, sendBarter, setOffer } from './game/barter.js';
 import { VEIN_REGROW_MS, TRAP_REARM_MS, LAMP_EVERY } from './rules/lairs.js';
 import { PITS, WEB_TILE } from './rules/traps.js';
-import { loadPits, pitsIn, setPit, dropPit, openPit, learnPit, netSprung } from './game/pits.js';
+import { loadPits, pitsIn, setPit, dropPit, openPit, learnPit, netSprung, spiderWeave } from './game/pits.js';
 import { dropLoad, dropLoot, lairDeath, lairLights, lairMeal, lairMine, lairRepop, lairRise, riseNow, lairStash, lairSteal, lairStock, lairTraps, lairVeins, loadLairs, nearestLair, resetLair, rushLair, setPantry, setFort } from './game/lairs.js';
 import { raging } from './ecs/systems.js';
 import {
@@ -577,6 +577,9 @@ const FLASH = {
   rage: () => 'hit', // G4a2: entra en furia (ev.at)
   treeFlee: () => 'miss', // G4c (#121): el ettercap huye a las copas (ev.at)
   webOut: () => 'miss', // y se quedó sin redes
+  spiderDrop: () => 'hit', // G4c (#122): la tejedora cae del árbol (ev.at: donde cae)
+  spiderWeave: () => 'found', // y teje una telaraña (ev.at: la casilla, que queda marcada para quien la vio)
+  leap: () => 'hit', // G4c (#123): la araña grande salta junto a su presa (ev.at: donde cae)
   paralyze: (ev) => (ev.saved ? 'miss' : 'down'), // G4b2: el toque del necrófago (ev.at: el tocado)
   shove: () => 'hit', // G4a2: el ogro lo empuja (ev.at: donde quedó)
   jailBreak: (ev) => (ev.ok ? 'hit' : null),
@@ -793,7 +796,8 @@ export function handleEvents(events) {
       changeTile(ev.x, ev.y, WEB_TILE);
     }
     else if (ev.net && (ev.type === 'netTrap' || ev.type === 'pitDodge')) netSprung(ev); // G4c (#111): la trampa de red, disparada
-    else if (ev.type === 'netCast') netCast(ev); // G4c (#121): la red del ettercap, envolviendo al enredado o en el suelo
+    else if (ev.type === 'netCast') netCast(ev); // G4c (#121): la red del ettercap (o de la araña), envolviendo al enredado o en el suelo
+    else if (ev.type === 'spiderWeave') spiderWeave(ev); // G4c (#122): la tejedora dejó una telaraña oculta junto a su árbol
     else if (ev.type === 'webBreak' && TILES[tileAt(ev.x, ev.y)]?.web) changeTile(ev.x, ev.y, ev.into); // rota o mal cortada
     else if (ev.type === 'pitFall' || ev.type === 'pitDodge') openPit(ev.x, ev.y);
     else if (ev.type === 'pitSpot') learnPit(ev.charId, ev.x, ev.y);

@@ -74,7 +74,22 @@ export const TRAITS = {
   // moribundo); sin redes y con el blanco a ≤ `flee`, huye por las copas (árbol a ≤ `tree`) y se esconde; si no, espera lejos.
   lanzared: { name: 'lanzar red', uses: 8, maxSize: 'mediano' },
   cauto: { name: 'cauto', flee: 3, tree: 8 },
+  // G4c (#122): la araña tejedora. Colgarse (emboscadora de los árboles): sin presa va al árbol más cercano, se esconde y teje
+  // hasta `webs` telarañas ocultas a ≤ `webR` de su árbol (`weaveRounds` asaltos cada una; la corta cualquier presa). Desde el
+  // árbol arroja red a quien pasa a tiro y cae sobre quien pasa al lado (o el enredado); al libre y lejos lo espera arriba. En el
+  // suelo pelea; con PG ≤ `hp` de su máximo vuelve a subir. Temblor (3.5, sentido del temblor 60 pies): percibe a quien se movió
+  // en el último asalto a ≤ `r` (≤ `sneakR` si va en sigilo), aunque no lo vea; no al que no pisa (a bordo, nadando, el jinete,
+  // fantasmas; volando tampoco, cuando exista el vuelo). Sin mente (sabandijas; los no muertos lo incluyen): sin moral, no se
+  // distrae con comida tirada ni con alcohol, no la espanta el fuego ni el espantapájaros. Sí come, duerme y se envenena.
+  colgarse: { name: 'se descuelga de los árboles', hp: 0.5, webs: 2, webR: 1, weaveRounds: 3 },
+  temblor: { name: 'sentido del temblor', r: 12, sneakR: 6 },
+  sin_mente: { name: 'sin mente' },
+  // G4c (#123): la araña cazadora grande. Salto (3.5: +10 a Saltar de las cazadoras): yendo hacia su presa, con ella a `min`–`max`
+  // casillas y línea libre, salta a su lado y se abalanza (ataque completo); una vez cada `every` asaltos.
+  salto: { name: 'salto', min: 2, max: 3, every: 3 },
 };
+// G4c (#122): sin mente = el rasgo o muerto viviente (los no muertos tampoco piensan).
+export const mindless = (creature) => hasTrait(creature, 'sin_mente') || hasTrait(creature, 'no_muerto');
 // G4a2 (3.5): flanquear da +2 al ataque cuerpo a cuerpo (a todos); el dormido (descansando con z) tiene −10 a notar un robo.
 export const FLANK_ATK = 2;
 export const ASLEEP_SPOT = 10;

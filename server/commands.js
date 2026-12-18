@@ -996,10 +996,10 @@ export const COMMANDS = {
       ctx.reply('sys', `Hambre = ${value} para ${n} criatura${n === 1 ? '' : 's'}.`);
     },
   },
-  // G4c (#121): las redes del día de los que arrojan red (rasgo `lanzared`: el ettercap), para probar sin esperar al día siguiente.
+  // G4c (#121): las redes del día de los que arrojan red (rasgo `lanzared`: el ettercap y la araña tejedora), para probar sin esperar al día siguiente.
   redes: {
     role: 'admin', args: '[0-99]',
-    help: 'deja n redes (8 por defecto) para hoy a las criaturas que arrojan red (el ettercap); 0 = sin redes (huye a las copas)',
+    help: 'deja n redes (8 por defecto) para hoy a las criaturas que arrojan red (el ettercap, la araña); 0 = sin redes',
     run: (ctx, [v]) => {
       const value = v === undefined ? TRAITS.lanzared.uses : int(v, undefined, 0, 99);
       if (value === null) return ctx.reply('warn', 'Uso: /redes [0-99].');

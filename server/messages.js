@@ -420,6 +420,14 @@ const FORMAT = {
   // G4c (#121): el ettercap (rasgos `lanzared` y `cauto`).
   webOut: (e) => ({ kind: 'info', text: `${cap(toA(e.aName))} se le acabó la seda: ya no arroja redes.` }),
   treeFlee: (e) => ({ kind: 'warn', text: `${cap(e.aName)} trepa a las copas y se pierde entre las ramas.` }),
+  // G4c (#122, #123): las arañas. La tejedora cae desde el árbol y teje; la grande salta.
+  spiderDrop: (e, v) => (v === e.b
+    ? { kind: 'hurt', text: `¡${cap(e.aName)} se descuelga del árbol y cae sobre ti!` }
+    : { kind: 'warn', text: `¡${cap(e.aName)} se descuelga del árbol y cae sobre ${e.bName}!` }),
+  spiderWeave: (e) => ({ kind: 'info', text: `${cap(e.aName)} teje entre las ramas: una telaraña queda tendida junto al árbol (marcada en el mapa).` }),
+  leap: (e, v) => (v === e.b
+    ? { kind: 'hurt', text: `¡${cap(e.aName)} salta sobre ti!` }
+    : { kind: 'warn', text: `¡${cap(e.aName)} salta sobre ${e.bName}!` }),
   shove: (e, v) => (v === e.b
     ? { kind: 'hurt', text: `${cap(e.aName)} te empuja ${e.n > 1 ? `${e.n} casillas` : 'una casilla'} hacia atrás.` }
     : { kind: 'info', text: `${cap(e.aName)} empuja ${toA(e.bName)} hacia atrás.` }),

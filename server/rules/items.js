@@ -77,6 +77,10 @@ export const ITEMS = {
   // enredado y se recoge (decisión del usuario: «si la red queda, que quede»). Mala red para el jugador: la más fácil de escapar.
   red_de_ettercap:    W('red de ettercap', 'marcial', 1, '0', [20, 1], '—', '10 po', 3, false, { range: 10, thrown: true, entangle: true, glyph: '#', color: '#dcd', stack: 1, plural: 'redes de ettercap',
     net: { escapeDc: 13, burstDc: 17 } }),
+  // #122: la que arroja la araña tejedora (Mediana, VD 1: más floja que la del ettercap; decisión del usuario 12/16). Como la del
+  // ettercap, no se fabrica: queda donde cae o envuelve al enredado.
+  red_de_arana:       W('red de araña', 'marcial', 1, '0', [20, 1], '—', '5 po', 3, false, { range: 10, thrown: true, entangle: true, glyph: '#', color: '#ccc', stack: 1, plural: 'redes de araña',
+    net: { escapeDc: 12, burstDc: 16 } }),
   // Lazo (mascotas): se arroja como la red (ataque de toque, sin daño, un incremento); al acertar el animal queda atado a tu mano
   // (Lassoed) y se lo arrastra con tiradas. Mejor material, más difícil de soltar (lasso: CD base, a la que se suma el agarre de
   // quien lo sostiene) y mejor agarre al arrastrar (grip: bono a la tirada de arrastre).

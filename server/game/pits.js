@@ -9,6 +9,7 @@ import { Entangled, Player } from '../ecs/components.js';
 import { addToPile } from '../ecs/systems.js';
 import { send, sockets, views } from '../game.js';
 import { CHUNK } from '../world/map.js';
+import { PITS } from '../rules/traps.js';
 import { world } from './state.js';
 
 export const pits = (world.pits = new Map());
@@ -58,6 +59,14 @@ export function netSprung(ev) {
   const it = { id: db.createItem(null, ev.net, { x: ev.x, y: ev.y }), base: ev.net, qty: 1 };
   if (ev.type === 'netTrap' && entityExists(world, ev.a) && hasComponent(world, ev.a, Entangled) && !Entangled.item[ev.a]) Entangled.item[ev.a] = it;
   else addToPile(world, ev.x, ev.y, [it]);
+}
+// G4c (#122): la araña tejedora terminó una telaraña oculta en (ev.x, ev.y) junto a su árbol (evento `spiderWeave`). De nadie
+// (como las de una guarida, pero suelta: queda hasta que alguien la rompa o la corte). La conocen los que la vieron tejer
+// (`ev.know`: ids de personaje). Si mientras tejía la casilla se ocupó con otra trampa, nada.
+export function spiderWeave(ev) {
+  if (pits.has(`${ev.x},${ev.y}`)) return;
+  setPit(ev.x, ev.y, 'telarana', 0, 0, PITS.telarana.spot);
+  for (const cid of ev.know ?? []) learnPit(cid, ev.x, ev.y);
 }
 // El personaje cid descubrió el foso (evento `pitSpot`).
 export function learnPit(cid, x, y) {

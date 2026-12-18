@@ -12,7 +12,7 @@ import { ITEMS, LIQUIDS, PERSON_CORPSE } from '../rules/items.js';
 import { HUNGRY } from '../rules/needs.js';
 import { LURE_HUNGER } from '../rules/pets.js';
 import { CREATURES } from '../rules/creatures.js';
-import { TRAITS, hasTrait, WATER } from '../rules/traits.js';
+import { TRAITS, hasTrait, WATER, mindless } from '../rules/traits.js';
 import { poisonOfTier } from '../rules/poisons.js';
 import * as dnd from '../rules/dnd.js';
 import { hourOf, DAY_MS } from '../rules/time.js';
@@ -171,8 +171,8 @@ export function lairDecide(k) {
   const { world, c, info, now } = k, l = gameMap.lairs.find((o) => o.id === Lair.id[c]), st = l && world.lairState?.get(l.id);
   if (!st) return null;
   const sentry = hasComponent(world, c, Sentry), h = hourOf(now, world.clockShift), rest = restHours(world, info, now);
-  // G4b1: un no muerto no tiene moral (no tira Voluntad ni huye al caer el jefe).
-  if (!hasComponent(world, c, Leader) && !hasTrait(info, 'no_muerto') && !Lair.morale[c] && lairSlots(l).some((p) => p.leader && st.dead.has(p.slot))) {
+  // G4b1: un no muerto no tiene moral (no tira Voluntad ni huye al caer el jefe). G4c (#122): ningún sin mente (`mindless`).
+  if (!hasComponent(world, c, Leader) && !mindless(info) && !Lair.morale[c] && lairSlots(l).some((p) => p.leader && st.dead.has(p.slot))) {
     const chief = lairSlots(l).find((p) => p.leader), dc = MORALE_DC + parseInt(CREATURES[chief.kind].hd, 10), roll = dnd.d20();
     Lair.morale[c] = roll + info.saves.vol >= dc ? 1 : 2;
     if (Lair.morale[c] === 2) k.events.push({ type: 'rout', a: c, aName: label(world, c) });
@@ -192,8 +192,8 @@ export function lairDecide(k) {
     if (dnd.d20() + info.saves.vol < DOZE_DC) Lair.doze[c] = 1;
   }
   const sleeps = sentry ? !!Lair.doze[c] : rest;
-  // G4b1: un no muerto no tiene rutina (ni relevo ni comida): siempre en su puesto, sin ventanas para colarse.
-  const routine = hasTrait(info, 'no_muerto') ? null : sentry ? (relief(h) ? 'relevo' : null) : !sleeps && mealTime(info.active, h) ? 'comiendo' : null;
+  // G4b1: un no muerto no tiene rutina (ni relevo ni comida): siempre en su puesto, sin ventanas para colarse. G4c: ni un sin mente.
+  const routine = mindless(info) ? null : sentry ? (relief(h) ? 'relevo' : null) : !sleeps && mealTime(info.active, h) ? 'comiendo' : null;
   // G4b2: el necrófago comiendo un cadáver también está distraído (solo nota a ≤ MEAL_NOTICE).
   const eating = hasTrait(info, 'come_muertos') && Creature.state[c] === 'comer';
   const foes = routine || drunk || eating ? all.filter((o) => dist(c, o) <= MEAL_NOTICE) : all;
@@ -221,7 +221,7 @@ export function lairDecide(k) {
   const free = !sleeps && !all.length && Lair.alarm[c] <= now;
   const drink = free && info.drinks && drinkStep(k, l);
   if (drink) return drink;
-  const food = free && k.hunger >= LURE_HUNGER && foodStep(k, l);
+  const food = free && k.hunger >= LURE_HUNGER && !mindless(info) && foodStep(k, l); // G4c: al sin mente no lo distrae la comida tirada
   if (food) return food;
   const hunt = huntStep(k, l, sentry, free);
   if (hunt) return hunt;

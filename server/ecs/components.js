@@ -44,6 +44,8 @@ export const Creature = {
   bond: [], // grados, fase 5.2b: días de juego de vínculo de una mascota (rules/pets.js: BOND_DAYS → domesticada; 0 = salvaje)
   mealAt: [], // vida de los NPC, fase 1: cuándo termina de comer en la taberna (o vuelve a pedir); 0 = no está comiendo
   stealAt: [], // G4b2 (rasgo `ladron`): desde cuándo puede volver a robar (TRAITS.ladron.every); 0 = ya
+  weaveAt: [], // G4c (#122, rasgo `colgarse`): cuándo termina la telaraña que está tejiendo; 0 = no teje
+  leapAt: [], // G4c (#123, rasgo `salto`): cuándo saltó por última vez (TRAITS.salto.every); 0 = nunca
 };
 export const AttackIntent = { target: [] };
 export const Dying = { nextBleed: [], stable: [] }; // PG ≤ 0: no se mueve ni ataca
