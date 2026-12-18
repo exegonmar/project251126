@@ -64,6 +64,9 @@ export const TRAITS = {
   sumergirse: { name: 'sumergirse' },
   al_agua: { name: 'tirar al agua' },
   arrastrar: { name: 'arrastrar bajo el agua' },
+  // #14: anfibio (el cocodrilo): acecha en el agua (si está lejos, va a la más cercana) y al deambular no se aleja más de
+  // `range` casillas de ella. Cazar, huir y defenderse no cambian: sale a tierra y vuelve.
+  anfibio: { name: 'anfibio', range: 3 },
   orilla: { name: 'cazador de orilla' }, // G4d3: con hambre, caza a la persona sana que está en el agua o al lado (isPrey) // G4d3 (#103): el cocodrilo hunde lo que agarra (dragUnder de systems.js)
   come_muertos: { name: 'devora cadáveres' },
   // G4c (#108): tejedor (las arañas): cruza las telarañas, visibles u ocultas, sin enredarse (3.5: se mueve por su tela). Solo

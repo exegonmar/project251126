@@ -317,8 +317,8 @@ export const CREATURES = {
     name: 'cocodrilo', article: 'el', glyph: ':', color: '#463', perception: 10,
     // G4d3 (#103): acecha sumergido (`sumergirse`), agarra con el mordisco y arrastra bajo el agua (`arrastrar`), come peces y no
     // se domestica (`untamable`). Con hambre caza a quien esté en el agua o en la orilla, aunque esté sano (`orilla`). Mordisco o coletazo (3.5): un dado elige cuál en cada ataque (el coletazo, `alt`, no agarra);
-    // sujetando a su presa solo aprieta.
-    traits: ['nadar', 'agarron', 'emboscada', 'acecho', 'sumergirse', 'arrastrar', 'orilla'], untamable: true,
+    // sujetando a su presa solo aprieta. #14: `anfibio`: acecha en el agua (va a buscarla) y no se aleja de ella al deambular.
+    traits: ['nadar', 'agarron', 'emboscada', 'acecho', 'sumergirse', 'arrastrar', 'orilla', 'anfibio'], untamable: true,
     diet: 'carnivoro', temper: 'depredador', prey: ['ciervo', 'jabali', 'conejo', 'rata', 'caballo', 'bagre', 'anguila', 'carpa', 'lucio', 'perca', 'trucha'], huntsPeople: true, pack: false, courage: 0.3, hungerMin: 12, meat: 5,
     size: 'mediano', type: 'animal', hd: '3d8+9', hpAvg: 22, init: 1,
     speed: { land: 20, swim: 30 },
@@ -566,7 +566,7 @@ Object.assign(CREATURES, {
   esturion: fish('esturión', 'esturiones', '#889', 'pequeño', ['l', 'r'], ['gusano', 'caracol', 'camaron'], 'experto',
     { meat: 3, yields: { caviar: 1 }, corpseCost: '2 po' }),
   atun: fish('atún', 'atunes', '#46a', 'pequeño', SEA, ['camaron', 'cangrejo'], 'maestro', {
-    size: 'mediano', meat: 4, corpseCost: '3 po', hd: '3d8+3', hpAvg: 16, init: 6, speed: { land: 40, swim: 60 }, // land: lo que usa la IA para moverlo (en su agua)
+    size: 'mediano', meat: 4, corpseCost: '3 po', hd: '3d8+3', hpAvg: 16, init: 6, speed: { land: 40, swim: 60 }, // en su agua nada a `swim` (#14: msPerStep)
     ac: { total: 15, size: 0, dex: 2, natural: 3, touch: 12, flat: 13 }, grapple: 3, space: 5, reach: 5,
     attacks: [{ name: 'mordisco', verb: 'muerde', bonus: 4, dmg: '1d6+1', crit: [20, 2], dmgType: 'perforante' }],
     saves: { fort: 4, ref: 5, vol: 2 }, abilities: { fue: 13, des: 15, con: 13, int: 1, sab: 12, car: 2 },

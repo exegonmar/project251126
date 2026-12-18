@@ -1837,7 +1837,9 @@ function msPerStep(world, eid) {
     const ms = dnd.msPerTile((k.speed ?? 15) + Math.min(HELM_SPEED, dnd.ranks(Actor.stats[eid], 'marinero')) + Math.min(AID_SPEED_MAX, AID_SPEED * aid)) * (rowTier(world, eid, m) ? 4 / 3 : 1);
     return ms / (hasComponent(world, eid, Running) ? 2 : 1) / dnd.featMult(Actor.stats[eid], 'boat', 'speed'); // remar a toda fuerza (cansa como correr); Buen rumbo (dotes, D4)
   }
-  let ms = dnd.msPerTile(profile(world, eid).speed);
+  // #14: una criatura en el agua con velocidad de nado (`speed.swim` de su ficha) va a esa velocidad (cansada, a la mitad).
+  const sp = profile(world, eid).speed, swim = hasComponent(world, eid, Creature) && inWater(world, eid) && CREATURES[Actor.stats[eid].kind]?.speed?.swim;
+  let ms = dnd.msPerTile(swim ? swim * sp / CREATURES[Actor.stats[eid].kind].speed.land : sp);
   if (hasComponent(world, eid, Sneaking) && !(isPlayer(world, eid) && dnd.featSum(Actor.stats[eid], 'move', 'sneak'))) ms *= 2; // Paso sigiloso (dotes, D3)
   if (hasComponent(world, eid, Creature) && towTier(world, eid)) ms *= 4 / 3; // vehículos: un animal con carga media o pesada, a ¾ (3.5)
   if (hasComponent(world, eid, Running)) {
@@ -3209,9 +3211,14 @@ const BEHAVIOR = [
       return spot ? { state: 'tejer', x: spot.x, y: spot.y, mood: '', act: 'weave', sneak: true } : { state: 'colgada', mood: '', act: 'stay', sneak: true };
     },
   },
-  { // Acecho: sin otra cosa que hacer, espera quieta y oculta (cocodrilo, víbora).
+  { // Acecho: sin otra cosa que hacer, espera quieta y oculta (cocodrilo, víbora). #14, `anfibio`: espera en el agua (si está en
+    // tierra, primero va a la más cercana; sin agua cerca, espera donde está).
     name: 'esperar',
-    decide: (k) => (hasTrait(k.info, 'acecho') && !fatigueState(Actor.stats[k.c]) ? { state: 'esperar', mood: '', act: 'stay', sneak: true } : null),
+    decide(k) {
+      if (!hasTrait(k.info, 'acecho') || fatigueState(Actor.stats[k.c])) return null;
+      const w = hasTrait(k.info, 'anfibio') && !inWater(k.world, k.c) && waterNear(k.world, k.c);
+      return w ? { state: 'esperar', x: w.x, y: w.y, mood: '', act: 'go' } : { state: 'esperar', mood: '', act: 'stay', sneak: true };
+    },
   },
   { // Descansar si está cansada.
     name: 'descansar',
@@ -3222,6 +3229,9 @@ const BEHAVIOR = [
     decide(k) {
       const { c, info } = k;
       if (homeDist(c, c) > (Creature.owner[c] ? (Creature.order[c] === 'atar' ? TIE_R : STAY_R) : info.territory ?? HOME_R)) return { state: 'deambular', x: Creature.homeX[c], y: Creature.homeY[c], mood: '', act: 'go' };
+      // #14, `anfibio`: no se aleja más de `range` casillas del agua (si se pasó, vuelve a la más cercana).
+      const w = hasTrait(info, 'anfibio') && !Creature.owner[c] && waterNear(k.world, c);
+      if (w && Math.max(Math.abs(w.x - Position.x[c]), Math.abs(w.y - Position.y[c])) > TRAITS.anfibio.range) return { state: 'deambular', x: w.x, y: w.y, mood: '', act: 'go' };
       return { state: 'deambular', mood: '', act: 'wander' };
     },
   },
@@ -3517,6 +3527,18 @@ function treeNear(world, c, t) {
     const d = Math.max(Math.abs(x - cx), Math.abs(y - cy));
     if (d >= bd || !TREES.has(tileAt(x, y)) || (t >= 0 && Math.max(Math.abs(x - Position.x[t]), Math.abs(y - Position.y[t])) <= 1)) continue;
     if (canEnter(world, c, x, y) && !isOccupied(world, x, y)) [best, bd] = [{ x, y }, d];
+  }
+  return best;
+}
+// #14, rasgo `anfibio`: la casilla de agua libre más cercana a c (a ≤ WATER_SEEK), o null.
+const WATER_SEEK = 10;
+function waterNear(world, c) {
+  const cx = Position.x[c], cy = Position.y[c];
+  let best = null, bd = Infinity;
+  for (let y = cy - WATER_SEEK; y <= cy + WATER_SEEK; y++) for (let x = cx - WATER_SEEK; x <= cx + WATER_SEEK; x++) {
+    const d = Math.max(Math.abs(x - cx), Math.abs(y - cy));
+    if (d >= bd || WATER[tileAt(x, y)] === undefined) continue;
+    if ((x === cx && y === cy) || (canEnter(world, c, x, y) && !isOccupied(world, x, y))) [best, bd] = [{ x, y }, d];
   }
   return best;
 }

@@ -10,6 +10,7 @@ const FRESH_W = 'lravz'; // agua dulce (el pato vive cerca; mismo valor que FRES
 
 // Aves (armas a distancia): halcón, búho, cuervo y águila con peso bajo; dan plumas para las flechas. Aves comunes (mascotas):
 // gorrión, paloma, perdiz y gallina en bandadas; el pato solo junto al agua dulce (FRESH).
+// #14: los cocodrilos (anfibios) solo aparecen junto al agua dulce.
 // G4c (#122): la araña tejedora, rara y solitaria, en el bosque templado, la taiga y el pantano (la grande, solo en su madriguera).
 export const FAUNA = {
   [B.FOREST]: [f('ciervo', 4, [2, 4]), f('conejo', 4, [1, 3]), f('jabali', 2), f('lobo', 1, [2, 4]), f('oso', 1), f('serpiente', 1), f('rata', 1, [2, 4]), f('buho', 1), f('cuervo', 1, [1, 3]), f('halcon', 1),
@@ -21,7 +22,7 @@ export const FAUNA = {
     f('gorrion', 2, [2, 5]), f('paloma', 2, [2, 5]), f('perdiz', 2, [2, 5]), f('gallina', 1, [2, 4]), f('pato', 1, [2, 4], FRESH_W)],
   [B.SAVANNA]: [f('caballo', 3, [3, 6]), f('bisonte', 2, [3, 5]), f('leon', 1, [2, 4]), f('hiena', 2, [3, 5]), f('serpiente', 1), f('aguila', 1), f('halcon', 1), f('gorrion', 1, [2, 4]), f('paloma', 1, [2, 4])],
   [B.DESERT]: [f('camello', 2, [1, 3]), f('serpiente', 3), f('hiena', 1, [2, 3]), f('rata', 1), f('halcon', 1)],
-  [B.SWAMP]: [f('cocodrilo', 2), f('cocodrilo_gigante', 1), f('serpiente', 3), f('rata', 2, [2, 5]), f('jabali', 1), f('pato', 3, [2, 5]), f('arana', 1)],
+  [B.SWAMP]: [f('cocodrilo', 2, [1, 1], FRESH_W), f('cocodrilo_gigante', 1, [1, 1], FRESH_W), f('serpiente', 3), f('rata', 2, [2, 5]), f('jabali', 1), f('pato', 3, [2, 5]), f('arana', 1)],
   [B.PASS]: [f('lobo', 1, [2, 3]), f('oso', 1), f('conejo', 2), f('aguila', 1), f('paloma', 1, [2, 4]), f('perdiz', 1, [2, 4])],
 };
 
