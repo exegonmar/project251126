@@ -169,6 +169,7 @@ const FORMAT = {
     return e.saved ? null : { kind: 'kill', text: `${cap(e.aName)} asesta un golpe mortal ${toA(e.bName)}.` };
   },
   title: (e) => ({ kind: 'level', text: `Ahora te conocen como «${e.title}»${e.grade ? ` (${e.grade})` : ''}.` }),
+  tooClose: () => ({ kind: 'warn', text: 'Está demasiado cerca para tu arma de asta: apártate un paso o cambia de arma.' }), // A1 (#136)
   peaceful: (e) => ({ kind: 'warn', text: e.swimming ? 'Nadando no puedes atacar.' : e.running ? 'Corriendo no puedes atacar: pulsa R para parar.' : 'Modo combate desactivado: pulsa ! para atacar.' }),
   // Dotes, D3: Sprint (V). left: ms que faltan para el próximo (un día de juego = 2 h reales).
   sprint: (e) => (e.ok ? { kind: 'combat', text: '» ¡SPRINT! Corres a ×10 durante 3 asaltos.' }

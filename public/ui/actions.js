@@ -45,6 +45,11 @@ const shooter = (c) => { const w = wielded(c); return w && items(c).some((i) => 
 // Issue #8: la munición del carcaj, si es la del arma empuñada (atacar dispara esa; si no, la primera).
 // Las jabalinas o piedras del carcaj si empuñas un arma a distancia: el carcaj manda (atacar las arroja en vez de disparar el arco).
 const quiverThrown = (c) => (wielded(c) ? items(c).find((i) => i.base === c.self?.quiver && c.catalog[i.base] && c.catalog[i.base].cat !== 'municion') : null);
+// A1 (#136): alcance cuerpo a cuerpo [mín, máx] del arma empuñada (las de asta pegan a 2 y no al lado; `adj`, también al lado).
+const meleeReach = (c) => {
+  const w = items(c).filter((i) => i.equipped).map((i) => c.catalog[i.base]).find((x) => x?.cat === 'arma');
+  return w?.reach ? [w.adj ? 1 : w.reach, w.reach] : [1, 1];
+};
 const quiverAmmo = (c) => items(c).find((i) => i.base === c.self?.quiver && c.catalog[i.base]?.ammo === shooter(c)?.ammo);
 const lassoOf = (c) => items(c).find((i) => c.catalog[i.base]?.lasso);
 // Supervivencia, fase 2; grados, fase 5.2b: el mejor que lleves (el elixir, que cura sin tirada; si no, el de más `treat`).
@@ -260,7 +265,7 @@ export const TILE_ACTIONS = [
     id: 'attack', key: 'a',
     name: (c) => (quiverThrown(c) ? `atacar arrojándole ${c.catalog[quiverThrown(c).base].plural ?? `${c.catalog[quiverThrown(c).base].name}s`} del carcaj (lo persigues a tiro hasta que cae${c.catalog[quiverThrown(c).base].entangle || c.catalog[quiverThrown(c).base].lasso ? ' o lo atrapas' : ''})`
       : shooter(c) ? `atacar con ${shooter(c).name} (disparas y lo persigues a tiro hasta que cae)` : 'atacar (lo persigues hasta que cae; enciende el modo combate)'),
-    when: foe, reachOf: (c) => (quiverThrown(c) ? [1, c.ui.throwTiles(c.catalog[quiverThrown(c).base])] : shooter(c) ? [1, shooter(c).fireTiles] : [1, 1]),
+    when: foe, reachOf: (c) => (quiverThrown(c) ? [1, c.ui.throwTiles(c.catalog[quiverThrown(c).base])] : shooter(c) ? [1, shooter(c).fireTiles] : meleeReach(c)),
     follow: true, chase: true, sight: true,
     run: (c, go) => {
       c.ui.setTarget(c.who.id);

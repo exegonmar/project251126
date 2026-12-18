@@ -107,6 +107,7 @@ export const ITEMS = {
   hoz:                W('hoz', 'sencilla', 1, '1d6', [20, 2], 'cortante', '6 po', 2, true),
   baston:             W('bastón', 'sencilla', 2, '1d6', [20, 2], 'contundente', '0 po', 4, false, { color: '#a73' }),
   lanza_corta:        W('lanza corta', 'sencilla', 1, '1d6', [20, 2], 'perforante', '1 po', 3, false, { range: 20, thrown: true }),
+  lanza_larga:        W('lanza larga', 'sencilla', 2, '1d8', [20, 3], 'perforante', '5 po', 9, false, { reach: 2 }), // A1 (#136): alcance
   dardos:             W('dardo', 'sencilla', 1, '1d4', [20, 2], 'perforante', '5 pp', 0.5, false, { range: 20, thrown: true, stack: 1, plural: 'dardos' }),
   ballesta_pesada:    W('ballesta pesada', 'sencilla', 2, '1d10', [19, 2], 'perforante', '50 po', 8, false, { range: 120, ammo: 'virote', strDmg: 'none' }),
   estoque:            W('estoque', 'marcial', 1, '1d6', [18, 2], 'perforante', '20 po', 2),
@@ -115,7 +116,11 @@ export const ITEMS = {
   mangual_ligero:     W('mangual ligero', 'marcial', 1, '1d8', [20, 2], 'contundente', '8 po', 5),
   mangual_pesado:     W('mangual pesado', 'marcial', 2, '1d10', [19, 2], 'contundente', '15 po', 10),
   gran_hacha:         W('gran hacha', 'marcial', 2, '1d12', [20, 3], 'cortante', '20 po', 12, false, { tool: 'hacha' }),
-  alabarda:           W('alabarda', 'marcial', 2, '1d10', [20, 3], 'perforante o cortante', '10 po', 12),
+  alabarda:           W('alabarda', 'marcial', 2, '1d10', [20, 3], 'perforante o cortante', '10 po', 12), // 3.5: de asta pero sin alcance
+  // A1 (#136): armas de alcance de 3.5 (`reach`: pegan a 2 casillas y no al de al lado; `adj`: también al lado).
+  guja:               W('guja', 'marcial', 2, '1d10', [20, 3], 'cortante', '8 po', 10, false, { reach: 2 }),
+  bisarma:            W('bisarma', 'marcial', 2, '2d4', [20, 3], 'cortante', '9 po', 12, false, { reach: 2 }),
+  ranseur:            W('ranseur', 'marcial', 2, '2d4', [20, 3], 'perforante', '10 po', 12, false, { reach: 2 }),
   gran_clava:         W('gran clava', 'marcial', 2, '1d10', [20, 2], 'contundente', '5 po', 8, false, { color: '#a73' }),
   hacha_arrojadiza:   W('hacha arrojadiza', 'marcial', 1, '1d6', [20, 2], 'cortante', '8 po', 2, true, { range: 10, thrown: true }),
   martillo_ligero:    W('martillo ligero', 'marcial', 1, '1d4', [20, 2], 'contundente', '1 po', 2, true, { range: 20, thrown: true }),
@@ -124,7 +129,7 @@ export const ITEMS = {
   arco_largo_compuesto: W('arco largo compuesto', 'marcial', 2, '1d8', [20, 3], 'perforante', '100 po', 3, false, { range: 110, ammo: 'flecha' }),
   espada_bastarda:    W('espada bastarda', 'exotica', 1, '1d10', [19, 2], 'cortante', '35 po', 6),
   hacha_de_guerra_enana: W('hacha de guerra enana', 'exotica', 1, '1d10', [20, 3], 'cortante', '30 po', 8, false, { tool: 'hacha' }),
-  cadena_armada:      W('cadena armada', 'exotica', 2, '2d4', [20, 2], 'perforante', '25 po', 10),
+  cadena_armada:      W('cadena armada', 'exotica', 2, '2d4', [20, 2], 'perforante', '25 po', 10, false, { reach: 2, adj: true }),
   boleadoras:         W('boleadoras', 'exotica', 1, '1d4', [20, 2], 'contundente', '5 po', 2, false, { range: 10, thrown: true, stack: 1, plural: 'boleadoras', glyph: '&', color: '#b84' }),
   ballesta_de_mano:   W('ballesta de mano', 'exotica', 1, '1d4', [19, 2], 'perforante', '100 po', 2, false, { range: 30, ammo: 'virote', strDmg: 'none' }),
 
@@ -459,6 +464,7 @@ export const STEEL = [
   // Grados, fase 2: las armas nuevas de metal.
   'maza_pesada', 'lucero_del_alba', 'hoz', 'lanza_corta', 'dardos', 'estoque', 'cimitarra', 'martillo_de_guerra', 'mangual_ligero',
   'mangual_pesado', 'gran_hacha', 'alabarda', 'hacha_arrojadiza', 'martillo_ligero', 'espada_bastarda', 'hacha_de_guerra_enana', 'cadena_armada',
+  'lanza_larga', 'guja', 'bisarma', 'ranseur', // A1 (#136): armas de alcance
   'ballesta_ligera', 'ballesta_pesada', // sencillas con herrajes: cobre, hierro y acero (Flechero)
   'cota_de_escamas', 'coraza', 'armadura_laminada', 'media_armadura', 'armadura_completa', 'rodela', // grados, fase 3
 ];
@@ -534,6 +540,7 @@ for (const key of PREDATOR_LEATHER) {
 export const COPPER = [
   'daga', 'cuchillo_de_cazador', 'maza_ligera', 'lanza', 'jabalina', 'hachuela', 'pico_ligero', 'pico_pesado', 'azada',
   'serrucho', 'martillo', 'cincel', 'maza_pesada', 'lucero_del_alba', 'hoz', 'lanza_corta', 'dardos', // fase 2: sencillas nuevas
+  'lanza_larga', // A1 (#136)
   'ballesta_ligera', 'ballesta_pesada', // la ballesta de novato (decisión del usuario: el flechero novato fabrica un arma que usa bien)
 ];
 const UNIT_PC = { pc: 1, pp: 10, po: 100 };

@@ -310,6 +310,11 @@ const FORGE = {
   espada_bastarda:     [{ barra_hierro: 4, correa: 1 }, 'experto', 40],
   hacha_de_guerra_enana: [{ barra_hierro: 3, mango: 1 }, 'experto', 40],
   cadena_armada:       [{ barra_hierro: 4 }, 'experto', 40],
+  // A1 (#136): armas de alcance (asta larga de roble y la moharra de metal).
+  lanza_larga:         [{ barra_hierro: 1, tabla_roble: 2 }, 'novato', 20],
+  guja:                [{ barra_hierro: 2, tabla_roble: 2 }, 'aprendiz', 30],
+  bisarma:             [{ barra_hierro: 2, tabla_roble: 2 }, 'aprendiz', 30],
+  ranseur:             [{ barra_hierro: 2, tabla_roble: 2 }, 'aprendiz', 30],
 };
 const GRADE_ORDER = GRADES.map((g) => g.name);
 const atLeast = (a, b) => GRADE_ORDER[Math.max(GRADE_ORDER.indexOf(a), GRADE_ORDER.indexOf(b))];

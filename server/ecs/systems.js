@@ -1039,6 +1039,7 @@ function bump(world, a, b, now, events) {
     events.push({ type: 'peaceful', a, running: hasComponent(world, a, Running), swimming: inWater(world, a), private: true });
     return;
   }
+  if (reachOf(world, a)[0] > 1) { events.push({ type: 'tooClose', a, private: true }); return; } // A1: con un arma de asta, no al de al lado
   if (!hasComponent(world, a, AttackIntent)) {
     addComponent(world, a, AttackIntent);
     AttackIntent.target[a] = b;
@@ -1047,6 +1048,18 @@ function bump(world, a, b, now, events) {
 
 // ---------- Rasgos (fauna, fase 4; datos en rules/traits.js) ----------
 const traitsOf = (world, e) => (hasComponent(world, e, Creature) ? CREATURES[Creature.kind[e]] : null);
+// A1 (#136): alcance cuerpo a cuerpo [mín, máx] en casillas. Criatura: el `reach` de su ficha (pies ÷ 5; el natural pega también
+// al lado). Jugador: el arma empuñada (`reach` de ITEMS: las de asta de 3.5 pegan a 2 y no al lado; `adj`, también al lado).
+export function reachOf(world, e) {
+  if (hasComponent(world, e, Creature)) return [1, Math.max(1, Math.floor((CREATURES[Creature.kind[e]].reach ?? 5) / 5))];
+  const w = equipped(Inventory.items[e] ?? []).weapon;
+  return w?.reach ? [w.adj ? 1 : w.reach, w.reach] : [1, 1];
+}
+// ¿b está al alcance cuerpo a cuerpo de a? A más de una casilla, con la línea despejada.
+export function inReach(world, a, b) {
+  const d = dist(a, b), [mn, mx] = reachOf(world, a);
+  return d >= mn && d <= mx && (d <= 1 || lineOfSight(a, b));
+}
 const inWater = (world, e) => !hasComponent(world, e, Aboard) && WATER[tileAt(Position.x[e], Position.y[e])] !== undefined; // a bordo no se nada
 // Trepado: en un árbol, sobre un muro de piedra (ciudad, fase 4) o sobre una cerca (granja silvestre).
 export const inTree = (world, e) => { const t = tileAt(Position.x[e], Position.y[e]); return TREES.has(t) || WALLS.has(t) || FENCES.has(t); };
@@ -2520,7 +2533,8 @@ export function startExplore(world, eid, now) {
 // Atacar a b (handler attack: mirar → atacar, ir y hacer fase 2): al lado, no a la mascota propia; enciende el modo combate si
 // hace falta y deja el ataque en cola (como chocar con modo combate). Devuelve eventos o el texto de por qué no.
 export function startMelee(world, a, b) {
-  if (b === a || !targetable(world, b) || dist(a, b) > 1) return 'No lo tienes al lado.';
+  if (b === a || !targetable(world, b)) return 'Ya no está.';
+  if (!inReach(world, a, b)) return dist(a, b) < reachOf(world, a)[0] ? 'Está demasiado cerca para tu arma: apártate o cambia de arma.' : 'No lo tienes a tu alcance.'; // A1
   if (hasComponent(world, b, Creature) && Creature.owner[b] === Player.charId[a]) return 'Es tu mascota: no la atacas.';
   if (hasComponent(world, a, Running)) return 'Corriendo no puedes atacar: pulsa R para parar.';
   if (inWater(world, a)) return 'Nadando no puedes atacar.';
@@ -2542,7 +2556,7 @@ export function combatSystem(world, now) {
   const events = [], ready = [];
   for (const a of query(world, [AttackIntent])) {
     const b = AttackIntent.target[a];
-    if (!canAct(world, a) || !targetable(world, b) || dist(a, b) > 1
+    if (!canAct(world, a) || !targetable(world, b) || !inReach(world, a, b) // A1 (#136): al alcance del arma o de la ficha
       || (hasComponent(world, b, Cocooned) && hasTrait(traitsOf(world, a) ?? {}, 'nido'))) { // G4c (#110): no muerde al envuelto
       removeComponent(world, a, AttackIntent);
       continue;
@@ -3655,7 +3669,7 @@ function act(world, c, d, now, events, seen = []) {
         AttackIntent.target[c] = t;
         break;
       }
-      if (dist(c, t) <= 1) {
+      if (inReach(world, c, t)) { // A1 (#136): un ogro pega desde 2 casillas
         addComponent(world, c, AttackIntent);
         AttackIntent.target[c] = t;
       } else if (!moving) {
