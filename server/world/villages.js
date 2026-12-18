@@ -40,9 +40,11 @@ const HOUSES = [
   { w: 7, h: 6, min: [6, 5], stuff: [['^', 2], ['g', 1]] },
 ];
 
-export const villagePlan = (l) => tries('aldea', l, (seed) => village(l, Math.max(0, Math.min(3, l.fort ?? 1)), seed));
+// #90: `rustic` = la aldea de la tanda 1 (estructura `aldea_rustica`: los mismos caracteres con otra leyenda, de troncos y madera):
+// sin lámparas (los kobolds son sensibles a la luz y la tanda 1 no tiene hierro).
+export const villagePlan = (l, rustic = false) => tries('aldea', l, (seed) => village(l, Math.max(0, Math.min(3, l.fort ?? 1)), seed, rustic));
 
-function village(l, fort, seed) {
+function village(l, fort, seed, rustic) {
   const W = VILLAGE_W, H = VILLAGE_H, what = `aldea en ${l.x},${l.y}`;
   const { mask, body, dist, entry, chan } = blob(W, H, seed, { fill: 1.02, rough: 0.22 });
   const g = mask.map((row) => row.map((on) => (on ? '.' : ' ')));
@@ -129,7 +131,7 @@ function village(l, fort, seed) {
     }
     const lamp = house.walls.filter((p) => g[p.y][p.x] === 'm' && N4.some(([dx, dy]) => g[p.y + dy]?.[p.x + dx] === '.'))
       .sort((a, b) => hash2(l.x + a.x, l.y + a.y, 7646) - hash2(l.x + b.x, l.y + b.y, 7646))[0];
-    if (lamp) g[lamp.y][lamp.x] = 'L';
+    if (lamp && !rustic) g[lamp.y][lamp.x] = 'L';
   }
   // Afuera: tiradores y el bruto por la aldea, las bestias detrás del portón, dos fogones más (sin punto) lejos del principal.
   const out = () => cells.filter((p) => g[p.y][p.x] === '.').sort((a, b) => a.h - b.h);
@@ -137,7 +139,7 @@ function village(l, fort, seed) {
   P.pick(out().filter((p) => p.d > dg + 3 && Math.hypot(p.x - plaza.x, p.y - plaza.y) <= 6), 'R', 1, 1);
   P.pick(out().filter((p) => p.d > dg && p.d <= dg + 4), 'B', 2, 1);
   P.pick(out().filter((p) => open8(p) && cheb(p, F) >= 6), 'f', 2, 4);
-  return expect(P.check(what), what, [['c', 2], ['g', 4], ['H', 2], ['R', 1], ['B', 2], ['j', 1], ['X', 1], ['F', 1], ['L', 4]]);
+  return expect(P.check(what), what, [['c', 2], ['g', 4], ['H', 2], ['R', 1], ['B', 2], ['j', 1], ['X', 1], ['F', 1], ['L', rustic ? 0 : 4]]);
 }
 
 // ---------- Campamento maderero (24×16) ----------

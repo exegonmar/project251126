@@ -42,8 +42,17 @@ export const ARENA_STILTS = { id: 6, x: 68, y: 110, kind: 'lagarto_aldea', tier:
 // claro de la tanda 2, unido a él por un pasillo de hierba (x 94–97, y 127–131). En el bosque, la madriguera del ettercap de
 // 28×20 (x 60–87, y 140–159; su forma orgánica sale del lugar, world/webs.js), con la entrada al sur. Guarida #7.
 export const ARENA_NEST = { id: 7, x: 60, y: 140, kind: 'ettercap_nido', tier: 2, b: 'F' };
+// #90: aldea y maderero de la tanda 1 en un claro de hierba al este del de la tanda 2 (x 127–190, y 82–126; se pasa por x 126).
+// Aldea kobold de 32×20 de troncos y madera (x 130–161, y 84–103; muro de madera, fort 2; sus fosos caen en y 104–109) y
+// campamento maderero goblin de 24×16 (x 164–187, y 84–99; empalizada, fort 2) en bosque (robles). Guaridas #8 y #9.
+export const ARENA_RUSTIC = { id: 8, x: 130, y: 84, kind: 'kobold_aldea', tier: 1, b: 'F', fort: 2 };
+export const ARENA_LUMBER1 = { id: 9, x: 164, y: 84, kind: 'goblin_maderero', tier: 1, b: 'F', fort: 2 };
 
 function tileAt(x, y) {
+  if (x >= 127 && x <= 190 && y >= 82 && y <= 126) { // #90: el claro de la tanda 1 (aldea y maderero)
+    for (const l of [ARENA_RUSTIC, ARENA_LUMBER1]) { const t = lairTile(l, x, y); if (t !== null) return t || 'g'; }
+    return 'g';
+  }
   if (x >= 128 || y >= 127) { // G4c (#109): la franja nueva (lo demás de 128 en adelante es muro)
     const nest = lairTile(ARENA_NEST, x, y);
     if (nest !== null) return nest || 'g';

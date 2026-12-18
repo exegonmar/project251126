@@ -743,6 +743,13 @@ Object.assign(CREATURES, {
     attacks: [{ name: 'pico', verb: 'ataca con su pico', bonus: 1, dmg: '1d3-1', crit: [20, 4], dmgType: 'perforante' }],
     loot: [['pico_ligero', 1], ['cuero', 1]],
   },
+  // #90: el leñador del campamento maderero kobold. Adaptado: ficha del kobold con una hachuela Pequeña (1d4, ×3) en lugar de la
+  // lanza; `miner`: tala los árboles de su guarida (componente Miner).
+  kobold_lenador: {
+    ...CREATURES.kobold, name: 'kobold leñador', miner: true,
+    attacks: [{ name: 'hachuela', verb: 'ataca con su hachuela', bonus: 1, dmg: '1d4-1', crit: [20, 3], dmgType: 'cortante' }],
+    loot: [['hachuela', 1], ['cuero', 1]],
+  },
   // G3b1 (#80): el campamento goblin. Goblin del Manual de Monstruos 3.5 (VD 1/3): Pequeño, 1d8+1, cuero y escudo ligero (CA 15),
   // lucero del alba +2 (1d6 de Pequeño). Sin sensibilidad a la luz: despiertos de día (sin `active`: descansan de noche).
   goblin: {
@@ -788,6 +795,13 @@ Object.assign(CREATURES, {
     feats: ['Alerta', 'Soltura con un arma (lucero del alba)'],
     organization: 'jefe de una banda', cr: 1, treasure: 'la llave del cofre del campamento',
     loot: [['lucero_del_alba', 1], ['cuero_tachonado', 1], ['escudo_ligero_de_madera', 1]],
+  },
+  // #90: el leñador del campamento maderero goblin. Adaptado: ficha del goblin con una hachuela Pequeña (1d4, ×3) en lugar del
+  // lucero del alba; `miner`: tala los árboles de su guarida.
+  goblin_lenador: {
+    ...CREATURES.goblin, name: 'goblin leñador', miner: true,
+    attacks: [{ name: 'hachuela', verb: 'ataca con su hachuela', bonus: 2, dmg: '1d4', crit: [20, 3], dmgType: 'cortante' }],
+    loot: [['hachuela', 1], ['cuero', 1], ['escudo_ligero_de_madera', 1]],
   },
   // Huargo (Worg, Manual de Monstruos 3.5, VD 2): bestia mágica Mediana, 4d10+8, mordisco +7 (1d6+4) con derribo. Anda con los
   // goblins (despierto de día con ellos) y monta guardia en la entrada del campamento.
@@ -1234,7 +1248,7 @@ Object.assign(CREATURES, {
 // los animales, también los adaptados: el gato del conejo, las aves del cuervo); un número = visión en la oscuridad en
 // casillas (60 pies = 12). Sin entrada: visión normal (personas, la víbora, peces y critters).
 const SIGHT = {
-  perro: 'penumbra', lobo: 'penumbra', rata: 'penumbra', kobold: 12, kobold_hondero: 12, kobold_jefe: 12, kobold_minero: 12, goblin: 12, goblin_arquero: 12, goblin_jefe: 12, huargo: 12,
+  perro: 'penumbra', lobo: 'penumbra', rata: 'penumbra', kobold: 12, kobold_hondero: 12, kobold_jefe: 12, kobold_minero: 12, kobold_lenador: 12, goblin: 12, goblin_lenador: 12, goblin_arquero: 12, goblin_jefe: 12, huargo: 12,
   gnoll: 12, gnoll_arquero: 12, gnoll_jefe: 12, orco: 12, orco_jabalinero: 12, orco_jefe: 12, orco_minero: 12, orco_lenador: 12, ogro: 12, osgo: 12, osgo_jefe: 12, osgo_lenador: 12, conejo: 'penumbra', ciervo: 'penumbra',
   jabali: 'penumbra', oso: 'penumbra', oso_polar: 'penumbra', bisonte: 'penumbra', caballo: 'penumbra', leon: 'penumbra',
   hiena: 'penumbra', camello: 'penumbra', cocodrilo: 'penumbra', halcon: 'penumbra', buho: 'penumbra', cuervo: 'penumbra',

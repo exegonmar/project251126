@@ -45,6 +45,11 @@ const VILLAGE_MARKS = { // #105: ? trampa (en el paso del cerco del jefe)
   '?': ['', 'trampa'], F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centinela'], G: ['', 'guerrero'], g: ['S', 'guerrero'], H: ['', 'hondero'],
   R: ['', 'bruto'], j: ['S', 'jefe'], B: ['', 'bestia'], L: ['M', 'luz'],
 };
+// #90: la aldea de la tanda 1 (kobolds y goblins): el mismo plano sin lámparas, de troncos y madera (sin piedra ni hierro). Casas
+// de muro de troncos con piso de tierra; el cerco por `fort`: 1 troncos (P), 2–3 muro de madera (W, también el cerco del jefe).
+const RUSTIC_LEGEND = { ...VILLAGE_LEGEND, m: '\u00b0', s: '', P: '\u00b0', W: 'V' };
+const RUSTIC_MARKS = { ...VILLAGE_MARKS, g: ['', 'guerrero'], j: ['', 'jefe'] };
+delete RUSTIC_MARKS.L;
 const LUMBER_LEGEND = { '.': '', P: 'V', '^': '_', C: 'B', A: 'A', t: 't', '\u00f1': '\u00f1', '\u00f2': '\u00f2', '\u00f3': '\u00f3' }; // #105: tejo, fresno y madera oscura
 const LUMBER_MARKS = { F: ['\u00af', 'fogon'], X: ['X', 'cofre'], c: ['', 'centinela'], G: ['', 'guerrero'], H: ['', 'hondero'], J: ['', 'jefe'], B: ['', 'bestia'], M: ['', 'minero'] };
 
@@ -75,6 +80,7 @@ export const STRUCTURES = {
   campamento: { site: 'land', w: CAMP_W, h: CAMP_H, gen: campPlan, legend: CAMP_LEGEND, marks: CAMP_MARKS }, // G3b3: el cerco por `fort`; #105: forma orgánica
   cueva: { site: 'peak_edge', w: CAVE, h: CAVE, gen: cavePlan, legend: CAVE_LEGEND, marks: CAVE_MARKS, res: CAVE_VEINS },
   aldea: { site: 'land', w: VILLAGE_W, h: VILLAGE_H, gen: villagePlan, legend: VILLAGE_LEGEND, marks: VILLAGE_MARKS, forts: true },
+  aldea_rustica: { site: 'land', w: VILLAGE_W, h: VILLAGE_H, gen: (l) => villagePlan(l, true), legend: RUSTIC_LEGEND, marks: RUSTIC_MARKS, forts: true }, // #90
   maderero: { site: 'land', w: LUMBER_W, h: LUMBER_H, gen: lumberPlan, legend: LUMBER_LEGEND, marks: LUMBER_MARKS, res: new Set(['A', 't', '\u00f1', '\u00f2', '\u00f3']), forts: true },
   // G4b1: `variants` = la variante va en `fort` pero la elige placeLairs al azar por el lugar (no por la distancia); /fort 0–2.
   cripta: { site: 'land', w: CRYPT_W, h: CRYPT_H, gen: cryptPlan, legend: CRYPT_LEGEND, marks: CRYPT_MARKS, forts: true, variants: CRYPT_VARIANTS },
@@ -125,6 +131,49 @@ export const LAIRS = {
       { role: 'hondero', kind: 'kobold_hondero', spot: 'hondero' },
       { role: 'minero', kind: 'kobold_minero', spot: 'minero' },
       { role: 'jefe', kind: 'kobold_jefe', spot: 'jefe', leader: true },
+    ],
+  },
+  // Tanda 1, #90: aldeas (estructura `aldea_rustica`: troncos y madera, sin lámparas) y campamentos madereros de kobolds y
+  // goblins, con los roles de sus campamentos (los goblins con sus lobos o huargo; ningún bruto). Los leñadores talan los árboles
+  // del plano, que rebrotan solo aquí.
+  kobold_aldea: {
+    name: 'aldea kobold', art: 'la', tier: 1, biomes: 'FPTS', structure: 'aldea_rustica', pits: 3,
+    roles: [
+      { role: 'centinela', kind: 'kobold', spot: 'centinela', sentry: true },
+      { role: 'guerrero', kind: 'kobold', spot: 'guerrero' },
+      { role: 'hondero', kind: 'kobold_hondero', spot: 'hondero' },
+      { role: 'jefe', kind: 'kobold_jefe', spot: 'jefe', leader: true },
+    ],
+  },
+  goblin_aldea: {
+    name: 'aldea goblin', art: 'la', tier: 1, biomes: 'FPT', structure: 'aldea_rustica', pits: 3,
+    roles: [
+      { role: 'centinela', kind: 'goblin', spot: 'centinela', sentry: true },
+      { role: 'guerrero', kind: 'goblin', spot: 'guerrero' },
+      { role: 'arquero', kind: 'goblin_arquero', spot: 'hondero' },
+      { role: 'bestia', spot: 'bestia', sentry: true, pick: [['lobo', 2], ['huargo', 1]] },
+      { role: 'jefe', kind: 'goblin_jefe', spot: 'jefe', leader: true },
+    ],
+  },
+  kobold_maderero: {
+    name: 'campamento maderero kobold', art: 'el', tier: 1, biomes: 'FT', structure: 'maderero', pits: 3,
+    roles: [
+      { role: 'centinela', kind: 'kobold', spot: 'centinela', sentry: true },
+      { role: 'guerrero', kind: 'kobold', spot: 'guerrero' },
+      { role: 'hondero', kind: 'kobold_hondero', spot: 'hondero' },
+      { role: 'lenador', kind: 'kobold_lenador', spot: 'minero' },
+      { role: 'jefe', kind: 'kobold_jefe', spot: 'jefe', leader: true },
+    ],
+  },
+  goblin_maderero: {
+    name: 'campamento maderero goblin', art: 'el', tier: 1, biomes: 'FT', structure: 'maderero', pits: 3,
+    roles: [
+      { role: 'centinela', kind: 'goblin', spot: 'centinela', sentry: true },
+      { role: 'guerrero', kind: 'goblin', spot: 'guerrero' },
+      { role: 'arquero', kind: 'goblin_arquero', spot: 'hondero' },
+      { role: 'lenador', kind: 'goblin_lenador', spot: 'minero' },
+      { role: 'bestia', spot: 'bestia', sentry: true, pick: [['lobo', 2], ['huargo', 1]] },
+      { role: 'jefe', kind: 'goblin_jefe', spot: 'jefe', leader: true },
     ],
   },
   // ---------- Tanda 2 (G4a1, #86): aldeas, mina orca y campamentos madereros ----------
